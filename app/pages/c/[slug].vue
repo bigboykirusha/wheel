@@ -1,0 +1,423 @@
+<script setup lang="ts">
+import CampaignPage, {
+  type SpinSubmitPayload,
+  type SpinSubmitResult,
+} from '~/components/campaign/CampaignPage.vue'
+import { useConsentPixels } from '~/composables/useConsentPixels'
+import type { CampaignViewModel, PresetId, PublicScreenState } from '~~/shared/constants/presets'
+import type { EntitlementViewDTO, PublicCampaignDTO } from '~~/shared/schemas/public'
+
+definePageMeta({ layout: false })
+
+const route = useRoute()
+const slug = computed(() =>
+  String(route.params.slug || '')
+    .trim()
+    .toLowerCase()
+)
+const isEmbed = computed(() => route.query.embed === '1')
+
+const {
+  data: publicDto,
+  error: loadError,
+  refresh,
+} = await useFetch<PublicCampaignDTO>(() => `/api/public/campaigns/${slug.value}`, {
+  key: () => `public-campaign-${slug.value}`,
+})
+
+if (loadError.value?.statusCode === 404) {
+  throw createError({
+    statusCode: 404,
+    statusMessage: 'Акция не найдена',
+    fatal: true,
+  })
+}
+
+const config = useRuntimeConfig()
+
+useSeoMeta({
+  title: () => publicDto.value?.appearance.metaTitle || 'Колесо фортуны — Re’Me Clinic',
+  description: () =>
+    publicDto.value?.appearance.metaDescription ||
+    'Получите подарочный сертификат клиники эстетической медицины Re’Me Clinic.',
+  ogTitle: () => publicDto.value?.appearance.metaTitle || 'Колесо фортуны — Re’Me Clinic',
+  ogDescription: () =>
+    publicDto.value?.appearance.metaDescription ||
+    'Получите подарочный сертификат клиники эстетической медицины Re’Me Clinic.',
+  ogType: 'website',
+  ogUrl: () => `${String(config.public.appOrigin).replace(/\/$/, '')}/c/${slug.value}`,
+})
+
+const viewModel = computed<CampaignViewModel | null>(() => {
+  const dto = publicDto.value
+  if (!dto) return null
+  return {
+    id: dto.id,
+    slug: dto.slug,
+    name: dto.name,
+    status: dto.status,
+    isArchived: false,
+    isGuaranteedPrize: dto.isGuaranteedPrize,
+    startsAtLabel: dto.startsAtLabel,
+    endsAtLabel: dto.endsAtLabel,
+    countdownLabel: dto.countdownLabel,
+    expiresDisplay: dto.expiresDisplay,
+    validityMode: 'RELATIVE_DAYS',
+    validityRelativeDays: 14,
+    showCountdown: dto.showCountdown,
+    exhaustedMode: dto.exhaustedSectorMode,
+    transferability: dto.legal.transferability,
+    minAge: dto.legal.minAge,
+    singleUse: dto.legal.singleUse,
+    nonStackable: dto.legal.nonStackable,
+    presetId: dto.themePreset as PresetId,
+    rimStyle: dto.appearance.rimStyle,
+    eyebrow: dto.appearance.eyebrow,
+    headline: dto.appearance.headline,
+    subtitle: dto.appearance.subtitle,
+    ctaLabel: dto.appearance.ctaLabel,
+    resultHeadline: dto.result.resultHeadline,
+    resultDescription: dto.result.resultDescription,
+    sqnsBookingUrl: dto.result.sqnsBookingUrl,
+    showLogo: dto.appearance.showLogo,
+    showCelebration: dto.appearance.showCelebration,
+    showResultQr: dto.result.showResultQr,
+    showSaveCertificate: dto.result.showSaveCertificate,
+    accentColor: dto.appearance.accentColor,
+    backgroundImagePath: dto.appearance.backgroundImagePath,
+    logoImagePath: dto.appearance.logoImagePath,
+    pdnConsentUrl: dto.legal.pdnConsentUrl,
+    privacyPolicyUrl: dto.legal.privacyPolicyUrl,
+    advertisingConsentUrl: dto.legal.advertisingConsentUrl,
+    medicalDisclaimerText: dto.legal.medicalDisclaimerText,
+    organizerLegalLine: dto.legal.organizerLegalLine,
+    customEndedHeadline: dto.result.customEndedHeadline,
+    customEndedDescription: dto.result.customEndedDescription,
+    metaTitle: dto.appearance.metaTitle,
+    metaDescription: dto.appearance.metaDescription,
+    // Strictly non-sensitive visual sectors (weight/stock never exist in PublicCampaignDTO — AT-01!)
+    sectors: dto.sectors.map((s) => ({
+      id: s.id,
+      shortLabel: s.shortLabel,
+      shortSublabel: s.shortSublabel,
+      fullTitle: s.fullTitle,
+      serviceLine: s.serviceLine,
+      colorHex: s.colorHex,
+      weight: s.isDepleted ? 0 : 10,
+      stockCap: s.isDepleted ? 1 : null,
+      issuedCount: s.isDepleted ? 1 : 0,
+      prizeType: 'FIXED_DISCOUNT',
+      prizeValue: '',
+      codeMode: 'AUTO_GENERATED',
+      codePrefix: '',
+      minCheckRub: s.minCheckRub,
+      eligibleServices: s.eligibleServices,
+      lowStockThreshold: 5,
+    })),
+    formFields: dto.formFields,
+    spinsCount: 0,
+    redeemedCount: 0,
+    updatedAtLabel: '',
+  }
+})
+
+const screenState = ref<PublicScreenState>(publicDto.value?.publicState ?? 'loading')
+const recoveredEntitlement = ref<EntitlementViewDTO | null>(null)
+const wonSectorId = ref<string | null>(null)
+
+watch(
+  () => publicDto.value?.publicState,
+  (next) => {
+    if (next && !recoveredEntitlement.value && screenState.value !== 'already-participated') {
+      screenState.value = next
+    }
+  }
+)
+
+const pixels = useConsentPixels({
+  yandexMetricaId: () => publicDto.value?.analytics.yandexMetricaId || '',
+  vkPixelId: () => publicDto.value?.analytics.vkPixelId || '',
+})
+
+function detectDeviceType(): 'mobile' | 'tablet' | 'desktop' {
+  if (typeof window === 'undefined') return 'mobile'
+  const w = window.innerWidth
+  if (w < 768) return 'mobile'
+  if (w < 1024) return 'tablet'
+  return 'desktop'
+}
+
+let inMemorySpinKey: { slug: string; key: string } | undefined
+
+function getOrCreateIdempotencyKey(): string {
+  const campaignSlug = slug.value
+  if (inMemorySpinKey?.slug === campaignSlug) return inMemorySpinKey.key
+
+  const storageKey = `reme_idemp_${campaignSlug}`
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('')
+  inMemorySpinKey = { slug: campaignSlug, key }
+
+  try {
+    const stored = window.sessionStorage.getItem(storageKey)
+    if (stored && stored.length >= 16) {
+      inMemorySpinKey.key = stored
+      return stored
+    }
+    window.sessionStorage.setItem(storageKey, key)
+  } catch {
+    // Embedded WebViews can deny storage. Retries still reuse the key until the frame unloads.
+  }
+  return key
+}
+
+function captureAttribution() {
+  if (typeof window === 'undefined') return undefined
+  const sp = new URLSearchParams(window.location.search)
+  const getParam = (k: string) => sp.get(k)?.trim() || undefined
+  return {
+    utmSource: getParam('utm_source'),
+    utmMedium: getParam('utm_medium'),
+    utmCampaign: getParam('utm_campaign'),
+    utmContent: getParam('utm_content'),
+    utmTerm: getParam('utm_term'),
+    yclid: getParam('yclid'),
+    rbClickid: getParam('rb_clickid'),
+    ymUid: getParam('_ym_uid'),
+    entryUrl: window.location.href.slice(0, 500),
+    referrer: document.referrer ? document.referrer.slice(0, 500) : undefined,
+    deviceType: detectDeviceType(),
+  }
+}
+
+function sendPublicEvent(
+  eventType: 'wheel_open' | 'wheel_spin' | 'sqns_booking_click',
+  readyMs?: number
+) {
+  const attr = captureAttribution()
+  $fetch(`/api/public/campaigns/${slug.value}/events`, {
+    method: 'POST',
+    body: {
+      eventType,
+      deviceType: attr?.deviceType,
+      utmSource: attr?.utmSource,
+      utmCampaign: attr?.utmCampaign,
+      ...(readyMs !== undefined ? { readyMs } : {}),
+    },
+  }).catch(() => {
+    // Analytics failure never interrupts UX
+  })
+  pixels.trackGoal(eventType)
+}
+
+async function solveOptionalAltcha(): Promise<string | undefined> {
+  if (!publicDto.value?.altchaEnabled) return undefined
+  try {
+    const challenge = await $fetch<{
+      algorithm: string
+      challenge: string
+      maxnumber?: number
+      salt: string
+      signature: string
+    }>('/api/public/altcha/challenge')
+    const { solveChallenge } = await import('altcha-lib/v1')
+    const { promise } = solveChallenge(
+      challenge.challenge,
+      challenge.salt,
+      challenge.algorithm,
+      challenge.maxnumber ?? 50_000
+    )
+    const sol = await promise
+    if (!sol) return undefined
+    const payloadObj = {
+      algorithm: challenge.algorithm,
+      challenge: challenge.challenge,
+      number: sol.number,
+      salt: challenge.salt,
+      signature: challenge.signature,
+    }
+    return btoa(JSON.stringify(payloadObj))
+  } catch {
+    return undefined
+  }
+}
+
+const campaignContent = useTemplateRef<HTMLElement>('campaignContent')
+let embedResizeObserver: ResizeObserver | undefined
+
+function requestEmbedClose(event: KeyboardEvent) {
+  if (event.key === 'Escape' && !event.defaultPrevented) {
+    window.parent.postMessage({ type: 'reme-wheel:close' }, '*')
+  }
+}
+
+onMounted(async () => {
+  const mountStart = performance.now()
+  pixels.hydrateConsent()
+
+  if (isEmbed.value && window.parent !== window && campaignContent.value) {
+    window.addEventListener('keydown', requestEmbedClose)
+    embedResizeObserver = new ResizeObserver(([entry]) => {
+      if (!entry) return
+      window.parent.postMessage(
+        { type: 'reme-wheel:resize', height: entry.contentRect.height },
+        '*'
+      )
+    })
+    embedResizeObserver.observe(campaignContent.value)
+  }
+
+  // 1. Bounded HttpOnly cookie recovery check (never reads query strings — A3)
+  try {
+    const rec = await $fetch<{ entitlement: EntitlementViewDTO }>(
+      `/api/public/campaigns/${slug.value}/recovery`,
+      { method: 'POST' }
+    )
+    if (rec?.entitlement) {
+      recoveredEntitlement.value = rec.entitlement
+      wonSectorId.value = rec.entitlement.sectorId
+      screenState.value = 'result'
+    }
+  } catch {
+    // 404 (fresh browser) or 410 (revoked/erased -> server already cleared cookie)
+  }
+
+  // 2. Record wheel_open + widget ready_ms
+  const readyMs = Math.round(performance.now() - mountStart)
+  sendPublicEvent('wheel_open', readyMs)
+})
+
+async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitResult> {
+  const idempotencyKey = getOrCreateIdempotencyKey()
+  const altchaPayload = await solveOptionalAltcha()
+
+  try {
+    const response = await $fetch<{
+      replayed: boolean
+      winningSectorId: string
+      landingOffsetRatio: number
+      entitlement: EntitlementViewDTO
+    }>(`/api/public/campaigns/${slug.value}/spin`, {
+      method: 'POST',
+      body: {
+        idempotencyKey,
+        phone: payload.phone,
+        name: payload.name,
+        messenger: payload.messenger,
+        email: payload.email,
+        visitType: payload.visitType,
+        pdnConsent: true,
+        marketingConsent: payload.marketingConsent,
+        companyWebsite: payload.companyWebsite,
+        altchaPayload,
+        attribution: captureAttribution(),
+      },
+    })
+
+    pixels.trackGoal('wheel_lead_submit')
+
+    return {
+      ok: true,
+      winningSectorId: response.winningSectorId,
+      landingOffsetRatio: response.landingOffsetRatio,
+      entitlement: response.entitlement,
+      replayed: response.replayed,
+    }
+  } catch (err: unknown) {
+    const fetchErr = err as {
+      data?: {
+        error?: boolean | { code?: string; message?: string }
+        statusMessage?: string
+        message?: string
+        data?: { error?: { code?: string; message?: string } }
+      }
+      statusCode?: number
+    }
+    const rawErrObj =
+      typeof fetchErr?.data?.error === 'object' && fetchErr.data.error !== null
+        ? fetchErr.data.error
+        : fetchErr?.data?.data?.error
+    const code = rawErrObj?.code || fetchErr?.data?.statusMessage || 'NETWORK_ERROR'
+    const message =
+      rawErrObj?.message ||
+      (fetchErr?.data?.message && fetchErr.data.message !== code ? fetchErr.data.message : '') ||
+      'Не удалось выполнить запрос. Пожалуйста, попробуйте ещё раз — повторная попытка безопасна.'
+
+    if (code === 'ALREADY_PARTICIPATED') {
+      return { ok: false, code, message, nextState: 'already-participated' }
+    }
+    if (code === 'CAMPAIGN_PAUSED') {
+      await refresh()
+      return { ok: false, code, message, nextState: 'paused' }
+    }
+    if (code === 'CAMPAIGN_ENDED') {
+      await refresh()
+      return { ok: false, code, message, nextState: 'ended' }
+    }
+    if (code === 'CAMPAIGN_NOT_STARTED') {
+      await refresh()
+      return { ok: false, code, message, nextState: 'prestart' }
+    }
+    if (code === 'CAMPAIGN_EXHAUSTED') {
+      await refresh()
+      return { ok: false, code, message, nextState: 'exhausted' }
+    }
+
+    return { ok: false, code, message }
+  }
+}
+
+onBeforeUnmount(() => {
+  embedResizeObserver?.disconnect()
+  window.removeEventListener('keydown', requestEmbedClose)
+})
+
+function handleSpinComplete(payload: {
+  sectorId: string
+  code: string
+  isTest: boolean
+  phone: string
+  entitlement?: EntitlementViewDTO
+}) {
+  wonSectorId.value = payload.sectorId
+  if (payload.entitlement) {
+    recoveredEntitlement.value = payload.entitlement
+  }
+  screenState.value = 'result'
+}
+
+function handleAcceptCookies() {
+  pixels.acceptAnalyticsCookies()
+  pixels.trackGoal('wheel_open')
+}
+</script>
+
+<template>
+  <div ref="campaignContent" class="flow-root">
+    <CampaignPage
+      v-if="viewModel"
+      :campaign="viewModel"
+      mode="standalone"
+      :embedded="isEmbed"
+      :screen-state="screenState"
+      :won-sector-id="wonSectorId"
+      :entitlement="recoveredEntitlement"
+      :show-cookie-bar="pixels.showCookieBanner.value"
+      :on-submit-spin="handleSubmitSpin"
+      @spin-start="sendPublicEvent('wheel_spin')"
+      @spin-complete="handleSpinComplete"
+      @state-change="(st) => (screenState = st)"
+      @accept-cookies="handleAcceptCookies"
+      @decline-cookies="pixels.declineAnalyticsCookies()"
+      @sqns-click="sendPublicEvent('sqns_booking_click')"
+    />
+    <div
+      v-else
+      data-surface="campaign"
+      class="flex min-h-dvh items-center justify-center bg-[#FAF7F2] px-4 text-center text-[#1F1D1A]"
+    >
+      <p class="text-sm text-[#59554C]">Загрузка акции Re’Me Clinic…</p>
+    </div>
+  </div>
+</template>

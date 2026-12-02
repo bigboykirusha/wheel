@@ -1,0 +1,354 @@
+/*
+ * Re'Me Clinic Wheel of Fortune — Unified 3-Tier Design Token System (Tailwind CSS v4 @theme inline)
+ *
+ * Tier 1: Primitives (Re'Me warm brandbook palette + operational neutral zinc + WCAG AA semantics)
+ * Tier 2: Surface semantics ([data-surface="admin"] and [data-surface="campaign"] w/ curated presets)
+ * Tier 3: Component, radius, elevation, typography, and motion scales
+ */
+
+:root {
+  /* =========================================================================
+   * TIER 1 — PRIMITIVE PALETTE TOKENS (Zero cold blue)
+   * ========================================================================= */
+  /* Re'Me Warm Mineral & Brandbook Primitives */
+  --reme-white: #ffffff;
+  --reme-porcelain: #faf9f6;
+  --reme-alabaster: #faf7f2;
+  --reme-stone-50: #f7f5f0;
+  --reme-stone-100: #f2ece0;
+  --reme-stone-200: #e5dec9;
+  --reme-stone-300: #ddd3ba;
+  --reme-stone-400: #c7beb0;
+  --reme-stone-500: #a39a8a;
+  --reme-stone-600: #6b6456;
+  --reme-stone-700: #59554c;
+  --reme-ink-900: #1f1d1a;
+  --reme-ink-800: #2b2823;
+  --reme-espresso: #362d24;
+  --reme-obsidian: #221d18;
+  --reme-obsidian-deep: #1b1713;
+
+  /* Re'Me Olive-Bronze & Curated Campaign Accents */
+  --reme-olive-400: #7b6f4b;
+  --reme-olive-600: #5a5037; /* 7.9:1 on #FFFFFF — primary WCAG AA+ action color */
+  --reme-olive-700: #473f2b;
+  --reme-champagne: #cfb87c;
+  --reme-fig: #5e4955;
+  --reme-fig-hover: #4c3b45;
+  --reme-sage: #435240;
+  --reme-sage-hover: #354233;
+  --reme-terracotta: #7a4735;
+  --reme-terracotta-hover: #64392a;
+
+  /* Operational Admin Zinc Neutrals (Linear / Stripe / Cal.com clarity) */
+  --zinc-50: #fafafa;
+  --zinc-100: #f4f4f5;
+  --zinc-150: #f1f1f3;
+  --zinc-200: #e4e4e7;
+  --zinc-300: #d4d4d8;
+  --zinc-400: #a1a1aa;
+  --zinc-500: #71717a;
+  --zinc-600: #52525b;
+  --zinc-800: #27272a;
+  --zinc-900: #18181b;
+
+  /* Semantic Status Primitives (WCAG AA Verified >= 4.5:1) */
+  --status-success-bg: #ecfdf3;
+  --status-success-border: #bbf7d0;
+  --status-success-ink: #166534;
+  --status-success-dot: #16a34a;
+
+  --status-warning-bg: #fffbeb;
+  --status-warning-border: #fde68a;
+  --status-warning-ink: #92400e;
+  --status-warning-dot: #d97706;
+
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #fecaca;
+  --status-danger-ink: #991b1b;
+  --status-danger-dot: #dc2626;
+
+  /* =========================================================================
+   * TIER 2 — DEFAULT SEMANTIC TOKENS
+   * ========================================================================= */
+  --surface-canvas: var(--reme-porcelain);
+  --surface-card: var(--reme-white);
+  --surface-elevated: var(--reme-stone-50);
+  --surface-subtle: var(--reme-stone-50);
+  --surface-ink: var(--reme-ink-900);
+  --surface-ink-secondary: var(--reme-stone-700);
+  --surface-ink-muted: var(--reme-stone-600);
+  --surface-accent: var(--reme-olive-600);
+  --surface-accent-hover: var(--reme-olive-700);
+  --surface-accent-ink: var(--reme-white);
+  --surface-border: #e5dfd3;
+  --surface-border-strong: #c7beb0;
+  --surface-control-border: var(--reme-stone-500);
+  --surface-focus: var(--reme-olive-600);
+
+  --surface-status-success: var(--status-success-ink);
+  --surface-status-success-bg: var(--status-success-bg);
+  --surface-status-success-border: var(--status-success-border);
+  --surface-status-warning: var(--status-warning-ink);
+  --surface-status-warning-bg: var(--status-warning-bg);
+  --surface-status-warning-border: var(--status-warning-border);
+  --surface-status-danger: var(--status-danger-ink);
+  --surface-status-danger-bg: var(--status-danger-bg);
+  --surface-status-danger-border: var(--status-danger-border);
+
+  /* =========================================================================
+   * TIER 3 — TYPOGRAPHY, RADII, ELEVATION & MOTION SCALES
+   * ========================================================================= */
+  --font-family-display: var(
+    --font-brand-override,
+    'Geologica Variable',
+    'Golos Text Variable',
+    system-ui,
+    sans-serif
+  );
+  --font-family-ui: 'Golos Text Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-family-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --radius-sm-token: 0.375rem; /* 6px */
+  --radius-control-token: 0.5rem; /* 8px */
+  --radius-card-token: 0.75rem; /* 12px */
+  --radius-xl-token: 1.25rem; /* 20px */
+
+  --shadow-control: 0 1px 2px rgba(24, 24, 27, 0.05);
+  --shadow-card: 0 1px 3px rgba(24, 24, 27, 0.04), 0 1px 2px rgba(24, 24, 27, 0.02);
+  --shadow-popover: 0 12px 32px -8px rgba(24, 24, 27, 0.16);
+  --shadow-certificate: 0 12px 32px -16px rgba(31, 29, 26, 0.16);
+
+  --duration-instant: 100ms;
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+  --duration-reveal: 320ms;
+  --ease-out-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ===========================================================================
+ * SURFACE A — CLINIC ADMINISTRATIVE & RECEPTION PORTAL (/admin/*)
+ * =========================================================================== */
+[data-surface='admin'] {
+  --surface-canvas: var(--zinc-50);
+  --surface-card: var(--reme-white);
+  --surface-elevated: var(--zinc-100);
+  --surface-subtle: var(--zinc-150);
+  --surface-ink: var(--zinc-900);
+  --surface-ink-secondary: var(--zinc-600);
+  --surface-ink-muted: var(--zinc-500);
+  --surface-accent: var(--reme-olive-600);
+  --surface-accent-hover: var(--reme-olive-700);
+  --surface-accent-ink: var(--reme-white);
+  --surface-border: var(--zinc-200);
+  --surface-border-strong: var(--zinc-300);
+  --surface-control-border: #8b8885;
+  --surface-focus: var(--reme-olive-600);
+  --radius-card-token: 0.75rem;
+  --radius-control-token: 0.5rem;
+}
+
+/* ===========================================================================
+ * SURFACE B — CUSTOMER CAMPAIGN (/c/:slug) WITH CURATED RE'ME PRESETS
+ * Unified Concept 1 Typography + Concept 2 Warmth + Concept 3 Hierarchy
+ * =========================================================================== */
+[data-surface='campaign'] {
+  /* Default: Architectural Re'Me (Brandbook Sans-Serif + Warm Stone Form Panel) */
+  --cmp-canvas: #ffffff;
+  --cmp-header-bg: #ffffff;
+  --cmp-header-border: #e5dfd3;
+  --cmp-stage-glow: none;
+  --cmp-panel-bg: #f7f5f0;
+  --cmp-panel-border: #e5dfd3;
+  --cmp-footer-bg: #faf9f6;
+  --cmp-footer-border: #e5dfd3;
+  --cmp-ink: #1f1d1a;
+  --cmp-ink-secondary: #59554c;
+  --cmp-ink-muted: #59554c;
+  --cmp-panel-ink: #1f1d1a;
+  --cmp-panel-ink-muted: #59554c;
+  --cmp-input-border: #8e8476;
+  --cmp-accent: #5a5037;
+  --cmp-accent-hover: #473f2b;
+  --cmp-accent-ink: #ffffff;
+  --cmp-badge-bg: #f4efe4;
+  --cmp-badge-ink: #2b2823;
+  --cmp-cert-face-bg: var(--reme-alabaster);
+  --cmp-cert-face-ink: #1f1d1a;
+  --cmp-cert-face-muted: #59554c;
+  --cmp-cert-face-border: #e2dacb;
+  --cmp-cert-stub-bg: #ffffff;
+  --cmp-cert-notch-bg: #f7f5f0;
+  --cmp-result-stage-bg: #f7f5f0;
+  --cmp-radius-cta: 12px;
+  --cmp-content-width: 73rem;
+  --cmp-gutter: clamp(1rem, 4cqw, 2rem);
+
+  --surface-canvas: var(--cmp-canvas);
+  --surface-card: var(--cmp-panel-bg);
+  --surface-elevated: #ede8dc;
+  --surface-ink: var(--cmp-panel-ink);
+  --surface-ink-secondary: var(--cmp-panel-ink-muted);
+  --surface-ink-muted: var(--cmp-panel-ink-muted);
+  --surface-accent: var(--cmp-accent);
+  --surface-accent-hover: var(--cmp-accent-hover);
+  --surface-accent-ink: var(--cmp-accent-ink);
+  --surface-border: var(--cmp-panel-border);
+  --surface-focus: var(--cmp-accent);
+}
+
+/* Preset 2: Warm Travertine Atelier (Seamless reme-clinic.ru companion) */
+[data-surface='campaign'][data-preset='warm-travertine'] {
+  --cmp-canvas: #faf7f2;
+  --cmp-header-bg: #faf7f2;
+  --cmp-header-border: #e6dec9;
+  --cmp-panel-bg: #f2ece0;
+  --cmp-panel-border: #e4dac8;
+  --cmp-footer-bg: #f4efe4;
+  --cmp-footer-border: #e6dec9;
+  --cmp-ink: #322920;
+  --cmp-ink-secondary: #5c5145;
+  --cmp-ink-muted: #5c5145;
+  --cmp-panel-ink: #322920;
+  --cmp-panel-ink-muted: #5c5145;
+  --cmp-input-border: #8d8271;
+  --cmp-accent: #5e5438;
+  --cmp-accent-hover: #4b432c;
+  --cmp-badge-bg: #eae2cf;
+  --cmp-badge-ink: #322920;
+  --cmp-cert-face-bg: #f6f0e5;
+  --cmp-cert-face-ink: #322920;
+  --cmp-cert-face-muted: #5c5145;
+  --cmp-cert-face-border: #e2d8c7;
+  --cmp-cert-stub-bg: #ffffff;
+  --cmp-cert-notch-bg: #faf7f2;
+  --cmp-result-stage-bg: #faf7f2;
+  --cmp-radius-cta: 9999px;
+}
+
+/* Preset 3: Nocturne Mineral Fig (Two-Act Dark Stage -> Crisp Alabaster Form & Obsidian Certificate) */
+[data-surface='campaign'][data-preset='mineral-fig'] {
+  --cmp-canvas: #241f1a;
+  --cmp-header-bg: #241f1a;
+  --cmp-header-border: #433c33;
+  --cmp-stage-glow: radial-gradient(
+    circle at 28% 42%,
+    rgba(207, 184, 124, 0.12) 0%,
+    #312b24 36%,
+    #211c17 100%
+  );
+  --cmp-panel-bg: #faf8f4;
+  --cmp-panel-border: #433c33;
+  --cmp-footer-bg: #1d1914;
+  --cmp-footer-border: #3d362d;
+  --cmp-ink: #f5efe4;
+  --cmp-ink-secondary: #cfc6b7;
+  --cmp-ink-muted: #c6bcac;
+  --cmp-panel-ink: #26211b;
+  --cmp-panel-ink-muted: #5c5347;
+  --cmp-input-border: #9e9484;
+  --cmp-accent: #5e4955;
+  --cmp-accent-hover: #4c3b45;
+  --cmp-badge-bg: #322920;
+  --cmp-badge-ink: #e8dfcf;
+  --surface-elevated: #332c25;
+  --cmp-cert-face-bg: var(--reme-obsidian-deep);
+  --cmp-cert-face-ink: #f5efe4;
+  --cmp-cert-face-muted: #c6bcac;
+  --cmp-cert-face-border: rgba(207, 184, 124, 0.36);
+  --cmp-cert-stub-bg: #faf8f4;
+  --cmp-cert-notch-bg: #241f1a;
+  --cmp-result-stage-bg: transparent;
+  --cmp-radius-cta: 12px;
+}
+
+/* Preset 4: Botanical Sage (Calm Care & Diagnostics) */
+[data-surface='campaign'][data-preset='botanical-sage'] {
+  --cmp-canvas: #fafaf7;
+  --cmp-header-bg: #ffffff;
+  --cmp-header-border: #e1e3dc;
+  --cmp-panel-bg: #f2f4ee;
+  --cmp-panel-border: #dce0d6;
+  --cmp-footer-bg: #f5f6f2;
+  --cmp-footer-border: #e1e3dc;
+  --cmp-ink: #1e241d;
+  --cmp-ink-secondary: #4c554a;
+  --cmp-ink-muted: #4c554a;
+  --cmp-panel-ink: #1e241d;
+  --cmp-panel-ink-muted: #4c554a;
+  --cmp-input-border: #828c7d;
+  --cmp-accent: #435240;
+  --cmp-accent-hover: #354233;
+  --cmp-badge-bg: #e7ebe2;
+  --cmp-badge-ink: #243022;
+  --cmp-cert-face-bg: #f1f4ec;
+  --cmp-cert-face-ink: #1e241d;
+  --cmp-cert-face-muted: #4c554a;
+  --cmp-cert-face-border: #dce0d6;
+  --cmp-cert-stub-bg: #ffffff;
+  --cmp-cert-notch-bg: #fafaf7;
+  --cmp-result-stage-bg: #fafaf7;
+  --cmp-radius-cta: 12px;
+}
+
+/* Preset 5: Warm Terracotta (Seasonal Gift Campaigns) */
+[data-surface='campaign'][data-preset='warm-terracotta'] {
+  --cmp-canvas: #fbf8f4;
+  --cmp-header-bg: #fbf8f4;
+  --cmp-header-border: #e9ded2;
+  --cmp-panel-bg: #f5ede4;
+  --cmp-panel-border: #e6d8c9;
+  --cmp-footer-bg: #f6efe7;
+  --cmp-footer-border: #e9ded2;
+  --cmp-ink: #2e221d;
+  --cmp-ink-secondary: #624e45;
+  --cmp-ink-muted: #624e45;
+  --cmp-panel-ink: #2e221d;
+  --cmp-panel-ink-muted: #624e45;
+  --cmp-input-border: #927e70;
+  --cmp-accent: #7a4735;
+  --cmp-accent-hover: #64392a;
+  --cmp-badge-bg: #efe2d5;
+  --cmp-badge-ink: #4a2a1f;
+  --cmp-cert-face-bg: #f9ede3;
+  --cmp-cert-face-ink: #2e221d;
+  --cmp-cert-face-muted: #624e45;
+  --cmp-cert-face-border: #e6d8c9;
+  --cmp-cert-stub-bg: #ffffff;
+  --cmp-cert-notch-bg: #fbf8f4;
+  --cmp-result-stage-bg: #fbf8f4;
+  --cmp-radius-cta: 9999px;
+}
+
+@theme inline {
+  --color-canvas: var(--surface-canvas);
+  --color-surface: var(--surface-card);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-ink: var(--surface-ink);
+  --color-ink-secondary: var(--surface-ink-secondary);
+  --color-ink-muted: var(--surface-ink-muted);
+  --color-accent: var(--surface-accent);
+  --color-accent-hover: var(--surface-accent-hover);
+  --color-accent-ink: var(--surface-accent-ink);
+  --color-border: var(--surface-border);
+  --color-border-strong: var(--surface-border-strong);
+  --color-control-border: var(--surface-control-border);
+  --color-focus: var(--surface-focus);
+  --color-status-success: var(--surface-status-success);
+  --color-status-success-bg: var(--surface-status-success-bg);
+  --color-status-success-border: var(--surface-status-success-border);
+  --color-status-warning: var(--surface-status-warning);
+  --color-status-warning-bg: var(--surface-status-warning-bg);
+  --color-status-warning-border: var(--surface-status-warning-border);
+  --color-status-danger: var(--surface-status-danger);
+  --color-status-danger-bg: var(--surface-status-danger-bg);
+  --color-status-danger-border: var(--surface-status-danger-border);
+  --font-display: var(--font-family-display);
+  --font-ui: var(--font-family-ui);
+  --font-mono: var(--font-family-mono);
+  --radius-sm: var(--radius-sm-token);
+  --radius-control: var(--radius-control-token);
+  --radius-card: var(--radius-card-token);
+  --radius-xl: var(--radius-xl-token);
+}

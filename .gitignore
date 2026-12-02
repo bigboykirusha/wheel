@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Nuxt build & cache
+.nuxt/
+.output/
+.nitro/
+.cache/
+dist/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local SQLite database & uploads
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Test artifacts
+coverage/
+playwright-report/
+test-results/
+tests/.tmp/
+
+# OS, Python & editor
+.DS_Store
+Thumbs.db
+*.log
+__pycache__/
+*.pyc

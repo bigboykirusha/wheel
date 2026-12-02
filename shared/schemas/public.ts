@@ -1,0 +1,160 @@
+import { z } from 'zod'
+import { CAMPAIGN_EVENT_TYPES } from '../constants/domain'
+
+export const publicSpinRequestSchema = z.object({
+  idempotencyKey: z.string().trim().min(16, 'Некорректный ключ идемпотентности').max(128),
+  phone: z.string().trim().min(6, 'Введите номер телефона').max(32),
+  name: z.string().trim().max(120).optional().default(''),
+  email: z.string().trim().max(160).optional().default(''),
+  messenger: z.string().trim().max(120).optional().default(''),
+  visitType: z.string().trim().max(120).optional().default(''),
+  pdnConsent: z.literal(true, {
+    error: 'Необходимо согласие на обработку персональных данных',
+  }),
+  marketingConsent: z.boolean().default(false),
+  /** Hidden honeypot input — must remain empty (ADR-008) */
+  companyWebsite: z.string().max(200).optional().default(''),
+  /** Optional ALTCHA PoW payload (when ALTCHA_ENABLED=true) */
+  altchaPayload: z.string().max(4096).optional(),
+  attribution: z
+    .object({
+      utmSource: z.string().trim().max(120).optional(),
+      utmMedium: z.string().trim().max(120).optional(),
+      utmCampaign: z.string().trim().max(120).optional(),
+      utmContent: z.string().trim().max(120).optional(),
+      utmTerm: z.string().trim().max(120).optional(),
+      yclid: z.string().trim().max(120).optional(),
+      rbClickid: z.string().trim().max(120).optional(),
+      ymUid: z.string().trim().max(120).optional(),
+      entryUrl: z.string().trim().max(500).optional(),
+      referrer: z.string().trim().max(500).optional(),
+      deviceType: z.enum(['mobile', 'tablet', 'desktop']).optional(),
+    })
+    .optional(),
+})
+export type PublicSpinRequest = z.infer<typeof publicSpinRequestSchema>
+
+export const publicEventRequestSchema = z.object({
+  eventType: z.enum(CAMPAIGN_EVENT_TYPES).refine((t) => t !== 'wheel_lead_submit', {
+    message: 'wheel_lead_submit is recorded exclusively server-side',
+  }),
+  sessionHash: z.string().trim().max(128).optional(),
+  deviceType: z.enum(['mobile', 'tablet', 'desktop']).optional(),
+  utmSource: z.string().trim().max(120).optional(),
+  utmCampaign: z.string().trim().max(120).optional(),
+  readyMs: z.number().int().min(0).max(60_000).optional(),
+})
+export type PublicEventRequest = z.infer<typeof publicEventRequestSchema>
+
+export interface PublicSectorDTO {
+  id: string
+  displayOrder: number
+  shortLabel: string
+  shortSublabel?: string
+  fullTitle: string
+  serviceLine: string
+  colorHex: string
+  iconPath: string | null
+  isDepleted: boolean
+  eligibleServices: string
+  minCheckRub: number | null
+}
+
+export interface EntitlementViewDTO {
+  id: string
+  opaqueLookupToken: string
+  sectorId: string
+  shortLabel: string
+  serviceLine: string
+  fullTitle: string
+  eligibleServices: string
+  minCheckRub: number | null
+  prizeType: 'FIXED_DISCOUNT' | 'PERCENT_DISCOUNT' | 'FREE_SERVICE_OR_GIFT'
+  code: string
+  codeMode: 'AUTO_GENERATED' | 'STATIC'
+  status: 'ISSUED' | 'REDEEMED' | 'EXPIRED' | 'VOIDED'
+  expiresAtMs: number
+  expiresAtMskLabel: string
+  originalExpiresAtMskLabel: string
+  redeemedAtMskLabel: string | null
+  resultHeadline: string
+  resultDescription: string
+  resultImagePath: string | null
+  sqnsBookingUrl: string
+  minAge: number
+  singleUse: boolean
+  nonStackable: boolean
+  transferability: 'PHONE_BOUND' | 'TRANSFERABLE'
+  isPhoneMasked?: string
+}
+
+export interface PublicCampaignDTO {
+  id: string
+  slug: string
+  name: string
+  status: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ENDED'
+  publicState: 'wheel' | 'prestart' | 'paused' | 'ended' | 'exhausted'
+  isGuaranteedPrize: boolean
+  startsAtMs: number | null
+  endsAtMs: number | null
+  startsAtLabel: string
+  endsAtLabel: string
+  countdownLabel: string
+  expiresDisplay: string
+  showCountdown: boolean
+  exhaustedSectorMode: 'MARK_DEPLETED' | 'AUTO_HIDE'
+  themePreset: string
+  appearance: {
+    rimStyle: 'architectural' | 'sculpted' | 'medallion'
+    eyebrow: string
+    headline: string
+    subtitle: string
+    ctaLabel: string
+    showLogo: boolean
+    showCelebration: boolean
+    accentColor: string
+    backgroundImagePath: string | null
+    logoImagePath: string | null
+    metaTitle: string
+    metaDescription: string
+  }
+  formFields: Array<{
+    id: string
+    key: 'phone' | 'name' | 'messenger' | 'email' | 'visit_type'
+    label: string
+    placeholder: string
+    type: 'tel' | 'text' | 'email' | 'select'
+    options?: string[]
+    enabled: boolean
+    required: boolean
+    locked?: boolean
+  }>
+  legal: {
+    pdnConsentUrl: string
+    privacyPolicyUrl: string
+    advertisingConsentUrl: string
+    rulesUrl: string
+    medicalDisclaimerText: string
+    organizerLegalLine: string
+    minAge: number
+    singleUse: boolean
+    nonStackable: boolean
+    transferability: 'PHONE_BOUND' | 'TRANSFERABLE'
+    rulesSummaryText: string
+  }
+  result: {
+    resultHeadline: string
+    resultDescription: string
+    sqnsBookingUrl: string
+    showResultQr: boolean
+    showSaveCertificate: boolean
+    customEndedHeadline: string
+    customEndedDescription: string
+  }
+  sectors: PublicSectorDTO[]
+  analytics: {
+    yandexMetricaId: string
+    vkPixelId: string
+  }
+  altchaEnabled: boolean
+}

@@ -1,0 +1,109 @@
+@import 'tailwindcss';
+@import './fonts.css';
+@import './tokens.css';
+
+@layer base {
+  html {
+    font-family: var(--font-family-ui);
+    color: var(--surface-ink);
+    background-color: var(--surface-canvas);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--surface-focus);
+    outline-offset: 2px;
+  }
+
+  /* Prevent iOS Safari input auto-zoom on mobile touch viewports (< 768px) */
+  @media (max-width: 767px) {
+    input,
+    select,
+    textarea {
+      font-size: max(1rem, 16px);
+    }
+  }
+}
+
+/* Signature Geologica architectural display setting (faithful to Re'Me sans-serif brandbook) */
+.reme-display {
+  font-family: var(--font-family-display);
+  font-variation-settings:
+    'wght' 380,
+    'CRSV' 0,
+    'SHRP' 0;
+}
+
+/* Purposeful brand reveal animations (compositor-only, disabled under prefers-reduced-motion) */
+@keyframes reme-sheen {
+  0% {
+    transform: translateX(-115%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(135%);
+    opacity: 0;
+  }
+}
+
+.animate-reme-sheen {
+  animation: reme-sheen 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes reme-confetti-drift {
+  0% {
+    transform: translateY(-6px) rotate(0deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(72px) rotate(135deg);
+    opacity: 0;
+  }
+}
+
+.animate-reme-confetti {
+  animation: reme-confetti-drift 1350ms cubic-bezier(0.16, 0.84, 0.24, 1) forwards;
+}
+
+@keyframes reme-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-reme-fade-up {
+  animation: reme-fade-up var(--duration-reveal) var(--ease-out-standard) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Clean print styles for Certificate & 156-FZ Consent Proof */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #18181b !important;
+  }
+}

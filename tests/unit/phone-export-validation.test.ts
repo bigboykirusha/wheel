@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildDefaultAppearance,
+  buildDefaultLegal,
+  buildDefaultResult,
+  buildStarterSectors,
+  defaultFormFields,
+  type CampaignEditorPayload,
+} from '../../shared/schemas/campaign'
+import { validateCampaignConfig } from '../../shared/domain/campaign-validation'
+import {
+  neutralizeSpreadsheetFormula,
+  serializeFormulaSafeCsv,
+} from '../../shared/domain/export-safety'
+import {
+  computeEntitlementExpiryMs,
+  formatMskDateRu,
+  formatMskDateTimeRu,
+  mskDateEndInclusiveMs,
+  parseRuOrIsoDateToYmd,
+} from '../../shared/domain/msk'
+import {
+  formatPhoneDisplay,
+  formatPhoneInputLive,
+  normalizePhoneToE164,
+} from '../../shared/domain/phone'
+import { buildSqnsBookingUrl } from '../../shared/domain/sqns'
+
+function buildValidCampaignPayload(): CampaignEditorPayload {
+  return {
+    name: 'BELLARTI Декабрь',
+    slug: 'bellarti-winter',
+    isGuaranteedPrize: true,
+    startsAtDate: '2026-12-01',
+    endsAtDate: '2026-12-31',
+    showCountdown: true,
+    exhaustedSectorMode: 'MARK_DEPLETED',
+    cooldownMode: 'INDEPENDENT',
+    cooldownDays: null,
+    validityMode: 'FIXED_DATE',
+    validityFixedDate: '2026-12-31',
+    validityRelativeDays: 14,
+    redemptionHardCutoffDate: null,
+    themePreset: 'brandbook-olive',
+    appearance: buildDefaultAppearance('brandbook-olive'),
+    form: { fields: defaultFormFields() },
+    legal: buildDefaultLegal(),
+    result: buildDefaultResult(),
+    sectors: buildStarterSectors('brandbook-olive'),
+  }
+}
+
+describe('Phone normalization (INV-4.1, AT-06)', () => {
+  it('normalizes pasted, formatted, 8-, 7-, +7-, and bare 10-digit RU numbers to canonical E.164', () => {
+    expect(normalizePhoneToE164('+79000000099')).toBe('+79000000099')
+    expect(normalizePhoneToE164('89000000099')).toBe('+79000000099')
+    expect(normalizePhoneToE164('8 (900) 000-00-99')).toBe('+79000000099')
+    expect(normalizePhoneToE164('9000000099')).toBe('+79000000099')
+    expect(normalizePhoneToE164('+7 (999) 123-45-67')).toBe('+79991234567')
+    expect(formatPhoneDisplay('+79991234567')).toBe('+7 (999) 123-45-67')
+    expect(formatPhoneInputLive('8 (900) 000-00-99')).toBe('+7 (900) 000-00-99')
+    expect(normalizePhoneToE164('12345')).toBeNull()
+  })
+
+  it('supports valid international E.164 fallback', () => {
+    expect(normalizePhoneToE164('+447911123456')).toBe('+447911123456')
+    expect(formatPhoneInputLive('+447911123456')).toBe('+447911123456')
+  })
+})
+
+describe('Spreadsheet formula neutralization & CSV safety (AC-RED-03)', () => {
+  it('neutralizes leading formula triggers and adds UTF-8 BOM', () => {
+    expect(neutralizeSpreadsheetFormula("=CMD|' /C calc'!A0")).toBe("'=CMD|' /C calc'!A0")
+    expect(neutralizeSpreadsheetFormula('+79991234567')).toBe("'+79991234567")
+    expect(neutralizeSpreadsheetFormula('-2+3')).toBe("'-2+3")
+    expect(neutralizeSpreadsheetFormula('@SUM(A1:A2)')).toBe("'@SUM(A1:A2)")
+    expect(neutralizeSpreadsheetFormula('\t=1+1')).toBe("'\t=1+1")
+    expect(neutralizeSpreadsheetFormula('Анна Соколова')).toBe('Анна Соколова')
+
+    const csv = serializeFormulaSafeCsv(
+      ['Имя', 'Телефон'],
+      [["=CMD|' /C calc'!A0", '+79991234567']]
+    )
+    expect(csv.startsWith('\uFEFF')).toBe(true)
+    expect(csv).toContain("'=CMD|' /C calc'!A0")
+    expect(csv).toContain("'+79991234567")
+  })
+})
+
+describe('MSK helpers & SQNS post-hash UTM preservation', () => {
+  it('parses RU/ISO dates and formats MSK inclusive timestamps cleanly', () => {
+    expect(parseRuOrIsoDateToYmd('14.12.2026')).toBe('2026-12-14')
+    expect(parseRuOrIsoDateToYmd('2026-12-14')).toBe('2026-12-14')
+    expect(parseRuOrIsoDateToYmd('31.02.2026')).toBeNull()
+
+    const endMs = mskDateEndInclusiveMs('2026-12-14')
+    expect(formatMskDateRu(endMs)).toBe('14.12.2026')
+    expect(formatMskDateTimeRu(endMs)).toBe('14.12.2026, 23:59 МСК')
+    expect(
+      computeEntitlementExpiryMs({
+        validityMode: 'FIXED_DATE',
+        validityFixedDate: '2026-12-14',
+      })
+    ).toBe(endMs)
+  })
+
+  it('preserves post-hash utm_source for SQNS deep links and rejects javascript: URLs', () => {
+    expect(
+      buildSqnsBookingUrl(
+        'https://app3.sqns.ru/booking/booking?orgid=15452#/combo/99',
+        'bellarti-winter'
+      )
+    ).toBe(
+      'https://app3.sqns.ru/booking/booking?orgid=15452#/combo/99?utm_source=wheel_bellarti-winter'
+    )
+
+    expect(buildSqnsBookingUrl('javascript:alert(1)', 'bellarti')).toContain('https://app3.sqns.ru')
+  })
+})
+
+describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.3)', () => {
+  it('passes on a valid ReMe starter campaign', () => {
+    const res = validateCampaignConfig(buildValidCampaignPayload())
+    expect(res.ready).toBe(true)
+    expect(res.issues).toHaveLength(0)
+  })
+
+  it('blocks zero-weight active sectors (AT-03) and missing unlimited fallback (AT-09)', () => {
+    const payload = buildValidCampaignPayload()
+    payload.sectors[0]!.weight = 0
+    for (const s of payload.sectors) s.stockCap = 10
+
+    const res = validateCampaignConfig(payload)
+    expect(res.ready).toBe(false)
+    expect(res.issues.some((i) => i.code === 'ZERO_WEIGHT_ACTIVE')).toBe(true)
+    expect(res.issues.some((i) => i.code === 'GUARANTEED_NEEDS_UNLIMITED')).toBe(true)
+  })
+
+  it('blocks TEST-* prefixes, reserved slugs, and deleting sectors with issuedCount > 0', () => {
+    const payload = buildValidCampaignPayload()
+    payload.slug = 'admin'
+    payload.sectors[0]!.codePrefix = 'TEST-'
+    payload.sectors[1]!.id = 'sec-kept'
+    payload.sectors[1]!.stockCap = 3
+
+    const existingMap = new Map([
+      ['sec-kept', { issuedCount: 5 }],
+      ['sec-removed', { issuedCount: 2 }],
+    ])
+
+    const res = validateCampaignConfig(payload, { existingSectorsById: existingMap })
+    expect(res.ready).toBe(false)
+    expect(res.issues.some((i) => i.code === 'RESERVED_SLUG')).toBe(true)
+    expect(res.issues.some((i) => i.code === 'FORBIDDEN_TEST_PREFIX')).toBe(true)
+    expect(res.issues.some((i) => i.code === 'STOCK_BELOW_ISSUED')).toBe(true)
+    expect(res.issues.some((i) => i.code === 'CANNOT_DELETE_ISSUED_SECTOR')).toBe(true)
+  })
+})

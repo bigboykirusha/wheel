@@ -1,0 +1,9 @@
+/*
+ * Consolidated self-hosted Cyrillic + Latin typography for Re'Me Clinic Wheel of Fortune.
+ * Zero external font CDN calls (152-FZ / privacy-by-design).
+ */
+@import '@fontsource-variable/geologica';
+@import '@fontsource-variable/golos-text';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-mono/600.css';

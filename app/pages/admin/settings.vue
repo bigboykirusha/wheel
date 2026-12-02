@@ -1,0 +1,1026 @@
+<script setup lang="ts">
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  KeyRound,
+  Plus,
+  Search,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+} from '@lucide/vue'
+import AdminShell from '~/components/admin/AdminShell.vue'
+import StaffMfaSettings from '~/components/admin/StaffMfaSettings.vue'
+import UiBadge from '~/components/ui/UiBadge.vue'
+import UiButton from '~/components/ui/UiButton.vue'
+import UiDialog from '~/components/ui/UiDialog.vue'
+import UiInput from '~/components/ui/UiInput.vue'
+import UiSelect from '~/components/ui/UiSelect.vue'
+import UiSwitch from '~/components/ui/UiSwitch.vue'
+import UiTabs from '~/components/ui/UiTabs.vue'
+import UiTextarea from '~/components/ui/UiTextarea.vue'
+import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
+import { useToast } from '~/composables/useToast'
+import type { StaffRole } from '~~/shared/constants/domain'
+import {
+  formatAuditActionRu,
+  formatAuditCategoryRu,
+  formatAuditEntityRu,
+} from '~~/shared/domain/audit-labels'
+
+interface ClinicSettingsDTO {
+  telegramEnabled: boolean
+  telegramChatIds: string[]
+  telegramIncludePii: boolean
+  telegramIncludeUtm: boolean
+  telegramBotConfigured: boolean
+  lastTelegramTestAtMsk: string | null
+  lastTelegramTestStatus: string
+  yandexMetricaId: string
+  vkPixelId: string
+  defaultSqnsBookingUrl: string
+  clinicIpAllowlist: string
+  dataRetentionDays: number
+}
+
+interface StaffItemDTO {
+  id: string
+  name: string
+  email: string
+  role: StaffRole
+  isActive: boolean
+  twoFactorEnabled: boolean
+  lastLoginMsk: string
+}
+
+interface AuditEntryDTO {
+  id: number
+  category: 'CONFIG' | 'ENTITLEMENT' | 'ACCESS' | 'AUTH'
+  action: string
+  actorName: string
+  actorRole: string
+  entityType: string
+  entityId: string
+  reason: string
+  timestampMsk: string
+}
+
+interface DsarPreviewDTO {
+  canonicalPhone: string
+  phoneFormatted: string
+  activeEntitlementCount: number
+  matches: Array<{
+    leadId: string
+    opaqueId: string
+    customerName: string
+    campaignName: string
+    code: string
+    status: string
+  }>
+}
+
+definePageMeta({
+  layout: false,
+  middleware: ['staff-auth'],
+})
+
+useSeoMeta({
+  title: 'Настройки клиники — Re’Me Clinic',
+})
+
+const toast = useToast()
+const { user: currentUser, adminOrigin } = useStaffAuth()
+const activeTab = ref<'integrations' | 'staff' | 'audit' | 'privacy'>('integrations')
+const securityAdvancedOpen = ref(false)
+
+const settingsTabs = [
+  { id: 'integrations', label: 'Уведомления и сайт' },
+  { id: 'staff', label: 'Сотрудники' },
+  { id: 'audit', label: 'Журнал действий' },
+  { id: 'privacy', label: 'Персональные данные' },
+]
+
+// 1. Clinic Settings
+const { data: settingsRes, refresh: refreshSettings } = await useFetch<{
+  settings: ClinicSettingsDTO
+}>('/api/admin/settings', {
+  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+})
+
+const form = reactive({
+  telegramEnabled: false,
+  chatIdsText: '',
+  telegramIncludePii: false,
+  telegramIncludeUtm: false,
+  yandexMetricaId: '',
+  vkPixelId: '',
+  defaultSqnsBookingUrl: '',
+  clinicIpAllowlist: '',
+  dataRetentionDays: 365,
+})
+
+const initialTelegramPii = ref(false)
+const piiConfirmDialogOpen = ref(false)
+const piiConfirmedInSession = ref(false)
+const savingSettings = ref(false)
+const testingTelegram = ref(false)
+const telegramTestOutput = ref<string | null>(null)
+
+watch(
+  () => settingsRes.value?.settings,
+  (s) => {
+    if (!s) return
+    form.telegramEnabled = s.telegramEnabled
+    form.chatIdsText = s.telegramChatIds.join('\n')
+    form.telegramIncludePii = s.telegramIncludePii
+    form.telegramIncludeUtm = s.telegramIncludeUtm
+    form.yandexMetricaId = s.yandexMetricaId
+    form.vkPixelId = s.vkPixelId
+    form.defaultSqnsBookingUrl = s.defaultSqnsBookingUrl
+    form.clinicIpAllowlist = s.clinicIpAllowlist
+    form.dataRetentionDays = s.dataRetentionDays
+    initialTelegramPii.value = s.telegramIncludePii
+    piiConfirmedInSession.value = s.telegramIncludePii
+  },
+  { immediate: true }
+)
+
+function onToggleTelegramPii(nextVal: boolean) {
+  if (nextVal && !initialTelegramPii.value && !piiConfirmedInSession.value) {
+    piiConfirmDialogOpen.value = true
+    return
+  }
+  form.telegramIncludePii = nextVal
+}
+
+function confirmEnableTelegramPii() {
+  piiConfirmedInSession.value = true
+  form.telegramIncludePii = true
+  piiConfirmDialogOpen.value = false
+}
+
+const telegramPreviewText = computed(() => {
+  const linkLine = `Карточка заявки: ${adminOrigin.value}/admin/leads/ld_a92c…`
+  if (form.telegramIncludePii) {
+    return [
+      'Новый сертификат Re’Me Clinic',
+      '',
+      'Кампания: BELLARTI «Белая коза»',
+      'Подарок: 5 000 ₽ — на биоревитализацию',
+      'Пациент: Анна С.',
+      'Телефон: +7 (926) 123-45-67',
+      ...(form.telegramIncludeUtm ? ['Источник: vk_ads / stories'] : []),
+      '',
+      linkLine,
+    ].join('\n')
+  }
+  return [
+    'Новый сертификат Re’Me Clinic',
+    '',
+    'Кампания: BELLARTI «Белая коза»',
+    'Подарок: 5 000 ₽ — на биоревитализацию',
+    ...(form.telegramIncludeUtm ? ['Источник: vk_ads / stories'] : []),
+    '',
+    linkLine,
+  ].join('\n')
+})
+
+async function saveSettings() {
+  if (savingSettings.value) return
+  savingSettings.value = true
+  try {
+    const chatIds = form.chatIdsText
+      .split(/[\n,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+
+    await $fetch('/api/admin/settings', {
+      method: 'PATCH',
+      body: {
+        telegramEnabled: form.telegramEnabled,
+        telegramChatIds: chatIds,
+        telegramIncludePii: form.telegramIncludePii,
+        telegramIncludePiiConfirmed: form.telegramIncludePii ? piiConfirmedInSession.value : false,
+        telegramIncludeUtm: form.telegramIncludeUtm,
+        yandexMetricaId: form.yandexMetricaId.trim(),
+        vkPixelId: form.vkPixelId.trim(),
+        defaultSqnsBookingUrl: form.defaultSqnsBookingUrl.trim(),
+        clinicIpAllowlist: form.clinicIpAllowlist.trim(),
+        dataRetentionDays: Number(form.dataRetentionDays) || 365,
+      },
+    })
+    toast.success('Настройки сохранены')
+    await refreshSettings()
+  } catch (err) {
+    toast.error('Не удалось сохранить настройки', extractApiErrorMessage(err))
+  } finally {
+    savingSettings.value = false
+  }
+}
+
+async function runTelegramTest() {
+  if (testingTelegram.value) return
+  testingTelegram.value = true
+  telegramTestOutput.value = null
+  try {
+    const res = await $fetch<{
+      ok: boolean
+      status: string
+      testedAtMsk: string
+      results: Array<{ chatId: string; ok: boolean; error: string | null }>
+    }>('/api/admin/settings/telegram-test', {
+      method: 'POST',
+    })
+    await refreshSettings()
+    if (res.ok) {
+      telegramTestOutput.value = `Доставлено (${res.testedAtMsk})`
+      toast.success('Тестовое сообщение отправлено в Telegram')
+    } else {
+      const firstErr = res.results.find((r) => !r.ok)?.error || 'Ошибка доставки'
+      telegramTestOutput.value = `Ошибка доставки: ${firstErr}`
+      toast.error('Проверка Telegram завершилась с ошибкой', firstErr)
+    }
+  } catch (err) {
+    const msg = extractApiErrorMessage(err)
+    telegramTestOutput.value = msg
+    toast.error('Проверка не выполнена', msg)
+  } finally {
+    testingTelegram.value = false
+  }
+}
+
+// 2. Staff Management + Optional Self-Service 2FA
+const { data: staffRes, refresh: refreshStaff } = await useFetch<{ staff: StaffItemDTO[] }>(
+  '/api/admin/staff',
+  {
+    headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+  }
+)
+const staffList = computed(() => staffRes.value?.staff ?? [])
+
+const createStaffOpen = ref(false)
+const newStaffName = ref('')
+const newStaffEmail = ref('')
+const newStaffRole = ref<StaffRole>('reception')
+const newStaffPassword = ref('')
+const staffBusy = ref(false)
+
+const resetPwdTarget = ref<StaffItemDTO | null>(null)
+const resetPwdValue = ref('')
+
+const roleOptions = [
+  { value: 'reception', label: 'Ресепшн — только проверка и погашение сертификатов' },
+  {
+    value: 'admin_marketer',
+    label: 'Администратор — полный доступ к акциям, заявкам и настройкам',
+  },
+]
+
+async function handleCreateStaff() {
+  if (staffBusy.value) return
+  staffBusy.value = true
+  try {
+    await $fetch('/api/admin/staff', {
+      method: 'POST',
+      body: {
+        name: newStaffName.value.trim(),
+        email: newStaffEmail.value.trim(),
+        role: newStaffRole.value,
+        password: newStaffPassword.value,
+      },
+    })
+    createStaffOpen.value = false
+    newStaffName.value = ''
+    newStaffEmail.value = ''
+    newStaffRole.value = 'reception'
+    newStaffPassword.value = ''
+    toast.success('Сотрудник добавлен')
+    await refreshStaff()
+  } catch (err) {
+    toast.error('Не удалось добавить сотрудника', extractApiErrorMessage(err))
+  } finally {
+    staffBusy.value = false
+  }
+}
+
+async function patchStaff(member: StaffItemDTO, body: Record<string, unknown>, successMsg: string) {
+  if (staffBusy.value) return
+  staffBusy.value = true
+  try {
+    await $fetch(`/api/admin/staff/${member.id}`, {
+      method: 'PATCH',
+      body,
+    })
+    toast.success(successMsg)
+    await refreshStaff()
+  } catch (err) {
+    toast.error('Операция не выполнена', extractApiErrorMessage(err))
+  } finally {
+    staffBusy.value = false
+  }
+}
+
+async function handleResetPassword() {
+  if (!resetPwdTarget.value || staffBusy.value) return
+  await patchStaff(
+    resetPwdTarget.value,
+    { newPassword: resetPwdValue.value },
+    'Пароль обновлён, активные сессии сотрудника завершены'
+  )
+  resetPwdTarget.value = null
+  resetPwdValue.value = ''
+}
+
+// 3. Audit Log
+const auditCategory = ref<'ALL' | 'CONFIG' | 'ENTITLEMENT' | 'ACCESS' | 'AUTH'>('ALL')
+const auditSearch = ref('')
+const auditCategoryTabs = [
+  { id: 'ALL', label: 'Все' },
+  { id: 'ENTITLEMENT', label: 'Сертификаты' },
+  { id: 'CONFIG', label: 'Акции и настройки' },
+  { id: 'AUTH', label: 'Вход и сотрудники' },
+  { id: 'ACCESS', label: 'Выгрузки и данные' },
+]
+
+const auditQuery = computed(() => ({
+  category: auditCategory.value !== 'ALL' ? auditCategory.value : undefined,
+  search: auditSearch.value.trim() || undefined,
+  limit: 80,
+}))
+
+const { data: auditRes, refresh: refreshAudit } = await useFetch<{ entries: AuditEntryDTO[] }>(
+  '/api/admin/audit-logs',
+  {
+    query: auditQuery,
+    headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+    watch: [auditQuery],
+  }
+)
+const auditEntries = computed(() => auditRes.value?.entries ?? [])
+
+// 4. Privacy & Erasure by Phone
+const dsarPhone = ref('')
+const dsarPreview = ref<DsarPreviewDTO | null>(null)
+const dsarLoading = ref(false)
+const dsarConfirmOpen = ref(false)
+const dsarErasing = ref(false)
+
+const retentionOptions = [
+  { value: '90', label: '90 дней' },
+  { value: '180', label: '180 дней' },
+  { value: '365', label: '365 дней (рекомендуется)' },
+  { value: '730', label: '730 дней (2 года)' },
+]
+
+const retentionSelectValue = computed({
+  get: () => String(form.dataRetentionDays),
+  set: (v: string) => {
+    form.dataRetentionDays = Number(v) || 365
+  },
+})
+
+function statusLabelRu(status: string): string {
+  switch (status) {
+    case 'ISSUED':
+      return 'Действует'
+    case 'REDEEMED':
+      return 'Погашен'
+    case 'EXPIRED':
+      return 'Истёк'
+    case 'VOIDED':
+      return 'Аннулирован'
+    default:
+      return status
+  }
+}
+
+async function previewDsarPhone() {
+  if (!dsarPhone.value.trim() || dsarLoading.value) return
+  dsarLoading.value = true
+  dsarPreview.value = null
+  try {
+    dsarPreview.value = await $fetch<DsarPreviewDTO>('/api/admin/privacy/erase-preview', {
+      method: 'POST',
+      body: { phone: dsarPhone.value.trim() },
+    })
+  } catch (err) {
+    toast.error('Ошибка поиска по номеру', extractApiErrorMessage(err))
+  } finally {
+    dsarLoading.value = false
+  }
+}
+
+async function confirmDsarErase() {
+  if (!dsarPreview.value || dsarErasing.value) return
+  dsarErasing.value = true
+  try {
+    const res = await $fetch<{
+      erasedLeads: number
+      voidedEntitlements: number
+      scrubbedDeliveries: number
+    }>('/api/admin/privacy/erase-by-phone', {
+      method: 'POST',
+      body: { phone: dsarPreview.value.canonicalPhone, confirmVoidActive: true },
+    })
+    dsarConfirmOpen.value = false
+    dsarPreview.value = null
+    dsarPhone.value = ''
+    toast.success(
+      'Персональные данные удалены',
+      `Заявок очищено: ${res.erasedLeads}, сертификатов аннулировано: ${res.voidedEntitlements}`
+    )
+    await refreshAudit()
+  } catch (err) {
+    toast.error('Не удалось удалить данные', extractApiErrorMessage(err))
+  } finally {
+    dsarErasing.value = false
+  }
+}
+</script>
+
+<template>
+  <AdminShell
+    active-section="settings"
+    page-title="Настройки клиники"
+    page-subtitle="Telegram-уведомления, сайт и онлайн-запись, сотрудники, журнал действий и персональные данные"
+  >
+    <UiTabs
+      v-model="activeTab"
+      :items="settingsTabs"
+      variant="underline"
+      aria-label="Разделы настроек"
+    />
+
+    <!-- TAB 1: TELEGRAM, ANALYTICS & TILDA -->
+    <section
+      v-if="activeTab === 'integrations'"
+      class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12"
+    >
+      <div class="space-y-5 lg:col-span-7">
+        <div class="rounded-card border border-border bg-surface p-5">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-ink">Уведомления в Telegram</h2>
+              <p class="mt-0.5 text-xs text-ink-secondary">
+                Оповещения о новых выданных подарках и остатках тиража в рабочий чат клиники.
+              </p>
+            </div>
+            <UiBadge
+              :tone="settingsRes?.settings.telegramBotConfigured ? 'success' : 'warning'"
+              size="sm"
+            >
+              {{
+                settingsRes?.settings.telegramBotConfigured
+                  ? 'Бот подключён'
+                  : 'Токен бота не задан'
+              }}
+            </UiBadge>
+          </div>
+
+          <div class="mt-4 space-y-4">
+            <UiSwitch
+              v-model="form.telegramEnabled"
+              label="Отправлять уведомления о новых сертификатах"
+              description="Даже если Telegram временно недоступен, пациент всё равно сразу получит свой подарок."
+            />
+
+            <UiTextarea
+              v-model="form.chatIdsText"
+              label="ID рабочих чатов или групп (по одному в строке)"
+              placeholder="-1001234567890"
+              :rows="2"
+              hint="Можно указать до 10 чатов клиники."
+            />
+
+            <UiSwitch
+              :model-value="form.telegramIncludePii"
+              label="Передавать имя и телефон пациента в сообщении (по умолчанию выключено)"
+              description="В безопасном режиме сообщение содержит только название подарка и ссылку на карточку заявки."
+              @update:model-value="onToggleTelegramPii"
+            />
+
+            <UiSwitch
+              v-model="form.telegramIncludeUtm"
+              label="Показывать источник перехода (рекламную метку)"
+            />
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <UiButton variant="primary" size="sm" :loading="savingSettings" @click="saveSettings">
+                Сохранить
+              </UiButton>
+              <UiButton
+                variant="secondary"
+                size="sm"
+                :loading="testingTelegram"
+                @click="runTelegramTest"
+              >
+                <Send class="h-3.5 w-3.5" />
+                <span>Проверить отправку</span>
+              </UiButton>
+            </div>
+
+            <div
+              v-if="telegramTestOutput || settingsRes?.settings.lastTelegramTestAtMsk"
+              class="rounded-control border border-border bg-canvas px-3 py-2 text-xs text-ink-secondary"
+            >
+              <p v-if="telegramTestOutput" class="font-medium text-ink">{{ telegramTestOutput }}</p>
+              <p v-if="settingsRes?.settings.lastTelegramTestAtMsk" class="tabular-nums">
+                Последняя проверка: {{ settingsRes.settings.lastTelegramTestAtMsk }} ({{
+                  settingsRes.settings.lastTelegramTestStatus === 'OK' ? 'успешно' : 'ошибка'
+                }})
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-card border border-border bg-surface p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-ink">Онлайн-запись SQNS, счётчики и Tilda</h2>
+              <p class="mt-0.5 text-xs text-ink-secondary">
+                Счётчики аналитики включаются на странице акции только после согласия посетителя на
+                cookie.
+              </p>
+            </div>
+            <NuxtLink
+              to="/admin/tilda-playground"
+              class="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-accent hover:underline"
+            >
+              <span>Макет интеграции с Tilda</span>
+              <ExternalLink class="h-3.5 w-3.5" />
+            </NuxtLink>
+          </div>
+
+          <div class="mt-4 space-y-3">
+            <UiInput
+              v-model="form.defaultSqnsBookingUrl"
+              label="Основная ссылка онлайн-записи SQNS"
+              placeholder="https://app3.sqns.ru/booking/booking?orgid=15452"
+              size="sm"
+            />
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <UiInput
+                v-model="form.yandexMetricaId"
+                label="Номер счётчика Яндекс.Метрики"
+                placeholder="94949330"
+                size="sm"
+              />
+              <UiInput
+                v-model="form.vkPixelId"
+                label="ID пикселя VK Рекламы"
+                placeholder="3386239"
+                size="sm"
+              />
+            </div>
+
+            <div class="border-t border-border pt-3">
+              <button
+                type="button"
+                class="flex min-h-8 w-full items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink"
+                :aria-expanded="securityAdvancedOpen"
+                @click="securityAdvancedOpen = !securityAdvancedOpen"
+              >
+                <span class="inline-flex items-center gap-1.5">
+                  <ChevronDown v-if="securityAdvancedOpen" class="h-3.5 w-3.5" />
+                  <ChevronRight v-else class="h-3.5 w-3.5" />
+                  Дополнительная сетевая защита (ограничение входа по IP)
+                </span>
+              </button>
+
+              <div v-if="securityAdvancedOpen" class="mt-3">
+                <UiTextarea
+                  v-model="form.clinicIpAllowlist"
+                  label="Разрешённые IP-адреса для входа сотрудников (необязательно)"
+                  placeholder="Оставьте пустым для входа из любой сети"
+                  :rows="2"
+                  hint="Указывайте только если у клиники фиксированный внешний IP-адрес."
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4">
+            <UiButton variant="primary" size="sm" :loading="savingSettings" @click="saveSettings">
+              Сохранить настройки
+            </UiButton>
+          </div>
+        </div>
+      </div>
+
+      <!-- Telegram Live Preview -->
+      <aside class="lg:col-span-5">
+        <div class="rounded-card border border-border bg-surface p-5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-ink">Пример сообщения в Telegram</h2>
+            <UiBadge :tone="form.telegramIncludePii ? 'warning' : 'success'" size="sm">
+              {{ form.telegramIncludePii ? 'С контактами' : 'Без личных данных' }}
+            </UiBadge>
+          </div>
+          <pre
+            class="mt-3 whitespace-pre-wrap rounded-control border border-border bg-canvas p-4 font-sans text-xs leading-relaxed text-ink"
+            >{{ telegramPreviewText }}</pre>
+          <p class="mt-3 text-[11.5px] leading-relaxed text-ink-secondary">
+            По ссылке из сообщения сотрудник сразу попадает в карточку заявки, где видны телефон для
+            звонка и кнопки работы с сертификатом.
+          </p>
+        </div>
+      </aside>
+    </section>
+
+    <!-- TAB 2: STAFF & OPTIONAL 2FA -->
+    <section v-else-if="activeTab === 'staff'" class="mt-6 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-ink">Сотрудники клиники</h2>
+          <p class="text-xs text-ink-secondary">
+            Вход в кабинет доступен только добавленным здесь сотрудникам по рабочей почте и паролю.
+          </p>
+        </div>
+        <UiButton variant="primary" size="sm" @click="createStaffOpen = true">
+          <UserPlus class="h-3.5 w-3.5" />
+          <span>Добавить сотрудника</span>
+        </UiButton>
+      </div>
+
+      <div class="overflow-hidden rounded-card border border-border bg-surface">
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-left">
+            <thead>
+              <tr class="border-b border-border bg-canvas text-xs font-medium text-ink-secondary">
+                <th class="py-2.5 pr-3 pl-5 font-medium">Сотрудник</th>
+                <th class="px-3 py-2.5 font-medium">Роль</th>
+                <th class="px-3 py-2.5 font-medium">Статус</th>
+                <th class="px-3 py-2.5 font-medium">Последний вход</th>
+                <th class="py-2.5 pr-5 pl-3 text-right font-medium">Действия</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-surface-subtle text-[13px]">
+              <tr v-for="m in staffList" :key="m.id">
+                <td class="py-3 pr-3 pl-5">
+                  <p class="font-medium text-ink">{{ m.name }}</p>
+                  <p class="text-xs text-ink-secondary">{{ m.email }}</p>
+                </td>
+                <td class="px-3 py-3 text-xs">
+                  <UiBadge :tone="m.role === 'admin_marketer' ? 'brand' : 'neutral'" size="sm">
+                    {{ m.role === 'admin_marketer' ? 'Администратор' : 'Ресепшн' }}
+                  </UiBadge>
+                </td>
+                <td class="px-3 py-3">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <UiBadge :tone="m.isActive ? 'success' : 'danger'" dot size="sm">
+                      {{ m.isActive ? 'Активен' : 'Отключён' }}
+                    </UiBadge>
+                    <UiBadge v-if="m.twoFactorEnabled" tone="neutral" size="sm">
+                      <ShieldCheck class="mr-0.5 h-3 w-3 text-status-success" />
+                      2FA вкл.
+                    </UiBadge>
+                  </div>
+                </td>
+                <td class="px-3 py-3 text-xs text-ink-secondary tabular-nums">
+                  {{ m.lastLoginMsk }}
+                </td>
+                <td class="py-3 pr-5 pl-3 text-right">
+                  <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                    <UiButton
+                      variant="secondary"
+                      size="sm"
+                      :disabled="staffBusy"
+                      @click="
+                        () => {
+                          resetPwdTarget = m
+                          resetPwdValue = ''
+                        }
+                      "
+                    >
+                      <KeyRound class="h-3 w-3" />
+                      <span>Сменить пароль</span>
+                    </UiButton>
+                    <UiButton
+                      v-if="m.twoFactorEnabled"
+                      variant="secondary"
+                      size="sm"
+                      :disabled="staffBusy"
+                      @click="
+                        patchStaff(m, { resetTwoFactor: true }, 'Двухфакторная защита сброшена')
+                      "
+                    >
+                      Сбросить 2FA
+                    </UiButton>
+                    <UiButton
+                      :variant="m.isActive ? 'danger' : 'secondary'"
+                      size="sm"
+                      :disabled="staffBusy"
+                      @click="
+                        patchStaff(
+                          m,
+                          { isActive: !m.isActive },
+                          m.isActive ? 'Доступ сотрудника отключён' : 'Доступ восстановлен'
+                        )
+                      "
+                    >
+                      {{ m.isActive ? 'Отключить' : 'Включить' }}
+                    </UiButton>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Optional Self-Service 2FA Card -->
+      <div class="rounded-card border border-border bg-surface p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-sm font-semibold text-ink">
+                Двухфакторная защита моей учётной записи (по желанию)
+              </h3>
+              <UiBadge :tone="currentUser?.twoFactorEnabled ? 'success' : 'neutral'" size="sm">
+                {{ currentUser?.twoFactorEnabled ? 'Включена' : 'Не включена' }}
+              </UiBadge>
+            </div>
+            <p class="mt-0.5 text-xs text-ink-secondary">
+              По умолчанию достаточно пароля. При желании вы можете дополнительно подключить вход по
+              одноразовому коду из приложения-аутентификатора.
+            </p>
+          </div>
+
+          <StaffMfaSettings @changed="refreshStaff" />
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: AUDIT LOG (HUMAN-READABLE RUSSIAN LABELS) -->
+    <section v-else-if="activeTab === 'audit'" class="mt-6 space-y-4">
+      <div class="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+        <UiTabs
+          v-model="auditCategory"
+          :items="auditCategoryTabs"
+          variant="segmented"
+          size="sm"
+          aria-label="Категория событий"
+        />
+        <div class="relative sm:w-64">
+          <Search
+            class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
+          />
+          <input
+            v-model="auditSearch"
+            type="search"
+            aria-label="Поиск по журналу действий"
+            placeholder="Сотрудник, причина…"
+            class="h-10 w-full rounded-control border border-border-strong bg-surface pr-3 pl-8 text-base text-ink placeholder:text-ink-muted focus:border-focus focus:ring-2 focus:ring-focus/15 focus:outline-none md:h-9 md:text-[13px]"
+          />
+        </div>
+      </div>
+
+      <div class="overflow-hidden rounded-card border border-border bg-surface">
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-left">
+            <thead>
+              <tr class="border-b border-border bg-canvas text-xs font-medium text-ink-secondary">
+                <th class="py-2.5 pr-3 pl-5 font-medium">Время (МСК)</th>
+                <th class="px-3 py-2.5 font-medium">Событие</th>
+                <th class="px-3 py-2.5 font-medium">Сотрудник</th>
+                <th class="px-3 py-2.5 font-medium">Раздел</th>
+                <th class="py-2.5 pr-5 pl-3 font-medium">Комментарий</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-surface-subtle text-xs">
+              <tr v-if="auditEntries.length === 0">
+                <td colspan="5" class="px-5 py-8 text-center text-ink-secondary">
+                  Записей по выбранному фильтру пока нет.
+                </td>
+              </tr>
+              <tr v-for="e in auditEntries" :key="e.id">
+                <td class="py-2.5 pr-3 pl-5 whitespace-nowrap text-ink-secondary tabular-nums">
+                  {{ e.timestampMsk }}
+                </td>
+                <td class="px-3 py-2.5">
+                  <UiBadge tone="neutral" size="sm">{{
+                    formatAuditCategoryRu(e.category)
+                  }}</UiBadge>
+                  <span class="ml-2 font-medium text-ink">{{ formatAuditActionRu(e.action) }}</span>
+                </td>
+                <td class="px-3 py-2.5 text-ink">{{ e.actorName }}</td>
+                <td class="px-3 py-2.5 text-ink-secondary">
+                  {{ formatAuditEntityRu(e.entityType) }}
+                </td>
+                <td class="py-2.5 pr-5 pl-3 text-ink-secondary">{{ e.reason || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PRIVACY & DATA ERASURE -->
+    <section v-else class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div class="rounded-card border border-border bg-surface p-5 lg:col-span-5">
+        <h2 class="text-sm font-semibold text-ink">Хранение контактных данных</h2>
+        <p class="mt-1 text-xs leading-relaxed text-ink-secondary">
+          Сервис хранит только контакты участников акций и выданные сертификаты — медицинские карты
+          и диагнозы здесь не ведутся.
+        </p>
+
+        <div class="mt-4 space-y-3">
+          <UiSelect
+            v-model="retentionSelectValue"
+            label="Срок хранения заявок"
+            :options="retentionOptions"
+          />
+          <UiButton variant="primary" size="sm" :loading="savingSettings" @click="saveSettings">
+            Сохранить срок хранения
+          </UiButton>
+        </div>
+      </div>
+
+      <div class="rounded-card border border-border bg-surface p-5 lg:col-span-7">
+        <h2 class="text-sm font-semibold text-ink">Удаление данных пациента по запросу</h2>
+        <p class="mt-1 text-xs leading-relaxed text-ink-secondary">
+          Если пациент обратился с просьбой удалить свои персональные данные, введите его номер
+          телефона. Вы увидите найденные заявки и сможете полностью очистить контакты.
+        </p>
+
+        <form class="mt-4 flex flex-col gap-2 sm:flex-row" @submit.prevent="previewDsarPhone">
+          <div class="flex-1">
+            <UiInput
+              v-model="dsarPhone"
+              type="tel"
+              placeholder="+7 (926) 123-45-67"
+              size="md"
+              aria-label="Телефон пациента для поиска записей"
+            />
+          </div>
+          <UiButton type="submit" variant="secondary" size="md" :loading="dsarLoading">
+            Найти записи
+          </UiButton>
+        </form>
+
+        <div
+          v-if="dsarPreview"
+          class="mt-4 rounded-control border border-border bg-canvas p-4 text-xs"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="font-semibold text-ink tabular-nums">
+              Номер: {{ dsarPreview.phoneFormatted }} — найдено заявок:
+              {{ dsarPreview.matches.length }}
+            </p>
+            <UiBadge v-if="dsarPreview.activeEntitlementCount > 0" tone="warning" size="sm">
+              Действующих сертификатов: {{ dsarPreview.activeEntitlementCount }}
+            </UiBadge>
+          </div>
+
+          <p v-if="dsarPreview.matches.length === 0" class="mt-2 text-ink-secondary">
+            Персональных данных по этому номеру не найдено.
+          </p>
+
+          <template v-else>
+            <ul class="mt-3 divide-y divide-surface-subtle">
+              <li
+                v-for="m in dsarPreview.matches"
+                :key="m.leadId"
+                class="flex items-center justify-between gap-2 py-1.5"
+              >
+                <span>
+                  <strong>{{ m.customerName }}</strong> · {{ m.campaignName }} ·
+                  <span class="font-mono">{{ m.code }}</span>
+                </span>
+                <UiBadge tone="neutral" size="sm">{{ statusLabelRu(m.status) }}</UiBadge>
+              </li>
+            </ul>
+
+            <div class="mt-4 flex justify-end">
+              <UiButton variant="danger" size="sm" @click="dsarConfirmOpen = true">
+                <Trash2 class="h-3.5 w-3.5" />
+                <span>Удалить данные по номеру</span>
+              </UiButton>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- Explicit Telegram PII Confirmation Modal -->
+    <UiDialog
+      v-model:open="piiConfirmDialogOpen"
+      title="Передавать имя и телефон пациента в Telegram?"
+      description="По умолчанию сообщения в Telegram не содержат телефона и имени пациента."
+      size="sm"
+    >
+      <div
+        class="rounded-control border border-status-warning-border bg-status-warning-bg p-3 text-xs text-ink"
+      >
+        <div class="flex items-start gap-2">
+          <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-status-warning" />
+          <span>
+            Включайте передачу контактов в Telegram только если доступ к чату есть исключительно у
+            уполномоченных сотрудников клиники Re’Me.
+          </span>
+        </div>
+      </div>
+      <template #footer>
+        <UiButton variant="secondary" size="sm" @click="piiConfirmDialogOpen = false">
+          Оставить безопасный режим
+        </UiButton>
+        <UiButton variant="primary" size="sm" @click="confirmEnableTelegramPii">
+          Включить передачу контактов
+        </UiButton>
+      </template>
+    </UiDialog>
+
+    <!-- Create Staff Dialog -->
+    <UiDialog v-model:open="createStaffOpen" title="Новый сотрудник клиники" size="sm">
+      <form class="space-y-3" @submit.prevent="handleCreateStaff">
+        <UiInput
+          v-model="newStaffName"
+          label="Имя и фамилия"
+          placeholder="Мария Иванова"
+          size="md"
+          required
+        />
+        <UiInput
+          v-model="newStaffEmail"
+          type="email"
+          label="Рабочая почта"
+          placeholder="maria@reme-clinic.ru"
+          size="md"
+          required
+        />
+        <UiSelect v-model="newStaffRole" label="Уровень доступа" :options="roleOptions" />
+        <UiInput
+          v-model="newStaffPassword"
+          type="password"
+          label="Пароль для входа"
+          hint="Не менее 12 символов."
+          size="md"
+          required
+        />
+      </form>
+      <template #footer>
+        <UiButton variant="secondary" size="sm" @click="createStaffOpen = false">Отмена</UiButton>
+        <UiButton variant="primary" size="sm" :loading="staffBusy" @click="handleCreateStaff">
+          <Plus class="h-3.5 w-3.5" />
+          <span>Добавить</span>
+        </UiButton>
+      </template>
+    </UiDialog>
+
+    <!-- Reset Staff Password Dialog -->
+    <UiDialog
+      :open="Boolean(resetPwdTarget)"
+      title="Сменить пароль сотрудника"
+      :description="resetPwdTarget ? `${resetPwdTarget.name} (${resetPwdTarget.email})` : ''"
+      size="sm"
+      @update:open="(v) => !v && (resetPwdTarget = null)"
+    >
+      <UiInput
+        v-model="resetPwdValue"
+        type="password"
+        label="Новый пароль"
+        hint="Не менее 12 символов. Открытые сессии сотрудника будут завершены."
+        size="md"
+      />
+      <template #footer>
+        <UiButton variant="secondary" size="sm" @click="resetPwdTarget = null">Отмена</UiButton>
+        <UiButton variant="primary" size="sm" :loading="staffBusy" @click="handleResetPassword">
+          Сохранить пароль
+        </UiButton>
+      </template>
+    </UiDialog>
+
+    <!-- Phone Erase Confirmation -->
+    <UiDialog
+      v-model:open="dsarConfirmOpen"
+      title="Удалить данные пациента?"
+      description="Действующие сертификаты по этому номеру будут аннулированы, а имя, телефон и тексты уведомлений удалены без возможности восстановления."
+      size="sm"
+    >
+      <div
+        v-if="dsarPreview"
+        class="rounded-control border border-status-danger-border bg-status-danger-bg p-3 text-xs text-status-danger"
+      >
+        <div class="flex items-start gap-2">
+          <ShieldAlert class="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Телефон <strong>{{ dsarPreview.phoneFormatted }}</strong> · заявок:
+            {{ dsarPreview.matches.length }} · действующих сертификатов к аннулированию:
+            {{ dsarPreview.activeEntitlementCount }}.
+          </span>
+        </div>
+      </div>
+      <template #footer>
+        <UiButton variant="secondary" size="sm" @click="dsarConfirmOpen = false">Отмена</UiButton>
+        <UiButton variant="danger" size="sm" :loading="dsarErasing" @click="confirmDsarErase">
+          Удалить безвозвратно
+        </UiButton>
+      </template>
+    </UiDialog>
+  </AdminShell>
+</template>

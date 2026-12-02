@@ -1,0 +1,34 @@
+import type { EntitlementEffectiveStatus, EntitlementStoredStatus } from '../constants/domain'
+
+/**
+ * Deterministic entitlement validity per INV-7.3 & A8:
+ * EXPIRED is computed at evaluation time from stored ISSUED + inclusive expiresAtMs.
+ */
+export function getEffectiveEntitlementStatus(
+  storedStatus: EntitlementStoredStatus,
+  expiresAtMs: number,
+  nowMs: number = Date.now()
+): EntitlementEffectiveStatus {
+  if (storedStatus === 'ISSUED' && nowMs > expiresAtMs) {
+    return 'EXPIRED'
+  }
+  return storedStatus
+}
+
+export function canRedeemEntitlement(
+  storedStatus: EntitlementStoredStatus,
+  expiresAtMs: number,
+  nowMs: number = Date.now()
+): boolean {
+  return getEffectiveEntitlementStatus(storedStatus, expiresAtMs, nowMs) === 'ISSUED'
+}
+
+/** A8: EXTEND and VOID are allowed strictly on unredeemed ISSUED (active or expired). */
+export function canExtendOrVoidEntitlement(storedStatus: EntitlementStoredStatus): boolean {
+  return storedStatus === 'ISSUED'
+}
+
+/** A8: UNREDEEM is allowed strictly on REDEEMED. */
+export function canUnredeemEntitlement(storedStatus: EntitlementStoredStatus): boolean {
+  return storedStatus === 'REDEEMED'
+}

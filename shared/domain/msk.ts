@@ -1,0 +1,188 @@
+import type { ValidityMode } from '../constants/domain'
+
+export const MSK_OFFSET_MS = 3 * 60 * 60 * 1000
+const DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/
+const RU_DATE_REGEX = /^(\d{2})\.(\d{2})\.(\d{4})$/
+
+function validateYmd(year: number, month: number, day: number, raw: string): void {
+  const utcMidnight = Date.UTC(year, month - 1, day, 0, 0, 0, 0)
+  const check = new Date(utcMidnight)
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    throw new Error(`Non-existent calendar date: ${raw}`)
+  }
+}
+
+/**
+ * Parses YYYY-MM-DD or DD.MM.YYYY into canonical YYYY-MM-DD, returning null if invalid.
+ */
+export function parseRuOrIsoDateToYmd(input: string | null | undefined): string | null {
+  if (!input) return null
+  const trimmed = input.trim()
+  const iso = DATE_ONLY_REGEX.exec(trimmed)
+  if (iso) {
+    const y = Number(iso[1])
+    const m = Number(iso[2])
+    const d = Number(iso[3])
+    try {
+      validateYmd(y, m, d, trimmed)
+      return trimmed
+    } catch {
+      return null
+    }
+  }
+  const ru = RU_DATE_REGEX.exec(trimmed)
+  if (ru) {
+    const d = Number(ru[1])
+    const m = Number(ru[2])
+    const y = Number(ru[3])
+    try {
+      validateYmd(y, m, d, trimmed)
+      return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+/**
+ * Converts YYYY-MM-DD in Europe/Moscow (UTC+3) into start-of-day UTC epoch ms (00:00:00.000+03:00).
+ */
+export function mskDateStartMs(dateYmd: string): number {
+  const match = DATE_ONLY_REGEX.exec(dateYmd)
+  if (!match) {
+    throw new Error(`Invalid MSK date format (expected YYYY-MM-DD): ${dateYmd}`)
+  }
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  validateYmd(year, month, day, dateYmd)
+  return Date.UTC(year, month - 1, day, 0, 0, 0, 0) - MSK_OFFSET_MS
+}
+
+/**
+ * Converts a YYYY-MM-DD calendar date in Europe/Moscow (UTC+3, no DST)
+ * into inclusive end-of-day UTC epoch milliseconds (23:59:59.999+03:00) per INV-7.1/INV-7.2.
+ */
+export function mskDateEndInclusiveMs(dateYmd: string): number {
+  const match = DATE_ONLY_REGEX.exec(dateYmd)
+  if (!match) {
+    throw new Error(`Invalid MSK date format (expected YYYY-MM-DD): ${dateYmd}`)
+  }
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  validateYmd(year, month, day, dateYmd)
+  // 23:59:59.999 in UTC+3 == 20:59:59.999 UTC of the same calendar day
+  return Date.UTC(year, month - 1, day, 23, 59, 59, 999) - MSK_OFFSET_MS
+}
+
+/**
+ * Formats a UTC epoch ms timestamp into YYYY-MM-DD in Europe/Moscow (UTC+3).
+ */
+export function formatMskDateYmd(epochMs: number): string {
+  const msk = new Date(epochMs + MSK_OFFSET_MS)
+  const y = msk.getUTCFullYear()
+  const m = String(msk.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(msk.getUTCDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+/**
+ * Formats a YYYY-MM-DD date string into DD.MM.YYYY.
+ */
+export function formatMskDateYmdToRu(dateYmd: string): string {
+  const match = DATE_ONLY_REGEX.exec(dateYmd)
+  if (!match) return dateYmd
+  return `${match[3]}.${match[2]}.${match[1]}`
+}
+
+/**
+ * Formats a UTC epoch ms timestamp into DD.MM.YYYY in Europe/Moscow (UTC+3).
+ */
+export function formatMskDateRu(epochMs: number): string {
+  const msk = new Date(epochMs + MSK_OFFSET_MS)
+  const y = msk.getUTCFullYear()
+  const m = String(msk.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(msk.getUTCDate()).padStart(2, '0')
+  return `${d}.${m}.${y}`
+}
+
+/**
+ * Formats a UTC epoch ms timestamp into "DD.MM.YYYY, HH:mm МСК".
+ */
+export function formatMskDateTimeRu(epochMs: number): string {
+  const msk = new Date(epochMs + MSK_OFFSET_MS)
+  const y = msk.getUTCFullYear()
+  const m = String(msk.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(msk.getUTCDate()).padStart(2, '0')
+  const hh = String(msk.getUTCHours()).padStart(2, '0')
+  const mm = String(msk.getUTCMinutes()).padStart(2, '0')
+  return `${d}.${m}.${y}, ${hh}:${mm} МСК`
+}
+
+/**
+ * Computes RELATIVE_DAYS inclusive expiry (winDateMsk + relativeDays ending 23:59:59.999 MSK),
+ * optionally capped by a hard redemption cutoff date (INV-7.2).
+ */
+export function computeRelativeMskExpiryMs(
+  winEpochMs: number,
+  relativeDays: number,
+  hardCutoffDateYmd?: string | null
+): number {
+  if (!Number.isInteger(relativeDays) || relativeDays < 0) {
+    throw new Error(`relativeDays must be a non-negative integer, got: ${relativeDays}`)
+  }
+  const winDateYmd = formatMskDateYmd(winEpochMs)
+  const baseEnd = mskDateEndInclusiveMs(winDateYmd)
+  const relativeEnd = baseEnd + relativeDays * 24 * 60 * 60 * 1000
+  if (hardCutoffDateYmd) {
+    return Math.min(relativeEnd, mskDateEndInclusiveMs(hardCutoffDateYmd))
+  }
+  return relativeEnd
+}
+
+/**
+ * Computes authoritative entitlement expires_at_ms per INV-7.2.
+ */
+export function computeEntitlementExpiryMs(params: {
+  validityMode: ValidityMode
+  validityFixedDate?: string | null
+  validityRelativeDays?: number | null
+  redemptionHardCutoffDate?: string | null
+  winEpochMs?: number
+}): number {
+  const winEpochMs = params.winEpochMs ?? Date.now()
+  if (params.validityMode === 'FIXED_DATE' && params.validityFixedDate) {
+    return mskDateEndInclusiveMs(params.validityFixedDate)
+  }
+  const days = Math.max(0, Math.trunc(params.validityRelativeDays ?? 14))
+  return computeRelativeMskExpiryMs(winEpochMs, days, params.redemptionHardCutoffDate)
+}
+
+/**
+ * Builds a concise Russian countdown badge label relative to Europe/Moscow.
+ */
+export function formatCampaignCountdownMsk(
+  endsAtMs: number | null | undefined,
+  nowMs: number = Date.now()
+): string {
+  if (!endsAtMs) return 'Ограниченное время'
+  const diffMs = endsAtMs - nowMs
+  if (diffMs <= 0) return 'Завершается'
+  const totalMinutes = Math.floor(diffMs / 60_000)
+  const days = Math.floor(totalMinutes / (60 * 24))
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60)
+  const minutes = totalMinutes % 60
+  if (days >= 1) {
+    return `${days} дн. ${hours} ч · до ${formatMskDateRu(endsAtMs).slice(0, 5)} МСК`
+  }
+  if (hours >= 1) {
+    return `${hours} ч ${minutes} мин`
+  }
+  return `${Math.max(1, minutes)} мин`
+}

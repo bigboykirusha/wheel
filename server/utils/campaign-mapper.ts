@@ -1,0 +1,505 @@
+import type { SqliteClient } from '../db/client'
+import type {
+  CampaignStatus,
+  CodeMode,
+  CooldownMode,
+  ExhaustedSectorMode,
+  PrizeType,
+  ValidityMode,
+} from '../../shared/constants/domain'
+import { CURATED_PRESETS, type PresetId } from '../../shared/constants/presets'
+import { getEffectiveEntitlementStatus } from '../../shared/domain/entitlement-state'
+import {
+  formatCampaignCountdownMsk,
+  formatMskDateRu,
+  formatMskDateTimeRu,
+  formatMskDateYmd,
+  formatMskDateYmdToRu,
+} from '../../shared/domain/msk'
+import { buildSqnsBookingUrl } from '../../shared/domain/sqns'
+import { isSectorDepleted, resolveVisibleWheelSectors } from '../../shared/domain/wheel'
+import {
+  appearanceConfigSchema,
+  buildDefaultAppearance,
+  buildDefaultLegal,
+  buildDefaultResult,
+  defaultFormFields,
+  formConfigSchema,
+  legalConfigSchema,
+  offerRulesSchema,
+  prizePayloadSchema,
+  resultConfigSchema,
+  resultOverrideSchema,
+  type AppearanceConfig,
+  type CampaignEditorPayload,
+  type FormConfig,
+  type LegalConfig,
+  type OfferRules,
+  type PrizePayload,
+  type ResultConfig,
+  type ResultOverride,
+  type SectorEditorInput,
+} from '../../shared/schemas/campaign'
+import type {
+  EntitlementViewDTO,
+  PublicCampaignDTO,
+  PublicSectorDTO,
+} from '../../shared/schemas/public'
+
+export interface DbCampaignRow {
+  id: string
+  slug: string
+  name: string
+  status: CampaignStatus
+  is_archived: number
+  is_guaranteed_prize: number
+  starts_at_ms: number | null
+  ends_at_ms: number | null
+  show_countdown: number
+  exhausted_sector_mode: ExhaustedSectorMode
+  exhausted_alerted: number
+  cooldown_mode: CooldownMode
+  cooldown_days: number | null
+  validity_mode: ValidityMode
+  validity_fixed_date: string | null
+  validity_relative_days: number | null
+  redemption_hard_cutoff_date: string | null
+  theme_preset: string
+  appearance_config_json: string
+  form_config_json: string
+  legal_config_json: string
+  result_config_json: string
+  pending_draft_json: string | null
+  telegram_override_json: string | null
+  published_at_ms: number | null
+  created_by_user_id: string | null
+  created_at_ms: number
+  updated_at_ms: number
+}
+
+export interface DbSectorRow {
+  id: string
+  campaign_id: string
+  display_order: number
+  status: 'ACTIVE' | 'ARCHIVED'
+  short_label: string
+  full_title: string
+  color_hex: string
+  icon_path: string | null
+  prize_type: PrizeType
+  prize_payload_json: string
+  offer_rules_json: string
+  weight: number
+  stock_cap: number | null
+  issued_count: number
+  code_mode: CodeMode
+  code_prefix: string
+  static_code: string | null
+  low_stock_threshold: number
+  low_stock_alerted: number
+  depleted_alerted: number
+  result_override_json: string | null
+  created_at_ms: number
+  updated_at_ms: number
+}
+
+export interface DbClinicSettingsRow {
+  id: number
+  telegram_enabled: number
+  telegram_chat_ids_json: string
+  telegram_include_pii: number
+  telegram_include_utm: number
+  last_telegram_test_at_ms: number | null
+  last_telegram_test_status: string | null
+  yandex_metrica_id: string
+  vk_pixel_id: string
+  default_sqns_booking_url: string
+  clinic_ip_allowlist: string
+  data_retention_days: number
+  updated_at_ms: number
+}
+
+export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+export function normalizePresetId(raw: string | null | undefined): PresetId {
+  if (raw && CURATED_PRESETS.some((p) => p.id === raw)) {
+    return raw as PresetId
+  }
+  return 'brandbook-olive'
+}
+
+export function parseCampaignConfigs(row: DbCampaignRow): {
+  presetId: PresetId
+  appearance: AppearanceConfig
+  form: FormConfig
+  legal: LegalConfig
+  result: ResultConfig
+} {
+  const presetId = normalizePresetId(row.theme_preset)
+  const rawAppearance = safeJsonParse<Record<string, unknown>>(row.appearance_config_json, {})
+  const appearance = appearanceConfigSchema.safeParse({
+    ...buildDefaultAppearance(presetId),
+    ...rawAppearance,
+  })
+  const rawForm = safeJsonParse<{ fields?: unknown[] }>(row.form_config_json, {})
+  const form = formConfigSchema.safeParse({
+    fields:
+      Array.isArray(rawForm.fields) && rawForm.fields.length > 0
+        ? rawForm.fields
+        : defaultFormFields(),
+  })
+  const rawLegal = safeJsonParse<Record<string, unknown>>(row.legal_config_json, {})
+  const legal = legalConfigSchema.safeParse({ ...buildDefaultLegal(), ...rawLegal })
+  const rawResult = safeJsonParse<Record<string, unknown>>(row.result_config_json, {})
+  const result = resultConfigSchema.safeParse({ ...buildDefaultResult(), ...rawResult })
+
+  return {
+    presetId,
+    appearance: appearance.success ? appearance.data : buildDefaultAppearance(presetId),
+    form: form.success ? form.data : { fields: defaultFormFields() },
+    legal: legal.success ? legal.data : buildDefaultLegal(),
+    result: result.success ? result.data : buildDefaultResult(),
+  }
+}
+
+export function parseSectorConfigs(row: DbSectorRow): {
+  payload: PrizePayload
+  rules: OfferRules
+  override: ResultOverride
+} {
+  const payloadRes = prizePayloadSchema.safeParse(safeJsonParse(row.prize_payload_json, {}))
+  const rulesRes = offerRulesSchema.safeParse(safeJsonParse(row.offer_rules_json, {}))
+  const overrideRes = resultOverrideSchema.safeParse(safeJsonParse(row.result_override_json, {}))
+  return {
+    payload: payloadRes.success ? payloadRes.data : {},
+    rules: rulesRes.success
+      ? rulesRes.data
+      : {
+          eligibleServicesText: 'Процедуры клиники Re’Me',
+          minCheckRub: null,
+          stackableWithOtherPromos: false,
+          stackableWithLoyaltyBonuses: false,
+        },
+    override: overrideRes.success ? overrideRes.data : {},
+  }
+}
+
+export function formatValidityDisplay(row: DbCampaignRow): string {
+  if (row.validity_mode === 'FIXED_DATE' && row.validity_fixed_date) {
+    return `до ${formatMskDateYmdToRu(row.validity_fixed_date)} 23:59 МСК`
+  }
+  const days = row.validity_relative_days ?? 14
+  if (row.redemption_hard_cutoff_date) {
+    return `${days} дн. (не позднее ${formatMskDateYmdToRu(row.redemption_hard_cutoff_date)} МСК)`
+  }
+  return `${days} дней с даты получения (до 23:59 МСК)`
+}
+
+export function sectorRowToEditorInput(row: DbSectorRow): SectorEditorInput {
+  const { payload, rules, override } = parseSectorConfigs(row)
+  let prizeValue: string
+  if (row.prize_type === 'FIXED_DISCOUNT') {
+    prizeValue = String(payload.amountRub ?? 0)
+  } else if (row.prize_type === 'PERCENT_DISCOUNT') {
+    prizeValue = String(payload.percent ?? 10)
+  } else {
+    prizeValue = payload.giftName || row.full_title
+  }
+
+  return {
+    id: row.id,
+    displayOrder: row.display_order,
+    status: row.status,
+    shortLabel: row.short_label,
+    shortSublabel: payload.shortSublabel ?? '',
+    fullTitle: row.full_title,
+    serviceLine: payload.serviceLine || row.full_title,
+    colorHex: row.color_hex,
+    iconPath: row.icon_path ?? null,
+    prizeType: row.prize_type,
+    prizeValue,
+    minCheckRub: rules.minCheckRub ?? null,
+    maxDiscountRub: payload.maxDiscountRub ?? null,
+    eligibleServices: rules.eligibleServicesText || 'Процедуры клиники Re’Me',
+    weight: row.weight,
+    stockCap: row.stock_cap,
+    issuedCount: row.issued_count,
+    codeMode: row.code_mode,
+    codePrefix: row.code_prefix,
+    staticCode: row.static_code ?? null,
+    lowStockThreshold: row.low_stock_threshold,
+    resultHeadlineOverride: override.headline ?? '',
+    resultDescriptionOverride: override.description ?? '',
+    sqnsUrlOverride: override.sqnsUrl ?? '',
+    resultImagePath: override.imagePath ?? null,
+  }
+}
+
+export function campaignRowToEditorPayload(
+  row: DbCampaignRow,
+  sectorRows: DbSectorRow[]
+): CampaignEditorPayload {
+  const { presetId, appearance, form, legal, result } = parseCampaignConfigs(row)
+  return {
+    name: row.name,
+    slug: row.slug,
+    isGuaranteedPrize: Boolean(row.is_guaranteed_prize),
+    startsAtDate: row.starts_at_ms ? formatMskDateYmd(row.starts_at_ms) : null,
+    endsAtDate: row.ends_at_ms ? formatMskDateYmd(row.ends_at_ms) : null,
+    showCountdown: Boolean(row.show_countdown),
+    exhaustedSectorMode: row.exhausted_sector_mode,
+    cooldownMode: row.cooldown_mode,
+    cooldownDays: row.cooldown_days,
+    validityMode: row.validity_mode,
+    validityFixedDate: row.validity_fixed_date,
+    validityRelativeDays: row.validity_relative_days ?? 14,
+    redemptionHardCutoffDate: row.redemption_hard_cutoff_date,
+    themePreset: presetId,
+    appearance,
+    form,
+    legal,
+    result,
+    sectors: sectorRows
+      .slice()
+      .sort((a, b) => a.display_order - b.display_order)
+      .map(sectorRowToEditorInput),
+  }
+}
+
+/**
+ * Builds strict non-PII, zero-odds, zero-stock PublicCampaignDTO (INV-1.2, AT-01, AT-10).
+ */
+export function buildPublicCampaignDTO(
+  campaign: DbCampaignRow,
+  sectorRows: DbSectorRow[],
+  settings: DbClinicSettingsRow,
+  nowMs: number = Date.now(),
+  altchaEnabled = false
+): PublicCampaignDTO {
+  const { presetId, appearance, form, legal, result } = parseCampaignConfigs(campaign)
+
+  // Map DB sectors to WheelSectorInput ONLY in server memory for visibility resolution
+  const activeSectorRows = sectorRows
+    .filter((s) => s.status === 'ACTIVE')
+    .sort((a, b) => a.display_order - b.display_order)
+
+  const eligibleRows = activeSectorRows.filter(
+    (s) => s.weight >= 1 && (s.stock_cap === null || s.issued_count < s.stock_cap)
+  )
+
+  const visibleResolved = resolveVisibleWheelSectors(
+    activeSectorRows.map((s) => ({
+      id: s.id,
+      shortLabel: s.short_label,
+      colorHex: s.color_hex,
+      weight: s.weight,
+      stockCap: s.stock_cap,
+      issuedCount: s.issued_count,
+      status: s.status,
+    })),
+    campaign.exhausted_sector_mode
+  )
+
+  const rowById = new Map(activeSectorRows.map((r) => [r.id, r]))
+
+  // Strict allowlist — NEVER emit weight, stockCap, issuedCount, remainingStock, staticCode, or codePrefix!
+  const publicSectors: PublicSectorDTO[] = visibleResolved.map((vis, idx) => {
+    const raw = rowById.get(vis.id)!
+    const { payload, rules } = parseSectorConfigs(raw)
+    return {
+      id: raw.id,
+      displayOrder: idx,
+      shortLabel: raw.short_label,
+      shortSublabel: payload.shortSublabel || undefined,
+      fullTitle: raw.full_title,
+      serviceLine: payload.serviceLine || raw.full_title,
+      colorHex: raw.color_hex,
+      iconPath: raw.icon_path ?? null,
+      isDepleted: isSectorDepleted({ stockCap: raw.stock_cap, issuedCount: raw.issued_count }),
+      eligibleServices: rules.eligibleServicesText || 'Процедуры клиники Re’Me',
+      minCheckRub: rules.minCheckRub ?? null,
+    }
+  })
+
+  let publicState: PublicCampaignDTO['publicState'] = 'wheel'
+  if (campaign.status === 'PAUSED') {
+    publicState = 'paused'
+  } else if (campaign.status === 'ENDED' || campaign.status === 'DRAFT') {
+    publicState = 'ended'
+  } else if (campaign.starts_at_ms !== null && nowMs < campaign.starts_at_ms) {
+    publicState = 'prestart'
+  } else if (campaign.ends_at_ms !== null && nowMs > campaign.ends_at_ms) {
+    publicState = 'ended'
+  } else if (eligibleRows.length === 0) {
+    publicState = 'exhausted'
+  }
+
+  const effectiveSqns = buildSqnsBookingUrl(
+    result.sqnsBookingUrl || settings.default_sqns_booking_url,
+    campaign.slug
+  )
+
+  return {
+    id: campaign.id,
+    slug: campaign.slug,
+    name: campaign.name,
+    status: campaign.status,
+    publicState,
+    isGuaranteedPrize: Boolean(campaign.is_guaranteed_prize),
+    startsAtMs: campaign.starts_at_ms,
+    endsAtMs: campaign.ends_at_ms,
+    startsAtLabel: campaign.starts_at_ms ? formatMskDateRu(campaign.starts_at_ms) : 'Открыта',
+    endsAtLabel: campaign.ends_at_ms ? formatMskDateRu(campaign.ends_at_ms) : 'Бессрочно',
+    countdownLabel: formatCampaignCountdownMsk(campaign.ends_at_ms, nowMs),
+    expiresDisplay: formatValidityDisplay(campaign),
+    showCountdown: Boolean(campaign.show_countdown && campaign.ends_at_ms),
+    exhaustedSectorMode: campaign.exhausted_sector_mode,
+    themePreset: presetId,
+    appearance: {
+      rimStyle: appearance.rimStyle,
+      eyebrow: appearance.eyebrow,
+      headline: appearance.headline,
+      subtitle: appearance.subtitle,
+      ctaLabel: appearance.ctaLabel,
+      showLogo: appearance.showLogo,
+      showCelebration: appearance.showCelebration,
+      accentColor: appearance.accentColor,
+      backgroundImagePath: appearance.backgroundImagePath ?? null,
+      logoImagePath: appearance.logoImagePath ?? null,
+      metaTitle: appearance.metaTitle || `${campaign.name} — Re’Me Clinic`,
+      metaDescription: appearance.metaDescription,
+    },
+    formFields: form.fields,
+    legal: {
+      pdnConsentUrl: legal.pdnConsentUrl,
+      privacyPolicyUrl: legal.privacyPolicyUrl,
+      advertisingConsentUrl: legal.advertisingConsentUrl,
+      rulesUrl: legal.rulesUrl || '',
+      medicalDisclaimerText: legal.medicalDisclaimerText,
+      organizerLegalLine: legal.organizerLegalLine,
+      minAge: legal.minAge,
+      singleUse: legal.singleUse,
+      nonStackable: legal.nonStackable,
+      transferability: legal.transferability,
+      rulesSummaryText: legal.rulesSummaryText || '',
+    },
+    result: {
+      resultHeadline: result.resultHeadline,
+      resultDescription: result.resultDescription,
+      sqnsBookingUrl: effectiveSqns,
+      showResultQr: result.showResultQr,
+      showSaveCertificate: result.showSaveCertificate,
+      customEndedHeadline: result.customEndedHeadline || '',
+      customEndedDescription: result.customEndedDescription || '',
+    },
+    sectors: publicSectors,
+    analytics: {
+      yandexMetricaId: settings.yandex_metrica_id || '',
+      vkPixelId: settings.vk_pixel_id || '',
+    },
+    altchaEnabled,
+  }
+}
+
+export interface FrozenTermsSnapshot {
+  sectorId: string
+  shortLabel: string
+  serviceLine: string
+  fullTitle: string
+  prizeType: PrizeType
+  eligibleServices: string
+  minCheckRub: number | null
+  minAge: number
+  singleUse: boolean
+  nonStackable: boolean
+  stackableWithLoyalty: boolean
+  transferability: 'PHONE_BOUND' | 'TRANSFERABLE'
+  resultHeadline: string
+  resultDescription: string
+  resultImagePath: string | null
+  sqnsBookingUrl: string
+  medicalDisclaimerText: string
+  rulesUrl: string
+  rulesSha256: string
+  originalExpiresAtMs: number
+  originalExpiresAtMsk: string
+}
+
+export interface DbEntitlementRow {
+  id: string
+  lead_id: string
+  campaign_id: string
+  sector_id: string
+  opaque_lookup_token: string
+  code: string
+  code_mode: CodeMode
+  status: 'ISSUED' | 'REDEEMED' | 'VOIDED'
+  expires_at_ms: number
+  terms_snapshot_json: string
+  redeemed_at_ms: number | null
+  redeemed_by_user_id: string | null
+  redemption_note: string | null
+  voided_at_ms: number | null
+  voided_by_user_id: string | null
+  void_reason: string | null
+  created_at_ms: number
+}
+
+export function buildEntitlementViewDTO(
+  entitlement: DbEntitlementRow,
+  nowMs: number = Date.now()
+): EntitlementViewDTO {
+  const snap = safeJsonParse<Partial<FrozenTermsSnapshot>>(entitlement.terms_snapshot_json, {})
+  const effectiveStatus = getEffectiveEntitlementStatus(
+    entitlement.status,
+    entitlement.expires_at_ms,
+    nowMs
+  )
+  return {
+    id: entitlement.id,
+    opaqueLookupToken: entitlement.opaque_lookup_token,
+    sectorId: entitlement.sector_id,
+    shortLabel: snap.shortLabel || 'Подарок',
+    serviceLine: snap.serviceLine || snap.fullTitle || '',
+    fullTitle: snap.fullTitle || 'Подарочный сертификат Re’Me Clinic',
+    eligibleServices: snap.eligibleServices || 'Процедуры клиники Re’Me',
+    minCheckRub: snap.minCheckRub ?? null,
+    prizeType: snap.prizeType || 'FIXED_DISCOUNT',
+    code: effectiveStatus === 'VOIDED' ? '' : entitlement.code,
+    codeMode: entitlement.code_mode,
+    status: effectiveStatus,
+    expiresAtMs: entitlement.expires_at_ms,
+    expiresAtMskLabel: `до ${formatMskDateRu(entitlement.expires_at_ms)} 23:59 МСК`,
+    originalExpiresAtMskLabel:
+      snap.originalExpiresAtMsk || formatMskDateTimeRu(entitlement.expires_at_ms),
+    redeemedAtMskLabel: entitlement.redeemed_at_ms
+      ? formatMskDateTimeRu(entitlement.redeemed_at_ms)
+      : null,
+    resultHeadline: snap.resultHeadline || 'Подарочный сертификат',
+    resultDescription:
+      snap.resultDescription ||
+      'Покажите промокод или назовите ваш номер телефона администратору клиники при визите.',
+    resultImagePath: snap.resultImagePath ?? null,
+    sqnsBookingUrl: snap.sqnsBookingUrl || buildSqnsBookingUrl('', ''),
+    minAge: snap.minAge ?? 18,
+    singleUse: snap.singleUse ?? true,
+    nonStackable: snap.nonStackable ?? true,
+    transferability: snap.transferability || 'PHONE_BOUND',
+  }
+}
+
+export function getClinicSettingsRow(sqlite: SqliteClient): DbClinicSettingsRow {
+  const row = sqlite.prepare('SELECT * FROM clinic_settings WHERE id = 1').get() as
+    DbClinicSettingsRow | undefined
+  if (!row) {
+    throw new Error('clinic_settings singleton row missing')
+  }
+  return row
+}

@@ -1,0 +1,55 @@
+import { updateLeadFollowUpSchema } from '../../../../../shared/schemas/admin'
+import { getSqlite } from '../../../../db/client'
+import { writeAuditLog } from '../../../../utils/audit'
+import { parseBodyOrThrow, throwApiError } from '../../../../utils/errors'
+import { requireStaff } from '../../../../utils/staff-guard'
+
+export default defineEventHandler(async (event) => {
+  const { user, clientIp } = await requireStaff(event, { roles: ['admin_marketer'] })
+  const opaqueId = getRouterParam(event, 'opaqueId')
+  const body = await parseBodyOrThrow(event, updateLeadFollowUpSchema)
+
+  const sqlite = getSqlite()
+  const lead = sqlite
+    .prepare('SELECT id, follow_up_status, erased_at_ms FROM leads WHERE opaque_id = ?')
+    .get(opaqueId) as
+    { id: string; follow_up_status: string; erased_at_ms: number | null } | undefined
+
+  if (!lead) {
+    throwApiError(event, { statusCode: 404, code: 'LEAD_NOT_FOUND', message: 'Заявка не найдена.' })
+  }
+  if (lead.erased_at_ms !== null) {
+    throwApiError(event, {
+      statusCode: 409,
+      code: 'LEAD_ERASED',
+      message: 'Персональные данные по этой заявке удалены по 152-ФЗ.',
+    })
+  }
+
+  // INV-9.2: Updating follow-up status (including LOST) NEVER auto-voids an ISSUED entitlement.
+  const nextStatus = body.followUpStatus ?? lead.follow_up_status
+  if (body.followUpNote !== undefined) {
+    sqlite
+      .prepare('UPDATE leads SET follow_up_status = ?, follow_up_note = ? WHERE id = ?')
+      .run(nextStatus, body.followUpNote, lead.id)
+  } else {
+    sqlite.prepare('UPDATE leads SET follow_up_status = ? WHERE id = ?').run(nextStatus, lead.id)
+  }
+
+  writeAuditLog(sqlite, {
+    category: 'ACCESS',
+    action: 'LEAD_FOLLOWUP_UPDATE',
+    actorUserId: user.id,
+    actorRole: user.role,
+    entityType: 'lead',
+    entityId: lead.id,
+    diff: {
+      prevFollowUpStatus: lead.follow_up_status,
+      nextFollowUpStatus: nextStatus,
+      noteUpdated: body.followUpNote !== undefined,
+    },
+    ipAddress: clientIp,
+  })
+
+  return { ok: true, followUpStatus: nextStatus }
+})

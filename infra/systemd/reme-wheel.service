@@ -1,0 +1,32 @@
+[Unit]
+Description=Re'Me Clinic Wheel of Fortune (Nuxt 4 / Nitro / SQLite WAL)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=remewheel
+Group=remewheel
+WorkingDirectory=/opt/reme-wheel/current
+EnvironmentFile=/etc/reme-wheel/reme-wheel.env
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+ExecStart=/usr/bin/node /opt/reme-wheel/current/.output/server/index.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+# Filesystem & privilege hardening (SQLite WAL requires read-write access to parent directory)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/reme-wheel
+
+# Structured JSON logs go to journald (PII-redacted by Pino)
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=reme-wheel
+
+[Install]
+WantedBy=multi-user.target

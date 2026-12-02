@@ -1,0 +1,398 @@
+<script setup lang="ts">
+import { BarChart3, Monitor, Smartphone, Tablet } from '@lucide/vue'
+import AdminShell from '~/components/admin/AdminShell.vue'
+import UiButton from '~/components/ui/UiButton.vue'
+import UiEmptyState from '~/components/ui/UiEmptyState.vue'
+import UiInput from '~/components/ui/UiInput.vue'
+import UiSelect from '~/components/ui/UiSelect.vue'
+import UiSkeleton from '~/components/ui/UiSkeleton.vue'
+import UiStockGauge from '~/components/ui/UiStockGauge.vue'
+import UiTabs from '~/components/ui/UiTabs.vue'
+import { formatRuNumber } from '~~/shared/constants/presets'
+
+interface AnalyticsResponse {
+  hasData: boolean
+  kpis: {
+    views: number
+    leadSubmits: number
+    wheelSpins: number
+    sqnsClicks: number
+    redeemed: number
+    spinRatePct: number
+    redeemRatePct: number
+    medianReadyMs: number | null
+  }
+  funnel: Array<{ id: string; label: string; count: number }>
+  utmBreakdown: Array<{
+    source: string
+    spins: number
+    redeemed: number
+    sharePct: number
+    redeemPct: number
+  }>
+  deviceSplit: Array<{
+    key: 'mobile' | 'tablet' | 'desktop'
+    label: string
+    count: number
+    pct: number
+  }>
+  prizeScopeCampaignName: string
+  prizeDistribution: Array<{
+    id: string
+    colorHex: string
+    label: string
+    fullTitle: string
+    issuedInPeriod: number
+    totalIssued: number
+    stockCap: number | null
+    lowStockThreshold: number
+    redeemed: number
+    redeemPct: number
+    sharePct: number
+  }>
+}
+
+definePageMeta({
+  layout: false,
+  middleware: ['staff-auth'],
+})
+
+useSeoMeta({
+  title: 'Аналитика — Re’Me Clinic',
+})
+
+const campaignId = ref('ALL')
+const period = ref<'today' | '7d' | '30d' | 'all' | 'custom'>('30d')
+const customFrom = ref('')
+const customTo = ref('')
+
+const { data: campaignsRes } = await useFetch<{
+  campaigns: Array<{ id: string; live: { name: string } }>
+}>('/api/admin/campaigns', {
+  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+})
+
+const campaignOptions = computed(() => [
+  { value: 'ALL', label: 'Все акции' },
+  ...(campaignsRes.value?.campaigns ?? []).map((c) => ({
+    value: c.id,
+    label: c.live.name,
+  })),
+])
+
+const periodTabs = [
+  { id: 'today', label: 'Сегодня' },
+  { id: '7d', label: '7 дней' },
+  { id: '30d', label: '30 дней' },
+  { id: 'all', label: 'Всё время' },
+  { id: 'custom', label: 'По датам' },
+]
+
+watch(period, (val) => {
+  if (val !== 'custom') {
+    customFrom.value = ''
+    customTo.value = ''
+  }
+})
+
+const queryParams = computed(() => ({
+  campaignId: campaignId.value !== 'ALL' ? campaignId.value : undefined,
+  period: period.value === 'custom' ? 'all' : period.value,
+  from: period.value === 'custom' && customFrom.value ? customFrom.value : undefined,
+  to: period.value === 'custom' && customTo.value ? customTo.value : undefined,
+}))
+
+const {
+  data: analytics,
+  pending: loading,
+  error: analyticsError,
+  refresh: refreshAnalytics,
+} = await useFetch<AnalyticsResponse>('/api/admin/analytics/overview', {
+  query: queryParams,
+  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+  watch: [queryParams],
+})
+
+const funnelTop = computed(() => Math.max(1, analytics.value?.funnel[0]?.count ?? 1))
+
+function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
+  if (key === 'mobile') return Smartphone
+  if (key === 'tablet') return Tablet
+  return Monitor
+}
+</script>
+
+<template>
+  <AdminShell
+    active-section="analytics"
+    page-title="Аналитика"
+    page-subtitle="Участие пациентов, источники переходов и погашение сертификатов (время московское)"
+  >
+    <!-- Clean Filter Bar -->
+    <section class="border-y border-border py-3">
+      <div class="flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="w-full sm:w-64">
+            <UiSelect v-model="campaignId" label="Акция" :options="campaignOptions" />
+          </div>
+          <div>
+            <p class="mb-1.5 text-xs font-medium text-ink-secondary">Период</p>
+            <UiTabs
+              v-model="period"
+              :items="periodTabs"
+              variant="segmented"
+              size="sm"
+              aria-label="Период аналитики"
+            />
+          </div>
+        </div>
+
+        <div v-if="period === 'custom'" class="flex min-w-0 items-end gap-2">
+          <div class="min-w-0 flex-1 sm:w-36 sm:flex-none">
+            <UiInput v-model="customFrom" type="date" label="С даты" size="sm" />
+          </div>
+          <div class="min-w-0 flex-1 sm:w-36 sm:flex-none">
+            <UiInput v-model="customTo" type="date" label="По дату" size="sm" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div v-if="loading" class="mt-6 space-y-4">
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <div v-for="n in 6" :key="n" class="rounded-card border border-border bg-surface p-4">
+          <UiSkeleton height-class="h-3" width-class="w-20" />
+          <UiSkeleton class="mt-2" height-class="h-7" width-class="w-16" />
+        </div>
+      </div>
+    </div>
+
+    <UiEmptyState v-else-if="analyticsError" class="mt-6" title="Не удалось загрузить аналитику">
+      <template #action>
+        <UiButton variant="secondary" @click="refreshAnalytics()">Повторить</UiButton>
+      </template>
+    </UiEmptyState>
+
+    <div v-else-if="!analytics || !analytics.hasData" class="mt-6">
+      <UiEmptyState
+        title="За выбранный период данных ещё нет"
+        description="Как только пациенты начнут открывать страницу акции и крутить колесо, здесь появится статистика."
+      />
+    </div>
+
+    <template v-else>
+      <!-- 6-Cell KPI Strip -->
+      <section
+        aria-label="Ключевые показатели"
+        class="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:grid-cols-3 lg:grid-cols-6"
+      >
+        <div class="bg-surface px-4 py-4">
+          <p class="text-xs font-medium text-ink-secondary">Открытия страницы</p>
+          <p class="mt-1.5 text-2xl font-semibold text-ink tabular-nums">
+            {{ formatRuNumber(analytics.kpis.views) }}
+          </p>
+        </div>
+        <div class="bg-surface px-4 py-4">
+          <p class="text-xs font-medium text-ink-secondary">Выдано подарков</p>
+          <p class="mt-1.5 text-2xl font-semibold text-ink tabular-nums">
+            {{ formatRuNumber(analytics.kpis.leadSubmits) }}
+          </p>
+        </div>
+        <div class="bg-surface px-4 py-4">
+          <p class="text-xs font-medium text-ink-secondary">Переходы к записи</p>
+          <p class="mt-1.5 text-2xl font-semibold text-ink tabular-nums">
+            {{ formatRuNumber(analytics.kpis.sqnsClicks) }}
+          </p>
+        </div>
+        <div class="bg-surface px-4 py-4">
+          <p class="text-xs font-medium text-ink-secondary">Погашено в клинике</p>
+          <p class="mt-1.5 text-2xl font-semibold text-ink tabular-nums">
+            {{ formatRuNumber(analytics.kpis.redeemed) }}
+          </p>
+        </div>
+        <div class="bg-surface px-4 py-4">
+          <p class="text-xs font-medium text-ink-secondary">Конверсия в участие</p>
+          <p class="mt-1.5 text-2xl font-semibold text-accent tabular-nums">
+            {{ analytics.kpis.spinRatePct }}%
+          </p>
+        </div>
+        <div class="bg-surface px-4 py-4">
+          <p class="text-xs font-medium text-ink-secondary">Доля погашений</p>
+          <p class="mt-1.5 text-2xl font-semibold text-status-success tabular-nums">
+            {{ analytics.kpis.redeemRatePct }}%
+          </p>
+        </div>
+      </section>
+
+      <!-- Funnel + UTM / Device Grid -->
+      <div class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <!-- 5-Stage Funnel -->
+        <section class="rounded-card border border-border bg-surface p-5 lg:col-span-7">
+          <div class="flex items-center gap-2">
+            <BarChart3 class="h-4 w-4 text-accent" />
+            <h2 class="text-sm font-semibold text-ink">Воронка участия</h2>
+          </div>
+
+          <div class="mt-4 space-y-3.5">
+            <div v-for="step in analytics.funnel" :key="step.id" class="space-y-1">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="font-medium text-ink">{{ step.label }}</span>
+                <span class="font-semibold text-ink tabular-nums">
+                  {{ formatRuNumber(step.count) }}
+                  <span class="font-normal text-ink-secondary">
+                    ({{ Math.round((step.count / funnelTop) * 100) }}%)
+                  </span>
+                </span>
+              </div>
+              <div class="h-2.5 overflow-hidden rounded-full bg-surface-elevated">
+                <div
+                  class="h-full rounded-full bg-accent"
+                  :style="{ width: `${Math.min(100, (step.count / funnelTop) * 100)}%` }"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- UTM & Devices -->
+        <div class="space-y-5 lg:col-span-5">
+          <section class="rounded-card border border-border bg-surface p-5">
+            <h2 class="text-sm font-semibold text-ink">Источники переходов</h2>
+            <p v-if="analytics.utmBreakdown.length === 0" class="mt-3 text-xs text-ink-secondary">
+              Нет выдач за выбранный период.
+            </p>
+            <div v-else class="mt-3 divide-y divide-surface-subtle text-xs">
+              <div
+                v-for="u in analytics.utmBreakdown"
+                :key="u.source"
+                class="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 tabular-nums"
+              >
+                <span class="font-mono text-ink">{{
+                  u.source === 'direct' ? 'Прямой переход' : u.source
+                }}</span>
+                <span class="text-ink-secondary">
+                  <strong class="text-ink">{{ u.spins }}</strong> выд. ({{ u.sharePct }}%) ·
+                  {{ u.redeemed }} погаш.
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <section class="rounded-card border border-border bg-surface p-5">
+            <h2 class="text-sm font-semibold text-ink">Устройства участников</h2>
+            <div class="mt-3 space-y-2.5 text-xs">
+              <div
+                v-for="d in analytics.deviceSplit"
+                :key="d.key"
+                class="flex items-center justify-between gap-3"
+              >
+                <span class="inline-flex items-center gap-2 text-ink">
+                  <component :is="deviceIcon(d.key)" class="h-3.5 w-3.5 text-ink-secondary" />
+                  <span>{{ d.label }}</span>
+                </span>
+                <span class="font-medium text-ink tabular-nums">
+                  {{ d.count }} <span class="text-ink-secondary">({{ d.pct }}%)</span>
+                </span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Per-Prize Distribution -->
+      <section
+        v-if="analytics.prizeDistribution.length > 0"
+        class="mt-6 overflow-hidden rounded-card border border-border bg-surface"
+      >
+        <div class="border-b border-border px-5 py-4">
+          <h2 class="text-sm font-semibold text-ink">
+            Выдача по секторам — {{ analytics.prizeScopeCampaignName }}
+          </h2>
+          <p class="mt-0.5 text-xs text-ink-secondary">
+            Сколько сертификатов каждого вида выдано и погашено за выбранный период
+          </p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="block w-full border-collapse text-left sm:table" role="table">
+            <thead class="sr-only sm:not-sr-only sm:table-header-group" role="rowgroup">
+              <tr
+                role="row"
+                class="border-b border-border bg-canvas text-xs font-medium text-ink-secondary"
+              >
+                <th scope="col" role="columnheader" class="py-2.5 pr-3 pl-5 font-medium">
+                  Подарок
+                </th>
+                <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">
+                  Выдано за период
+                </th>
+                <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">Доля</th>
+                <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">Погашено</th>
+                <th scope="col" role="columnheader" class="py-2.5 pr-5 pl-3 font-medium">
+                  Остаток тиража
+                </th>
+              </tr>
+            </thead>
+            <tbody
+              role="rowgroup"
+              class="block divide-y divide-surface-subtle text-[13px] tabular-nums sm:table-row-group"
+            >
+              <tr
+                v-for="p in analytics.prizeDistribution"
+                :key="p.id"
+                role="row"
+                class="grid grid-cols-2 gap-3 px-4 py-4 sm:table-row sm:p-0"
+              >
+                <td role="cell" class="col-span-2 min-w-0 sm:py-3 sm:pr-3 sm:pl-5">
+                  <div class="flex items-center gap-2.5">
+                    <span
+                      class="h-3.5 w-3.5 shrink-0 rounded-full border border-border-strong"
+                      :style="{ backgroundColor: p.colorHex }"
+                    />
+                    <div class="min-w-0">
+                      <p class="font-medium text-ink">{{ p.label }}</p>
+                      <p class="max-w-xs break-words text-xs text-ink-secondary">
+                        {{ p.fullTitle }}
+                      </p>
+                    </div>
+                  </div>
+                </td>
+                <td role="cell" class="font-medium text-ink sm:px-3 sm:py-3">
+                  <span aria-hidden="true" class="block text-xs text-ink-secondary sm:hidden"
+                    >Выдано</span
+                  >{{ p.issuedInPeriod }}
+                </td>
+                <td role="cell" class="text-xs text-ink sm:px-3 sm:py-3">
+                  <span aria-hidden="true" class="block text-ink-secondary sm:hidden"
+                    >Доля выдач</span
+                  >{{ p.sharePct }}%
+                </td>
+                <td role="cell" class="text-xs text-ink sm:px-3 sm:py-3">
+                  <span aria-hidden="true" class="block text-ink-secondary sm:hidden"
+                    >Погашено</span
+                  >
+                  {{ p.redeemed }}
+                  <span class="text-ink-secondary">({{ p.redeemPct }}%)</span>
+                </td>
+                <td role="cell" class="min-w-0 sm:w-44 sm:py-3 sm:pr-5 sm:pl-3">
+                  <span aria-hidden="true" class="block text-xs text-ink-secondary sm:hidden"
+                    >Остаток</span
+                  >
+                  <UiStockGauge
+                    v-if="p.stockCap !== null"
+                    :label="p.label"
+                    :remaining="Math.max(0, p.stockCap - p.totalIssued)"
+                    :cap="p.stockCap"
+                    :low-threshold="p.lowStockThreshold"
+                    :is-live="true"
+                  />
+                  <span v-else class="text-xs text-ink-secondary">Без лимита</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </template>
+  </AdminShell>
+</template>

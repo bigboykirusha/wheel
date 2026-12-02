@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796158975748,
+      "tag": "0000_charming_rictor",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796204203758,
+      "tag": "0001_reflective_goblin_queen",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796244626986,
+      "tag": "0002_revoke-sessions-on-mfa-change",
+      "breakpoints": true
+    }
+  ]
+}

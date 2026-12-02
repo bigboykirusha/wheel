@@ -1,0 +1,439 @@
+import { z } from 'zod'
+import {
+  CAMPAIGN_STATUSES,
+  CODE_MODES,
+  COOLDOWN_MODES,
+  EXHAUSTED_SECTOR_MODES,
+  PRIZE_TYPES,
+  RESERVED_SLUGS,
+  VALIDITY_MODES,
+} from '../constants/domain'
+import { CURATED_PRESETS, type PresetId, type WheelRimStyle } from '../constants/presets'
+import { DEFAULT_SQNS_BOOKING_URL } from '../domain/sqns'
+
+export const HEX_COLOR_RE = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/
+export const DATE_YMD_RE = /^\d{4}-\d{2}-\d{2}$/
+
+export const PRESET_IDS = [
+  'brandbook-olive',
+  'warm-travertine',
+  'mineral-fig',
+  'botanical-sage',
+  'warm-terracotta',
+] as const
+
+export const WHEEL_RIM_STYLES = ['architectural', 'sculpted', 'medallion'] as const
+
+export const TRANSFERABILITY_VALUES = ['PHONE_BOUND', 'TRANSFERABLE'] as const
+export const PATIENT_ELIGIBILITY_VALUES = ['ALL', 'NEW_ONLY', 'EXISTING_ONLY'] as const
+
+export const formFieldKeySchema = z.enum(['phone', 'name', 'messenger', 'email', 'visit_type'])
+
+export const campaignFormFieldSchema = z.object({
+  id: z.string().min(1).max(64),
+  key: formFieldKeySchema,
+  label: z.string().trim().min(1).max(80),
+  placeholder: z.string().trim().max(120).default(''),
+  type: z.enum(['tel', 'text', 'email', 'select']),
+  options: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
+  enabled: z.boolean(),
+  required: z.boolean(),
+  locked: z.boolean().optional(),
+})
+export type CampaignFormField = z.infer<typeof campaignFormFieldSchema>
+
+export const appearanceConfigSchema = z.object({
+  rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
+  eyebrow: z.string().trim().max(100).default('СПЕЦИАЛЬНОЕ ПРЕДЛОЖЕНИЕ RE’ME CLINIC'),
+  headline: z.string().trim().min(1).max(160).default('Крутите колесо и получите подарок клиники'),
+  subtitle: z
+    .string()
+    .trim()
+    .max(320)
+    .default('Оставьте телефон, запустите колесо и сразу получите персональный сертификат.'),
+  ctaLabel: z.string().trim().min(1).max(60).default('Крутить колесо'),
+  showLogo: z.boolean().default(true),
+  showCelebration: z.boolean().default(true),
+  accentColor: z.string().regex(HEX_COLOR_RE).default('#5A5037'),
+  backgroundImagePath: z.string().trim().max(260).nullable().optional(),
+  logoImagePath: z.string().trim().max(260).nullable().optional(),
+  metaTitle: z.string().trim().max(120).default('Колесо фортуны — Re’Me Clinic'),
+  metaDescription: z
+    .string()
+    .trim()
+    .max(260)
+    .default(
+      'Получите гарантированный подарочный сертификат в клинике эстетической медицины Re’Me.'
+    ),
+})
+export type AppearanceConfig = z.infer<typeof appearanceConfigSchema>
+
+export const formConfigSchema = z.object({
+  fields: z.array(campaignFormFieldSchema).min(1).max(8),
+})
+export type FormConfig = z.infer<typeof formConfigSchema>
+
+export const legalConfigSchema = z.object({
+  pdnConsentUrl: z.string().url().default('https://reme-clinic.ru/personal-data-consent'),
+  privacyPolicyUrl: z.string().url().default('https://reme-clinic.ru/privacy-policy'),
+  advertisingConsentUrl: z.string().url().default('https://reme-clinic.ru/advertising-consent'),
+  rulesUrl: z.string().url().optional().or(z.literal('')),
+  medicalDisclaimerText: z
+    .string()
+    .trim()
+    .min(10)
+    .max(300)
+    .default('Имеются противопоказания. Необходима консультация специалиста.'),
+  organizerLegalLine: z
+    .string()
+    .trim()
+    .min(10)
+    .max(400)
+    .default(
+      'ООО «РАЗВИТИЕ» · ИНН 7728309333 · Лицензия на осуществление медицинской деятельности № Л041-01137-77/00654513 · Москва, пр-д Берёзовой Рощи, д. 10 (м. ЦСКА), ежедневно 10:00–21:00.'
+    ),
+  minAge: z.number().int().min(14).max(21).default(18),
+  singleUse: z.boolean().default(true),
+  nonStackable: z.boolean().default(true),
+  stackableWithLoyalty: z.boolean().default(false),
+  transferability: z.enum(TRANSFERABILITY_VALUES).default('PHONE_BOUND'),
+  patientEligibility: z.enum(PATIENT_ELIGIBILITY_VALUES).default('ALL'),
+  rulesSummaryText: z.string().trim().max(1500).optional(),
+})
+export type LegalConfig = z.infer<typeof legalConfigSchema>
+
+export const resultConfigSchema = z.object({
+  resultHeadline: z.string().trim().min(1).max(120).default('Подарочный сертификат'),
+  resultDescription: z
+    .string()
+    .trim()
+    .max(500)
+    .default(
+      'Покажите промокод или назовите ваш номер телефона администратору Re’Me Clinic при визите. Сертификат сохранится в этом браузере на время действия.'
+    ),
+  sqnsBookingUrl: z.string().trim().max(500).default(DEFAULT_SQNS_BOOKING_URL),
+  showResultQr: z.boolean().default(true),
+  showSaveCertificate: z.boolean().default(true),
+  customEndedHeadline: z.string().trim().max(160).optional(),
+  customEndedDescription: z.string().trim().max(400).optional(),
+})
+export type ResultConfig = z.infer<typeof resultConfigSchema>
+
+export const prizePayloadSchema = z.object({
+  amountRub: z.number().positive().max(1_000_000).nullable().optional(),
+  percent: z.number().int().min(1).max(100).nullable().optional(),
+  maxDiscountRub: z.number().positive().max(1_000_000).nullable().optional(),
+  giftName: z.string().trim().max(160).nullable().optional(),
+  conditionText: z.string().trim().max(240).nullable().optional(),
+  shortSublabel: z.string().trim().max(24).optional(),
+  serviceLine: z.string().trim().max(180).optional(),
+})
+export type PrizePayload = z.infer<typeof prizePayloadSchema>
+
+export const offerRulesSchema = z.object({
+  eligibleServicesText: z.string().trim().max(240).default('Процедуры клиники Re’Me'),
+  minCheckRub: z.number().int().min(0).max(5_000_000).nullable().default(null),
+  stackableWithOtherPromos: z.boolean().default(false),
+  stackableWithLoyaltyBonuses: z.boolean().default(false),
+  transferability: z.enum(TRANSFERABILITY_VALUES).optional(),
+  patientEligibility: z.enum(PATIENT_ELIGIBILITY_VALUES).optional(),
+  minAge: z.number().int().min(14).max(21).optional(),
+})
+export type OfferRules = z.infer<typeof offerRulesSchema>
+
+export const resultOverrideSchema = z.object({
+  headline: z.string().trim().max(120).optional(),
+  description: z.string().trim().max(500).optional(),
+  sqnsUrl: z.string().trim().max(500).optional(),
+  imagePath: z.string().trim().max(260).nullable().optional(),
+})
+export type ResultOverride = z.infer<typeof resultOverrideSchema>
+
+export const sectorInputSchema = z.object({
+  id: z.string().min(1).max(64).optional(),
+  displayOrder: z.number().int().min(0).max(50).optional(),
+  status: z.enum(['ACTIVE', 'ARCHIVED']).default('ACTIVE'),
+  shortLabel: z.string().trim().min(1, 'Укажите короткую надпись сектора').max(24),
+  shortSublabel: z.string().trim().max(24).optional().default(''),
+  fullTitle: z.string().trim().min(1, 'Укажите полное название подарка').max(200),
+  serviceLine: z.string().trim().max(180).optional().default(''),
+  colorHex: z.string().regex(HEX_COLOR_RE, 'Некорректный HEX-цвет'),
+  iconPath: z.string().trim().max(260).nullable().optional(),
+  prizeType: z.enum(PRIZE_TYPES),
+  prizeValue: z.string().trim().min(1).max(160),
+  minCheckRub: z.number().int().min(0).max(5_000_000).nullable().optional().default(null),
+  maxDiscountRub: z.number().int().min(0).max(5_000_000).nullable().optional().default(null),
+  eligibleServices: z.string().trim().max(240).optional().default('Процедуры клиники Re’Me'),
+  weight: z.number().int().min(0).max(9999),
+  stockCap: z.number().int().min(1).max(1_000_000).nullable(),
+  issuedCount: z.number().int().min(0).optional().default(0),
+  codeMode: z.enum(CODE_MODES).default('AUTO_GENERATED'),
+  codePrefix: z.string().trim().min(1).max(16).default('REME-'),
+  staticCode: z.string().trim().max(32).nullable().optional(),
+  lowStockThreshold: z.number().int().min(1).max(1000).default(5),
+  resultHeadlineOverride: z.string().trim().max(120).optional().default(''),
+  resultDescriptionOverride: z.string().trim().max(500).optional().default(''),
+  sqnsUrlOverride: z.string().trim().max(500).optional().default(''),
+  resultImagePath: z.string().trim().max(260).nullable().optional(),
+})
+export type SectorEditorInput = z.infer<typeof sectorInputSchema>
+
+export const campaignEditorPayloadSchema = z.object({
+  name: z.string().trim().min(2, 'Название кампании слишком короткое').max(120),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(SLUG_RE, 'Только строчная латиница, цифры и дефис (3–64 символа)')
+    .refine((s) => !RESERVED_SLUGS.has(s), 'Этот адрес зарезервирован системой'),
+  isGuaranteedPrize: z.boolean().default(true),
+  startsAtDate: z.string().regex(DATE_YMD_RE).nullable().optional(),
+  endsAtDate: z.string().regex(DATE_YMD_RE).nullable().optional(),
+  showCountdown: z.boolean().default(true),
+  exhaustedSectorMode: z.enum(EXHAUSTED_SECTOR_MODES).default('MARK_DEPLETED'),
+  cooldownMode: z.enum(COOLDOWN_MODES).default('INDEPENDENT'),
+  cooldownDays: z.number().int().min(1).max(365).nullable().optional(),
+  validityMode: z.enum(VALIDITY_MODES).default('RELATIVE_DAYS'),
+  validityFixedDate: z.string().regex(DATE_YMD_RE).nullable().optional(),
+  validityRelativeDays: z.number().int().min(1).max(365).nullable().optional(),
+  redemptionHardCutoffDate: z.string().regex(DATE_YMD_RE).nullable().optional(),
+  themePreset: z.enum(PRESET_IDS).default('brandbook-olive'),
+  appearance: appearanceConfigSchema,
+  form: formConfigSchema,
+  legal: legalConfigSchema,
+  result: resultConfigSchema,
+  sectors: z.array(sectorInputSchema).min(2).max(24),
+  /** For ACTIVE campaigns: saveToDraft=true stores changes in pending_draft_json without altering live site */
+  saveToDraft: z.boolean().optional(),
+})
+export type CampaignEditorPayload = z.infer<typeof campaignEditorPayloadSchema>
+
+export const createCampaignSchema = z.object({
+  presetId: z.enum(PRESET_IDS).default('brandbook-olive'),
+  name: z.string().trim().min(2).max(120).optional(),
+  slug: z.string().trim().toLowerCase().regex(SLUG_RE).optional(),
+})
+
+export function defaultFormFields(): CampaignFormField[] {
+  return [
+    {
+      id: 'fld-phone',
+      key: 'phone',
+      label: 'Номер телефона',
+      placeholder: '+7 (900) 000-00-00',
+      type: 'tel',
+      enabled: true,
+      required: true,
+      locked: true,
+    },
+    {
+      id: 'fld-name',
+      key: 'name',
+      label: 'Ваше имя',
+      placeholder: 'Анна',
+      type: 'text',
+      enabled: true,
+      required: true,
+    },
+    {
+      id: 'fld-messenger',
+      key: 'messenger',
+      label: 'Telegram или MAX',
+      placeholder: '@anna_reme',
+      type: 'text',
+      enabled: true,
+      required: false,
+    },
+    {
+      id: 'fld-email',
+      key: 'email',
+      label: 'Электронная почта',
+      placeholder: 'name@example.ru',
+      type: 'email',
+      enabled: false,
+      required: false,
+    },
+    {
+      id: 'fld-visit',
+      key: 'visit_type',
+      label: 'Вы уже были в Re’Me Clinic?',
+      placeholder: '',
+      type: 'select',
+      options: ['Первичный визит', 'Постоянный пациент'],
+      enabled: false,
+      required: false,
+    },
+  ]
+}
+
+export function buildDefaultAppearance(presetId: PresetId): AppearanceConfig {
+  const preset = CURATED_PRESETS.find((p) => p.id === presetId) ?? CURATED_PRESETS[0]!
+  return appearanceConfigSchema.parse({
+    rimStyle: preset.rimStyle as WheelRimStyle,
+    accentColor: preset.accentColor,
+  })
+}
+
+export function buildDefaultLegal(): LegalConfig {
+  return legalConfigSchema.parse({})
+}
+
+export function buildDefaultResult(sqnsUrl?: string): ResultConfig {
+  return resultConfigSchema.parse({
+    sqnsBookingUrl: sqnsUrl || DEFAULT_SQNS_BOOKING_URL,
+  })
+}
+
+export function buildStarterSectors(presetId: PresetId): SectorEditorInput[] {
+  const preset = CURATED_PRESETS.find((p) => p.id === presetId) ?? CURATED_PRESETS[0]!
+  const c = (idx: number) => preset.wedgePalette[idx % preset.wedgePalette.length] ?? '#FFFFFF'
+  return [
+    {
+      displayOrder: 0,
+      status: 'ACTIVE',
+      shortLabel: '6 000 ₽',
+      shortSublabel: 'BELLARTI',
+      fullTitle: 'Сертификат 6 000 ₽ на процедуру BELLARTI «Белая коза»',
+      serviceLine: 'на процедуру BELLARTI «Белая коза»',
+      colorHex: c(0),
+      prizeType: 'FIXED_DISCOUNT',
+      prizeValue: '6000',
+      minCheckRub: 18000,
+      maxDiscountRub: null,
+      eligibleServices: 'BELLARTI «Белая коза»',
+      weight: 8,
+      stockCap: 10,
+      issuedCount: 0,
+      codeMode: 'AUTO_GENERATED',
+      codePrefix: 'REME-',
+      staticCode: null,
+      lowStockThreshold: 3,
+      resultHeadlineOverride: '',
+      resultDescriptionOverride: '',
+      sqnsUrlOverride: '',
+    },
+    {
+      displayOrder: 1,
+      status: 'ACTIVE',
+      shortLabel: '4 000 ₽',
+      shortSublabel: 'BELLARTI',
+      fullTitle: 'Сертификат 4 000 ₽ на процедуру BELLARTI «Белая коза»',
+      serviceLine: 'на процедуру BELLARTI «Белая коза»',
+      colorHex: c(1),
+      prizeType: 'FIXED_DISCOUNT',
+      prizeValue: '4000',
+      minCheckRub: 12000,
+      maxDiscountRub: null,
+      eligibleServices: 'BELLARTI «Белая коза»',
+      weight: 14,
+      stockCap: 25,
+      issuedCount: 0,
+      codeMode: 'AUTO_GENERATED',
+      codePrefix: 'REME-',
+      staticCode: null,
+      lowStockThreshold: 5,
+      resultHeadlineOverride: '',
+      resultDescriptionOverride: '',
+      sqnsUrlOverride: '',
+    },
+    {
+      displayOrder: 2,
+      status: 'ACTIVE',
+      shortLabel: 'Массаж',
+      shortSublabel: '45 минут',
+      fullTitle: '45 минут авторского массажа лица, шеи и декольте в подарок',
+      serviceLine: '45 минут авторского массажа лица, шеи и декольте в подарок',
+      colorHex: c(2),
+      prizeType: 'FREE_SERVICE_OR_GIFT',
+      prizeValue: 'Массаж лица 45 мин',
+      minCheckRub: null,
+      maxDiscountRub: null,
+      eligibleServices: 'Авторский массаж лица и шеи',
+      weight: 18,
+      stockCap: 15,
+      issuedCount: 0,
+      codeMode: 'AUTO_GENERATED',
+      codePrefix: 'REME-',
+      staticCode: null,
+      lowStockThreshold: 3,
+      resultHeadlineOverride: '',
+      resultDescriptionOverride: '',
+      sqnsUrlOverride: '',
+    },
+    {
+      displayOrder: 3,
+      status: 'ACTIVE',
+      shortLabel: '3 000 ₽',
+      shortSublabel: 'инъекции',
+      fullTitle: 'Сертификат 3 000 ₽ на инъекционную косметологию',
+      serviceLine: 'на инъекционную косметологию в Re’Me Clinic',
+      colorHex: c(3),
+      prizeType: 'FIXED_DISCOUNT',
+      prizeValue: '3000',
+      minCheckRub: 10000,
+      maxDiscountRub: null,
+      eligibleServices: 'Инъекционные процедуры клиники',
+      weight: 22,
+      stockCap: null,
+      issuedCount: 0,
+      codeMode: 'AUTO_GENERATED',
+      codePrefix: 'REME-',
+      staticCode: null,
+      lowStockThreshold: 5,
+      resultHeadlineOverride: '',
+      resultDescriptionOverride: '',
+      sqnsUrlOverride: '',
+    },
+    {
+      displayOrder: 4,
+      status: 'ACTIVE',
+      shortLabel: '−10%',
+      shortSublabel: 'Morpheus8',
+      fullTitle: 'Скидка 10% на RF-лифтинг Morpheus8',
+      serviceLine: 'на аппаратный RF-лифтинг Morpheus8',
+      colorHex: c(4),
+      prizeType: 'PERCENT_DISCOUNT',
+      prizeValue: '10',
+      minCheckRub: null,
+      maxDiscountRub: null,
+      eligibleServices: 'Аппаратный RF-лифтинг Morpheus8',
+      weight: 20,
+      stockCap: null,
+      issuedCount: 0,
+      codeMode: 'AUTO_GENERATED',
+      codePrefix: 'REME-',
+      staticCode: null,
+      lowStockThreshold: 5,
+      resultHeadlineOverride: '',
+      resultDescriptionOverride: '',
+      sqnsUrlOverride: '',
+    },
+    {
+      displayOrder: 5,
+      status: 'ACTIVE',
+      shortLabel: '1 500 ₽',
+      shortSublabel: 'уход Re’Me',
+      fullTitle: 'Сертификат 1 500 ₽ на уходовые процедуры Re’Me Clinic',
+      serviceLine: 'на уходовые процедуры Re’Me Clinic',
+      colorHex: c(5),
+      prizeType: 'FIXED_DISCOUNT',
+      prizeValue: '1500',
+      minCheckRub: null,
+      maxDiscountRub: null,
+      eligibleServices: 'Уходовые программы и диагностика',
+      weight: 18,
+      stockCap: null,
+      issuedCount: 0,
+      codeMode: 'AUTO_GENERATED',
+      codePrefix: 'REME-',
+      staticCode: null,
+      lowStockThreshold: 5,
+      resultHeadlineOverride: '',
+      resultDescriptionOverride: '',
+      sqnsUrlOverride: '',
+    },
+  ]
+}
+
+export const campaignStatusSchema = z.enum(CAMPAIGN_STATUSES)

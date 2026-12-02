@@ -1,0 +1,71 @@
+<script setup lang="ts">
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from '@lucide/vue'
+import { useToast, type ToastTone } from '~/composables/useToast'
+
+const { toasts, dismiss } = useToast()
+
+function toneStyle(tone: ToastTone) {
+  switch (tone) {
+    case 'success':
+      return {
+        wrap: 'border-status-success-border bg-surface text-ink',
+        icon: CheckCircle2,
+        iconClass: 'text-status-success',
+      }
+    case 'warning':
+      return {
+        wrap: 'border-status-warning-border bg-surface text-ink',
+        icon: AlertTriangle,
+        iconClass: 'text-status-warning',
+      }
+    case 'danger':
+      return {
+        wrap: 'border-status-danger-border bg-surface text-ink',
+        icon: XCircle,
+        iconClass: 'text-status-danger',
+      }
+    default:
+      return {
+        wrap: 'border-border bg-surface text-ink',
+        icon: Info,
+        iconClass: 'text-accent',
+      }
+  }
+}
+</script>
+
+<template>
+  <div
+    aria-live="polite"
+    aria-atomic="false"
+    class="no-print pointer-events-none fixed right-4 bottom-4 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
+  >
+    <div
+      v-for="item in toasts"
+      :key="item.id"
+      role="status"
+      class="animate-reme-fade-up pointer-events-auto flex items-start gap-2.5 rounded-card border p-3.5 shadow-[var(--shadow-popover)]"
+      :class="toneStyle(item.tone).wrap"
+    >
+      <component
+        :is="toneStyle(item.tone).icon"
+        class="mt-0.5 h-4 w-4 shrink-0"
+        :class="toneStyle(item.tone).iconClass"
+      />
+      <div class="min-w-0 flex-1 text-xs">
+        <p class="font-semibold text-ink">{{ item.title }}</p>
+        <p v-if="item.description" class="mt-0.5 leading-relaxed text-ink-secondary">
+          {{ item.description }}
+        </p>
+      </div>
+      <button
+        type="button"
+        aria-label="Скрыть уведомление"
+        class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-ink-muted hover:bg-surface-elevated hover:text-ink"
+        @click="dismiss(item.id)"
+      >
+        <X class="h-3.5 w-3.5" />
+      </button>
+    </div>
+  </div>
+</template>

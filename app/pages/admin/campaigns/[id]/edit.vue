@@ -1,0 +1,2017 @@
+<script setup lang="ts">
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Crosshair,
+  Download,
+  Eye,
+  Monitor,
+  Play,
+  Plus,
+  QrCode,
+  RotateCcw,
+  Smartphone,
+  Trash2,
+  Upload,
+} from '@lucide/vue'
+import CampaignShareDialog from '~/components/admin/CampaignShareDialog.vue'
+import PreviewStageFrame, {
+  type PreviewViewport,
+} from '~/components/campaign/PreviewStageFrame.vue'
+import QrCodeSvg from '~/components/ui/QrCodeSvg.vue'
+import UiBadge from '~/components/ui/UiBadge.vue'
+import UiButton from '~/components/ui/UiButton.vue'
+import UiDialog from '~/components/ui/UiDialog.vue'
+import UiInput from '~/components/ui/UiInput.vue'
+import UiPopover from '~/components/ui/UiPopover.vue'
+import UiSelect from '~/components/ui/UiSelect.vue'
+import UiSwitch from '~/components/ui/UiSwitch.vue'
+import UiTabs from '~/components/ui/UiTabs.vue'
+import UiTextarea from '~/components/ui/UiTextarea.vue'
+import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
+import { useToast } from '~/composables/useToast'
+import { copyTextSafely } from '~/utils/clipboard'
+import {
+  BRAND_SAFE_SWATCHES,
+  CURATED_PRESETS,
+  type CampaignStatus,
+  type CampaignViewModel,
+  type EntitlementStatus,
+  type PresetId,
+  type PrizeType,
+  type PublicScreenState,
+  type WheelRimStyle,
+} from '~~/shared/constants/presets'
+import { validateCampaignConfig } from '~~/shared/domain/campaign-validation'
+import { formatMskDateYmdToRu } from '~~/shared/domain/msk'
+import { buildSqnsBookingUrl } from '~~/shared/domain/sqns'
+import { evaluateContrast, pickAccessibleInk } from '~~/shared/domain/wcag'
+import { resolveVisibleWheelSectors } from '~~/shared/domain/wheel'
+import type { CampaignEditorPayload, SectorEditorInput } from '~~/shared/schemas/campaign'
+
+interface AdminCampaignDetailResponse {
+  campaign: {
+    id: string
+    status: CampaignStatus
+    isArchived: boolean
+    updatedAtLabel: string
+    startsAtLabel: string
+    endsAtLabel: string
+    expiresDisplay: string
+    spinsCount: number
+    redeemedCount: number
+    failedTelegramCount: number
+    hasPendingDraft: boolean
+    editor: CampaignEditorPayload
+    live: CampaignEditorPayload
+  }
+}
+
+definePageMeta({
+  layout: false,
+  middleware: ['staff-auth'],
+})
+
+const route = useRoute()
+const { publicOrigin } = useStaffAuth()
+const toast = useToast()
+const campaignId = computed(() => String(route.params.id))
+
+const {
+  data: detailRes,
+  error: loadError,
+  refresh,
+} = await useFetch<AdminCampaignDetailResponse>(() => `/api/admin/campaigns/${campaignId.value}`, {
+  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+})
+
+if (!detailRes.value) {
+  const missing = loadError.value?.statusCode === 404
+  throw createError({
+    statusCode: missing ? 404 : 503,
+    statusMessage: missing ? 'Акция не найдена' : 'Не удалось загрузить акцию',
+    fatal: true,
+  })
+}
+
+const serverMeta = computed(() => detailRes.value?.campaign ?? null)
+const draft = ref<CampaignEditorPayload>(
+  JSON.parse(JSON.stringify(detailRes.value.campaign.editor))
+)
+let suppressDirty = false
+
+useSeoMeta({
+  title: computed(() => `Настройка акции: ${draft.value.name} — Re’Me Clinic`),
+})
+
+// Preview & workbench state
+const previewRef = ref<InstanceType<typeof PreviewStageFrame> | null>(null)
+const viewport = ref<PreviewViewport>('desktop')
+const screenState = ref<PublicScreenState>('wheel')
+const previewResultStatus = ref<EntitlementStatus>('ISSUED')
+const showXRay = ref(false)
+const inspectPreview = ref(false)
+const simulateDepleted = ref(false)
+const testSpinWonId = ref<string | null>(null)
+const isTestMode = ref(false)
+
+const mobilePane = ref<'settings' | 'preview'>('settings')
+const activeTab = ref<'campaign' | 'sectors' | 'appearance' | 'form' | 'result'>('sectors')
+const editingSectorId = ref<string | null>(null)
+
+// Progressive disclosure toggles (common settings open, advanced collapsed by default)
+const campaignAdvancedOpen = ref(false)
+const sectorAdvancedOpen = ref(false)
+const appearanceAdvancedOpen = ref(false)
+const legalAdvancedOpen = ref(false)
+
+const shareDialogOpen = ref(false)
+const publishPopoverOpen = ref(false)
+const livePublishConfirmOpen = ref(false)
+const hasUnsavedChanges = ref(false)
+const saving = ref(false)
+const publishing = ref(false)
+const uploadingMedia = ref(false)
+const uploadError = ref<string | null>(null)
+const copiedUrl = ref(false)
+
+function hydrateFromServer(next: CampaignEditorPayload) {
+  suppressDirty = true
+  draft.value = JSON.parse(JSON.stringify(next))
+  hasUnsavedChanges.value = false
+  nextTick(() => {
+    suppressDirty = false
+  })
+}
+
+watch(
+  draft,
+  () => {
+    if (!suppressDirty) hasUnsavedChanges.value = true
+  },
+  { deep: true }
+)
+
+// Unsaved-changes browser & route guard (AC-CMP-02)
+function handleBeforeUnload(e: BeforeUnloadEvent) {
+  if (!hasUnsavedChanges.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+
+onMounted(() => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+})
+
+onBeforeRouteLeave(() => {
+  if (!hasUnsavedChanges.value) return true
+  return window.confirm('Есть несохранённые изменения. Покинуть страницу без сохранения?')
+})
+
+const existingSectorsById = computed(() => {
+  const m = new Map<string, { issuedCount: number }>()
+  for (const s of serverMeta.value?.live.sectors ?? []) {
+    if (s.id) m.set(s.id, { issuedCount: s.issuedCount ?? 0 })
+  }
+  return m
+})
+
+const readiness = computed(() =>
+  validateCampaignConfig(draft.value, {
+    currentSlug: serverMeta.value?.live.slug,
+    existingSectorsById: existingSectorsById.value,
+  })
+)
+
+const activeSectors = computed(() => draft.value.sectors.filter((s) => s.status !== 'ARCHIVED'))
+
+const visibleSectors = computed(() =>
+  resolveVisibleWheelSectors(
+    activeSectors.value.map((s) => ({
+      id: s.id || s.shortLabel,
+      shortLabel: s.shortLabel,
+      shortSublabel: s.shortSublabel,
+      fullTitle: s.fullTitle,
+      colorHex: s.colorHex,
+      weight: s.weight,
+      stockCap: s.stockCap,
+      issuedCount: s.issuedCount ?? 0,
+      status: s.status,
+    })),
+    draft.value.exhaustedSectorMode
+  )
+)
+
+const probMap = computed(() => {
+  const m = new Map<string, number>()
+  visibleSectors.value.forEach((s) => m.set(s.id, s.probabilityPct))
+  return m
+})
+
+const unlimitedCount = computed(() => activeSectors.value.filter((s) => s.stockCap === null).length)
+
+const editingSectorIndex = computed(() =>
+  editingSectorId.value
+    ? draft.value.sectors.findIndex((s) => (s.id || s.shortLabel) === editingSectorId.value)
+    : -1
+)
+
+const editingSector = computed<SectorEditorInput | null>(() =>
+  editingSectorIndex.value >= 0 ? (draft.value.sectors[editingSectorIndex.value] ?? null) : null
+)
+
+const editingContrast = computed(() => {
+  if (!editingSector.value) return null
+  const ink = pickAccessibleInk(editingSector.value.colorHex, '#1F1D1A', '#FAF8F4')
+  return evaluateContrast(ink, editingSector.value.colorHex)
+})
+
+const minSectorContrast = computed(() => {
+  if (activeSectors.value.length === 0) return evaluateContrast('#1F1D1A', '#FFFFFF')
+  return activeSectors.value
+    .map((s) => evaluateContrast(pickAccessibleInk(s.colorHex, '#1F1D1A', '#FAF8F4'), s.colorHex))
+    .sort((a, b) => a.ratio - b.ratio)[0]!
+})
+
+/** Live 1:1 CampaignViewModel shared with public /c/:slug */
+const previewCampaignModel = computed<CampaignViewModel>(() => {
+  const d = draft.value
+  const expiresDisplay =
+    d.validityMode === 'FIXED_DATE' && d.validityFixedDate
+      ? `до ${formatMskDateYmdToRu(d.validityFixedDate)} 23:59 МСК`
+      : `${d.validityRelativeDays ?? 14} дней с даты получения (до 23:59 МСК)`
+
+  return {
+    id: campaignId.value,
+    slug: d.slug,
+    name: d.name,
+    status: serverMeta.value?.status ?? 'DRAFT',
+    isArchived: serverMeta.value?.isArchived ?? false,
+    isGuaranteedPrize: d.isGuaranteedPrize,
+    startsAtLabel: d.startsAtDate ? formatMskDateYmdToRu(d.startsAtDate) : 'Открыта',
+    endsAtLabel: d.endsAtDate ? formatMskDateYmdToRu(d.endsAtDate) : 'Бессрочно',
+    countdownLabel: d.endsAtDate
+      ? `до ${formatMskDateYmdToRu(d.endsAtDate).slice(0, 5)} МСК`
+      : 'Акция открыта',
+    expiresDisplay,
+    validityMode: d.validityMode,
+    validityRelativeDays: d.validityRelativeDays ?? 14,
+    showCountdown: d.showCountdown,
+    exhaustedMode: d.exhaustedSectorMode,
+    transferability: d.legal.transferability,
+    minAge: d.legal.minAge,
+    singleUse: d.legal.singleUse,
+    nonStackable: d.legal.nonStackable,
+    presetId: d.themePreset,
+    rimStyle: d.appearance.rimStyle,
+    eyebrow: d.appearance.eyebrow,
+    headline: d.appearance.headline,
+    subtitle: d.appearance.subtitle,
+    ctaLabel: d.appearance.ctaLabel,
+    resultHeadline: d.result.resultHeadline,
+    resultDescription: d.result.resultDescription,
+    sqnsBookingUrl: buildSqnsBookingUrl(d.result.sqnsBookingUrl, d.slug),
+    showLogo: d.appearance.showLogo,
+    showCelebration: d.appearance.showCelebration,
+    showResultQr: d.result.showResultQr,
+    showSaveCertificate: d.result.showSaveCertificate,
+    accentColor: d.appearance.accentColor,
+    backgroundImagePath: d.appearance.backgroundImagePath ?? null,
+    logoImagePath: d.appearance.logoImagePath ?? null,
+    pdnConsentUrl: d.legal.pdnConsentUrl,
+    privacyPolicyUrl: d.legal.privacyPolicyUrl,
+    advertisingConsentUrl: d.legal.advertisingConsentUrl,
+    medicalDisclaimerText: d.legal.medicalDisclaimerText,
+    organizerLegalLine: d.legal.organizerLegalLine,
+    customEndedHeadline: d.result.customEndedHeadline,
+    customEndedDescription: d.result.customEndedDescription,
+    metaTitle: d.appearance.metaTitle,
+    metaDescription: d.appearance.metaDescription,
+    sectors: activeSectors.value.map((s) => ({
+      id: s.id || s.shortLabel,
+      shortLabel: s.shortLabel,
+      shortSublabel: s.shortSublabel,
+      fullTitle: s.fullTitle,
+      serviceLine: s.serviceLine || s.fullTitle,
+      colorHex: s.colorHex,
+      weight: s.weight,
+      stockCap: s.stockCap,
+      issuedCount: s.issuedCount ?? 0,
+      status: s.status,
+      prizeType: s.prizeType,
+      prizeValue: s.prizeValue,
+      codeMode: s.codeMode,
+      codePrefix: s.codePrefix,
+      staticCode: s.staticCode ?? undefined,
+      minCheckRub: s.minCheckRub ?? null,
+      eligibleServices: s.eligibleServices || 'Процедуры клиники Re’Me',
+      resultHeadlineOverride: s.resultHeadlineOverride || undefined,
+      sqnsUrlOverride: s.sqnsUrlOverride || undefined,
+      lowStockThreshold: s.lowStockThreshold,
+    })),
+    formFields: d.form.fields,
+    spinsCount: serverMeta.value?.spinsCount ?? 0,
+    redeemedCount: serverMeta.value?.redeemedCount ?? 0,
+    updatedAtLabel: serverMeta.value?.updatedAtLabel ?? '',
+  }
+})
+
+function isLastUnlimited(sectorId: string) {
+  const target = activeSectors.value.find((s) => (s.id || s.shortLabel) === sectorId)
+  return draft.value.isGuaranteedPrize && unlimitedCount.value <= 1 && target?.stockCap === null
+}
+
+function stepSector(delta: number) {
+  const list = draft.value.sectors
+  if (editingSectorIndex.value < 0 || list.length === 0) return
+  const next = (editingSectorIndex.value + delta + list.length) % list.length
+  editingSectorId.value = list[next]!.id || list[next]!.shortLabel
+}
+
+function handleDirectWedge(id: string) {
+  mobilePane.value = 'settings'
+  activeTab.value = 'sectors'
+  editingSectorId.value = id
+  sectorAdvancedOpen.value = false
+}
+
+function handleDirectZone(zone: 'campaign' | 'appearance' | 'sectors' | 'form' | 'result') {
+  mobilePane.value = 'settings'
+  activeTab.value = zone
+  if (zone !== 'sectors') editingSectorId.value = null
+  if (zone === 'result') screenState.value = 'result'
+}
+
+function onTabChange(val: string) {
+  const next = val as 'campaign' | 'sectors' | 'appearance' | 'form' | 'result'
+  activeTab.value = next
+  editingSectorId.value = null
+  if (next === 'result') {
+    screenState.value = 'result'
+  } else if (screenState.value === 'result' && !isTestMode.value) {
+    screenState.value = 'wheel'
+  }
+}
+
+function applyPreset(presetId: PresetId) {
+  const preset = CURATED_PRESETS.find((p) => p.id === presetId)
+  if (!preset) return
+  draft.value.themePreset = preset.id
+  draft.value.appearance.rimStyle = preset.rimStyle
+  draft.value.appearance.accentColor = preset.accentColor
+  draft.value.sectors = draft.value.sectors.map((s, idx) => ({
+    ...s,
+    colorHex: preset.wedgePalette[idx % preset.wedgePalette.length] ?? s.colorHex,
+  }))
+}
+
+function addSector() {
+  if (activeSectors.value.length >= 12) {
+    toast.warning('Максимум 12 секторов', 'Для читаемости на мобильных рекомендуется 6–8 секторов.')
+    return
+  }
+  const idx = draft.value.sectors.length
+  const preset =
+    CURATED_PRESETS.find((p) => p.id === draft.value.themePreset) ?? CURATED_PRESETS[0]!
+  const created: SectorEditorInput = {
+    id: `sec-new-${Date.now()}`,
+    displayOrder: idx,
+    status: 'ACTIVE',
+    shortLabel: `Приз ${idx + 1}`,
+    shortSublabel: 'клиника',
+    fullTitle: `Сертификат #${idx + 1} на процедуру Re’Me Clinic`,
+    serviceLine: `на процедуру Re’Me Clinic (#${idx + 1})`,
+    colorHex: preset.wedgePalette[idx % preset.wedgePalette.length] ?? '#FFFFFF',
+    prizeType: 'FIXED_DISCOUNT',
+    prizeValue: '2000',
+    minCheckRub: null,
+    maxDiscountRub: null,
+    eligibleServices: 'Процедуры клиники Re’Me',
+    weight: 10,
+    stockCap: null,
+    issuedCount: 0,
+    codeMode: 'AUTO_GENERATED',
+    codePrefix: 'REME-',
+    staticCode: null,
+    lowStockThreshold: 5,
+    resultHeadlineOverride: '',
+    resultDescriptionOverride: '',
+    sqnsUrlOverride: '',
+  }
+  draft.value.sectors.push(created)
+  editingSectorId.value = created.id!
+}
+
+function removeOrArchiveSector(sec: SectorEditorInput) {
+  const secKey = sec.id || sec.shortLabel
+  if (activeSectors.value.length <= 2) {
+    toast.warning('Минимум 2 активных сектора')
+    return
+  }
+  if (isLastUnlimited(secKey)) {
+    toast.warning(
+      'Нельзя убрать последний безлимитный приз',
+      'Отключите «Гарантированный приз каждому» или сделайте безлимитным другой сектор.'
+    )
+    return
+  }
+  if ((sec.issuedCount ?? 0) > 0) {
+    sec.status = 'ARCHIVED'
+    editingSectorId.value = null
+    toast.info('Сектор скрыт в архив', 'По нему уже есть выданные сертификаты — история сохранена.')
+    return
+  }
+  const idx = draft.value.sectors.indexOf(sec)
+  if (idx >= 0) {
+    draft.value.sectors.splice(idx, 1)
+    editingSectorId.value = null
+  }
+}
+
+function setSectorUnlimited() {
+  if (!editingSector.value) return
+  editingSector.value.stockCap = null
+}
+
+function setSectorLimited() {
+  if (!editingSector.value) return
+  const key = editingSector.value.id || editingSector.value.shortLabel
+  if (isLastUnlimited(key)) {
+    toast.warning(
+      'Нужен хотя бы один приз без лимита',
+      'При включённой гарантии подарка хотя бы один сектор должен оставаться безлимитным.'
+    )
+    return
+  }
+  if (editingSector.value.stockCap === null) {
+    editingSector.value.stockCap = Math.max(20, (editingSector.value.issuedCount ?? 0) + 10)
+  }
+}
+
+function moveField(idx: number, delta: number) {
+  const fields = draft.value.form.fields
+  const target = idx + delta
+  if (target < 0 || target >= fields.length) return
+  const item = fields.splice(idx, 1)[0]!
+  fields.splice(target, 0, item)
+}
+
+async function handleMediaUpload(e: Event, target: 'background' | 'logo') {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+
+  uploadError.value = null
+  uploadingMedia.value = true
+  try {
+    const fd = new FormData()
+    fd.append('file', file)
+    const res = await $fetch<{ path: string; width: number; height: number }>('/api/admin/media', {
+      method: 'POST',
+      body: fd,
+    })
+    if (target === 'background') {
+      draft.value.appearance.backgroundImagePath = res.path
+    } else {
+      draft.value.appearance.logoImagePath = res.path
+    }
+    toast.success('Изображение загружено', `${res.width}×${res.height}`)
+  } catch (err) {
+    uploadError.value = extractApiErrorMessage(
+      err,
+      'Не удалось загрузить файл. Разрешены только PNG, JPG и WebP до 5 МБ.'
+    )
+  } finally {
+    uploadingMedia.value = false
+  }
+}
+
+function runTestSpin() {
+  screenState.value = 'wheel'
+  showXRay.value = false
+  isTestMode.value = true
+  testSpinWonId.value = null
+  nextTick(() => previewRef.value?.triggerTestSpin())
+}
+
+function handleSpinComplete(payload: { sectorId: string; code: string; isTest: boolean }) {
+  testSpinWonId.value = payload.sectorId
+  isTestMode.value = true
+  previewResultStatus.value = 'ISSUED'
+  screenState.value = 'result'
+}
+
+function handleResetResult() {
+  isTestMode.value = false
+  testSpinWonId.value = null
+  screenState.value = 'wheel'
+}
+
+async function handleSaveDraft() {
+  if (saving.value || serverMeta.value?.status === 'ENDED') return
+  saving.value = true
+  try {
+    const isLiveCampaign =
+      serverMeta.value?.status === 'ACTIVE' || serverMeta.value?.status === 'PAUSED'
+    const res = await $fetch<AdminCampaignDetailResponse>(
+      `/api/admin/campaigns/${campaignId.value}`,
+      {
+        method: 'PATCH',
+        body: {
+          ...draft.value,
+          saveToDraft: isLiveCampaign,
+        },
+      }
+    )
+    await refresh()
+    hydrateFromServer(res.campaign.editor)
+    toast.success(
+      isLiveCampaign ? 'Черновик правок сохранён' : 'Изменения сохранены',
+      isLiveCampaign
+        ? 'Нажмите «Опубликовать изменения», когда будете готовы обновить страницу для пациентов.'
+        : res.campaign.editor.name
+    )
+  } catch (err) {
+    toast.error('Не удалось сохранить', extractApiErrorMessage(err))
+  } finally {
+    saving.value = false
+  }
+}
+
+async function handleDiscardDraft() {
+  if (saving.value) return
+  saving.value = true
+  try {
+    const res = await $fetch<AdminCampaignDetailResponse>(
+      `/api/admin/campaigns/${campaignId.value}/discard-draft`,
+      { method: 'POST' }
+    )
+    await refresh()
+    hydrateFromServer(res.campaign.live)
+    toast.info('Черновик правок отменён', 'Восстановлена текущая опубликованная версия.')
+  } catch (err) {
+    toast.error('Не удалось отменить правки', extractApiErrorMessage(err))
+  } finally {
+    saving.value = false
+  }
+}
+
+function handlePublishAttempt() {
+  if (serverMeta.value?.status === 'ENDED') return
+  if (!readiness.value.ready) {
+    publishPopoverOpen.value = true
+    return
+  }
+  if (serverMeta.value?.status === 'ACTIVE') {
+    livePublishConfirmOpen.value = true
+    return
+  }
+  commitPublish(false)
+}
+
+async function commitPublish(isLiveUpdate: boolean) {
+  if (publishing.value) return
+  publishing.value = true
+  try {
+    const res = await $fetch<AdminCampaignDetailResponse>(
+      `/api/admin/campaigns/${campaignId.value}/publish`,
+      {
+        method: 'POST',
+        body: draft.value,
+      }
+    )
+    await refresh()
+    hydrateFromServer(res.campaign.live)
+    publishPopoverOpen.value = false
+    livePublishConfirmOpen.value = false
+    toast.success(
+      isLiveUpdate ? 'Изменения опубликованы' : 'Акция опубликована',
+      `Страница открыта: ${publicOrigin.value}/c/${res.campaign.live.slug}`
+    )
+  } catch (err) {
+    toast.error('Не удалось опубликовать', extractApiErrorMessage(err))
+  } finally {
+    publishing.value = false
+  }
+}
+
+async function handleDuplicateEnded() {
+  try {
+    const res = await $fetch<AdminCampaignDetailResponse>(
+      `/api/admin/campaigns/${campaignId.value}/clone`,
+      { method: 'POST' }
+    )
+    hasUnsavedChanges.value = false
+    toast.success('Создан новый черновик', res.campaign.live.name)
+    await navigateTo(`/admin/campaigns/${res.campaign.id}/edit`)
+  } catch (err) {
+    toast.error('Не удалось дублировать', extractApiErrorMessage(err))
+  }
+}
+
+function jumpToIssue(tab: 'campaign' | 'appearance' | 'sectors' | 'form' | 'result') {
+  mobilePane.value = 'settings'
+  activeTab.value = tab
+  if (tab === 'campaign') campaignAdvancedOpen.value = true
+  if (tab === 'sectors') sectorAdvancedOpen.value = true
+  publishPopoverOpen.value = false
+}
+
+async function copyCanonicalUrl() {
+  const full = `${publicOrigin.value}/c/${draft.value.slug}`
+  const ok = await copyTextSafely(full)
+  if (ok) {
+    copiedUrl.value = true
+    toast.success('Ссылка скопирована', full)
+    window.setTimeout(() => {
+      copiedUrl.value = false
+    }, 1800)
+  }
+}
+
+const workbenchTabs = computed(() => [
+  { id: 'campaign', label: 'Основное' },
+  { id: 'sectors', label: 'Призы', count: activeSectors.value.length },
+  { id: 'appearance', label: 'Оформление' },
+  { id: 'form', label: 'Форма' },
+  { id: 'result', label: 'Сертификат и Tilda' },
+])
+
+const lifecycleOptions: Array<{ id: PublicScreenState; label: string }> = [
+  { id: 'wheel', label: 'Колесо' },
+  { id: 'result', label: 'Сертификат' },
+  { id: 'prestart', label: 'До старта' },
+  { id: 'paused', label: 'Пауза' },
+  { id: 'ended', label: 'Завершена' },
+]
+
+const rimStyleOptions: Array<{ value: WheelRimStyle; label: string }> = [
+  { value: 'architectural', label: 'Архитектурный (стрелка сверху)' },
+  { value: 'sculpted', label: 'Тёплый эспрессо (стрелка справа)' },
+  { value: 'medallion', label: 'Тёмный медальон (стрелка сверху)' },
+]
+
+const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
+  { k: 'FIXED_DISCOUNT', l: 'Скидка ₽' },
+  { k: 'PERCENT_DISCOUNT', l: 'Скидка %' },
+  { k: 'FREE_SERVICE_OR_GIFT', l: 'Подарок' },
+]
+
+const resultStatusPreviewOptions: Array<{ id: EntitlementStatus; label: string }> = [
+  { id: 'ISSUED', label: 'Действует' },
+  { id: 'REDEEMED', label: 'Погашен' },
+  { id: 'EXPIRED', label: 'Истёк' },
+  { id: 'VOIDED', label: 'Аннулирован' },
+]
+
+const statusBadgeInfo = computed(() => {
+  const st = serverMeta.value?.status
+  if (st === 'ACTIVE') return { label: 'Активна', tone: 'success' as const }
+  if (st === 'PAUSED') return { label: 'На паузе', tone: 'warning' as const }
+  if (st === 'ENDED') return { label: 'Завершена', tone: 'neutral' as const }
+  return { label: 'Черновик', tone: 'neutral' as const }
+})
+</script>
+
+<template>
+  <div
+    data-surface="admin"
+    class="flex min-h-dvh flex-col bg-surface text-ink antialiased lg:h-dvh lg:overflow-hidden"
+  >
+    <!-- STICKY WORKBENCH COMMAND BAR -->
+    <header
+      class="flex shrink-0 flex-col gap-2 border-b border-border bg-surface px-4 py-2 lg:flex-row lg:items-center lg:justify-between"
+    >
+      <div class="flex min-w-0 items-center gap-2">
+        <NuxtLink
+          to="/admin/campaigns"
+          aria-label="Все акции"
+          class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-ink"
+        >
+          <ArrowLeft class="h-3.5 w-3.5" />
+          <span class="hidden sm:inline">Акции</span>
+        </NuxtLink>
+        <h1
+          class="min-w-0 text-base leading-tight font-semibold break-words text-ink lg:truncate"
+          :title="draft.name"
+        >
+          {{ draft.name || 'Новая акция' }}
+        </h1>
+        <UiBadge :tone="statusBadgeInfo.tone" dot size="sm">
+          {{ statusBadgeInfo.label }}
+        </UiBadge>
+        <UiBadge
+          v-if="hasUnsavedChanges || serverMeta?.hasPendingDraft"
+          tone="warning"
+          size="sm"
+          class="max-sm:hidden"
+        >
+          {{ hasUnsavedChanges ? 'Не сохранено' : 'Черновик правок' }}
+        </UiBadge>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 lg:shrink-0">
+        <UiButton variant="ghost" size="sm" @click="shareDialogOpen = true">
+          <QrCode class="h-3.5 w-3.5 text-accent" />
+          <span>Ссылка и Tilda</span>
+        </UiButton>
+
+        <UiButton
+          v-if="serverMeta?.hasPendingDraft"
+          variant="ghost"
+          size="sm"
+          :disabled="saving"
+          @click="handleDiscardDraft"
+        >
+          Отменить правки
+        </UiButton>
+
+        <UiButton
+          v-if="serverMeta?.status !== 'ENDED'"
+          variant="secondary"
+          size="sm"
+          :loading="saving"
+          @click="handleSaveDraft"
+        >
+          <Check v-if="!hasUnsavedChanges && !saving" class="h-3.5 w-3.5 text-status-success" />
+          <span>
+            {{
+              serverMeta?.status === 'ACTIVE' || serverMeta?.status === 'PAUSED'
+                ? 'Сохранить черновик'
+                : hasUnsavedChanges
+                  ? 'Сохранить'
+                  : 'Сохранено'
+            }}
+          </span>
+        </UiButton>
+
+        <UiButton
+          v-if="serverMeta?.status === 'ENDED'"
+          variant="primary"
+          size="sm"
+          @click="handleDuplicateEnded"
+        >
+          Дублировать в черновик
+        </UiButton>
+
+        <UiPopover
+          v-else-if="!readiness.ready"
+          v-model:open="publishPopoverOpen"
+          width-class="w-80"
+        >
+          <template #trigger>
+            <UiButton variant="primary" size="sm">
+              <span>{{
+                serverMeta?.status === 'ACTIVE' ? 'Опубликовать изменения' : 'Опубликовать'
+              }}</span>
+              <span
+                class="rounded-full bg-status-danger-bg px-1.5 text-[10px] font-bold text-status-danger"
+              >
+                {{ readiness.issues.length }}
+              </span>
+            </UiButton>
+          </template>
+
+          <div class="space-y-3">
+            <p class="text-xs font-semibold text-ink">Проверьте перед публикацией:</p>
+            <ul class="space-y-2 text-xs">
+              <li
+                v-for="iss in readiness.issues"
+                :key="iss.code + iss.message"
+                class="flex items-start justify-between gap-2 rounded-[7px] border border-status-danger-border bg-status-danger-bg p-2 text-status-danger"
+              >
+                <span class="flex items-start gap-1.5">
+                  <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{{ iss.message }}</span>
+                </span>
+                <button
+                  type="button"
+                  class="shrink-0 font-semibold underline"
+                  @click="jumpToIssue(iss.tab)"
+                >
+                  Открыть
+                </button>
+              </li>
+            </ul>
+          </div>
+        </UiPopover>
+
+        <UiButton
+          v-else
+          variant="primary"
+          size="sm"
+          :loading="publishing"
+          @click="handlePublishAttempt"
+        >
+          <span>{{
+            serverMeta?.status === 'ACTIVE' ? 'Опубликовать изменения' : 'Опубликовать'
+          }}</span>
+        </UiButton>
+      </div>
+    </header>
+
+    <div class="border-b border-border px-4 lg:hidden">
+      <UiTabs
+        v-model="mobilePane"
+        :items="[
+          { id: 'settings', label: 'Настройки' },
+          { id: 'preview', label: 'Предпросмотр' },
+        ]"
+        aria-label="Рабочая область конструктора"
+      />
+    </div>
+
+    <div class="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <!-- LEFT PANE: LIVE SHARED PREVIEW + ZERO-DB TEST SPIN -->
+      <section
+        class="min-h-0 min-w-0 flex-col border-b border-border lg:w-[53%] lg:border-r lg:border-b-0 xl:w-[56%]"
+        :class="mobilePane === 'preview' ? 'flex' : 'hidden lg:flex'"
+      >
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-3.5 py-2 text-xs"
+        >
+          <div class="flex w-full flex-wrap items-center justify-between gap-2 lg:w-auto">
+            <div class="inline-flex rounded-[7px] bg-surface-elevated p-0.5">
+              <button
+                type="button"
+                aria-label="Десктоп"
+                class="inline-flex min-h-11 items-center gap-1 rounded-[5px] px-2 font-medium transition-colors md:min-h-7"
+                :class="
+                  viewport === 'desktop' ? 'bg-surface text-ink shadow-2xs' : 'text-ink-secondary'
+                "
+                :aria-pressed="viewport === 'desktop'"
+                @click="viewport = 'desktop'"
+              >
+                <Monitor class="h-3.5 w-3.5" />
+                <span class="hidden xl:inline">Десктоп</span>
+              </button>
+              <button
+                type="button"
+                class="inline-flex min-h-11 items-center gap-1 rounded-[5px] px-2 font-medium tabular-nums transition-colors md:min-h-7"
+                :class="
+                  viewport === '390' ? 'bg-surface text-ink shadow-2xs' : 'text-ink-secondary'
+                "
+                :aria-pressed="viewport === '390'"
+                @click="viewport = '390'"
+              >
+                <Smartphone class="h-3.5 w-3.5" />
+                390
+              </button>
+              <button
+                type="button"
+                class="min-h-11 rounded-[5px] px-2 font-medium tabular-nums transition-colors md:min-h-7"
+                :class="
+                  viewport === '360' ? 'bg-surface text-ink shadow-2xs' : 'text-ink-secondary'
+                "
+                :aria-pressed="viewport === '360'"
+                @click="viewport = '360'"
+              >
+                360
+              </button>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-1.5">
+              <button
+                v-if="isTestMode && screenState === 'result'"
+                type="button"
+                aria-label="Сбросить тест"
+                class="inline-flex size-11 items-center justify-center rounded-control border border-border text-ink-secondary hover:bg-surface-elevated hover:text-ink md:size-8"
+                @click="handleResetResult"
+              >
+                <RotateCcw class="h-3.5 w-3.5" />
+              </button>
+              <UiButton variant="dark" size="sm" @click="runTestSpin">
+                <Play class="h-3.5 w-3.5" />
+                <span>Тестовый спин</span>
+              </UiButton>
+            </div>
+          </div>
+
+          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+            <div class="w-32">
+              <UiSelect
+                v-model="screenState"
+                size="sm"
+                aria-label="Экран для предпросмотра"
+                :options="lifecycleOptions.map((o) => ({ value: o.id, label: o.label }))"
+              />
+            </div>
+
+            <button
+              type="button"
+              title="Выбирать области кликом на превью"
+              aria-label="Выбирать области для редактирования"
+              :aria-pressed="inspectPreview"
+              class="inline-flex size-11 items-center justify-center rounded-control border border-border text-ink-secondary md:size-8"
+              :class="{ 'bg-surface-elevated text-ink': inspectPreview }"
+              @click="inspectPreview = !inspectPreview"
+            >
+              <Crosshair class="size-4" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              title="Показать вероятности выпадения на колесе"
+              aria-label="Показать вероятности на колесе"
+              :aria-pressed="showXRay"
+              class="inline-flex size-11 items-center justify-center gap-1 rounded-control border font-medium transition-colors md:h-8 md:w-auto md:px-2.5"
+              :class="
+                showXRay
+                  ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
+                  : 'border-border bg-surface text-ink-secondary hover:bg-surface-elevated'
+              "
+              @click="showXRay = !showXRay"
+            >
+              <Eye class="h-3.5 w-3.5" />
+              <span class="hidden md:inline">Шансы %</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          class="h-[min(68dvh,37rem)] min-h-0 overflow-hidden bg-surface-elevated p-2 sm:p-4 lg:h-auto lg:flex-1"
+        >
+          <PreviewStageFrame
+            ref="previewRef"
+            :campaign="previewCampaignModel"
+            :viewport="viewport"
+            :screen-state="screenState"
+            :result-status="previewResultStatus"
+            :won-sector-id="testSpinWonId"
+            won-code="TEST-0000"
+            :is-test-mode="isTestMode"
+            :simulate-depleted="simulateDepleted"
+            :interactive-wedges="inspectPreview"
+            :direct-select="inspectPreview"
+            :selected-sector-id="editingSectorId"
+            :show-x-ray="showXRay"
+            @select-sector="handleDirectWedge"
+            @focus-zone="handleDirectZone"
+            @spin-complete="handleSpinComplete"
+            @reset-result="handleResetResult"
+          />
+        </div>
+
+        <div
+          v-if="!minSectorContrast.passesAA || inspectPreview"
+          class="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-1.5 text-xs"
+        >
+          <span v-if="!minSectorContrast.passesAA" class="text-status-danger">
+            Проверьте цвет секторов: низкая читаемость текста ({{ minSectorContrast.ratio }}:1).
+          </span>
+          <span v-else class="text-ink-secondary">
+            Нажмите на сектор колеса, заголовок или анкету для быстрого перехода к настройке.
+          </span>
+        </div>
+      </section>
+
+      <!-- RIGHT PANE: SIMPLIFIED PROGRESSIVE-DISCLOSURE WORKBENCH -->
+      <section
+        class="@container min-h-0 min-w-0 flex-1 flex-col bg-surface"
+        :class="mobilePane === 'settings' ? 'flex' : 'hidden lg:flex'"
+      >
+        <div class="shrink-0 px-3 xl:px-5">
+          <UiTabs
+            :model-value="activeTab"
+            :items="workbenchTabs"
+            variant="underline"
+            aria-label="Разделы конструктора"
+            @update:model-value="onTabChange"
+          />
+        </div>
+
+        <div class="flex-1 px-4 py-5 lg:overflow-y-auto xl:px-6">
+          <!-- TAB 1: BASICS, DATES & CERTIFICATE VALIDITY -->
+          <div v-if="activeTab === 'campaign'" class="space-y-5">
+            <UiInput v-model="draft.name" label="Название акции (для сотрудников)" required />
+
+            <div class="grid grid-cols-1 gap-3 @sm:grid-cols-2">
+              <UiInput
+                :model-value="draft.startsAtDate ?? ''"
+                type="date"
+                label="Дата начала (МСК)"
+                optional-label="сразу при пустом"
+                @update:model-value="(v) => (draft.startsAtDate = v ? String(v) : null)"
+              />
+              <UiInput
+                :model-value="draft.endsAtDate ?? ''"
+                type="date"
+                label="Дата окончания (до 23:59 МСК)"
+                optional-label="бессрочно"
+                @update:model-value="(v) => (draft.endsAtDate = v ? String(v) : null)"
+              />
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 @sm:grid-cols-2">
+              <UiSelect
+                v-model="draft.validityMode"
+                label="Срок действия сертификата"
+                :options="[
+                  { value: 'RELATIVE_DAYS', label: 'Дней с момента выигрыша' },
+                  { value: 'FIXED_DATE', label: 'До конкретной даты' },
+                ]"
+              />
+              <UiInput
+                v-if="draft.validityMode === 'FIXED_DATE'"
+                :model-value="draft.validityFixedDate ?? ''"
+                type="date"
+                label="Действует до (23:59 МСК)"
+                @update:model-value="(v) => (draft.validityFixedDate = v ? String(v) : null)"
+              />
+              <UiInput
+                v-else
+                :model-value="String(draft.validityRelativeDays ?? 14)"
+                type="number"
+                min="1"
+                max="365"
+                label="Сколько дней действует"
+                @update:model-value="
+                  (v) => (draft.validityRelativeDays = Math.max(1, Number(v) || 14))
+                "
+              />
+            </div>
+
+            <div class="space-y-3 border-t border-border pt-4">
+              <p class="text-xs font-semibold text-ink">Основные условия</p>
+              <UiSwitch
+                v-model="draft.isGuaranteedPrize"
+                label="Гарантированный подарок каждому участнику"
+                description="Требуется хотя бы один приз без ограничения количества"
+              />
+              <UiSwitch
+                v-model="draft.showCountdown"
+                label="Показывать дату окончания акции в шапке"
+              />
+              <UiSwitch
+                v-model="draft.legal.nonStackable"
+                label="Не суммируется с другими акциями клиники"
+              />
+            </div>
+
+            <!-- ADVANCED CAMPAIGN SETTINGS -->
+            <div class="border-t border-border pt-4">
+              <button
+                type="button"
+                class="flex min-h-9 w-full items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink"
+                :aria-expanded="campaignAdvancedOpen"
+                @click="campaignAdvancedOpen = !campaignAdvancedOpen"
+              >
+                <span class="inline-flex items-center gap-1.5">
+                  <ChevronDown v-if="campaignAdvancedOpen" class="h-3.5 w-3.5" />
+                  <ChevronRight v-else class="h-3.5 w-3.5" />
+                  Расширенные настройки (адрес ссылки, повторное участие, превью в соцсетях)
+                </span>
+              </button>
+
+              <div
+                v-if="campaignAdvancedOpen"
+                class="mt-3 space-y-3.5 rounded-card border border-border bg-canvas p-4"
+              >
+                <UiInput
+                  v-model="draft.slug"
+                  label="Короткий адрес страницы"
+                  mono
+                  hint="Латинские буквы, цифры и дефис. Менять адрес уже запущенной акции не рекомендуется."
+                >
+                  <template #prefix>/c/</template>
+                </UiInput>
+
+                <div v-if="draft.validityMode === 'RELATIVE_DAYS'">
+                  <UiInput
+                    :model-value="draft.redemptionHardCutoffDate ?? ''"
+                    type="date"
+                    label="Крайняя дата погашения для всех сертификатов"
+                    optional-label="необяз."
+                    @update:model-value="
+                      (v) => (draft.redemptionHardCutoffDate = v ? String(v) : null)
+                    "
+                  />
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 @sm:grid-cols-2">
+                  <UiSelect
+                    v-model="draft.cooldownMode"
+                    label="Повторное участие по номеру"
+                    :options="[
+                      { value: 'INDEPENDENT', label: '1 раз в этой акции' },
+                      { value: 'CLINIC_COOLDOWN_DAYS', label: 'Пауза между всеми акциями' },
+                    ]"
+                  />
+                  <UiInput
+                    v-if="draft.cooldownMode === 'CLINIC_COOLDOWN_DAYS'"
+                    :model-value="String(draft.cooldownDays ?? 30)"
+                    type="number"
+                    min="1"
+                    max="365"
+                    label="Пауза между акциями (дней)"
+                    @update:model-value="(v) => (draft.cooldownDays = Math.max(1, Number(v) || 30))"
+                  />
+                </div>
+
+                <UiSelect
+                  v-model="draft.legal.transferability"
+                  label="Передача сертификата другому человеку"
+                  :options="[
+                    { value: 'PHONE_BOUND', label: 'Привязан к номеру телефона участника' },
+                    { value: 'TRANSFERABLE', label: 'Можно передать другому человеку' },
+                  ]"
+                />
+
+                <UiSelect
+                  v-model="draft.exhaustedSectorMode"
+                  label="Когда закончился тираж приза"
+                  :options="[
+                    { value: 'MARK_DEPLETED', label: 'Оставить сектор с пометкой «Разобран»' },
+                    { value: 'AUTO_HIDE', label: 'Скрыть сектор с колеса' },
+                  ]"
+                />
+
+                <UiInput
+                  v-model="draft.appearance.metaTitle"
+                  label="Заголовок при отправке ссылки в мессенджере"
+                />
+                <UiTextarea
+                  v-model="draft.appearance.metaDescription"
+                  label="Описание при отправке ссылки"
+                  :rows="2"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: SECTORS, WEIGHTS & STOCK -->
+          <div v-else-if="activeTab === 'sectors'">
+            <div v-if="editingSector" class="space-y-4">
+              <div class="flex items-center justify-between border-b border-border pb-3">
+                <button
+                  type="button"
+                  class="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-ink-secondary hover:text-ink"
+                  @click="editingSectorId = null"
+                >
+                  <ChevronLeft class="h-4 w-4" />
+                  <span>Все сектора</span>
+                </button>
+                <div class="flex items-center gap-1.5 text-xs tabular-nums">
+                  <span class="font-medium text-ink">
+                    {{ editingSectorIndex + 1 }} / {{ draft.sectors.length }}
+                  </span>
+                  <div class="inline-flex overflow-hidden rounded-[6px] border border-border">
+                    <button
+                      type="button"
+                      aria-label="Предыдущий сектор"
+                      class="inline-flex h-8 w-8 items-center justify-center hover:bg-canvas"
+                      @click="stepSector(-1)"
+                    >
+                      <ChevronLeft class="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Следующий сектор"
+                      class="inline-flex h-8 w-8 items-center justify-center border-l border-border hover:bg-canvas"
+                      @click="stepSector(1)"
+                    >
+                      <ChevronRight class="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    :disabled="
+                      activeSectors.length <= 2 ||
+                      isLastUnlimited(editingSector.id || editingSector.shortLabel)
+                    "
+                    :aria-label="
+                      (editingSector.issuedCount ?? 0) > 0
+                        ? 'Архивировать сектор'
+                        : 'Удалить сектор'
+                    "
+                    class="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-ink-muted hover:bg-status-danger-bg hover:text-status-danger disabled:opacity-35"
+                    @click="removeOrArchiveSector(editingSector)"
+                  >
+                    <Trash2 class="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <!-- Prize Type -->
+              <div>
+                <span class="mb-1.5 block text-xs font-medium text-ink-secondary">Вид подарка</span>
+                <div
+                  class="grid grid-cols-3 gap-0.5 rounded-control bg-surface-elevated p-0.5 text-xs"
+                >
+                  <button
+                    v-for="pt in prizeTypeOptions"
+                    :key="pt.k"
+                    type="button"
+                    class="h-8 rounded-[6px] font-medium transition-colors"
+                    :class="
+                      editingSector.prizeType === pt.k
+                        ? 'bg-surface text-ink shadow-2xs'
+                        : 'text-ink-secondary'
+                    "
+                    @click="editingSector.prizeType = pt.k"
+                  >
+                    {{ pt.l }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <UiInput
+                  v-model="editingSector.shortLabel"
+                  label="Надпись на колесе"
+                  :maxlength="20"
+                >
+                  <template #label-right>
+                    <span class="text-[11px] font-normal text-ink-muted tabular-nums">
+                      {{ editingSector.shortLabel.length }}/20
+                    </span>
+                  </template>
+                </UiInput>
+
+                <UiInput
+                  v-model="editingSector.prizeValue"
+                  :label="
+                    editingSector.prizeType === 'FIXED_DISCOUNT'
+                      ? 'Сумма скидки (₽)'
+                      : editingSector.prizeType === 'PERCENT_DISCOUNT'
+                        ? 'Размер скидки (%)'
+                        : 'Краткое название подарка'
+                  "
+                />
+              </div>
+
+              <UiInput
+                v-model="editingSector.fullTitle"
+                label="Полное описание подарка"
+                placeholder="Сертификат 6 000 ₽ на процедуру BELLARTI"
+              />
+
+              <div class="grid grid-cols-1 gap-3 @sm:grid-cols-2">
+                <UiInput
+                  v-model="editingSector.eligibleServices"
+                  label="На какие услуги действует"
+                  placeholder="BELLARTI «Белая коза»"
+                />
+                <UiInput
+                  :model-value="editingSector.minCheckRub ?? ''"
+                  type="number"
+                  label="Минимальный чек (₽)"
+                  optional-label="необяз."
+                  placeholder="Без ограничения"
+                  @update:model-value="(v) => (editingSector!.minCheckRub = v ? Number(v) : null)"
+                />
+              </div>
+
+              <p
+                v-if="
+                  editingSector.prizeType === 'FIXED_DISCOUNT' &&
+                  Number(editingSector.prizeValue) > 4000
+                "
+                class="rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[11.5px] leading-relaxed text-status-warning"
+              >
+                Сумма свыше 4 000 ₽ — рекомендуется согласовать формулировку акции с юристом
+                клиники.
+              </p>
+
+              <!-- Weight & Stock Limit -->
+              <div class="grid grid-cols-2 gap-3">
+                <UiInput
+                  :model-value="editingSector.weight"
+                  type="number"
+                  min="1"
+                  max="9999"
+                  label="Частота выпадения (вес)"
+                  @update:model-value="(v) => (editingSector!.weight = Math.max(1, Number(v) || 1))"
+                >
+                  <template #suffix>
+                    <span class="font-mono font-medium tabular-nums">
+                      {{
+                        Math.round(probMap.get(editingSector.id || editingSector.shortLabel) ?? 0)
+                      }}%
+                    </span>
+                  </template>
+                </UiInput>
+
+                <div>
+                  <span class="mb-1.5 block text-xs font-medium text-ink-secondary">
+                    Количество (выдано: {{ editingSector.issuedCount ?? 0 }})
+                  </span>
+                  <div class="flex items-center gap-1.5">
+                    <div
+                      class="inline-flex h-9 shrink-0 rounded-control bg-surface-elevated p-0.5 text-xs"
+                    >
+                      <button
+                        type="button"
+                        class="rounded-[6px] px-2 font-medium"
+                        :class="
+                          editingSector.stockCap === null
+                            ? 'bg-surface text-ink shadow-2xs'
+                            : 'text-ink-secondary'
+                        "
+                        @click="setSectorUnlimited"
+                      >
+                        Без лимита
+                      </button>
+                      <button
+                        type="button"
+                        :disabled="isLastUnlimited(editingSector.id || editingSector.shortLabel)"
+                        class="rounded-[6px] px-2 font-medium disabled:opacity-40"
+                        :class="
+                          editingSector.stockCap !== null
+                            ? 'bg-surface text-ink shadow-2xs'
+                            : 'text-ink-secondary'
+                        "
+                        @click="setSectorLimited"
+                      >
+                        Лимит
+                      </button>
+                    </div>
+                    <input
+                      v-if="editingSector.stockCap !== null"
+                      v-model.number="editingSector.stockCap"
+                      type="number"
+                      :min="Math.max(1, editingSector.issuedCount ?? 0)"
+                      aria-label="Максимум выдач"
+                      class="h-9 min-w-0 flex-1 rounded-control border border-border-strong px-2 text-[13px] tabular-nums focus:border-focus focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Swatch Picker -->
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-medium text-ink-secondary">Цвет сектора</span>
+                  <span
+                    v-if="editingContrast && !editingContrast.passesAA"
+                    class="text-xs font-medium text-status-danger"
+                  >
+                    Низкий контраст
+                  </span>
+                </div>
+                <div class="mt-2 grid grid-cols-6 gap-2">
+                  <button
+                    v-for="sw in BRAND_SAFE_SWATCHES"
+                    :key="sw.hex"
+                    type="button"
+                    :title="sw.name"
+                    :aria-label="`Цвет ${sw.name}`"
+                    class="h-7 w-full rounded-[7px] border transition-transform"
+                    :class="
+                      editingSector.colorHex.toUpperCase() === sw.hex
+                        ? 'ring-2 ring-accent ring-offset-1'
+                        : 'border-ink/15 hover:scale-105'
+                    "
+                    :style="{ backgroundColor: sw.hex }"
+                    @click="editingSector.colorHex = sw.hex"
+                  />
+                </div>
+              </div>
+
+              <!-- ADVANCED SECTOR SETTINGS -->
+              <div class="border-t border-border pt-3.5">
+                <button
+                  type="button"
+                  class="flex min-h-9 w-full items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink"
+                  :aria-expanded="sectorAdvancedOpen"
+                  @click="sectorAdvancedOpen = !sectorAdvancedOpen"
+                >
+                  <span class="inline-flex items-center gap-1.5">
+                    <ChevronDown v-if="sectorAdvancedOpen" class="h-3.5 w-3.5" />
+                    <ChevronRight v-else class="h-3.5 w-3.5" />
+                    Расширенные настройки приза (промокод, подпись, своя ссылка записи)
+                  </span>
+                </button>
+                <div
+                  v-if="sectorAdvancedOpen"
+                  class="mt-3 space-y-3 rounded-card border border-border bg-canvas p-3.5"
+                >
+                  <UiInput
+                    v-model="editingSector.shortSublabel"
+                    label="Вторая строка на колесе (при 2–6 секторах)"
+                    :maxlength="18"
+                    optional-label="необяз."
+                    placeholder="BELLARTI"
+                  />
+
+                  <UiInput
+                    v-model="editingSector.serviceLine"
+                    label="Подзаголовок крупно на сертификате"
+                    optional-label="необяз."
+                    placeholder="на процедуру BELLARTI «Белая коза»"
+                  />
+
+                  <div class="space-y-2 pt-1">
+                    <span class="block text-xs font-medium text-ink-secondary">Вид промокода</span>
+                    <div
+                      class="grid grid-cols-2 gap-1.5 rounded-control bg-surface-elevated p-0.5 text-xs"
+                    >
+                      <button
+                        type="button"
+                        class="h-8 rounded-[6px] font-medium"
+                        :class="
+                          editingSector.codeMode === 'AUTO_GENERATED'
+                            ? 'bg-surface text-ink shadow-2xs'
+                            : 'text-ink-secondary'
+                        "
+                        @click="editingSector.codeMode = 'AUTO_GENERATED'"
+                      >
+                        Индивидуальный (авто)
+                      </button>
+                      <button
+                        type="button"
+                        class="h-8 rounded-[6px] font-medium"
+                        :class="
+                          editingSector.codeMode === 'STATIC'
+                            ? 'bg-surface text-ink shadow-2xs'
+                            : 'text-ink-secondary'
+                        "
+                        @click="editingSector.codeMode = 'STATIC'"
+                      >
+                        Один общий код
+                      </button>
+                    </div>
+
+                    <UiInput
+                      v-if="editingSector.codeMode === 'AUTO_GENERATED'"
+                      v-model="editingSector.codePrefix"
+                      label="Префикс кода"
+                      mono
+                      :error="
+                        editingSector.codePrefix.toUpperCase().startsWith('TEST')
+                          ? 'Префикс TEST- зарезервирован для тестового режима'
+                          : null
+                      "
+                    />
+                    <UiInput
+                      v-else
+                      :model-value="editingSector.staticCode ?? ''"
+                      label="Общий промокод"
+                      mono
+                      placeholder="WELCOME15"
+                      hint="При проверке на ресепшн понадобится уточнить телефон пациента."
+                      @update:model-value="
+                        (v) => (editingSector!.staticCode = String(v).toUpperCase())
+                      "
+                    />
+                  </div>
+
+                  <UiInput
+                    v-model="editingSector.resultHeadlineOverride"
+                    label="Свой надзаголовок сертификата"
+                    optional-label="необяз."
+                  />
+                  <UiInput
+                    v-model="editingSector.sqnsUrlOverride"
+                    label="Отдельная ссылка онлайн-записи SQNS для этого приза"
+                    optional-label="необяз."
+                    mono
+                  />
+                  <UiInput
+                    v-if="editingSector.stockCap !== null"
+                    :model-value="editingSector.lowStockThreshold"
+                    type="number"
+                    min="1"
+                    label="Предупреждать об остатке при количестве ≤ (шт.)"
+                    @update:model-value="
+                      (v) => (editingSector!.lowStockThreshold = Math.max(1, Number(v) || 1))
+                    "
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- MASTER SECTOR LIST -->
+            <div v-else class="space-y-4">
+              <div class="space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    class="text-xs font-medium"
+                    :class="
+                      unlimitedCount >= 1 || !draft.isGuaranteedPrize
+                        ? 'text-ink-secondary'
+                        : 'text-status-danger'
+                    "
+                  >
+                    {{
+                      draft.isGuaranteedPrize
+                        ? unlimitedCount >= 1
+                          ? `Секторов на колесе: ${activeSectors.length} · Гарантия подарка соблюдена`
+                          : 'Сделайте хотя бы один приз безлимитным!'
+                        : `Секторов на колесе: ${activeSectors.length}`
+                    }}
+                  </span>
+                  <UiButton variant="secondary" size="sm" @click="addSector">
+                    <Plus class="h-3.5 w-3.5" />
+                    <span>Добавить приз</span>
+                  </UiButton>
+                </div>
+
+                <div
+                  class="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-elevated ring-1 ring-border-strong"
+                >
+                  <button
+                    v-for="sec in activeSectors"
+                    :key="sec.id || sec.shortLabel"
+                    type="button"
+                    :title="`${sec.shortLabel}: ${Math.round(probMap.get(sec.id || sec.shortLabel) ?? 0)}%`"
+                    class="h-full border-r border-border-strong/70 transition-[width] last:border-r-0"
+                    :style="{
+                      width: `${probMap.get(sec.id || sec.shortLabel) ?? 0}%`,
+                      backgroundColor: sec.colorHex,
+                    }"
+                    @click="editingSectorId = sec.id || sec.shortLabel"
+                  />
+                </div>
+              </div>
+
+              <div class="overflow-hidden rounded-[10px] border border-border">
+                <div
+                  class="grid grid-cols-[minmax(0,1fr)_56px_42px_62px_28px] items-center gap-1.5 border-b border-border bg-canvas px-2.5 py-2 text-[11px] font-medium text-ink-secondary xl:grid-cols-[minmax(0,1fr)_64px_46px_68px_28px] xl:gap-2 xl:px-3"
+                >
+                  <span>Приз на колесе</span>
+                  <span class="text-right">Вес</span>
+                  <span class="text-right">Шанс</span>
+                  <span class="text-center">Остаток</span>
+                  <span class="sr-only">Настроить</span>
+                </div>
+
+                <div class="divide-y divide-surface-subtle">
+                  <div
+                    v-for="sec in activeSectors"
+                    :key="sec.id || sec.shortLabel"
+                    class="grid grid-cols-[minmax(0,1fr)_56px_42px_62px_28px] items-center gap-1.5 px-2.5 py-2.5 text-xs transition-colors hover:bg-canvas xl:grid-cols-[minmax(0,1fr)_64px_46px_68px_28px] xl:gap-2 xl:px-3"
+                  >
+                    <button
+                      type="button"
+                      class="flex min-w-0 items-center gap-2 text-left"
+                      @click="editingSectorId = sec.id || sec.shortLabel"
+                    >
+                      <span
+                        class="h-3.5 w-3.5 shrink-0 rounded-full border border-border-strong"
+                        :style="{ backgroundColor: sec.colorHex }"
+                      />
+                      <span class="min-w-0 truncate">
+                        <strong class="font-medium text-ink">{{ sec.shortLabel }}</strong>
+                        <span v-if="sec.shortSublabel" class="ml-1 text-[11px] text-ink-secondary">
+                          {{ sec.shortSublabel }}
+                        </span>
+                      </span>
+                    </button>
+
+                    <input
+                      v-model.number="sec.weight"
+                      type="number"
+                      min="1"
+                      max="9999"
+                      :aria-label="`Вес сектора ${sec.shortLabel}`"
+                      class="h-7 w-full rounded-[6px] border border-border-strong bg-surface px-1.5 text-right text-xs font-medium text-ink tabular-nums focus:border-focus focus:outline-none"
+                    />
+
+                    <span
+                      class="font-mono text-right text-[11.5px] text-ink-secondary tabular-nums"
+                    >
+                      {{ Math.round(probMap.get(sec.id || sec.shortLabel) ?? 0) }}%
+                    </span>
+
+                    <button
+                      type="button"
+                      class="rounded-[6px] px-1.5 py-1 text-center text-[11px] font-medium tabular-nums"
+                      :class="
+                        sec.stockCap === null
+                          ? 'bg-surface-elevated text-ink-secondary'
+                          : sec.stockCap - (sec.issuedCount ?? 0) <= sec.lowStockThreshold
+                            ? 'bg-status-warning-bg text-status-warning ring-1 ring-inset ring-status-warning-border'
+                            : 'bg-surface-elevated text-ink'
+                      "
+                      @click="editingSectorId = sec.id || sec.shortLabel"
+                    >
+                      {{
+                        sec.stockCap === null
+                          ? 'Без лим.'
+                          : `${Math.max(0, sec.stockCap - (sec.issuedCount ?? 0))}/${sec.stockCap}`
+                      }}
+                    </button>
+
+                    <button
+                      type="button"
+                      :aria-label="`Настроить сектор ${sec.shortLabel}`"
+                      class="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-secondary hover:bg-surface-elevated hover:text-ink"
+                      @click="editingSectorId = sec.id || sec.shortLabel"
+                    >
+                      <ChevronRight class="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="border-t border-border pt-4">
+                <UiSwitch
+                  v-model="simulateDepleted"
+                  label="Показать на превью пример разобранного приза"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: APPEARANCE & CURATED RE'ME PRESETS -->
+          <div v-else-if="activeTab === 'appearance'" class="space-y-5">
+            <div>
+              <p class="text-xs font-semibold text-ink">Фирменное оформление Re’Me</p>
+              <p class="mt-0.5 text-[11.5px] text-ink-secondary">
+                Готовые цветовые решения по брендбуку клиники
+              </p>
+              <div class="mt-2.5 grid grid-cols-1 gap-2 @sm:grid-cols-2">
+                <button
+                  v-for="preset in CURATED_PRESETS"
+                  :key="preset.id"
+                  type="button"
+                  class="rounded-[10px] border p-3 text-left transition-colors"
+                  :class="
+                    draft.themePreset === preset.id
+                      ? 'border-accent bg-accent/8 ring-1 ring-accent'
+                      : 'border-border bg-surface hover:border-border-strong'
+                  "
+                  @click="applyPreset(preset.id)"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-ink">{{ preset.name }}</span>
+                    <div class="flex shrink-0 gap-1">
+                      <span
+                        v-for="sw in preset.swatches"
+                        :key="sw"
+                        class="h-3.5 w-3.5 rounded-full border border-ink/15"
+                        :style="{ backgroundColor: sw }"
+                      />
+                    </div>
+                  </div>
+                  <p class="mt-1 text-[11px] leading-snug text-ink-secondary">
+                    {{ preset.subtitle }}
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-3 border-t border-border pt-4">
+              <UiTextarea
+                v-model="draft.appearance.headline"
+                label="Заголовок страницы"
+                :rows="2"
+              />
+              <UiTextarea
+                v-model="draft.appearance.subtitle"
+                label="Поясняющий текст над формой"
+                :rows="2"
+              />
+              <UiInput v-model="draft.appearance.ctaLabel" label="Текст кнопки запуска колеса" />
+            </div>
+
+            <!-- ADVANCED APPEARANCE -->
+            <div class="border-t border-border pt-4">
+              <button
+                type="button"
+                class="flex min-h-9 w-full items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink"
+                :aria-expanded="appearanceAdvancedOpen"
+                @click="appearanceAdvancedOpen = !appearanceAdvancedOpen"
+              >
+                <span class="inline-flex items-center gap-1.5">
+                  <ChevronDown v-if="appearanceAdvancedOpen" class="h-3.5 w-3.5" />
+                  <ChevronRight v-else class="h-3.5 w-3.5" />
+                  Дополнительное оформление (стрелка, надзаголовок, фон, свой логотип)
+                </span>
+              </button>
+
+              <div
+                v-if="appearanceAdvancedOpen"
+                class="mt-3 space-y-3.5 rounded-card border border-border bg-canvas p-4 text-xs"
+              >
+                <UiInput
+                  v-model="draft.appearance.eyebrow"
+                  label="Короткая строка над заголовком"
+                />
+
+                <UiSelect
+                  v-model="draft.appearance.rimStyle"
+                  label="Вид обода и расположение стрелки"
+                  :options="rimStyleOptions"
+                />
+
+                <UiSwitch
+                  v-model="draft.appearance.showLogo"
+                  label="Показывать логотип RE’ME в шапке"
+                />
+                <UiSwitch
+                  v-model="draft.appearance.showCelebration"
+                  label="Спокойная праздничная анимация при выигрыше"
+                />
+
+                <div class="space-y-2 border-t border-border pt-3">
+                  <p class="font-medium text-ink">Фоновое изображение и логотип</p>
+                  <p class="text-ink-secondary">PNG, JPG или WebP размером до 5 МБ.</p>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <label
+                      class="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-control border border-border-strong bg-surface px-3 font-medium text-ink hover:bg-surface-elevated"
+                    >
+                      <Upload class="h-3.5 w-3.5" />
+                      <span>{{ uploadingMedia ? 'Загрузка…' : 'Загрузить фон' }}</span>
+                      <input
+                        type="file"
+                        accept=".png,.jpg,.jpeg,.webp"
+                        class="sr-only"
+                        :disabled="uploadingMedia"
+                        @change="handleMediaUpload($event, 'background')"
+                      />
+                    </label>
+                    <UiButton
+                      v-if="draft.appearance.backgroundImagePath"
+                      variant="ghost"
+                      size="sm"
+                      @click="draft.appearance.backgroundImagePath = null"
+                    >
+                      Убрать фон
+                    </UiButton>
+
+                    <label
+                      class="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-control border border-border-strong bg-surface px-3 font-medium text-ink hover:bg-surface-elevated"
+                    >
+                      <Upload class="h-3.5 w-3.5" />
+                      <span>Свой логотип</span>
+                      <input
+                        type="file"
+                        accept=".png,.jpg,.jpeg,.webp"
+                        class="sr-only"
+                        :disabled="uploadingMedia"
+                        @change="handleMediaUpload($event, 'logo')"
+                      />
+                    </label>
+                    <UiButton
+                      v-if="draft.appearance.logoImagePath"
+                      variant="ghost"
+                      size="sm"
+                      @click="draft.appearance.logoImagePath = null"
+                    >
+                      Стандартный логотип
+                    </UiButton>
+                  </div>
+                  <p v-if="uploadError" role="alert" class="font-medium text-status-danger">
+                    {{ uploadError }}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 4: PRE-SPIN FORM FIELDS & LEGAL -->
+          <div v-else-if="activeTab === 'form'" class="space-y-5">
+            <div>
+              <p class="text-xs font-semibold text-ink">Анкета участника перед запуском колеса</p>
+              <p class="mt-0.5 text-xs text-ink-secondary">
+                Телефон обязателен для привязки подарка. Остальные поля можно включать по желанию.
+              </p>
+            </div>
+
+            <div
+              class="divide-y divide-surface-subtle overflow-hidden rounded-card border border-border"
+            >
+              <div
+                v-for="(field, idx) in draft.form.fields"
+                :key="field.id"
+                class="flex items-center justify-between gap-3 bg-surface px-3.5 py-3 text-xs"
+              >
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <p class="truncate font-medium text-ink">{{ field.label }}</p>
+                    <UiBadge v-if="field.locked" tone="brand" size="sm">Всегда включено</UiBadge>
+                  </div>
+                  <p class="mt-0.5 text-[11px] text-ink-secondary">
+                    {{ field.placeholder || 'Выпадающий список' }}
+                  </p>
+                </div>
+
+                <div class="flex shrink-0 items-center gap-2">
+                  <label
+                    v-if="field.enabled && !field.locked"
+                    class="inline-flex cursor-pointer items-center gap-1 text-[11px] text-ink-secondary"
+                  >
+                    <input v-model="field.required" type="checkbox" class="accent-[#5A5037]" />
+                    <span>Обязательное</span>
+                  </label>
+
+                  <div class="inline-flex overflow-hidden rounded-[6px] border border-border">
+                    <button
+                      type="button"
+                      :disabled="idx === 0"
+                      aria-label="Переместить выше"
+                      class="inline-flex h-7 w-6 items-center justify-center text-ink-secondary hover:bg-canvas disabled:opacity-30"
+                      @click="moveField(idx, -1)"
+                    >
+                      <ArrowUp class="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      :disabled="idx === draft.form.fields.length - 1"
+                      aria-label="Переместить ниже"
+                      class="inline-flex h-7 w-6 items-center justify-center border-l border-border text-ink-secondary hover:bg-canvas disabled:opacity-30"
+                      @click="moveField(idx, 1)"
+                    >
+                      <ArrowDown class="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  <UiSwitch v-model="field.enabled" :disabled="field.locked" />
+                </div>
+              </div>
+            </div>
+
+            <!-- LEGAL LINKS & MEDICAL DISCLAIMER (PRE-FILLED WITH CLINIC DEFAULTS) -->
+            <div class="border-t border-border pt-4">
+              <button
+                type="button"
+                class="flex min-h-9 w-full items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink"
+                :aria-expanded="legalAdvancedOpen"
+                @click="legalAdvancedOpen = !legalAdvancedOpen"
+              >
+                <span class="inline-flex items-center gap-1.5">
+                  <ChevronDown v-if="legalAdvancedOpen" class="h-3.5 w-3.5" />
+                  <ChevronRight v-else class="h-3.5 w-3.5" />
+                  Юридические документы и предупреждение о противопоказаниях
+                </span>
+              </button>
+
+              <div
+                v-if="legalAdvancedOpen"
+                class="mt-3 space-y-3 rounded-card border border-border bg-canvas p-4"
+              >
+                <UiInput
+                  v-model="draft.legal.pdnConsentUrl"
+                  label="Ссылка на согласие об обработке персональных данных"
+                  mono
+                />
+                <UiInput
+                  v-model="draft.legal.privacyPolicyUrl"
+                  label="Ссылка на политику конфиденциальности"
+                  mono
+                />
+                <UiInput
+                  v-model="draft.legal.advertisingConsentUrl"
+                  label="Ссылка на согласие на рекламные рассылки"
+                  mono
+                />
+                <UiTextarea
+                  v-model="draft.legal.medicalDisclaimerText"
+                  label="Предупреждение о медицинских противопоказаниях"
+                  :rows="2"
+                />
+                <UiTextarea
+                  v-model="draft.legal.organizerLegalLine"
+                  label="Реквизиты клиники в подвале"
+                  :rows="2"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 5: RESULT SCREEN, SQNS & TILDA PUBLISHING -->
+          <div v-else class="space-y-5">
+            <UiInput v-model="draft.result.resultHeadline" label="Надзаголовок сертификата" />
+            <UiTextarea
+              v-model="draft.result.resultDescription"
+              label="Как воспользоваться подарком"
+              :rows="3"
+            />
+            <UiInput
+              v-model="draft.result.sqnsBookingUrl"
+              label="Ссылка на онлайн-запись SQNS"
+              mono
+              hint="Метка акции добавится автоматически при переходе пациента на запись."
+            />
+
+            <div class="space-y-3 border-t border-border pt-4">
+              <UiSwitch
+                v-model="draft.result.showResultQr"
+                label="Показывать QR-код для быстрой проверки на ресепшн"
+              />
+              <UiSwitch
+                v-model="draft.result.showSaveCertificate"
+                label="Кнопка «Сохранить сертификат (PNG)»"
+              />
+            </div>
+
+            <div class="space-y-2 border-t border-border pt-4">
+              <span class="block text-xs font-medium text-ink-secondary">
+                Посмотреть вид сертификата в разных статусах
+              </span>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="st in resultStatusPreviewOptions"
+                  :key="st.id"
+                  type="button"
+                  class="rounded-control border px-2.5 py-1 text-xs font-medium transition-colors"
+                  :class="
+                    previewResultStatus === st.id && screenState === 'result'
+                      ? 'border-accent bg-accent/10 text-ink'
+                      : 'border-border bg-surface text-ink-secondary hover:text-ink'
+                  "
+                  @click="
+                    () => {
+                      previewResultStatus = st.id
+                      screenState = 'result'
+                    }
+                  "
+                >
+                  {{ st.label }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Canonical URL, QR & Tilda Integration Card -->
+            <div class="space-y-3 rounded-card border border-border bg-canvas p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs font-semibold text-ink">Ссылка, QR-код и вставка в Tilda</p>
+                <div class="flex items-center gap-1.5">
+                  <a
+                    :href="`/api/admin/campaigns/${campaignId}/qr.svg`"
+                    class="inline-flex min-h-9 items-center gap-1 rounded-[6px] border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-surface-elevated md:min-h-7"
+                  >
+                    <Download class="h-3 w-3" />
+                    SVG
+                  </a>
+                  <a
+                    :href="`/api/admin/campaigns/${campaignId}/qr.png`"
+                    class="inline-flex min-h-9 items-center gap-1 rounded-[6px] border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-surface-elevated md:min-h-7"
+                  >
+                    <Download class="h-3 w-3" />
+                    PNG
+                  </a>
+                </div>
+              </div>
+              <div class="flex items-center gap-3">
+                <div class="h-16 w-16 shrink-0 rounded-[8px] border border-border bg-surface p-1">
+                  <QrCodeSvg :seed="`${publicOrigin}/c/${draft.slug}`" fg-color="#18181B" />
+                </div>
+                <div class="min-w-0 flex-1 space-y-2">
+                  <p class="font-mono truncate text-xs text-ink">
+                    {{ publicOrigin }}/c/{{ draft.slug }}
+                  </p>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <UiButton variant="secondary" size="sm" @click="copyCanonicalUrl">
+                      <Check v-if="copiedUrl" class="h-3.5 w-3.5 text-status-success" />
+                      <Copy v-else class="h-3.5 w-3.5" />
+                      <span>{{ copiedUrl ? 'Скопировано' : 'Копировать ссылку' }}</span>
+                    </UiButton>
+                    <UiButton variant="primary" size="sm" @click="shareDialogOpen = true">
+                      <span>Инструкция и код для Tilda</span>
+                    </UiButton>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Safe Live-Edit Publish Confirmation Dialog -->
+    <UiDialog
+      v-model:open="livePublishConfirmOpen"
+      title="Опубликовать изменения в активной акции?"
+      description="Новые настройки сразу появятся на странице для будущих участников."
+      size="sm"
+    >
+      <p class="text-xs leading-relaxed text-ink-secondary">
+        Все сертификаты, которые пациенты уже получили ранее, сохранят свои прежние условия и срок
+        действия.
+      </p>
+      <template #footer>
+        <UiButton variant="secondary" size="sm" @click="livePublishConfirmOpen = false">
+          Отмена
+        </UiButton>
+        <UiButton variant="primary" size="sm" :loading="publishing" @click="commitPublish(true)">
+          Опубликовать изменения
+        </UiButton>
+      </template>
+    </UiDialog>
+
+    <!-- Shared Tilda, Link & QR Dialog -->
+    <CampaignShareDialog
+      v-model:open="shareDialogOpen"
+      :campaign-id="campaignId"
+      :campaign-name="draft.name"
+      :slug="draft.slug"
+      :public-origin="publicOrigin"
+      :is-published="Boolean(serverMeta && serverMeta.status !== 'DRAFT')"
+    />
+  </div>
+</template>
