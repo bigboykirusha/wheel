@@ -507,19 +507,17 @@ async function confirmDsarErase() {
               label="Показывать источник перехода (рекламную метку)"
             />
 
-            <div class="flex flex-wrap items-center gap-2 pt-1">
-              <UiButton variant="primary" size="sm" :loading="savingSettings" @click="saveSettings">
-                Сохранить
-              </UiButton>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
               <UiButton
                 variant="secondary"
                 size="sm"
                 :loading="testingTelegram"
                 @click="runTelegramTest"
               >
-                <Send class="h-3.5 w-3.5" />
+                <Send aria-hidden="true" class="size-4" />
                 <span>Проверить отправку</span>
               </UiButton>
+              <p class="text-caption text-ink-secondary">Проверка берёт сохранённые настройки.</p>
             </div>
 
             <div
@@ -547,10 +545,10 @@ async function confirmDsarErase() {
             </div>
             <NuxtLink
               to="/admin/tilda-playground"
-              class="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-accent hover:underline"
+              class="inline-flex min-h-11 items-center gap-1 rounded-control text-label font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
             >
               <span>Макет интеграции с Tilda</span>
-              <ExternalLink class="h-3.5 w-3.5" />
+              <ExternalLink aria-hidden="true" class="size-4" />
             </NuxtLink>
           </div>
 
@@ -580,13 +578,17 @@ async function confirmDsarErase() {
             <div class="border-t border-border pt-3">
               <button
                 type="button"
-                class="flex min-h-8 w-full items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink"
+                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                 :aria-expanded="securityAdvancedOpen"
                 @click="securityAdvancedOpen = !securityAdvancedOpen"
               >
                 <span class="inline-flex items-center gap-1.5">
-                  <ChevronDown v-if="securityAdvancedOpen" class="h-3.5 w-3.5" />
-                  <ChevronRight v-else class="h-3.5 w-3.5" />
+                  <ChevronDown
+                    v-if="securityAdvancedOpen"
+                    class="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
                   Дополнительная сетевая защита (ограничение входа по IP)
                 </span>
               </button>
@@ -602,13 +604,12 @@ async function confirmDsarErase() {
               </div>
             </div>
           </div>
-
-          <div class="mt-4">
-            <UiButton variant="primary" size="sm" :loading="savingSettings" @click="saveSettings">
-              Сохранить настройки
-            </UiButton>
-          </div>
         </div>
+
+        <!-- One form, one save: both cards above are saved together. -->
+        <UiButton variant="primary" size="lg" :loading="savingSettings" @click="saveSettings">
+          Сохранить настройки
+        </UiButton>
       </div>
 
       <!-- Telegram Live Preview -->

@@ -462,13 +462,38 @@ function setSectorLimited() {
   }
 }
 
-function moveField(idx: number, delta: number) {
+// Moving a row re-inserts its node, which drops focus: put it back on the same field's arrow
+// (the other arrow once the field reaches an end) and announce the new position.
+const fieldMoveStatus = ref('')
+async function moveField(idx: number, delta: number) {
   const fields = draft.value.form.fields
   const target = idx + delta
   if (target < 0 || target >= fields.length) return
   const item = fields.splice(idx, 1)[0]!
   fields.splice(target, 0, item)
+  fieldMoveStatus.value = `«${item.label}»: позиция ${target + 1} из ${fields.length}`
+  await nextTick()
+  const row = document.querySelector(`[data-field-row="${CSS.escape(item.id)}"]`)
+  const arrows = row ? [...row.querySelectorAll<HTMLButtonElement>('button[data-move]')] : []
+  const same = arrows.find((b) => b.dataset.move === String(delta) && !b.disabled)
+  ;(same ?? arrows.find((b) => !b.disabled))?.focus()
 }
+
+// Opening a prize moves focus to the editor's heading; going back returns it to the prize's row.
+const sectorHeading = ref<HTMLElement | null>(null)
+watch(editingSectorId, async (next, prev) => {
+  if (!import.meta.client || activeTab.value !== 'sectors' || (next && prev)) return
+  await nextTick()
+  if (next) {
+    sectorHeading.value?.focus()
+    return
+  }
+  if (!prev) return
+  const row =
+    document.querySelector<HTMLElement>(`[data-sector-row="${CSS.escape(prev)}"]`) ??
+    document.querySelector<HTMLElement>('[data-sector-row]')
+  row?.focus()
+})
 
 async function handleMediaUpload(e: Event, target: 'background' | 'logo') {
   const input = e.target as HTMLInputElement
@@ -727,7 +752,7 @@ const statusBadgeInfo = computed(() => {
       <div class="flex min-w-0 items-center gap-2">
         <NuxtLink
           to="/admin/campaigns"
-          class="-ml-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
+          class="-ml-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
         >
           <ArrowLeft aria-hidden="true" class="size-4" />
           <span class="max-sm:sr-only">Все акции</span>
@@ -1207,9 +1232,14 @@ const statusBadgeInfo = computed(() => {
                   <span>Все сектора</span>
                 </button>
                 <div class="flex items-center gap-1">
-                  <span class="mr-1 text-label font-medium text-ink tabular-nums">
+                  <h2
+                    ref="sectorHeading"
+                    tabindex="-1"
+                    class="mr-1 rounded-sm text-label font-medium text-ink tabular-nums focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  >
+                    <span class="sr-only">Приз «{{ editingSector.shortLabel }}», </span>
                     {{ editingSectorIndex + 1 }} / {{ draft.sectors.length }}
-                  </span>
+                  </h2>
                   <button
                     type="button"
                     aria-label="Предыдущий сектор"
@@ -1611,6 +1641,7 @@ const statusBadgeInfo = computed(() => {
                   >
                     <button
                       type="button"
+                      :data-sector-row="sec.id || sec.shortLabel"
                       class="flex min-h-11 min-w-0 items-center gap-2 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus dense:min-h-9"
                       @click="editingSectorId = sec.id || sec.shortLabel"
                     >
@@ -1834,12 +1865,14 @@ const statusBadgeInfo = computed(() => {
               </p>
             </div>
 
+            <p role="status" class="sr-only">{{ fieldMoveStatus }}</p>
             <div
               class="divide-y divide-surface-subtle overflow-hidden rounded-card border border-border"
             >
               <div
                 v-for="(field, idx) in draft.form.fields"
                 :key="field.id"
+                :data-field-row="field.id"
                 class="grid grid-cols-1 gap-x-3 gap-y-1 bg-surface px-3.5 py-2.5 @md:grid-cols-[minmax(0,1fr)_auto] @md:items-center"
               >
                 <div class="min-w-0">
@@ -1867,6 +1900,7 @@ const statusBadgeInfo = computed(() => {
                     :disabled="idx === 0"
                     :aria-label="`Переместить выше: ${field.label}`"
                     :class="toolButton"
+                    data-move="-1"
                     @click="moveField(idx, -1)"
                   >
                     <ArrowUp class="size-4" aria-hidden="true" />
@@ -1876,6 +1910,7 @@ const statusBadgeInfo = computed(() => {
                     :disabled="idx === draft.form.fields.length - 1"
                     :aria-label="`Переместить ниже: ${field.label}`"
                     :class="toolButton"
+                    data-move="1"
                     @click="moveField(idx, 1)"
                   >
                     <ArrowDown class="size-4" aria-hidden="true" />

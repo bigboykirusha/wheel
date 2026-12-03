@@ -140,7 +140,7 @@ watch(
               :key="item.key"
               :to="item.to"
               :aria-current="activeSection === item.key ? 'page' : undefined"
-              class="relative inline-flex h-full shrink-0 items-center gap-1.5 text-label font-medium transition-colors duration-[var(--duration-fast)]"
+              class="relative inline-flex h-full min-w-11 shrink-0 items-center justify-center gap-1.5 text-label font-medium transition-colors duration-[var(--duration-fast)]"
               :class="
                 activeSection === item.key
                   ? 'text-ink'

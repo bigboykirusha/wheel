@@ -78,6 +78,12 @@ function clear() {
 }
 
 defineExpose({ focus: () => input.value?.focus() })
+
+// The bordered box is the 44px target: a press on its border, padding or icon focuses the field.
+function onBoxClick(event: MouseEvent) {
+  if (props.disabled || (event.target as HTMLElement).closest('input, button')) return
+  input.value?.focus()
+}
 </script>
 
 <template>
@@ -98,12 +104,13 @@ defineExpose({ focus: () => input.value?.focus() })
     </label>
 
     <div
-      class="flex items-center overflow-hidden rounded-control border bg-surface transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-within:border-focus focus-within:ring-2 focus-within:ring-focus/15"
+      class="flex cursor-text items-center overflow-hidden rounded-control border bg-surface transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-within:border-focus focus-within:ring-2 focus-within:ring-focus/15"
       :class="[
         error ? 'border-status-danger' : 'border-control-border',
         disabled ? 'bg-surface-elevated opacity-65' : '',
         size === 'md' ? 'min-h-11' : 'min-h-11 dense:min-h-9',
       ]"
+      @click="onBoxClick"
     >
       <div
         v-if="$slots.prefix || isSearch"

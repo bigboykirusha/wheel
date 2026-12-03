@@ -113,11 +113,13 @@
   --font-family-display: var(
     --font-brand-override,
     'Geologica Variable',
+    'Geologica Fallback',
     'Golos Text Variable',
     system-ui,
     sans-serif
   );
-  --font-family-ui: 'Golos Text Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-family-ui:
+    'Golos Text Variable', 'Golos Text Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-family-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
 
   --radius-sm-token: 0.375rem; /* 6px */

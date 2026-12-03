@@ -29,6 +29,8 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 
 - Controls are 44px. The `dense:` variant (`(min-width: 64rem) and (hover: hover) and (pointer: fine)`) lowers `sm` and `md` controls to 36px. A tablet or touch laptop keeps 44px.
 - `lg` buttons, irreversible confirmations and the main action of a work screen stay 44px everywhere.
+- The campaign page is the one exception: the patient's main actions (spin, booking, certificate actions) are 48px at every width. Its other controls follow the 44px scale.
+- Measure a field by its bordered box, not by the inner `<input>`: `UiInput` draws a 44/36px box, and a press anywhere in it focuses the field. A segmented item is 32px inside a 36px track with a mouse.
 - Inputs, selects and textareas use 16px text at every width.
 - A switch keeps its 22px track; its hit area extends to 44px. A switch without a visible label (a table row) takes `ariaLabel`.
 - Toggle groups (preview width, prize type, stock limit, code mode) follow the segmented `UiTabs` scale: 44px on touch, 32px items in a 36px track with a mouse, `aria-pressed` on each button.

@@ -614,12 +614,12 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
         <div
           v-for="w in (recentFeed?.recentWinners ?? []).slice(0, 4)"
           :key="w.opaqueId"
-          class="flex min-h-10 flex-wrap items-center justify-between gap-2 py-2"
+          class="flex min-h-11 flex-wrap items-center justify-between gap-2 py-1.5"
         >
           <div class="min-w-0">
             <NuxtLink
               :to="`/admin/leads/${w.opaqueId}`"
-              class="font-medium text-ink [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline"
+              class="py-3.5 font-medium text-ink [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline"
             >
               {{ w.customerName }}
             </NuxtLink>
