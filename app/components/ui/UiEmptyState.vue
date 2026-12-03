@@ -19,11 +19,11 @@ withDefaults(
 
 <template>
   <div
-    class="flex flex-col items-center justify-center rounded-card border border-dashed px-6 py-12 text-center"
+    class="flex flex-col items-center justify-center rounded-card border px-6 py-10 text-center"
     :class="
       tone === 'danger'
         ? 'border-status-danger-border bg-status-danger-bg/40'
-        : 'border-border-strong bg-surface'
+        : 'border-border bg-surface'
     "
   >
     <div
@@ -38,8 +38,8 @@ withDefaults(
         <component :is="icon || Inbox" class="h-5 w-5" />
       </slot>
     </div>
-    <h3 class="mt-3.5 text-sm font-semibold text-ink">{{ title }}</h3>
-    <p v-if="description" class="mt-1 max-w-md text-xs leading-relaxed text-ink-secondary">
+    <h3 class="mt-3.5 text-body-lg font-semibold text-ink">{{ title }}</h3>
+    <p v-if="description" class="mt-1 max-w-md text-body text-ink-secondary">
       {{ description }}
     </p>
     <div

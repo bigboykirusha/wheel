@@ -64,9 +64,20 @@
   --status-warning-dot: #d97706;
 
   --status-danger-bg: #fef2f2;
+  --status-danger-bg-hover: #fee2e2;
   --status-danger-border: #fecaca;
   --status-danger-ink: #991b1b;
   --status-danger-dot: #dc2626;
+
+  /* Neutral and brand badges (same values the kit used inline) */
+  --badge-neutral-bg: var(--zinc-100);
+  --badge-neutral-ink: var(--zinc-600);
+  --badge-neutral-border: var(--zinc-200);
+  --badge-neutral-dot: var(--zinc-500);
+  --badge-brand-bg: #f4efe4;
+  --badge-brand-ink: var(--reme-olive-700);
+  --badge-brand-border: #e2dac8;
+  --badge-brand-dot: var(--reme-olive-600);
 
   /* =========================================================================
    * TIER 2 — DEFAULT SEMANTIC TOKENS
@@ -358,6 +369,26 @@
   --color-status-danger: var(--surface-status-danger);
   --color-status-danger-bg: var(--surface-status-danger-bg);
   --color-status-danger-border: var(--surface-status-danger-border);
+  --color-status-danger-bg-hover: var(--status-danger-bg-hover);
+  --color-status-success-dot: var(--status-success-dot);
+  --color-status-warning-dot: var(--status-warning-dot);
+  --color-status-danger-dot: var(--status-danger-dot);
+  --color-badge-neutral-bg: var(--badge-neutral-bg);
+  --color-badge-neutral-ink: var(--badge-neutral-ink);
+  --color-badge-neutral-border: var(--badge-neutral-border);
+  --color-badge-neutral-dot: var(--badge-neutral-dot);
+  --color-badge-brand-bg: var(--badge-brand-bg);
+  --color-badge-brand-ink: var(--badge-brand-ink);
+  --color-badge-brand-border: var(--badge-brand-border);
+  --color-badge-brand-dot: var(--badge-brand-dot);
+  /* Operational neutrals used by switch tracks, tooltips and overlays. */
+  --color-track: var(--zinc-300);
+  --color-tooltip: var(--zinc-900);
+  --color-on-tooltip: var(--reme-white);
+  --color-meter-idle: var(--zinc-400);
+  /* Cabinet frame: page header and content share one left edge; work pages cap the column. */
+  --container-frame: 75rem;
+  --container-work: 57.5rem;
   --font-display: var(--font-family-display);
   --font-ui: var(--font-family-ui);
   --font-mono: var(--font-family-mono);

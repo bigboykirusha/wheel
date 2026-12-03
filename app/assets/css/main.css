@@ -2,6 +2,12 @@
 @import './fonts.css';
 @import './tokens.css';
 
+/*
+ * Control scale: 44px by default (touch, narrow, tablet). `dense:` drops to 36px only
+ * with a precise pointer from 1024px. Irreversible confirmations stay 44px everywhere.
+ */
+@custom-variant dense (@media (min-width: 64rem) and (hover: hover) and (pointer: fine));
+
 @layer base {
   html {
     font-family: var(--font-family-ui);

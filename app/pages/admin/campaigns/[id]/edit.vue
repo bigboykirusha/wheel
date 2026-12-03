@@ -892,7 +892,7 @@ const statusBadgeInfo = computed(() => {
               >
                 <RotateCcw class="h-3.5 w-3.5" />
               </button>
-              <UiButton variant="dark" size="sm" @click="runTestSpin">
+              <UiButton variant="secondary" size="sm" @click="runTestSpin">
                 <Play class="h-3.5 w-3.5" />
                 <span>Тестовый спин</span>
               </UiButton>

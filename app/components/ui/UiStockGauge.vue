@@ -28,8 +28,8 @@ const tone = computed<'neutral' | 'ok' | 'warn' | 'danger'>(() => {
 </script>
 
 <template>
-  <div class="w-full max-w-[160px] space-y-1.5">
-    <div class="flex items-center justify-between gap-2 text-[11.5px] tabular-nums">
+  <div class="w-full max-w-40 space-y-1.5">
+    <div class="flex items-center justify-between gap-2 text-caption tabular-nums">
       <span class="truncate text-ink-secondary">{{ label }}</span>
       <span
         class="shrink-0 font-medium"
@@ -49,12 +49,12 @@ const tone = computed<'neutral' | 'ok' | 'warn' | 'danger'>(() => {
         class="h-full rounded-full"
         :class="
           tone === 'danger'
-            ? 'bg-[#DC2626]'
+            ? 'bg-status-danger-dot'
             : tone === 'warn'
-              ? 'bg-[#D97706]'
+              ? 'bg-status-warning-dot'
               : tone === 'ok'
                 ? 'bg-accent'
-                : 'bg-[#A1A1AA]'
+                : 'bg-meter-idle'
         "
         :style="{ width: pct + '%' }"
       />

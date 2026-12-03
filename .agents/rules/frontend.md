@@ -19,6 +19,11 @@ globs:
 
 - Reference semantic Tailwind/CSS variables (`--color-canvas`, `--color-surface`, `--color-ink`, `--color-accent`, etc.) — never hardcode arbitrary hex colors in feature components.
 - Support `360×640`, `390×844` (iOS Safari + Telegram/VK/MAX WebViews), `768×1024`, `1280×800`, and `1440×900` using `min-h-dvh` (`100dvh`), zero horizontal overflow, `min-w-0` on truncating flex children, `font-size >= 16px` on all inputs, and `>= 44×44px` tap targets.
+- Follow the shared ruler in `docs/design/polish/README.md`:
+  - Frame: campaign `--cmp-content-width` + `--cmp-gutter`; workspace `max-w-frame` / `max-w-work`.
+  - Type: `text-caption` … `text-title-lg` tokens, never arbitrary `text-[Npx]`; nothing below 12px outside the wheel SVG.
+  - Controls: 44px by default; `dense:` (precise pointer from 1024px) may lower them to 36px; irreversible confirmations stay 44px.
+- Build controls from `app/components/ui/*` (search via `UiInput type="search"`, rare row actions via `UiMenu`, empty results via `UiEmptyState`). Keep one primary action per screen.
 - Use `tabular-nums` on phones, promo codes, weights, percentages, and counts. Use `Intl.*` for dates and numbers.
 - Match skeleton dimensions to final content to keep CLS `<= 0.05`.
 

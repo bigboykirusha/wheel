@@ -30,10 +30,10 @@ function onChange(e: Event) {
 <template>
   <label
     :for="boxId"
-    class="flex items-start gap-2.5 text-[13px] leading-[1.45]"
+    class="flex items-start gap-2.5 text-body"
     :class="[
       disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
-      compact ? 'min-h-11 items-center md:min-h-8' : 'min-h-11 py-1',
+      compact ? 'min-h-11 items-center dense:min-h-9' : 'min-h-11 py-1',
     ]"
   >
     <span class="relative mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center">
@@ -46,7 +46,7 @@ function onChange(e: Event) {
         @change="onChange"
       />
       <span
-        class="flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border border-control-border bg-surface text-accent-ink transition-colors duration-[var(--duration-fast)] peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-focus/40 peer-focus-visible:ring-offset-1"
+        class="flex h-[18px] w-[18px] items-center justify-center rounded-[0.25rem] border border-control-border bg-surface text-accent-ink transition-colors duration-[var(--duration-fast)] peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-focus/40 peer-focus-visible:ring-offset-1"
       >
         <Check
           class="h-3 w-3 transition-opacity duration-[var(--duration-instant)]"

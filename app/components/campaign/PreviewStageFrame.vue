@@ -124,7 +124,7 @@ defineExpose({
       :style="shellStyle"
     >
       <div
-        class="flex h-7 items-center justify-between gap-3 border-b border-border bg-canvas px-2.5 text-[11px] text-ink-secondary"
+        class="flex h-7 items-center justify-between gap-3 border-b border-border bg-canvas px-2.5 text-caption text-ink-secondary"
       >
         <span class="truncate font-mono">/c/{{ campaign.slug }}</span>
         <span class="shrink-0 tabular-nums"

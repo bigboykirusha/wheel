@@ -52,16 +52,16 @@ function toneStyle(tone: ToastTone) {
         class="mt-0.5 h-4 w-4 shrink-0"
         :class="toneStyle(item.tone).iconClass"
       />
-      <div class="min-w-0 flex-1 text-xs">
-        <p class="font-semibold text-ink">{{ item.title }}</p>
-        <p v-if="item.description" class="mt-0.5 leading-relaxed text-ink-secondary">
+      <div class="min-w-0 flex-1 text-label">
+        <p class="text-body font-semibold text-ink">{{ item.title }}</p>
+        <p v-if="item.description" class="mt-0.5 text-ink-secondary">
           {{ item.description }}
         </p>
       </div>
       <button
         type="button"
         aria-label="Скрыть уведомление"
-        class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-ink-muted hover:bg-surface-elevated hover:text-ink"
+        class="-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink-muted dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
         @click="dismiss(item.id)"
       >
         <X class="h-3.5 w-3.5" />

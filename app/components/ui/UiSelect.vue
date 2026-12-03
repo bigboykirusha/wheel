@@ -42,7 +42,11 @@ function onChange(e: Event) {
 
 <template>
   <div class="w-full">
-    <label v-if="label" :for="selectId" class="mb-1.5 block text-xs font-medium text-ink-secondary">
+    <label
+      v-if="label"
+      :for="selectId"
+      class="mb-1.5 block text-label font-medium text-ink-secondary"
+    >
       {{ label }}
     </label>
     <div class="relative">
@@ -52,11 +56,7 @@ function onChange(e: Event) {
         :disabled="disabled"
         :aria-label="ariaLabel"
         class="w-full appearance-none rounded-control border border-control-border bg-surface pr-8 pl-3 text-ink transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus:border-focus focus:ring-2 focus:ring-focus/15 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-        :class="
-          size === 'md'
-            ? 'min-h-11 text-base md:text-sm'
-            : 'min-h-11 text-base md:min-h-9 md:text-sm'
-        "
+        :class="size === 'md' ? 'min-h-11 text-base' : 'min-h-11 text-base dense:min-h-9'"
         @change="onChange"
       >
         <option v-for="opt in options" :key="opt.value" :value="opt.value" :disabled="opt.disabled">
@@ -68,6 +68,6 @@ function onChange(e: Event) {
         class="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
       />
     </div>
-    <p v-if="hint" class="mt-1 text-[11.5px] text-ink-muted">{{ hint }}</p>
+    <p v-if="hint" class="mt-1.5 text-caption text-ink-muted">{{ hint }}</p>
   </div>
 </template>

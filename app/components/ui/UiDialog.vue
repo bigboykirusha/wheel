@@ -16,31 +16,49 @@ const props = withDefaults(
     description?: string
     size?: 'sm' | 'md' | 'lg'
     portalTo?: string | HTMLElement
+    /**
+     * Where focus goes on close when the result replaced the opener (a redeemed card,
+     * a deleted row). Falls back to the opener, then to Reka's default.
+     */
+    returnFocus?: () => HTMLElement | null | undefined
   }>(),
   {
     description: undefined,
     size: 'md',
     portalTo: 'body',
+    returnFocus: undefined,
   }
 )
 
 const open = defineModel<boolean>('open', { default: false })
 let opener: HTMLElement | null = null
 
+/** A menu item disappears with its menu: return focus to the button that opened the menu. */
+function resolveOpener(active: HTMLElement): HTMLElement {
+  const menu = active.closest<HTMLElement>('[role="menu"]')
+  if (menu?.id) {
+    const trigger = document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(menu.id)}"]`)
+    if (trigger) return trigger
+  }
+  return active
+}
+
 watch(
   open,
   (visible) => {
     if (visible && import.meta.client && document.activeElement instanceof HTMLElement) {
-      opener = document.activeElement
+      opener = resolveOpener(document.activeElement)
     }
   },
   { flush: 'sync', immediate: true }
 )
 
 function restoreFocus(event: Event) {
-  if (opener?.isConnected) {
+  const preferred = props.returnFocus?.()
+  const target = preferred?.isConnected ? preferred : opener?.isConnected ? opener : null
+  if (target) {
     event.preventDefault()
-    opener.focus({ preventScroll: true })
+    target.focus({ preventScroll: true })
   }
   opener = null
 }
@@ -64,19 +82,16 @@ const maxWidthClass = computed(() => {
       >
         <div class="flex items-start justify-between gap-4 border-b border-border pb-3.5">
           <div class="min-w-0">
-            <DialogTitle class="text-base font-semibold tracking-[-0.01em] text-ink">
+            <DialogTitle class="text-section font-semibold text-ink">
               {{ title }}
             </DialogTitle>
-            <DialogDescription
-              v-if="description"
-              class="mt-1 text-xs leading-relaxed text-ink-secondary"
-            >
+            <DialogDescription v-if="description" class="mt-1 text-body text-ink-secondary">
               {{ description }}
             </DialogDescription>
           </div>
           <DialogClose
             aria-label="Закрыть диалог"
-            class="inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
+            class="-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
           >
             <X class="h-4 w-4" />
           </DialogClose>
@@ -88,7 +103,7 @@ const maxWidthClass = computed(() => {
 
         <div
           v-if="$slots.footer"
-          class="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4"
+          class="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4"
         >
           <slot name="footer" />
         </div>

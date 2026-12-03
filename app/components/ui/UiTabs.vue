@@ -33,6 +33,60 @@ const tabStop = computed(() => {
   )
 })
 
+// Overflow hint: fade only the edge that actually hides tabs. No fade on the server render.
+const overflowStart = ref(false)
+const overflowEnd = ref(false)
+
+function measure() {
+  const el = list.value
+  if (!el) return
+  const max = el.scrollWidth - el.clientWidth
+  overflowStart.value = el.scrollLeft > 1
+  overflowEnd.value = max - el.scrollLeft > 1
+}
+
+const fadeStyle = computed(() => {
+  if (!overflowStart.value && !overflowEnd.value) return undefined
+  const start = overflowStart.value ? 'transparent, black 2rem' : 'black, black'
+  const end = overflowEnd.value ? 'black calc(100% - 2rem), transparent' : 'black, black'
+  const mask = `linear-gradient(to right, ${start}, ${end})`
+  return { maskImage: mask, WebkitMaskImage: mask }
+})
+
+/** Scroll the list itself (never the page) so the active tab sits clear of the faded edges. */
+function revealActive(smooth: boolean) {
+  const el = list.value
+  const tab = el?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+  if (!el || !tab || el.scrollWidth <= el.clientWidth) return
+  const pad = 32
+  const left = tab.offsetLeft - pad
+  const right = tab.offsetLeft + tab.offsetWidth + pad - el.clientWidth
+  const target = left < el.scrollLeft ? left : right > el.scrollLeft ? right : null
+  if (target === null) return
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollTo({ left: Math.max(0, target), behavior: smooth && !reduce ? 'smooth' : 'auto' })
+}
+
+let resizeObserver: ResizeObserver | null = null
+onMounted(() => {
+  revealActive(false)
+  measure()
+  if (list.value && 'ResizeObserver' in window) {
+    resizeObserver = new ResizeObserver(() => measure())
+    resizeObserver.observe(list.value)
+  }
+})
+onBeforeUnmount(() => resizeObserver?.disconnect())
+
+watch(
+  () => [props.modelValue, props.items.length],
+  () =>
+    nextTick(() => {
+      revealActive(true)
+      measure()
+    })
+)
+
 function handleKeyboard(event: KeyboardEvent) {
   const tabs = Array.from(
     list.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]:enabled') ?? []
@@ -58,7 +112,7 @@ function handleKeyboard(event: KeyboardEvent) {
       return
   }
   event.preventDefault()
-  tabs[next]?.focus()
+  tabs[next]?.focus({ preventScroll: true })
   tabs[next]?.click()
 }
 </script>
@@ -68,13 +122,15 @@ function handleKeyboard(event: KeyboardEvent) {
     ref="list"
     role="tablist"
     :aria-label="ariaLabel"
-    class="flex min-w-0 max-w-full items-center overflow-x-auto"
+    class="relative flex max-w-full min-w-0 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     :class="
       variant === 'segmented'
-        ? 'inline-flex gap-0.5 rounded-control bg-surface-elevated p-0.5'
+        ? 'w-fit gap-0.5 rounded-control bg-surface-elevated p-0.5'
         : 'gap-1 border-b border-border'
     "
+    :style="fadeStyle"
     @keydown="handleKeyboard"
+    @scroll.passive="measure"
   >
     <button
       v-for="item in items"
@@ -84,18 +140,18 @@ function handleKeyboard(event: KeyboardEvent) {
       :aria-selected="modelValue === item.id"
       :tabindex="tabStop === item.id ? 0 : -1"
       :disabled="item.disabled"
-      class="relative inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-45"
+      class="relative inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 text-label font-medium whitespace-nowrap transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-45"
       :class="[
         variant === 'segmented'
           ? [
-              size === 'sm' ? 'px-2.5 text-xs md:min-h-8' : 'px-3 text-[13px] md:min-h-9',
-              'rounded-sm',
+              size === 'sm' ? 'px-2.5' : 'px-3',
+              'rounded-sm dense:min-h-8',
               modelValue === item.id
-                ? 'bg-surface text-ink'
+                ? 'bg-surface text-ink shadow-[var(--shadow-control)]'
                 : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink',
             ]
           : [
-              size === 'sm' ? 'px-2.5 py-2.5 text-xs' : 'px-3 py-3 text-[13px]',
+              size === 'sm' ? 'px-2.5' : 'px-3',
               modelValue === item.id
                 ? 'text-ink'
                 : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink',
@@ -104,7 +160,7 @@ function handleKeyboard(event: KeyboardEvent) {
       @click="emit('update:modelValue', item.id)"
     >
       <span>{{ item.label }}</span>
-      <span v-if="item.count !== undefined" class="text-[11px] text-ink-secondary tabular-nums">
+      <span v-if="item.count !== undefined" class="text-caption text-ink-secondary tabular-nums">
         {{ item.count }}
       </span>
       <span

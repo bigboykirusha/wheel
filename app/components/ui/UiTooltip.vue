@@ -28,7 +28,7 @@ withDefaults(
         <TooltipContent
           :side="side"
           :side-offset="6"
-          class="z-50 max-w-xs rounded-[6px] bg-[#18181B] px-2.5 py-1.5 text-[11.5px] font-medium text-[#FFFFFF] shadow-md"
+          class="z-50 max-w-xs rounded-sm bg-tooltip px-2.5 py-1.5 text-caption font-medium text-on-tooltip shadow-md"
         >
           {{ text }}
         </TooltipContent>
