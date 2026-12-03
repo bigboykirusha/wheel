@@ -287,12 +287,12 @@ async function submitTotp() {
         </form>
       </div>
 
-      <p class="mt-5 text-center text-[11.5px] text-ink-secondary">
+      <p class="mt-5 text-center text-caption text-ink-secondary">
         Если нужно восстановить пароль, обратитесь к администратору клиники.
       </p>
     </main>
 
-    <footer class="mx-auto w-full max-w-[420px] text-center text-[11px] text-ink-secondary">
+    <footer class="mx-auto w-full max-w-[420px] text-center text-caption text-ink-secondary">
       Re’Me Clinic · ООО «РАЗВИТИЕ» · Рабочий кабинет сотрудников
     </footer>
   </div>

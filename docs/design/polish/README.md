@@ -23,12 +23,12 @@ Tailwind tokens in `tokens.css` (`@theme inline`). Weights are 400, 500 and 600.
 | `text-title` | 24 / 30 | Page titles |
 | `text-title-lg` | 30 / 36 | Page titles from 768px |
 
-Campaign display headlines stay fluid. No text outside the wheel SVG is smaller than 12px. Wheels narrower than 64rem show the centred nominal without the descriptor.
+Campaign display headlines stay fluid. No text outside the wheel SVG is smaller than 12px; the one exception is `/admin/tilda-playground`, which imitates a third-party host page. When the campaign page's container is narrower than 64rem, the wheel shows the centred nominal without the descriptor.
 
 ## Control scale
 
 - Controls are 44px. The `dense:` variant (`(min-width: 64rem) and (hover: hover) and (pointer: fine)`) lowers `sm` and `md` controls to 36px. A tablet or touch laptop keeps 44px.
-- `lg` buttons, irreversible confirmations and the main action of a work screen stay 44px everywhere.
+- `lg` buttons, every dialog footer button and the main action of a work screen stay 44px everywhere.
 - The campaign page is the one exception: the patient's main actions (spin, booking, certificate actions) are 48px at every width. Its other controls follow the 44px scale.
 - Measure a field by its bordered box, not by the inner `<input>`: `UiInput` draws a 44/36px box, and a press anywhere in it focuses the field. A segmented item is 32px inside a 36px track with a mouse.
 - Inputs, selects and textareas use 16px text at every width.
@@ -38,16 +38,16 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 
 ## Actions and menus
 
-- One primary (olive) action per screen.
+- One primary (olive) action per screen. The one exception is redemption: the search button and each found certificate's «Погасить подарок» are consecutive steps of one task, so both stay primary.
 - Frequent actions stay visible as text buttons next to their object. Rare ones move to an «Ещё» menu (`UiMenu`) with text items. Destructive items confirm in a dialog that names the object.
 - On phones a campaign card's «Ещё» sits in the card's top-right corner as an icon button, so «Настроить» and «Ссылка и Tilda» share one line. Below 1024px the constructor header folds «Ссылка и Tilda» and «Отменить правки» into its own «Ещё».
-- The staff menu (name, two-factor protection, sign-out) replaces page-level 2FA buttons; the drawer offers the same items on phones.
+- The staff menu (name, two-factor protection, sign-out) replaces 2FA buttons on work screens; the drawer offers the same items on phones. Settings keeps its account card, and its staff table follows a change made from the menu.
 - Focus returns to the opener after every dialog and menu. A dialog opened from a menu item returns focus to the menu button. `UiDialog` accepts `returnFocus` for cases where the result replaces the opener.
 - Dialogs, menus, tooltips and toasts portal to `<body>`. `app.vue` sets `data-surface="admin"` on the body for staff routes so these overlays use workspace tokens.
 
 ## Colour
 
-Components use semantic tokens only. Status dots, neutral and brand badges, switch tracks, tooltips and the stock meter have their own tokens. Sector colours from a campaign configuration are data, not styling.
+Components use semantic tokens only. Status dots, neutral and brand badges, switch tracks and thumbs, tooltips, the dialog scrim and the stock meter have their own tokens. Sector colours from a campaign configuration are data, not styling. The test-mode banner (INV-10.3) keeps one fixed dark palette on every campaign theme.
 
 ## Forms
 

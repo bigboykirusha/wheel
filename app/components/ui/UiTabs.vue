@@ -78,13 +78,13 @@ onMounted(() => {
 })
 onBeforeUnmount(() => resizeObserver?.disconnect())
 
-watch(
-  () => [props.modelValue, props.items.length],
-  () =>
-    nextTick(() => {
-      revealActive(true)
-      measure()
-    })
+// Separate sources compare by value: a parent re-render with a new items array must not
+// scroll a hand-scrolled strip back to the active tab.
+watch([() => props.modelValue, () => props.items.length], () =>
+  nextTick(() => {
+    revealActive(true)
+    measure()
+  })
 )
 
 function handleKeyboard(event: KeyboardEvent) {

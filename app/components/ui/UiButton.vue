@@ -49,14 +49,25 @@ const sizeClasses = computed(() => {
 })
 
 const gapClass = computed(() => (props.size === 'sm' ? 'gap-1.5' : 'gap-2'))
+
+/**
+ * A loading button stays enabled so it keeps keyboard focus (a disabled one drops focus to
+ * <body>), and it ignores presses until the work is done.
+ */
+function blockWhileLoading(event: MouseEvent) {
+  if (!props.loading) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}
 </script>
 
 <template>
   <button
     :type="type"
-    :disabled="disabled || loading"
+    :disabled="disabled"
+    :aria-disabled="loading || undefined"
     :aria-busy="loading || undefined"
-    class="relative inline-flex shrink-0 items-center justify-center font-medium transition-[background-color,border-color,color,opacity,transform] duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:scale-[0.99] disabled:cursor-not-allowed"
+    class="relative inline-flex shrink-0 items-center justify-center font-medium transition-[background-color,border-color,color,opacity,transform] duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:scale-[0.99] disabled:cursor-not-allowed aria-busy:cursor-wait"
     :class="[
       variantClasses,
       sizeClasses,
@@ -64,6 +75,7 @@ const gapClass = computed(() => (props.size === 'sm' ? 'gap-1.5' : 'gap-2'))
       block ? 'w-full' : '',
       disabled && !loading ? 'opacity-50' : '',
     ]"
+    @click.capture="blockWhileLoading"
   >
     <!-- The label stays in the layout (and in the accessible name) while loading, so the width holds. -->
     <span

@@ -292,9 +292,20 @@ function validateForm(): Record<string, string> {
   return errors
 }
 
+/** Whether `el` is wholly inside the top-level viewport; inside a frame only an observer can tell. */
+function fullyVisible(el: HTMLElement) {
+  return new Promise<boolean>((resolve) => {
+    const observer = new IntersectionObserver(([entry]) => {
+      observer.disconnect()
+      resolve((entry?.intersectionRatio ?? 0) > 0.98)
+    })
+    observer.observe(el)
+  })
+}
+
 /** Focus the first invalid control in DOM order, scrolling only if its label is out of view. */
 function focusFirstInvalid(errors: Record<string, string>) {
-  void nextTick(() => {
+  void nextTick(async () => {
     const controls = Array.from(participationForm.value?.elements ?? [])
     const control = controls.find(
       (el): el is HTMLInputElement =>
@@ -302,11 +313,23 @@ function focusFirstInvalid(errors: Record<string, string>) {
     )
     if (!control) return
     const holder = control.closest<HTMLElement>('.campaign-field, .campaign-consent') ?? control
-    const bounds = holder.getBoundingClientRect()
-    const viewportHeight = window.visualViewport?.height ?? window.innerHeight
-    if (bounds.top < 0 || bounds.bottom > viewportHeight) {
+    // In a Tilda frame the frame's own viewport says nothing (an inline block grows to its
+    // content): ask against the host page, and centre the field clear of a sticky host header.
+    const framed = window.self !== window.top
+    let outOfView: boolean
+    if (framed) {
+      outOfView = !(await fullyVisible(holder))
+    } else {
+      const bounds = holder.getBoundingClientRect()
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+      outOfView = bounds.top < 0 || bounds.bottom > viewportHeight
+    }
+    if (outOfView) {
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      holder.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+      holder.scrollIntoView({
+        block: framed ? 'center' : 'start',
+        behavior: reduce ? 'auto' : 'smooth',
+      })
     }
     control.focus({ preventScroll: true })
   })
@@ -510,7 +533,7 @@ defineExpose({
       </span>
       <button
         type="button"
-        class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-control border border-[var(--zinc-600)] px-3 text-xs text-[var(--reme-white)] [@media(hover:hover)]:hover:bg-[var(--zinc-800)]"
+        class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border border-[var(--zinc-600)] px-3 text-xs text-[var(--reme-white)] dense:min-h-9 [@media(hover:hover)]:hover:bg-[var(--zinc-800)]"
         @click="emit('resetResult')"
       >
         <RotateCcw class="h-3 w-3" />
@@ -1003,7 +1026,7 @@ defineExpose({
           <button
             v-if="embedded"
             type="button"
-            class="inline-flex min-h-9 items-center text-xs font-medium underline underline-offset-4"
+            class="inline-flex min-h-11 items-center text-xs font-medium underline underline-offset-4 dense:min-h-9"
             :style="{ color: 'var(--cmp-ink)' }"
             @click.stop="openRules"
           >

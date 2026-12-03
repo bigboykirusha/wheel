@@ -145,10 +145,21 @@ const uploadingMedia = ref(false)
 const uploadError = ref<string | null>(null)
 const copiedUrl = ref(false)
 
-function hydrateFromServer(next: CampaignEditorPayload) {
+/**
+ * Saving and publishing rename new prizes (`sec-new-*` → `sec_*`): with `keepOpenPrize` the open
+ * editor stays on the same prize by position; otherwise a prize that no longer exists closes it.
+ */
+function hydrateFromServer(next: CampaignEditorPayload, keepOpenPrize = false) {
+  const openIndex = editingSectorIndex.value
+  const sameShape = next.sectors.length === draft.value.sectors.length
   suppressDirty = true
   draft.value = JSON.parse(JSON.stringify(next))
   hasUnsavedChanges.value = false
+  if (editingSectorId.value && editingSectorIndex.value < 0) {
+    const same =
+      keepOpenPrize && sameShape && openIndex >= 0 ? draft.value.sectors[openIndex] : undefined
+    editingSectorId.value = same ? same.id || same.shortLabel : null
+  }
   nextTick(() => {
     suppressDirty = false
   })
@@ -488,7 +499,8 @@ watch(editingSectorId, async (next, prev) => {
     sectorHeading.value?.focus()
     return
   }
-  if (!prev) return
+  // Only rescue focus the closed editor took with it; a Save or a dialog keeps its own.
+  if (!prev || (document.activeElement && document.activeElement !== document.body)) return
   const row =
     document.querySelector<HTMLElement>(`[data-sector-row="${CSS.escape(prev)}"]`) ??
     document.querySelector<HTMLElement>('[data-sector-row]')
@@ -564,7 +576,7 @@ async function handleSaveDraft() {
       }
     )
     await refresh()
-    hydrateFromServer(res.campaign.editor)
+    hydrateFromServer(res.campaign.editor, true)
     toast.success(
       isLiveCampaign ? 'Черновик правок сохранён' : 'Изменения сохранены',
       isLiveCampaign
@@ -582,13 +594,21 @@ async function handleSaveDraft() {
 const headerMenu = computed<MenuItem[]>(() => [
   { id: 'share', label: 'Ссылка и Tilda', icon: QrCode },
   ...(serverMeta.value?.hasPendingDraft
-    ? [{ id: 'discard', label: 'Отменить правки', icon: RotateCcw, disabled: saving.value }]
+    ? [
+        {
+          id: 'discard',
+          label: 'Отменить правки',
+          icon: RotateCcw,
+          tone: 'danger' as const,
+          disabled: saving.value,
+        },
+      ]
     : []),
 ])
 
 function onHeaderMenu(id: string) {
   if (id === 'share') shareDialogOpen.value = true
-  if (id === 'discard') void handleDiscardDraft()
+  if (id === 'discard') askDiscard()
 }
 
 // Toggle groups follow the segmented UiTabs scale: 44px on touch, 32px in a 36px track with a mouse.
@@ -605,9 +625,20 @@ function segItem(active: boolean) {
 const toolButton =
   'inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-45 dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink'
 
+// Discarding drops the server draft and unsaved edits at once, so it confirms first.
+const discardConfirmOpen = ref(false)
+const pageHeading = ref<HTMLElement | null>(null)
+let discarded = false
+
+function askDiscard() {
+  discarded = false
+  discardConfirmOpen.value = true
+}
+
 async function handleDiscardDraft() {
   if (saving.value) return
   saving.value = true
+  discarded = false
   try {
     const res = await $fetch<AdminCampaignDetailResponse>(
       `/api/admin/campaigns/${campaignId.value}/discard-draft`,
@@ -615,6 +646,9 @@ async function handleDiscardDraft() {
     )
     await refresh()
     hydrateFromServer(res.campaign.live)
+    // The «Отменить правки» button is gone with the draft: focus lands on the page heading.
+    discarded = true
+    discardConfirmOpen.value = false
     toast.info('Черновик правок отменён', 'Восстановлена текущая опубликованная версия.')
   } catch (err) {
     toast.error('Не удалось отменить правки', extractApiErrorMessage(err))
@@ -648,7 +682,7 @@ async function commitPublish(isLiveUpdate: boolean) {
       }
     )
     await refresh()
-    hydrateFromServer(res.campaign.live)
+    hydrateFromServer(res.campaign.live, true)
     publishPopoverOpen.value = false
     livePublishConfirmOpen.value = false
     toast.success(
@@ -757,7 +791,12 @@ const statusBadgeInfo = computed(() => {
           <ArrowLeft aria-hidden="true" class="size-4" />
           <span class="max-sm:sr-only">Все акции</span>
         </NuxtLink>
-        <h1 class="min-w-0 truncate text-body-lg font-semibold text-ink" :title="draft.name">
+        <h1
+          ref="pageHeading"
+          tabindex="-1"
+          class="min-w-0 truncate rounded-sm text-body-lg font-semibold text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          :title="draft.name"
+        >
           {{ draft.name || 'Новая акция' }}
         </h1>
         <UiBadge :tone="statusBadgeInfo.tone" dot size="sm">
@@ -785,7 +824,7 @@ const statusBadgeInfo = computed(() => {
           size="sm"
           class="max-lg:hidden"
           :disabled="saving"
-          @click="handleDiscardDraft"
+          @click="askDiscard"
         >
           Отменить правки
         </UiButton>
@@ -2106,6 +2145,26 @@ const statusBadgeInfo = computed(() => {
         </UiButton>
         <UiButton variant="primary" size="lg" :loading="publishing" @click="commitPublish(true)">
           Опубликовать изменения
+        </UiButton>
+      </template>
+    </UiDialog>
+
+    <UiDialog
+      v-model:open="discardConfirmOpen"
+      title="Отменить правки?"
+      description="Черновик правок и несохранённые изменения удалятся без возможности вернуть их."
+      size="sm"
+      :return-focus="() => (discarded ? pageHeading : null)"
+    >
+      <p class="text-body text-ink-secondary">
+        Останется текущая опубликованная версия, страница для пациентов не изменится.
+      </p>
+      <template #footer>
+        <UiButton variant="secondary" size="lg" @click="discardConfirmOpen = false">
+          Оставить правки
+        </UiButton>
+        <UiButton variant="danger" size="lg" :loading="saving" @click="handleDiscardDraft">
+          Отменить правки
         </UiButton>
       </template>
     </UiDialog>

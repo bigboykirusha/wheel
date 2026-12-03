@@ -78,7 +78,7 @@ const maxWidthClass = computed(() => {
   <DialogRoot v-model:open="open">
     <slot name="trigger" />
     <DialogPortal :to="portalTo">
-      <DialogOverlay class="fixed inset-0 z-40 bg-[var(--zinc-900)]/45" />
+      <DialogOverlay class="fixed inset-0 z-40 bg-scrim/45" />
       <DialogContent
         class="fixed top-1/2 left-1/2 z-50 max-h-[88dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-border bg-surface p-6 text-ink shadow-[var(--shadow-popover)] focus:outline-none"
         :class="maxWidthClass"

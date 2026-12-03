@@ -58,7 +58,7 @@ function handleUpdate(val: boolean) {
       @update:model-value="handleUpdate"
     >
       <SwitchThumb
-        class="pointer-events-none block h-[18px] w-[18px] rounded-full bg-[var(--reme-white)] shadow-xs transition-transform duration-[var(--duration-fast)]"
+        class="pointer-events-none block h-[18px] w-[18px] rounded-full bg-thumb shadow-xs transition-transform duration-[var(--duration-fast)]"
         :class="modelValue ? 'translate-x-[19px]' : 'translate-x-[1px]'"
       />
     </SwitchRoot>

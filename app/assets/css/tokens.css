@@ -388,6 +388,8 @@
   --color-tooltip: var(--zinc-900);
   --color-on-tooltip: var(--reme-white);
   --color-meter-idle: var(--zinc-400);
+  --color-scrim: var(--zinc-900);
+  --color-thumb: var(--reme-white);
   /* Cabinet frame: page header and content share one left edge; work pages cap the column. */
   --container-frame: 75rem;
   --container-work: 57.5rem;

@@ -273,13 +273,13 @@ async function handleCreateCampaign() {
 }
 
 // A row that moved group or left the filter takes its focused control with it.
-function refocusRow(name: string) {
+function refocusRow(id: string) {
   void nextTick(() => {
     const active = document.activeElement
     if (active && active !== document.body && active.isConnected) return
-    const trigger = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-campaign-row] button[aria-label]')
-    ).find((button) => button.getAttribute('aria-label') === `Ещё действия: ${name}`)
+    const trigger = document.querySelector<HTMLElement>(
+      `[data-campaign-row="${CSS.escape(id)}"] button[aria-label^="Ещё действия"]`
+    )
     ;(trigger ?? document.getElementById('campaign-search'))?.focus()
   })
 }
@@ -297,7 +297,7 @@ async function runCampaignAction(
     )
     endConfirmCampaign.value = null
     await Promise.all([refreshCampaigns(), refreshRecent()])
-    refocusRow(cmp.live.name)
+    refocusRow(cmp.id)
     if (action === 'clone') {
       toast.success('Акция дублирована', `Создан черновик «${res.campaign.live.name}»`)
     } else if (action === 'pause') {
@@ -467,7 +467,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
       >
         <template #action>
           <UiButton variant="secondary" size="sm" @click="resetFilters">Сбросить фильтры</UiButton>
-          <UiButton variant="primary" size="sm" @click="openCreateDialog">
+          <UiButton variant="secondary" size="sm" @click="openCreateDialog">
             <Plus aria-hidden="true" class="size-4" />
             <span>Новая акция</span>
           </UiButton>
@@ -489,7 +489,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
           <div
             v-for="cmp in group.list"
             :key="cmp.id"
-            data-campaign-row
+            :data-campaign-row="cmp.id"
             class="relative grid grid-cols-1 items-center gap-4 px-5 py-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(14rem,1fr)_20.5rem] transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-canvas"
           >
             <div class="flex min-w-0 items-start gap-3.5 max-sm:pr-12">
@@ -687,8 +687,13 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
       </form>
 
       <template #footer>
-        <UiButton variant="secondary" @click="createDialogOpen = false">Отмена</UiButton>
-        <UiButton variant="primary" :loading="creatingCampaign" @click="handleCreateCampaign">
+        <UiButton size="lg" variant="secondary" @click="createDialogOpen = false">Отмена</UiButton>
+        <UiButton
+          size="lg"
+          variant="primary"
+          :loading="creatingCampaign"
+          @click="handleCreateCampaign"
+        >
           <Plus aria-hidden="true" class="size-4" />
           <span>Создать черновик</span>
         </UiButton>

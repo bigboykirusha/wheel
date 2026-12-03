@@ -82,7 +82,7 @@ useSeoMeta({
         <p class="text-xs font-medium text-[var(--cmp-ink)]">
           Имеются противопоказания. Необходима консультация специалиста.
         </p>
-        <p class="mt-1 text-[11px] leading-relaxed text-[var(--cmp-ink-secondary)]">
+        <p class="mt-1 text-legal text-[var(--cmp-ink-secondary)]">
           ООО «РАЗВИТИЕ» · ИНН 7728309333 · Лицензия № Л041-01137-77/00654513 · Москва, пр-д
           Берёзовой Рощи, д. 10 (м. ЦСКА)
         </p>

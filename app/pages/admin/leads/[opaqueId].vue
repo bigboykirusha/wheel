@@ -589,7 +589,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               hint="Не вносите медицинские диагнозы и клинические сведения (152-ФЗ)."
             />
             <UiButton
-              variant="primary"
+              variant="secondary"
               size="sm"
               :disabled="lead.isErased"
               :loading="savingFollowUp"
@@ -719,8 +719,8 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         :rows="2"
       />
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="redeemOpen = false">Отмена</UiButton>
-        <UiButton variant="primary" size="sm" :loading="actionBusy" @click="handleRedeem">
+        <UiButton variant="secondary" size="lg" @click="redeemOpen = false">Отмена</UiButton>
+        <UiButton variant="primary" size="lg" :loading="actionBusy" @click="handleRedeem">
           Погасить
         </UiButton>
       </template>
@@ -743,8 +743,8 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         />
       </div>
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="extendOpen = false">Отмена</UiButton>
-        <UiButton variant="primary" size="sm" :loading="actionBusy" @click="handleExtend">
+        <UiButton variant="secondary" size="lg" @click="extendOpen = false">Отмена</UiButton>
+        <UiButton variant="primary" size="lg" :loading="actionBusy" @click="handleExtend">
           Продлить срок
         </UiButton>
       </template>
@@ -764,8 +764,8 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         :rows="2"
       />
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="voidOpen = false">Отмена</UiButton>
-        <UiButton variant="danger" size="sm" :loading="actionBusy" @click="handleVoid">
+        <UiButton variant="secondary" size="lg" @click="voidOpen = false">Отмена</UiButton>
+        <UiButton variant="danger" size="lg" :loading="actionBusy" @click="handleVoid">
           Аннулировать
         </UiButton>
       </template>
@@ -785,8 +785,8 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         :rows="2"
       />
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="unredeemOpen = false">Отмена</UiButton>
-        <UiButton variant="primary" size="sm" :loading="actionBusy" @click="handleUnredeem">
+        <UiButton variant="secondary" size="lg" @click="unredeemOpen = false">Отмена</UiButton>
+        <UiButton variant="primary" size="lg" :loading="actionBusy" @click="handleUnredeem">
           Отменить погашение
         </UiButton>
       </template>
@@ -843,8 +843,8 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       </div>
 
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="consentOpen = false">Закрыть</UiButton>
-        <UiButton variant="primary" size="sm" @click="printConsent">
+        <UiButton variant="secondary" size="lg" @click="consentOpen = false">Закрыть</UiButton>
+        <UiButton variant="primary" size="lg" @click="printConsent">
           <Printer class="h-3.5 w-3.5" />
           <span>Печать / PDF</span>
         </UiButton>
@@ -870,8 +870,8 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         </div>
       </div>
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="eraseOpen = false">Отмена</UiButton>
-        <UiButton variant="danger" size="sm" :loading="actionBusy" @click="handleEraseLead">
+        <UiButton variant="secondary" size="lg" @click="eraseOpen = false">Отмена</UiButton>
+        <UiButton variant="danger" size="lg" :loading="actionBusy" @click="handleEraseLead">
           Удалить ПДн безвозвратно
         </UiButton>
       </template>

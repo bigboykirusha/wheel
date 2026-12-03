@@ -455,7 +455,7 @@ const campaign = computed<CampaignViewModel>(() => {
       size="sm"
     >
       <template #footer>
-        <UiButton variant="secondary" @click="dialogOpen = false">Отмена</UiButton>
+        <UiButton size="lg" variant="secondary" @click="dialogOpen = false">Отмена</UiButton>
         <UiButton size="lg" @click="dialogOpen = false">Подтвердить</UiButton>
       </template>
     </UiDialog>
@@ -467,7 +467,7 @@ const campaign = computed<CampaignViewModel>(() => {
       size="sm"
     >
       <template #footer>
-        <UiButton variant="secondary" @click="endDialogOpen = false">Отмена</UiButton>
+        <UiButton size="lg" variant="secondary" @click="endDialogOpen = false">Отмена</UiButton>
         <UiButton size="lg" variant="danger" @click="endDialogOpen = false">
           Завершить акцию
         </UiButton>

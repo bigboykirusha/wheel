@@ -261,6 +261,14 @@ const { data: staffRes, refresh: refreshStaff } = await useFetch<{ staff: StaffI
 )
 const staffList = computed(() => staffRes.value?.staff ?? [])
 
+// 2FA also changes from the staff menu in the header: keep the staff table's 2FA column in step.
+watch(
+  () => currentUser.value?.twoFactorEnabled,
+  (next, prev) => {
+    if (prev !== undefined && next !== prev) void refreshStaff()
+  }
+)
+
 const createStaffOpen = ref(false)
 const newStaffName = ref('')
 const newStaffEmail = ref('')
@@ -738,20 +746,20 @@ async function confirmDsarErase() {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div class="flex items-center gap-2">
-              <h3 class="text-sm font-semibold text-ink">
+              <h3 class="text-body font-semibold text-ink">
                 Двухфакторная защита моей учётной записи (по желанию)
               </h3>
               <UiBadge :tone="currentUser?.twoFactorEnabled ? 'success' : 'neutral'" size="sm">
                 {{ currentUser?.twoFactorEnabled ? 'Включена' : 'Не включена' }}
               </UiBadge>
             </div>
-            <p class="mt-0.5 text-xs text-ink-secondary">
+            <p class="mt-0.5 text-caption text-ink-secondary">
               По умолчанию достаточно пароля. При желании вы можете дополнительно подключить вход по
               одноразовому коду из приложения-аутентификатора.
             </p>
           </div>
 
-          <StaffMfaSettings @changed="refreshStaff" />
+          <StaffMfaSettings />
         </div>
       </div>
     </section>
@@ -921,10 +929,10 @@ async function confirmDsarErase() {
         </div>
       </div>
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="piiConfirmDialogOpen = false">
+        <UiButton variant="secondary" size="lg" @click="piiConfirmDialogOpen = false">
           Оставить безопасный режим
         </UiButton>
-        <UiButton variant="primary" size="sm" @click="confirmEnableTelegramPii">
+        <UiButton variant="primary" size="lg" @click="confirmEnableTelegramPii">
           Включить передачу контактов
         </UiButton>
       </template>
@@ -959,8 +967,8 @@ async function confirmDsarErase() {
         />
       </form>
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="createStaffOpen = false">Отмена</UiButton>
-        <UiButton variant="primary" size="sm" :loading="staffBusy" @click="handleCreateStaff">
+        <UiButton variant="secondary" size="lg" @click="createStaffOpen = false">Отмена</UiButton>
+        <UiButton variant="primary" size="lg" :loading="staffBusy" @click="handleCreateStaff">
           <Plus class="h-3.5 w-3.5" />
           <span>Добавить</span>
         </UiButton>
@@ -983,8 +991,8 @@ async function confirmDsarErase() {
         size="md"
       />
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="resetPwdTarget = null">Отмена</UiButton>
-        <UiButton variant="primary" size="sm" :loading="staffBusy" @click="handleResetPassword">
+        <UiButton variant="secondary" size="lg" @click="resetPwdTarget = null">Отмена</UiButton>
+        <UiButton variant="primary" size="lg" :loading="staffBusy" @click="handleResetPassword">
           Сохранить пароль
         </UiButton>
       </template>
@@ -1011,8 +1019,8 @@ async function confirmDsarErase() {
         </div>
       </div>
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="dsarConfirmOpen = false">Отмена</UiButton>
-        <UiButton variant="danger" size="sm" :loading="dsarErasing" @click="confirmDsarErase">
+        <UiButton variant="secondary" size="lg" @click="dsarConfirmOpen = false">Отмена</UiButton>
+        <UiButton variant="danger" size="lg" :loading="dsarErasing" @click="confirmDsarErase">
           Удалить безвозвратно
         </UiButton>
       </template>

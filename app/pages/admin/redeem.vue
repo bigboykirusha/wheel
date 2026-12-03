@@ -106,7 +106,11 @@ const showShiftLog = ref(false)
 
 const redeemModalItem = ref<LookupMatchItem | null>(null)
 const redeemNote = ref('')
-const redeeming = ref(false)
+// The certificate whose confirmation is in flight; another dialog stays usable meanwhile.
+const redeemingId = ref<string | null>(null)
+const redeeming = computed(
+  () => redeemingId.value !== null && redeemModalItem.value?.entitlementId === redeemingId.value
+)
 const redeemError = ref<string | null>(null)
 
 const {
@@ -189,11 +193,14 @@ function scheduleLookup() {
 async function refreshLookup() {
   const q = queryText.value.trim()
   if (!q) return
+  const phone = staticPhoneQuery.value.trim()
   try {
     const result = await $fetch<LookupResponse>('/api/admin/redeem/lookup', {
-      query: { q, phone: staticPhoneQuery.value.trim() || undefined },
+      query: { q, phone: phone || undefined },
     })
-    if (queryText.value.trim() === q) lookupResult.value = result
+    if (queryText.value.trim() === q && staticPhoneQuery.value.trim() === phone) {
+      lookupResult.value = result
+    }
   } catch {
     // Keep the card as it is; the next search reads the server state again.
   }
@@ -242,31 +249,49 @@ function markRedeemedLocally(entitlementId: string) {
   }
 }
 
+/** Wait for a read-back, but never longer than `ms`: a slow network must not hold the dialog. */
+function settleWithin(work: Promise<unknown>, ms: number) {
+  return Promise.race([
+    work.catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, ms)),
+  ])
+}
+
 async function confirmRedeem() {
-  if (!redeemModalItem.value || redeeming.value) return
-  redeeming.value = true
-  redeemError.value = null
   const target = redeemModalItem.value
+  if (!target || redeemingId.value === target.entitlementId) return
+  redeemingId.value = target.entitlementId
+  redeemError.value = null
+  // The dialog may be cancelled while the request runs: act on it only while it still shows this certificate.
+  const stillShown = () => redeemModalItem.value?.entitlementId === target.entitlementId
   try {
     await $fetch(`/api/admin/entitlements/${target.entitlementId}/redeem`, {
       method: 'POST',
       body: { note: redeemNote.value.trim() },
     })
     keptInPlace.value = [...keptInPlace.value, target.entitlementId]
-    focusCardAfterClose = target.entitlementId
     markRedeemedLocally(target.entitlementId)
+    if (!stillShown()) {
+      toast.success('Сертификат погашен', `${target.code} · ${target.customerName}`)
+      void refreshLookup()
+      void refreshShift()
+      return
+    }
+    focusCardAfterClose = target.entitlementId
     // Read back time and staff name before closing, so the card is final when focus lands on it.
-    await Promise.all([refreshLookup(), refreshShift()])
-    redeemModalItem.value = null
+    await settleWithin(Promise.all([refreshLookup(), refreshShift()]), 2500)
+    if (stillShown()) redeemModalItem.value = null
   } catch (err) {
     const message = extractApiErrorMessage(err, 'Не удалось погасить сертификат.')
-    redeemError.value = message
     toast.error('Погашение отклонено', message)
     keptInPlace.value = [...keptInPlace.value, target.entitlementId]
-    focusCardAfterClose = target.entitlementId
-    await refreshLookup()
+    if (stillShown()) {
+      redeemError.value = message
+      focusCardAfterClose = target.entitlementId
+    }
+    await settleWithin(refreshLookup(), 2500)
   } finally {
-    redeeming.value = false
+    if (redeemingId.value === target.entitlementId) redeemingId.value = null
   }
 }
 
