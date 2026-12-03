@@ -291,6 +291,8 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     // Reception blocked from /admin/campaigns (RBAC)
     await receptionPage.goto('/admin/campaigns')
     await expect(receptionPage).toHaveURL(/\/admin\/redeem/)
+    // Typing before hydration would be wiped when v-model mounts, so let the redirected page settle.
+    await receptionPage.waitForLoadState('networkidle')
 
     // INV-10.3: TEST-* code is hard-rejected at /admin/redeem
     const lookupInput = receptionPage.locator('#redeem-lookup-input')
