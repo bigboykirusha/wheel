@@ -42,6 +42,8 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 - Frequent actions stay visible as text buttons next to their object. Rare ones move to an «Ещё» menu (`UiMenu`) with text items. Destructive items confirm in a dialog that names the object.
 - On phones a campaign card's «Ещё» sits in the card's top-right corner as an icon button, so «Настроить» and «Ссылка и Tilda» share one line. Below 1024px the constructor header folds «Ссылка и Tilda» and «Отменить правки» into its own «Ещё».
 - The staff menu (name, two-factor protection, sign-out) replaces 2FA buttons on work screens; the drawer offers the same items on phones. Settings keeps its account card, and its staff table follows a change made from the menu.
+- The constructor preview has one «Вид» menu (screen as radio items, «Выбирать области кликом» and «Шансы %» as checkbox items). An active mode shows as a chip next to the menu, and the chip turns it off.
+- `UiMenu` stays modal on purpose: a tap outside an open menu only closes it and never reaches the control underneath. In the constructor that control can be «Опубликовать», which publishes a draft without a confirm. The cost is a known axe finding (`aria-hidden-focus`) while a Reka menu is open.
 - Focus returns to the opener after every dialog and menu. A dialog opened from a menu item returns focus to the menu button. `UiDialog` accepts `returnFocus` for cases where the result replaces the opener.
 - Dialogs, menus, tooltips and toasts portal to `<body>`. `app.vue` sets `data-surface="admin"` on the body for staff routes so these overlays use workspace tokens.
 
@@ -52,7 +54,7 @@ Components use semantic tokens only. Status dots, neutral and brand badges, swit
 ## Forms
 
 - **Patient form.** One submit reports every invalid field. Each message is tied to its control with `aria-invalid` and `aria-describedby`, and one polite summary («Проверьте 3 поля») announces the count. Focus moves to the first invalid control and keeps its label in view. Inside a Tilda frame the field is focused at once, as before, and the label check runs against the host page. Measured with a cross-origin host page at 360×640: Chromium centres the field for both the inline block and the popup; Playwright WebKit centres it in the popup, but in the inline block the host page only scrolls the field to the viewport edge (−12…32px, under a 56px sticky host header).
-- **Wheel page in two steps.** The wheel screen shows the headline, the wheel and one button. The button swaps the wheel for the form in the same place («К колесу» goes back), and a valid submit brings the wheel back to spin with focus on the locked button. On a phone the whole participation fits 360×640 without scrolling (default config: form button at 613px). A campaign with all five fields scrolls a little in the form step. On ≥48rem the wheel stays on the left through both steps. The constructor preview shows the form step on the «Форма» tab. Inside a Tilda frame each step change focuses natively and then checks the new step against the host viewport. If the step is still out of view, for example in WebKit with a cross-origin inline block, the frame posts `reme-wheel:reveal` with the step's offset, and the inline T123 snippet scrolls the host page to it. Blocks pasted before this message existed simply ignore it.
+- **Wheel page in two steps.** The wheel screen shows the headline, the wheel and one button. The button swaps the wheel for the form in the same place («К колесу» goes back), and a valid submit brings the wheel back to spin with focus on the locked button. On a phone the whole participation fits 360×640 without scrolling between the wheel and the form (default config: form button at 613px). On a touch screen the form step focuses its title, not the phone field, so no on-screen keyboard covers the consents and the button before the visitor has seen them; a mouse gets the phone field. A campaign with all five fields scrolls a little in the form step. On ≥48rem the wheel stays on the left through both steps. The constructor preview shows the form step on the «Форма» tab. Inside a Tilda frame each step change focuses natively and then checks the new step against the host viewport. If the step is still out of view, for example in WebKit with a cross-origin inline block, the frame posts `reme-wheel:reveal` with the step's offset, and the inline T123 snippet scrolls the host page to it. Blocks pasted before this message existed simply ignore it.
 - **Kit fields.** `UiInput` and `UiTextarea` keep `role="alert"` on their messages, because workspace forms do not move focus to the first invalid field.
 
 ## Motion
@@ -61,15 +63,17 @@ Only `transform` and `opacity` animate. The spin (3.6–4.2 s, landing inside 12
 
 ## Before and after
 
-The same synthetic states, shot before the polish and after the final pass. Screens are WebP at up to 1200px wide.
+The same synthetic states, shot before the polish and after the final pass. The wheel page, redemption, campaigns, constructor and settings «after» shots were retaken after the simplification pass (two-step wheel page, calmer lists and cards). Screens are WebP at up to 1200px wide.
 
 | State | Viewport | Before | After |
 | --- | --- | --- | --- |
 | Campaign start | 360×640 | [before](before/p1-start-360.webp) | [after](after/p1-start-360.webp) |
 | Empty form submitted | 360×640 | [before](before/p2-validation-360.webp) | [after](after/p2-validation-360.webp) |
+| Form step (new) | 360×640 | — | [after](after/p4-form-step-360.webp) |
 | Certificate | 390×844 | [before](before/p3-certificate-390.webp) | [after](after/p3-certificate-390.webp) |
 | Campaign start | 1440×900 | [before](before/p1-start-1440.webp) | [after](after/p1-start-1440.webp) |
 | Redemption, empty | 1440×900 | [before](before/a1-redeem-empty-1440.webp) | [after](after/a1-redeem-empty-1440.webp) |
+| Redemption, found | 360×640 | [before](before/a2-redeem-found-360.webp) | [after](after/a2-redeem-found-360.webp) |
 | Redemption, just redeemed | 1280×800 | [before](before/a8-redeem-confirmed-1280.webp) | [after](after/a8-redeem-confirmed-1280.webp) |
 | Campaigns | 1440×900 | [before](before/a4-campaigns-1440.webp) | [after](after/a4-campaigns-1440.webp) |
 | Campaigns | 390×844 | [before](before/a4-campaigns-390.webp) | [after](after/a4-campaigns-390.webp) |
