@@ -220,30 +220,50 @@ watch(
   { immediate: true }
 )
 
-function keepParticipationInView() {
+/**
+ * After a step change, focus `control` and keep `region` in view. On our own page the step starts
+ * where the old one did, so only a page scrolled past its top is brought back. In a Tilda frame
+ * the frame's viewport says nothing (an inline block grows to its content): focus natively, so the
+ * browser scrolls the host, then ask against the host viewport and bring the region in if cut off.
+ */
+async function revealStep(
+  control: HTMLElement | null | undefined,
+  region: HTMLElement | null,
+  block: ScrollLogicalPosition = 'center'
+) {
+  if (window.self !== window.top) {
+    control?.focus()
+    if (!region || (await fullyVisible(region))) return
+    region.scrollIntoView({ block })
+    // Some engines (WebKit) do not scroll a cross-origin host: ask the Tilda snippet to do it.
+    if (!(await fullyVisible(region))) {
+      const top = Math.max(0, Math.round(region.getBoundingClientRect().top + window.scrollY))
+      window.parent.postMessage({ type: 'reme-wheel:reveal', top }, '*')
+    }
+    return
+  }
   const top = rootRef.value?.querySelector('.campaign-participation')?.getBoundingClientRect().top
   if (top !== undefined && top < 0) rootRef.value?.scrollIntoView({ block: 'start' })
+  control?.focus({ preventScroll: true })
 }
 
 function openForm() {
   if (isLocked.value) return
   stepped.value = true
   step.value = 'form'
-  void nextTick(() => {
-    keepParticipationInView()
-    participationForm.value
-      ?.querySelector<HTMLElement>('input:not([tabindex="-1"]), select')
-      ?.focus({ preventScroll: true })
-  })
+  void nextTick(() =>
+    revealStep(
+      participationForm.value?.querySelector<HTMLElement>('input:not([tabindex="-1"]), select'),
+      rootRef.value?.querySelector<HTMLElement>('.campaign-registration') ?? null,
+      'start'
+    )
+  )
 }
 
 function backToWheel() {
   stepped.value = true
   step.value = 'intro'
-  void nextTick(() => {
-    keepParticipationInView()
-    introCta.value?.focus({ preventScroll: true })
-  })
+  void nextTick(() => revealStep(introCta.value, wheelRegion.value))
 }
 
 const pdnUrl = computed(
@@ -486,10 +506,17 @@ async function handleFormSubmit() {
     emit('spinStart')
     // The form gives way to the wheel: keep focus on the (locked) start button, not on <body>.
     await nextTick()
-    introCta.value?.focus({ preventScroll: true })
-
     const stage = wheelRegion.value
-    if (stage && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (window.self !== window.top) {
+      void revealStep(introCta.value, stage)
+    } else {
+      introCta.value?.focus({ preventScroll: true })
+    }
+    if (
+      window.self === window.top &&
+      stage &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       const bounds = stage.getBoundingClientRect()
       if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
         stage.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -667,7 +694,7 @@ defineExpose({
           />
         </div>
         <div class="campaign-wheel">
-          <div class="mx-auto aspect-square w-full max-w-[min(76cqw,21.5rem)] @3xl:max-w-[31rem]">
+          <div class="mx-auto aspect-square w-full max-w-[min(80cqw,22rem)] @3xl:max-w-[32rem]">
             <UiSkeleton height-class="h-full" width-class="w-full" rounded-class="rounded-full" />
           </div>
         </div>
@@ -1402,6 +1429,8 @@ defineExpose({
 .campaign-registration {
   grid-area: form;
   color: var(--cmp-ink);
+  /* Clears a sticky host header when a Tilda frame brings the form step into view. */
+  scroll-margin-block-start: 4.5rem;
 }
 
 .campaign-back {

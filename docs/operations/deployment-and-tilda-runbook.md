@@ -136,7 +136,7 @@ Open **`Акции → Ссылка и Tilda`** (or the **`Сертификат 
 2. **Printed Clinic QR Codes:**
    - Download `PNG` (print) or `SVG` (vector layout) from **`Ссылка и Tilda → QR-код для клиники`** (`?utm_source=qr_clinic` included).
 3. **Optional Tilda Popup (`#reme-wheel`) or Inline Block (`T123`):**
-   - **When useful:** The popup loads the iframe when a visitor clicks the Tilda button. The inline block embeds the wheel in a Tilda promo page and adjusts its height to the campaign content.
+   - **When useful:** The popup loads the iframe when a visitor clicks the Tilda button. The inline block embeds the wheel in a Tilda promo page and adjusts its height to the campaign content. Since the two-step wheel page, the inline snippet also scrolls the Tilda page to the form when the visitor taps «Крутить колесо» in a browser that does not let the frame scroll the page itself (measured in Playwright WebKit; not yet checked on a real iPhone). Re-copy and re-paste an inline block that was pasted before this change.
    - **Setup:** Add block **«Другое → T123 HTML-код»** in Tilda, paste the copied snippet from **`Код для блока T123`**, and (for popup mode) set any Tilda button link to `#reme-wheel`.
    - **Framing and recovery:** Only `/c/:slug?embed=1` can be framed, and `TILDA_ALLOWED_ORIGINS` lists each allowed parent by its exact origin. Add the exact preview origin to use a `tilda.ws` preview. Browsers can restrict storage and recovery cookies in cross-site previews. Verify certificate recovery after publishing on the same-site clinic domain.
 
