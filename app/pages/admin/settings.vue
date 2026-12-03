@@ -448,6 +448,9 @@ async function confirmDsarErase() {
     dsarErasing.value = false
   }
 }
+
+// The Tilda mock-up page exists only in development builds (see nuxt.config.ts).
+const showTildaMockup = import.meta.dev
 </script>
 
 <template>
@@ -555,6 +558,7 @@ async function confirmDsarErase() {
               </p>
             </div>
             <NuxtLink
+              v-if="showTildaMockup"
               to="/admin/tilda-playground"
               class="inline-flex min-h-11 items-center gap-1 rounded-control text-label font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
             >

@@ -164,10 +164,8 @@ export default defineEventHandler((event) => {
   // 2. Determine whether this specific request is an allowed campaign embed (/c/:slug?embed=1)
   const query = getQuery(event)
   const isEmbedCampaignView = /^\/c\/[^/]+\/?$/.test(pathname) && query.embed === '1'
-  // The staff workspace is first-party: its Tilda check page frames the same embed,
-  // so it works without listing the admin origin in TILDA_ALLOWED_ORIGINS.
   const frameAncestors = isEmbedCampaignView
-    ? parseAllowedEmbedAncestors(`${env.TILDA_ALLOWED_ORIGINS} ${env.ADMIN_APP_ORIGIN}`)
+    ? parseAllowedEmbedAncestors(env.TILDA_ALLOWED_ORIGINS)
     : "'none'"
 
   // 3. Global security headers (docs/engineering/04 §3)

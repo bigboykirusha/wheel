@@ -18,8 +18,8 @@ Tailwind tokens in `tokens.css` (`@theme inline`). Weights are 400, 500 and 600.
 | `text-legal` | 12 / 18 | Legal copy |
 | `text-label` | 13 / 18 | Field labels, tabs, column heads |
 | `text-body` | 14 / 20 | Workspace text, buttons |
-| `text-body-lg` | 16 / 24 | Campaign text, every input |
-| `text-section` | 18 / 26 | Block and dialog titles |
+| `text-body-lg` | 16 / 24 | Campaign text, every input, workspace card titles |
+| `text-section` | 18 / 26 | Dialog titles, the second login step |
 | `text-title` | 24 / 30 | Page titles |
 | `text-title-lg` | 30 / 36 | Page titles from 768px |
 
@@ -49,7 +49,7 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 
 ## Colour
 
-Components use semantic tokens only. Status dots, neutral and brand badges, switch tracks and thumbs, tooltips, the dialog scrim and the stock meter have their own tokens. Sector colours from a campaign configuration are data, not styling. The test-mode banner (INV-10.3) keeps one fixed dark palette on every campaign theme.
+Components use semantic tokens only. Status dots, neutral and brand badges, switch tracks and thumbs, the dialog scrim and the stock meter have their own tokens. Sector colours from a campaign configuration are data, not styling. The test-mode banner (INV-10.3) keeps one fixed dark palette on every campaign theme.
 
 ## Forms
 

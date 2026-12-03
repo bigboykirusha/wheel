@@ -85,35 +85,16 @@ test.describe('Isolated production hosts and Tilda', () => {
     await expect(share.locator('pre')).toContainText(campaignUrl + '?embed=1')
     await share.getByRole('button', { name: 'Закрыть диалог' }).click()
 
-    // Check client navigation from another admin document with its existing CSP.
+    // The Tilda mock-up page is a local tool: a production build neither links nor serves it.
     await page.goto(adminOrigin + '/admin/settings')
-    await page.getByRole('link', { name: 'Проверка интеграции с Tilda' }).click()
-    await expect(page).toHaveURL(adminOrigin + '/admin/tilda-playground')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Проверка интеграции с Tilda' })).toHaveCount(0)
     const accessibility = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze()
     expect(accessibility.violations).toEqual([])
-    await page.getByRole('tab', { name: 'Встроенный блок' }).click()
-    await expect(
-      page.frameLocator('iframe[title*="встроенный блок"]').getByRole('heading', { level: 1 })
-    ).toBeVisible()
-    await page.setViewportSize({ width: 390, height: 844 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-    await capture(page, 'tilda-playground-390')
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await expect(page.locator('iframe[title*="встроенный блок"]')).toHaveAttribute(
-      'src',
-      /embed=1.*utm_source=tilda_promo_slider/
-    )
-    await page.getByRole('tab', { name: 'Окно', exact: true }).click()
-    const popup = page.getByRole('link', { name: 'Открыть колесо во всплывающем окне' })
-    await popup.click()
-    await expect(
-      page.frameLocator('iframe[title*="всплывающее окно"]').getByRole('heading', { level: 1 })
-    ).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toBeHidden()
-    await expect(popup).toBeFocused()
+    const mockup = await page.goto(adminOrigin + '/admin/tilda-playground')
+    expect(mockup?.status()).toBe(404)
 
     const adminSpinStatus = await page.evaluate(async () => {
       const response = await fetch('/api/public/campaigns/bellarti-winter/spin', { method: 'POST' })
@@ -199,7 +180,7 @@ test.describe('Isolated production hosts and Tilda', () => {
 
       const embedResponse = await page.goto(campaignUrl + '?embed=1')
       expect(embedResponse?.headers()['content-security-policy']).toContain(
-        'frame-ancestors ' + tildaOrigin + ' ' + adminOrigin + ';'
+        'frame-ancestors ' + tildaOrigin + ';'
       )
       expect(embedResponse?.headers()['x-frame-options']).toBeUndefined()
 

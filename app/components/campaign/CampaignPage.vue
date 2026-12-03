@@ -120,9 +120,10 @@ const emit = defineEmits<{
 }>()
 
 const rootRef = ref<HTMLElement | null>(null)
-// A certificate recovered on load is not a result of the visitor's action:
-// focus stays at the document start instead of ringing the heading.
-const visitorActed = ref(false)
+// Only a result the visitor asked for (form submit and spin) moves focus to the heading.
+// A certificate recovered on load leaves focus at the document start, even if the
+// visitor already tapped «Правила» or the cookie bar.
+const spinRequested = ref(false)
 const wheelRegion = ref<HTMLElement | null>(null)
 const participationForm = ref<HTMLFormElement | null>(null)
 const wheelStageRef = ref<InstanceType<typeof WheelStage> | null>(null)
@@ -418,7 +419,7 @@ watch(
       props.mode === 'standalone' &&
       previous === 'wheel' &&
       state !== 'wheel' &&
-      visitorActed.value
+      spinRequested.value
     ) {
       rootRef.value?.querySelector<HTMLElement>('main h1')?.focus()
     }
@@ -462,6 +463,7 @@ function runPreviewTestSpin(forcedIndex?: number) {
 
 async function handleFormSubmit() {
   if (isLocked.value) return
+  spinRequested.value = true
 
   // Constructor preview mode runs strictly Zero-DB Test Spin (INV-10.2)
   if (props.mode === 'preview') {
@@ -619,9 +621,6 @@ defineExpose({
     class="@container relative flex flex-col antialiased"
     :class="mode === 'standalone' && !embedded ? 'min-h-dvh' : 'min-h-full'"
     :style="rootBackgroundStyle"
-    @pointerdown.capture="visitorActed = true"
-    @click.capture="visitorActed = true"
-    @keydown.capture="visitorActed = true"
   >
     <p class="sr-only" aria-live="polite">{{ announcement }}</p>
 

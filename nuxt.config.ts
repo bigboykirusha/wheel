@@ -24,8 +24,12 @@ export default defineNuxtConfig({
   hooks: {
     'pages:extend'(pages) {
       if (process.env.NODE_ENV === 'development') return
-      const gallery = pages.findIndex((page) => page.path === '/design-gallery')
-      if (gallery !== -1) pages.splice(gallery, 1)
+      // Local tools: the component gallery and the Tilda mock-up page. In production the
+      // mock-up would frame the live campaign (real spins, real analytics events).
+      const devOnly = new Set(['/design-gallery', '/admin/tilda-playground'])
+      for (let i = pages.length - 1; i >= 0; i--) {
+        if (devOnly.has(pages[i]!.path)) pages.splice(i, 1)
+      }
     },
   },
 

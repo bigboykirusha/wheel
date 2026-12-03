@@ -119,9 +119,9 @@ Executing the entire draw inside a **synchronous `better-sqlite3` `BEGIN IMMEDIA
 
 ### 3.3 Interrupted-Session Recovery (`A3`, `INV-5.2`)
 - `POST /api/public/campaigns/:slug/recovery` reads the `HttpOnly` recovery cookie (never query strings!), hashes it (`sha256`), and looks up `entitlements.recovery_token_hash` scoped to `campaign_id`:
-  - No cookie in this browser (every first visit): `204` with no body, so a fresh visitor's console stays clean (client renders fresh campaign).
+  - No usable cookie in this browser (every first visit): `204` with no body, so a fresh visitor's console stays clean (client renders fresh campaign).
   - Expired (`now_ms > recovery_expires_at_ms`): `404` + clears cookie.
-  - `VOIDED` or parent lead erased (`leads.erased_at IS NOT NULL`): **`410 Gone`** + clears cookie (never leaks revoked voucher!).
+  - Unknown token, `VOIDED`, or parent lead erased (`leads.erased_at IS NOT NULL`): **`410 Gone`** + clears cookie (never leaks revoked voucher!).
   - `ISSUED` (or expired-unredeemed) / `REDEEMED`: returns safe `EntitlementViewDTO` (code, expiry, rules, SQNS CTA, status — zero raw patient phone/email/IP).
 - Client also keeps `idempotencyKey` strictly in **`sessionStorage`** (tab-scoped, NOT `localStorage`) for the 15-minute dropped-connection retry window on `POST /spin` (`INV-5.1`).
 

@@ -14,9 +14,9 @@ import { buildRecoveryCookieName } from '../../../../utils/spin-engine'
  * Reads STRICTLY from the HttpOnly path-scoped cookie (never query strings!).
  * Returns:
  * - 200 EntitlementViewDTO when active/redeemed/expired
- * - 204 when this browser holds no recovery cookie (every first visit: not an error)
- * - 404 when the cookie is past its recovery TTL
- * - 410 Gone (+ clears cookie) immediately when VOIDED or 152-FZ erased
+ * - 204 when this browser holds no usable recovery cookie (every first visit: not an error)
+ * - 404 (+ clears cookie) when the cookie is past its recovery TTL
+ * - 410 Gone (+ clears cookie) when the token is unknown, VOIDED or 152-FZ erased
  */
 export default defineEventHandler((event) => {
   const slug = getRouterParam(event, 'slug')?.trim().toLowerCase()
