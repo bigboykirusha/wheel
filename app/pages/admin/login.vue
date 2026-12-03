@@ -142,7 +142,7 @@ async function submitTotp() {
         <div class="flex items-center justify-between border-b border-border pb-5">
           <div class="flex items-center gap-2.5">
             <RemeMark variant="wordmark" crop="trimmed" class="h-[20px] w-auto text-ink" />
-            <span class="border-l border-border pl-2.5 text-xs font-medium text-ink-secondary">
+            <span class="border-l border-border pl-2.5 text-label font-medium text-ink-secondary">
               Кабинет клиники
             </span>
           </div>
@@ -156,8 +156,8 @@ async function submitTotp() {
           @submit.prevent="submitCredentials"
         >
           <div>
-            <h1 class="text-2xl font-semibold tracking-tight text-ink">Вход для сотрудников</h1>
-            <p class="mt-1 text-xs leading-relaxed text-ink-secondary">
+            <h1 class="text-title font-semibold text-ink">Вход для сотрудников</h1>
+            <p class="mt-1 text-caption leading-relaxed text-ink-secondary">
               Введите рабочую почту и пароль, выданные администратором клиники.
             </p>
           </div>
@@ -184,11 +184,11 @@ async function submitTotp() {
               <button
                 type="button"
                 :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'"
-                class="-mx-2.5 inline-flex min-h-11 min-w-11 items-center justify-center text-ink-secondary hover:text-ink"
+                class="-mx-2.5 inline-flex min-h-11 min-w-11 items-center justify-center dense:min-h-9 text-ink-secondary [@media(hover:hover)]:hover:text-ink"
                 @click="showPassword = !showPassword"
               >
-                <EyeOff v-if="showPassword" class="h-4 w-4" />
-                <Eye v-else class="h-4 w-4" />
+                <EyeOff v-if="showPassword" class="size-4" />
+                <Eye v-else class="size-4" />
               </button>
             </template>
           </UiInput>
@@ -196,9 +196,9 @@ async function submitTotp() {
           <div
             v-if="errorMsg"
             role="alert"
-            class="flex items-start gap-2 rounded-control border border-status-danger-border bg-status-danger-bg px-3 py-2.5 text-xs font-medium text-status-danger"
+            class="flex items-start gap-2 rounded-control border border-status-danger-border bg-status-danger-bg px-3 py-2.5 text-caption font-medium text-status-danger"
           >
-            <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <AlertTriangle class="mt-0.5 size-3.5 shrink-0" />
             <span>{{ errorMsg }}</span>
           </div>
 
@@ -216,8 +216,8 @@ async function submitTotp() {
               <ShieldCheck class="h-5 w-5" />
             </div>
             <div>
-              <h1 class="text-xl font-semibold text-ink">Дополнительная проверка</h1>
-              <p class="mt-0.5 text-xs leading-relaxed text-ink-secondary">
+              <h1 class="text-section font-semibold text-ink">Дополнительная проверка</h1>
+              <p class="mt-0.5 text-caption leading-relaxed text-ink-secondary">
                 {{
                   useRecoveryCode
                     ? 'Введите одноразовый резервный код из сохранённого списка.'
@@ -256,9 +256,9 @@ async function submitTotp() {
           <div
             v-if="errorMsg"
             role="alert"
-            class="flex items-start gap-2 rounded-control border border-status-danger-border bg-status-danger-bg px-3 py-2.5 text-xs font-medium text-status-danger"
+            class="flex items-start gap-2 rounded-control border border-status-danger-border bg-status-danger-bg px-3 py-2.5 text-caption font-medium text-status-danger"
           >
-            <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <AlertTriangle class="mt-0.5 size-3.5 shrink-0" />
             <span>{{ errorMsg }}</span>
           </div>
 
@@ -266,21 +266,21 @@ async function submitTotp() {
             Подтвердить вход
           </UiButton>
 
-          <div class="flex items-center justify-between pt-1 text-xs">
+          <div class="flex items-center justify-between pt-1 text-label">
             <button
               type="button"
-              class="inline-flex min-h-9 items-center gap-1 font-medium text-ink-secondary hover:text-ink"
+              class="inline-flex min-h-11 items-center gap-1 font-medium text-ink-secondary dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
               @click="step = 'credentials'"
             >
-              <ArrowLeft class="h-3.5 w-3.5" />
+              <ArrowLeft class="size-4" />
               Назад
             </button>
             <button
               type="button"
-              class="inline-flex min-h-9 items-center gap-1 font-medium text-accent hover:underline"
+              class="inline-flex min-h-11 items-center gap-1 font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
               @click="useRecoveryCode = !useRecoveryCode"
             >
-              <KeyRound class="h-3.5 w-3.5" />
+              <KeyRound class="size-4" />
               {{ useRecoveryCode ? 'Код из приложения' : 'Резервный код' }}
             </button>
           </div>

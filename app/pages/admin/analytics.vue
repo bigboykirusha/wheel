@@ -136,7 +136,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
             <UiSelect v-model="campaignId" label="Акция" :options="campaignOptions" />
           </div>
           <div class="max-w-full min-w-0">
-            <p class="mb-1.5 text-xs font-medium text-ink-secondary">Период</p>
+            <p class="mb-1.5 text-label font-medium text-ink-secondary">Период</p>
             <UiTabs
               v-model="period"
               :items="periodTabs"
@@ -187,38 +187,38 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
         class="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:grid-cols-3 lg:grid-cols-6"
       >
         <div class="bg-surface px-4 py-4">
-          <p class="text-xs font-medium text-ink-secondary">Открытия страницы</p>
-          <p class="mt-1.5 text-2xl font-semibold text-ink tabular-nums">
+          <p class="text-label font-medium text-ink-secondary">Открытия страницы</p>
+          <p class="mt-1.5 text-title font-semibold text-ink tabular-nums">
             {{ formatRuNumber(analytics.kpis.views) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
-          <p class="text-xs font-medium text-ink-secondary">Выдано подарков</p>
-          <p class="mt-1.5 text-2xl font-semibold text-ink tabular-nums">
+          <p class="text-label font-medium text-ink-secondary">Выдано подарков</p>
+          <p class="mt-1.5 text-title font-semibold text-ink tabular-nums">
             {{ formatRuNumber(analytics.kpis.leadSubmits) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
-          <p class="text-xs font-medium text-ink-secondary">Переходы к записи</p>
-          <p class="mt-1.5 text-2xl font-semibold text-ink tabular-nums">
+          <p class="text-label font-medium text-ink-secondary">Переходы к записи</p>
+          <p class="mt-1.5 text-title font-semibold text-ink tabular-nums">
             {{ formatRuNumber(analytics.kpis.sqnsClicks) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
-          <p class="text-xs font-medium text-ink-secondary">Погашено в клинике</p>
-          <p class="mt-1.5 text-2xl font-semibold text-ink tabular-nums">
+          <p class="text-label font-medium text-ink-secondary">Погашено в клинике</p>
+          <p class="mt-1.5 text-title font-semibold text-ink tabular-nums">
             {{ formatRuNumber(analytics.kpis.redeemed) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
-          <p class="text-xs font-medium text-ink-secondary">Конверсия в участие</p>
-          <p class="mt-1.5 text-2xl font-semibold text-accent tabular-nums">
+          <p class="text-label font-medium text-ink-secondary">Конверсия в участие</p>
+          <p class="mt-1.5 text-title font-semibold text-accent tabular-nums">
             {{ analytics.kpis.spinRatePct }}%
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
-          <p class="text-xs font-medium text-ink-secondary">Доля погашений</p>
-          <p class="mt-1.5 text-2xl font-semibold text-status-success tabular-nums">
+          <p class="text-label font-medium text-ink-secondary">Доля погашений</p>
+          <p class="mt-1.5 text-title font-semibold text-status-success tabular-nums">
             {{ analytics.kpis.redeemRatePct }}%
           </p>
         </div>
@@ -229,13 +229,13 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
         <!-- 5-Stage Funnel -->
         <section class="rounded-card border border-border bg-surface p-5 lg:col-span-7">
           <div class="flex items-center gap-2">
-            <BarChart3 class="h-4 w-4 text-accent" />
-            <h2 class="text-sm font-semibold text-ink">Воронка участия</h2>
+            <BarChart3 class="size-4 text-accent" />
+            <h2 class="text-body-lg font-semibold text-ink">Воронка участия</h2>
           </div>
 
           <div class="mt-4 space-y-3.5">
             <div v-for="step in analytics.funnel" :key="step.id" class="space-y-1">
-              <div class="flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center justify-between gap-2 text-label">
                 <span class="font-medium text-ink">{{ step.label }}</span>
                 <span class="font-semibold text-ink tabular-nums">
                   {{ formatRuNumber(step.count) }}
@@ -257,19 +257,21 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
         <!-- UTM & Devices -->
         <div class="space-y-5 lg:col-span-5">
           <section class="rounded-card border border-border bg-surface p-5">
-            <h2 class="text-sm font-semibold text-ink">Источники переходов</h2>
-            <p v-if="analytics.utmBreakdown.length === 0" class="mt-3 text-xs text-ink-secondary">
+            <h2 class="text-body-lg font-semibold text-ink">Источники переходов</h2>
+            <p
+              v-if="analytics.utmBreakdown.length === 0"
+              class="mt-3 text-caption text-ink-secondary"
+            >
               Нет выдач за выбранный период.
             </p>
-            <div v-else class="mt-3 divide-y divide-surface-subtle text-xs">
+            <div v-else class="mt-3 divide-y divide-surface-subtle text-label">
               <div
                 v-for="u in analytics.utmBreakdown"
                 :key="u.source"
                 class="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 tabular-nums"
               >
-                <span class="font-mono text-ink">{{
-                  u.source === 'direct' ? 'Прямой переход' : u.source
-                }}</span>
+                <span v-if="u.source === 'direct'" class="text-ink">Прямой переход</span>
+                <span v-else class="min-w-0 truncate font-mono text-ink">{{ u.source }}</span>
                 <span class="text-ink-secondary">
                   <strong class="text-ink">{{ u.spins }}</strong> выд. ({{ u.sharePct }}%) ·
                   {{ u.redeemed }} погаш.
@@ -279,15 +281,15 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
           </section>
 
           <section class="rounded-card border border-border bg-surface p-5">
-            <h2 class="text-sm font-semibold text-ink">Устройства участников</h2>
-            <div class="mt-3 space-y-2.5 text-xs">
+            <h2 class="text-body-lg font-semibold text-ink">Устройства участников</h2>
+            <div class="mt-3 space-y-2.5 text-label">
               <div
                 v-for="d in analytics.deviceSplit"
                 :key="d.key"
                 class="flex items-center justify-between gap-3"
               >
                 <span class="inline-flex items-center gap-2 text-ink">
-                  <component :is="deviceIcon(d.key)" class="h-3.5 w-3.5 text-ink-secondary" />
+                  <component :is="deviceIcon(d.key)" class="size-4 text-ink-secondary" />
                   <span>{{ d.label }}</span>
                 </span>
                 <span class="font-medium text-ink tabular-nums">
@@ -305,10 +307,10 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
         class="mt-6 overflow-hidden rounded-card border border-border bg-surface"
       >
         <div class="border-b border-border px-5 py-4">
-          <h2 class="text-sm font-semibold text-ink">
+          <h2 class="text-body-lg font-semibold text-ink">
             Выдача по секторам — {{ analytics.prizeScopeCampaignName }}
           </h2>
-          <p class="mt-0.5 text-xs text-ink-secondary">
+          <p class="mt-0.5 text-caption text-ink-secondary">
             Сколько сертификатов каждого вида выдано и погашено за выбранный период
           </p>
         </div>
@@ -318,7 +320,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
             <thead class="sr-only sm:not-sr-only sm:table-header-group" role="rowgroup">
               <tr
                 role="row"
-                class="border-b border-border bg-canvas text-xs font-medium text-ink-secondary"
+                class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
               >
                 <th scope="col" role="columnheader" class="py-2.5 pr-3 pl-5 font-medium">
                   Подарок
@@ -346,28 +348,28 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 <td role="cell" class="col-span-2 min-w-0 sm:py-3 sm:pr-3 sm:pl-5">
                   <div class="flex items-center gap-2.5">
                     <span
-                      class="h-3.5 w-3.5 shrink-0 rounded-full border border-border-strong"
+                      class="size-3.5 shrink-0 rounded-full border border-border-strong"
                       :style="{ backgroundColor: p.colorHex }"
                     />
                     <div class="min-w-0">
                       <p class="font-medium text-ink">{{ p.label }}</p>
-                      <p class="max-w-xs break-words text-xs text-ink-secondary">
+                      <p class="max-w-xs break-words text-caption text-ink-secondary">
                         {{ p.fullTitle }}
                       </p>
                     </div>
                   </div>
                 </td>
                 <td role="cell" class="font-medium text-ink sm:px-3 sm:py-3">
-                  <span aria-hidden="true" class="block text-xs text-ink-secondary sm:hidden"
+                  <span aria-hidden="true" class="block text-caption text-ink-secondary sm:hidden"
                     >Выдано</span
                   >{{ p.issuedInPeriod }}
                 </td>
-                <td role="cell" class="text-xs text-ink sm:px-3 sm:py-3">
+                <td role="cell" class="text-label text-ink sm:px-3 sm:py-3">
                   <span aria-hidden="true" class="block text-ink-secondary sm:hidden"
                     >Доля выдач</span
                   >{{ p.sharePct }}%
                 </td>
-                <td role="cell" class="text-xs text-ink sm:px-3 sm:py-3">
+                <td role="cell" class="text-label text-ink sm:px-3 sm:py-3">
                   <span aria-hidden="true" class="block text-ink-secondary sm:hidden"
                     >Погашено</span
                   >
@@ -375,18 +377,18 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                   <span class="text-ink-secondary">({{ p.redeemPct }}%)</span>
                 </td>
                 <td role="cell" class="min-w-0 sm:w-44 sm:py-3 sm:pr-5 sm:pl-3">
-                  <span aria-hidden="true" class="block text-xs text-ink-secondary sm:hidden"
+                  <span aria-hidden="true" class="block text-caption text-ink-secondary sm:hidden"
                     >Остаток</span
                   >
                   <UiStockGauge
                     v-if="p.stockCap !== null"
-                    :label="p.label"
+                    label="Осталось"
                     :remaining="Math.max(0, p.stockCap - p.totalIssued)"
                     :cap="p.stockCap"
                     :low-threshold="p.lowStockThreshold"
                     :is-live="true"
                   />
-                  <span v-else class="text-xs text-ink-secondary">Без лимита</span>
+                  <span v-else class="text-caption text-ink-secondary">Без лимита</span>
                 </td>
               </tr>
             </tbody>

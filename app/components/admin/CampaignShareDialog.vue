@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Code2, Copy, Download, ExternalLink, QrCode } from '@lucide/vue'
+import { ArrowRight, Check, Code2, Copy, Download, ExternalLink, QrCode } from '@lucide/vue'
 import QrCodeSvg from '~/components/ui/QrCodeSvg.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
@@ -93,7 +93,7 @@ async function copyValue(key: string, text: string, label: string) {
     <div class="space-y-4">
       <div
         v-if="!isPublished"
-        class="rounded-control border border-status-warning-border bg-status-warning-bg px-3.5 py-2.5 text-xs text-status-warning"
+        class="rounded-control border border-status-warning-border bg-status-warning-bg px-3.5 py-2.5 text-label text-status-warning"
       >
         Акция пока в черновике. Опубликуйте её, чтобы ссылка и QR-код открывались у пациентов.
       </div>
@@ -109,9 +109,9 @@ async function copyValue(key: string, text: string, label: string) {
       <!-- TAB 1: DIRECT LINK & TILDA BUTTON (RECOMMENDED) -->
       <div v-if="tab === 'link'" class="space-y-4">
         <div class="rounded-card border border-border bg-canvas p-4">
-          <p class="text-xs font-semibold text-ink">Прямая ссылка на акцию (рекомендуется)</p>
+          <p class="text-label font-semibold text-ink">Прямая ссылка на акцию (рекомендуется)</p>
           <p
-            class="font-mono mt-1.5 break-all rounded-control border border-border bg-surface px-3 py-2 text-xs text-ink"
+            class="font-mono mt-1.5 break-all rounded-control border border-border bg-surface px-3 py-2 text-caption text-ink"
           >
             {{ directUrl }}
           </p>
@@ -122,8 +122,8 @@ async function copyValue(key: string, text: string, label: string) {
               size="sm"
               @click="copyValue('direct', directUrl, 'Ссылка скопирована')"
             >
-              <Check v-if="copiedKey === 'direct'" class="h-3.5 w-3.5" />
-              <Copy v-else class="h-3.5 w-3.5" />
+              <Check v-if="copiedKey === 'direct'" class="size-4" />
+              <Copy v-else class="size-4" />
               <span>{{ copiedKey === 'direct' ? 'Скопировано' : 'Копировать ссылку' }}</span>
             </UiButton>
 
@@ -132,9 +132,9 @@ async function copyValue(key: string, text: string, label: string) {
               :href="directUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex min-h-9 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-elevated"
+              class="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
             >
-              <ExternalLink class="h-3.5 w-3.5" />
+              <ExternalLink class="size-4" />
               <span>Открыть</span>
             </a>
           </div>
@@ -147,7 +147,7 @@ async function copyValue(key: string, text: string, label: string) {
           hint="Позволяет видеть в разделе «Аналитика», откуда пришли участники."
         />
 
-        <div class="rounded-card border border-border bg-surface p-4 text-xs leading-relaxed">
+        <div class="rounded-card border border-border bg-surface p-4 text-label leading-relaxed">
           <p class="font-semibold text-ink">
             Как подключить к кнопке или баннеру на reme-clinic.ru:
           </p>
@@ -178,7 +178,7 @@ async function copyValue(key: string, text: string, label: string) {
           <div class="h-44 w-44 rounded-control border border-border bg-surface p-2">
             <QrCodeSvg :seed="qrUrl" fg-color="#18181B" />
           </div>
-          <p class="font-mono mt-3 break-all text-center text-xs text-ink-secondary">
+          <p class="font-mono mt-3 break-all text-center text-caption text-ink-secondary">
             {{ qrUrl }}
           </p>
         </div>
@@ -189,21 +189,21 @@ async function copyValue(key: string, text: string, label: string) {
             size="sm"
             @click="copyValue('qr-link', qrUrl, 'Ссылка для QR скопирована')"
           >
-            <QrCode class="h-3.5 w-3.5" />
+            <QrCode class="size-4" />
             <span>Копировать ссылку</span>
           </UiButton>
           <a
             :href="qrDownloadHref('png')"
-            class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-elevated"
+            class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
           >
-            <Download class="h-3.5 w-3.5" />
+            <Download class="size-4" />
             <span>Скачать PNG (печать)</span>
           </a>
           <a
             :href="qrDownloadHref('svg')"
-            class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-elevated"
+            class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
           >
-            <Download class="h-3.5 w-3.5" />
+            <Download class="size-4" />
             <span>Скачать SVG (макет)</span>
           </a>
         </div>
@@ -215,11 +215,11 @@ async function copyValue(key: string, text: string, label: string) {
           <button
             type="button"
             :aria-pressed="tildaMode === 'popup'"
-            class="rounded-control border px-3 py-2 text-left text-xs transition-colors"
+            class="min-h-11 rounded-control border px-3 py-2 text-left text-label transition-colors dense:min-h-9"
             :class="
               tildaMode === 'popup'
                 ? 'border-accent bg-accent/8 font-semibold text-ink'
-                : 'border-border bg-surface text-ink-secondary hover:text-ink'
+                : 'border-border bg-surface text-ink-secondary [@media(hover:hover)]:hover:text-ink'
             "
             @click="tildaMode = 'popup'"
           >
@@ -228,11 +228,11 @@ async function copyValue(key: string, text: string, label: string) {
           <button
             type="button"
             :aria-pressed="tildaMode === 'inline'"
-            class="rounded-control border px-3 py-2 text-left text-xs transition-colors"
+            class="min-h-11 rounded-control border px-3 py-2 text-left text-label transition-colors dense:min-h-9"
             :class="
               tildaMode === 'inline'
                 ? 'border-accent bg-accent/8 font-semibold text-ink'
-                : 'border-border bg-surface text-ink-secondary hover:text-ink'
+                : 'border-border bg-surface text-ink-secondary [@media(hover:hover)]:hover:text-ink'
             "
             @click="tildaMode = 'inline'"
           >
@@ -241,11 +241,11 @@ async function copyValue(key: string, text: string, label: string) {
           <button
             type="button"
             :aria-pressed="tildaMode === 'utm'"
-            class="rounded-control border px-3 py-2 text-left text-xs transition-colors"
+            class="min-h-11 rounded-control border px-3 py-2 text-left text-label transition-colors dense:min-h-9"
             :class="
               tildaMode === 'utm'
                 ? 'border-accent bg-accent/8 font-semibold text-ink'
-                : 'border-border bg-surface text-ink-secondary hover:text-ink'
+                : 'border-border bg-surface text-ink-secondary [@media(hover:hover)]:hover:text-ink'
             "
             @click="tildaMode = 'utm'"
           >
@@ -253,7 +253,7 @@ async function copyValue(key: string, text: string, label: string) {
           </button>
         </div>
 
-        <p class="text-xs leading-relaxed text-ink-secondary">
+        <p class="text-caption leading-relaxed text-ink-secondary">
           <template v-if="tildaMode === 'popup'">
             Добавьте блок <strong>«Другое → T123 HTML-код»</strong> в конец страницы Tilda, вставьте
             код ниже, а в ссылке любой кнопки укажите
@@ -282,8 +282,8 @@ async function copyValue(key: string, text: string, label: string) {
             size="sm"
             @click="copyValue('snippet', activeSnippet, 'HTML-код для Tilda скопирован')"
           >
-            <Check v-if="copiedKey === 'snippet'" class="h-3.5 w-3.5" />
-            <Code2 v-else class="h-3.5 w-3.5" />
+            <Check v-if="copiedKey === 'snippet'" class="size-4" />
+            <Code2 v-else class="size-4" />
             <span>{{
               copiedKey === 'snippet' ? 'Код скопирован' : 'Копировать код для T123'
             }}</span>
@@ -291,11 +291,11 @@ async function copyValue(key: string, text: string, label: string) {
 
           <NuxtLink
             :to="`/admin/tilda-playground?slug=${encodeURIComponent(slug)}`"
-            class="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-control text-label font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
             @click="emit('update:open', false)"
           >
-            <span>Проверить на тестовом макете Tilda</span>
-            <ExternalLink class="h-3.5 w-3.5" />
+            <span>Проверить на макете страницы Tilda</span>
+            <ArrowRight aria-hidden="true" class="size-4" />
           </NuxtLink>
         </div>
       </div>

@@ -14,7 +14,7 @@ import {
   formatMskDateRu,
   formatMskDateTimeRu,
   formatMskDateYmd,
-  formatMskDateYmdToRu,
+  formatValidityRu,
 } from '../../shared/domain/msk'
 import { buildSqnsBookingUrl } from '../../shared/domain/sqns'
 import { isSectorDepleted, resolveVisibleWheelSectors } from '../../shared/domain/wheel'
@@ -192,14 +192,12 @@ export function parseSectorConfigs(row: DbSectorRow): {
 }
 
 export function formatValidityDisplay(row: DbCampaignRow): string {
-  if (row.validity_mode === 'FIXED_DATE' && row.validity_fixed_date) {
-    return `до ${formatMskDateYmdToRu(row.validity_fixed_date)} 23:59 МСК`
-  }
-  const days = row.validity_relative_days ?? 14
-  if (row.redemption_hard_cutoff_date) {
-    return `${days} дн. (не позднее ${formatMskDateYmdToRu(row.redemption_hard_cutoff_date)} МСК)`
-  }
-  return `${days} дней с даты получения (до 23:59 МСК)`
+  return formatValidityRu({
+    validityMode: row.validity_mode,
+    validityFixedDate: row.validity_fixed_date,
+    validityRelativeDays: row.validity_relative_days,
+    redemptionHardCutoffDate: row.redemption_hard_cutoff_date,
+  })
 }
 
 export function sectorRowToEditorInput(row: DbSectorRow): SectorEditorInput {

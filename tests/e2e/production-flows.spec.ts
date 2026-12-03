@@ -207,6 +207,8 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await capture(page, 'certificate', testInfo.project.name)
     await page.reload()
     await expect(page.locator(`text=${issuedCode}`).first()).toBeVisible({ timeout: 10_000 })
+    // A recovered certificate does not pull focus: nothing was pressed on this load.
+    await expect(page.getByRole('heading', { level: 1 })).not.toBeFocused()
 
     // 10. Clean context (different browser/device) with same phone -> already-participated with ZERO code leak (AT-08)
     const cleanContext = await browser.newContext({

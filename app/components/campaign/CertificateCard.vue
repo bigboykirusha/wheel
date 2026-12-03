@@ -214,7 +214,7 @@ function handleSaveCard() {
       class="flex w-full flex-col justify-center px-[var(--cmp-gutter)] py-5 @3xl:py-10"
       :class="
         directSelect
-          ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-[var(--cmp-accent)]'
+          ? 'cursor-pointer [@media(hover:hover)]:hover:outline [@media(hover:hover)]:hover:outline-2 [@media(hover:hover)]:hover:outline-[var(--cmp-accent)]'
           : ''
       "
       @click="directSelect && emit('focusResult')"

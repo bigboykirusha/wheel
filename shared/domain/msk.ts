@@ -186,3 +186,35 @@ export function formatCampaignCountdownMsk(
   }
   return `${Math.max(1, minutes)} мин`
 }
+
+/** «1 день», «3 дня», «21 день», «14 дней». */
+export function formatDaysRu(days: number): string {
+  const mod100 = days % 100
+  const mod10 = days % 10
+  const word =
+    mod100 >= 11 && mod100 <= 14
+      ? 'дней'
+      : mod10 === 1
+        ? 'день'
+        : mod10 >= 2 && mod10 <= 4
+          ? 'дня'
+          : 'дней'
+  return `${days} ${word}`
+}
+
+/** How long a certificate is valid, as the patient reads it after «сертификат действует». */
+export function formatValidityRu(params: {
+  validityMode: 'FIXED_DATE' | 'RELATIVE_DAYS'
+  validityFixedDate?: string | null
+  validityRelativeDays?: number | null
+  redemptionHardCutoffDate?: string | null
+}): string {
+  if (params.validityMode === 'FIXED_DATE' && params.validityFixedDate) {
+    return `до ${formatMskDateYmdToRu(params.validityFixedDate)} 23:59 МСК`
+  }
+  const days = formatDaysRu(params.validityRelativeDays ?? 14)
+  if (params.redemptionHardCutoffDate) {
+    return `${days} (не позднее ${formatMskDateYmdToRu(params.redemptionHardCutoffDate)} МСК)`
+  }
+  return `${days} с даты получения (до 23:59 МСК)`
+}

@@ -734,7 +734,7 @@ onBeforeUnmount(cancelLookup)
       >
         <span class="flex items-center gap-2">
           <History aria-hidden="true" class="size-4 text-accent" />
-          <span class="text-body font-semibold text-ink">Мои погашения за смену (16 ч)</span>
+          <span class="text-body font-semibold text-ink">Мои погашения за смену (16&nbsp;ч)</span>
           <span
             class="rounded-full bg-surface-elevated px-2 py-0.5 text-caption font-medium text-ink-secondary tabular-nums"
           >

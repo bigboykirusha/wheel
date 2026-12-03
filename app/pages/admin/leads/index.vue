@@ -215,16 +215,16 @@ onBeforeUnmount(() => {
     <template #actions>
       <a
         :href="buildExportUrl('csv')"
-        class="inline-flex min-h-11 items-center gap-1.5 rounded-control md:min-h-9 border border-border-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-elevated"
+        class="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
       >
-        <Download class="h-3.5 w-3.5" />
+        <Download class="size-4" />
         <span>Экспорт CSV</span>
       </a>
       <a
         :href="buildExportUrl('xlsx')"
-        class="inline-flex min-h-11 items-center gap-1.5 rounded-control md:min-h-9 border border-border-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-elevated"
+        class="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
       >
-        <FileSpreadsheet class="h-3.5 w-3.5 text-accent" />
+        <FileSpreadsheet class="size-4 text-accent" />
         <span>Экспорт XLSX</span>
       </a>
     </template>
@@ -232,10 +232,10 @@ onBeforeUnmount(() => {
     <!-- Telegram Failure Banner -->
     <div
       v-if="failedTelegramCount > 0"
-      class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger-border bg-status-danger-bg px-4 py-3 text-xs"
+      class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger-border bg-status-danger-bg px-4 py-3 text-body"
     >
       <div class="flex items-center gap-2 text-status-danger">
-        <AlertTriangle class="h-4 w-4 shrink-0" />
+        <AlertTriangle class="size-4 shrink-0" />
         <span class="font-medium">
           Не доставлены Telegram-уведомления по {{ failedTelegramCount }} заявкам. Откройте карточку
           для ручного повтора.
@@ -303,17 +303,17 @@ onBeforeUnmount(() => {
       </div>
 
       <div
-        class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary"
+        class="mt-2 flex flex-wrap items-center justify-between gap-2 text-caption text-ink-secondary"
       >
         <span class="tabular-nums">Найдено заявок: {{ total }}</span>
         <div class="flex items-center gap-3">
           <label
-            class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 select-none md:min-h-8"
+            class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 select-none dense:min-h-9"
           >
             <input
               v-model="onlyTgFailed"
               type="checkbox"
-              class="h-4 w-4 rounded border-border-strong accent-accent"
+              class="size-4 rounded border-border-strong accent-accent"
             />
             <span>Только сбои Telegram</span>
           </label>
@@ -326,7 +326,7 @@ onBeforeUnmount(() => {
               onlyTgFailed
             "
             type="button"
-            class="min-h-11 font-medium text-accent hover:underline md:min-h-8"
+            class="min-h-11 font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
             @click="resetFilters"
           >
             Сбросить фильтры
@@ -369,7 +369,9 @@ onBeforeUnmount(() => {
         <div class="overflow-x-auto">
           <table class="w-full border-collapse text-left">
             <thead>
-              <tr class="border-b border-border bg-canvas text-xs font-medium text-ink-secondary">
+              <tr
+                class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
+              >
                 <th class="py-2.5 pr-3 pl-5 font-medium">Пациент</th>
                 <th class="px-3 py-2.5 font-medium">Подарок и код</th>
                 <th class="px-3 py-2.5 font-medium">Кампания</th>
@@ -382,16 +384,16 @@ onBeforeUnmount(() => {
               <tr
                 v-for="lead in leads"
                 :key="lead.opaqueId"
-                class="transition-colors hover:bg-canvas"
+                class="transition-colors [@media(hover:hover)]:hover:bg-canvas"
               >
                 <td class="py-3 pr-3 pl-5">
                   <NuxtLink
                     :to="`/admin/leads/${lead.opaqueId}`"
-                    class="block font-medium text-ink hover:text-accent hover:underline"
+                    class="block font-medium text-ink [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline"
                   >
                     {{ lead.customerName }}
                   </NuxtLink>
-                  <span class="text-xs text-ink-secondary tabular-nums">
+                  <span class="text-caption text-ink-secondary tabular-nums">
                     {{ lead.phoneFormatted }}
                   </span>
                 </td>
@@ -400,7 +402,7 @@ onBeforeUnmount(() => {
                   <p class="font-mono text-caption text-ink-secondary">{{ lead.code }}</p>
                 </td>
                 <td class="px-3 py-3">
-                  <p class="max-w-[200px] truncate text-xs font-medium text-ink">
+                  <p class="max-w-[200px] truncate text-caption font-medium text-ink">
                     {{ lead.campaignName }}
                   </p>
                   <p class="text-caption text-ink-secondary">
@@ -431,7 +433,7 @@ onBeforeUnmount(() => {
                     </UiBadge>
                   </div>
                 </td>
-                <td class="py-3 pr-5 pl-3 text-right text-xs text-ink-secondary tabular-nums">
+                <td class="py-3 pr-5 pl-3 text-right text-caption text-ink-secondary tabular-nums">
                   <span>{{ lead.issuedAtMsk }}</span>
                 </td>
               </tr>
@@ -450,8 +452,8 @@ onBeforeUnmount(() => {
         >
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <p class="truncate text-sm font-semibold text-ink">{{ lead.customerName }}</p>
-              <p class="mt-0.5 text-xs text-ink-secondary tabular-nums">
+              <p class="truncate text-body-lg font-semibold text-ink">{{ lead.customerName }}</p>
+              <p class="mt-0.5 text-caption text-ink-secondary tabular-nums">
                 {{ lead.phoneFormatted }}
               </p>
             </div>
@@ -459,7 +461,7 @@ onBeforeUnmount(() => {
               {{ statusMeta(lead.status).label }}
             </UiBadge>
           </div>
-          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-caption">
             <span class="font-medium text-ink">
               {{ lead.prizeNominal }} · <span class="font-mono">{{ lead.code }}</span>
             </span>
@@ -479,7 +481,7 @@ onBeforeUnmount(() => {
       <!-- Pagination -->
       <div
         v-if="totalPages > 1"
-        class="mt-5 flex items-center justify-between rounded-card border border-border bg-surface px-4 py-3 text-xs"
+        class="mt-5 flex items-center justify-between rounded-card border border-border bg-surface px-4 py-3 text-label"
       >
         <span class="text-ink-secondary tabular-nums">
           Страница {{ page }} из {{ totalPages }} (всего {{ total }})
@@ -491,7 +493,7 @@ onBeforeUnmount(() => {
             :disabled="page <= 1"
             @click="page = Math.max(1, page - 1)"
           >
-            <ChevronLeft class="h-3.5 w-3.5" />
+            <ChevronLeft class="size-4" />
             <span>Назад</span>
           </UiButton>
           <UiButton
@@ -501,7 +503,7 @@ onBeforeUnmount(() => {
             @click="page = Math.min(totalPages, page + 1)"
           >
             <span>Вперёд</span>
-            <ChevronRight class="h-3.5 w-3.5" />
+            <ChevronRight class="size-4" />
           </UiButton>
         </div>
       </div>

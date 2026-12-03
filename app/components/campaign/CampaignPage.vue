@@ -120,6 +120,9 @@ const emit = defineEmits<{
 }>()
 
 const rootRef = ref<HTMLElement | null>(null)
+// A certificate recovered on load is not a result of the visitor's action:
+// focus stays at the document start instead of ringing the heading.
+const visitorActed = ref(false)
 const wheelRegion = ref<HTMLElement | null>(null)
 const participationForm = ref<HTMLFormElement | null>(null)
 const wheelStageRef = ref<InstanceType<typeof WheelStage> | null>(null)
@@ -411,7 +414,12 @@ function focusFirstInvalid(errors: Record<string, string>) {
 watch(
   () => props.screenState,
   (state, previous) => {
-    if (props.mode === 'standalone' && previous === 'wheel' && state !== 'wheel') {
+    if (
+      props.mode === 'standalone' &&
+      previous === 'wheel' &&
+      state !== 'wheel' &&
+      visitorActed.value
+    ) {
       rootRef.value?.querySelector<HTMLElement>('main h1')?.focus()
     }
   },
@@ -611,13 +619,16 @@ defineExpose({
     class="@container relative flex flex-col antialiased"
     :class="mode === 'standalone' && !embedded ? 'min-h-dvh' : 'min-h-full'"
     :style="rootBackgroundStyle"
+    @pointerdown.capture="visitorActed = true"
+    @click.capture="visitorActed = true"
+    @keydown.capture="visitorActed = true"
   >
     <p class="sr-only" aria-live="polite">{{ announcement }}</p>
 
     <!-- Persistent Zero-DB Test Mode Banner (INV-10.3) -->
     <div
       v-if="isTestMode && isResultActive"
-      class="flex items-center justify-between gap-3 border-b border-[var(--zinc-800)] bg-[var(--zinc-900)] px-4 py-2 text-xs font-medium text-[var(--reme-white)]"
+      class="flex items-center justify-between gap-3 border-b border-[var(--zinc-800)] bg-[var(--zinc-900)] px-4 py-2 text-caption font-medium text-[var(--reme-white)]"
     >
       <span>
         ТЕСТОВЫЙ РЕЖИМ — ПРОМОКОД НЕДЕЙСТВИТЕЛЕН · заявка не сохраняется и остаток призов не
@@ -625,7 +636,7 @@ defineExpose({
       </span>
       <button
         type="button"
-        class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border border-[var(--zinc-600)] px-3 text-xs text-[var(--reme-white)] dense:min-h-9 [@media(hover:hover)]:hover:bg-[var(--zinc-800)]"
+        class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border border-[var(--zinc-600)] px-3 text-caption text-[var(--reme-white)] dense:min-h-9 [@media(hover:hover)]:hover:bg-[var(--zinc-800)]"
         @click="emit('resetResult')"
       >
         <RotateCcw class="h-3 w-3" />
@@ -639,7 +650,7 @@ defineExpose({
       class="border-b"
       :class="
         directSelect
-          ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-[var(--cmp-accent)]'
+          ? 'cursor-pointer [@media(hover:hover)]:hover:outline [@media(hover:hover)]:hover:outline-2 [@media(hover:hover)]:hover:outline-[var(--cmp-accent)]'
           : ''
       "
       :style="{
@@ -669,7 +680,7 @@ defineExpose({
         <div class="flex shrink-0 items-center gap-2.5 @3xl:gap-4">
           <div
             v-if="campaign.showCountdown && screenState === 'wheel'"
-            class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium tabular-nums"
+            class="inline-flex items-center gap-1.5 whitespace-nowrap text-caption font-medium tabular-nums"
             :style="{
               color: 'var(--cmp-ink-secondary)',
             }"
@@ -681,7 +692,7 @@ defineExpose({
 
           <button
             type="button"
-            class="inline-flex min-h-11 items-center px-1 text-xs font-medium underline underline-offset-4 transition-opacity hover:opacity-80"
+            class="inline-flex min-h-11 items-center px-1 text-caption font-medium underline underline-offset-4 transition-opacity [@media(hover:hover)]:hover:opacity-80"
             :style="{ color: 'var(--cmp-ink)' }"
             @click.stop="openRules"
           >
@@ -733,11 +744,8 @@ defineExpose({
       class="mx-auto flex w-full max-w-[var(--cmp-content-width)] flex-1 flex-col justify-center px-[var(--cmp-gutter)] py-12 text-center"
     >
       <div
-        class="mx-auto w-full max-w-[var(--cmp-message-width)] border-t py-8 @3xl:py-12"
-        :style="{
-          borderColor: 'var(--cmp-panel-border)',
-          color: 'var(--cmp-ink)',
-        }"
+        class="mx-auto w-full max-w-[var(--cmp-message-width)] py-8 @3xl:py-12"
+        :style="{ color: 'var(--cmp-ink)' }"
       >
         <div
           class="mx-auto flex h-12 w-12 items-center justify-center rounded-full"
@@ -770,7 +778,7 @@ defineExpose({
           <template v-else>Страница временно недоступна</template>
         </h1>
 
-        <p class="mt-3 text-base leading-normal" :style="{ color: 'var(--cmp-ink-secondary)' }">
+        <p class="mt-3 text-body-lg leading-normal" :style="{ color: 'var(--cmp-ink-secondary)' }">
           <template v-if="screenState === 'prestart'">
             Колесо фортуны откроется по расписанию. Вы можете записаться на консультацию
             врача-косметолога Re’Me уже сейчас.
@@ -804,7 +812,7 @@ defineExpose({
             :href="campaign.sqnsBookingUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex min-h-12 items-center justify-center gap-2 px-6 text-base font-medium text-[var(--cmp-accent-ink)] transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-92"
+            class="inline-flex min-h-12 items-center justify-center gap-2 px-6 text-body-lg font-medium text-[var(--cmp-accent-ink)] transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-92"
             :style="{
               backgroundColor: 'var(--cmp-accent)',
               borderRadius: 'var(--cmp-radius-cta)',
@@ -816,7 +824,7 @@ defineExpose({
           </a>
           <a
             href="tel:+74993722797"
-            class="inline-flex min-h-12 items-center justify-center gap-2 border px-5 text-base font-medium tabular-nums"
+            class="inline-flex min-h-12 items-center justify-center gap-2 border px-5 text-body-lg font-medium tabular-nums"
             :style="{
               borderColor: 'var(--cmp-panel-border)',
               borderRadius: 'var(--cmp-radius-cta)',
@@ -1131,8 +1139,8 @@ defineExpose({
           <p
             :class="
               legalStressTest
-                ? 'reme-display text-base font-medium tracking-[0.04em] uppercase @3xl:text-lg'
-                : 'text-xs font-medium'
+                ? 'reme-display text-body-lg font-medium tracking-[0.04em] uppercase @3xl:text-section'
+                : 'text-caption font-medium'
             "
             :style="{ color: 'var(--cmp-ink)' }"
           >
@@ -1141,14 +1149,14 @@ defineExpose({
           <button
             v-if="embedded"
             type="button"
-            class="inline-flex min-h-11 items-center text-xs font-medium underline underline-offset-4 dense:min-h-9"
+            class="inline-flex min-h-11 items-center text-caption font-medium underline underline-offset-4 dense:min-h-9"
             :style="{ color: 'var(--cmp-ink)' }"
             @click.stop="openRules"
           >
             Правила акции
           </button>
         </div>
-        <p class="mt-1 text-xs leading-normal">
+        <p class="mt-1 text-caption leading-normal">
           {{ organizerLine }}
         </p>
       </div>
@@ -1157,7 +1165,7 @@ defineExpose({
     <!-- Mobile 360 Soft-Keyboard Safe-Area Guide (Constructor Preview Only) -->
     <div
       v-if="mode === 'preview' && showSafeArea360"
-      class="pointer-events-none sticky bottom-0 z-30 flex h-[170px] items-center justify-center border-t-2 border-dashed border-[var(--status-warning-ink)] bg-[color-mix(in_srgb,var(--status-warning-bg)_92%,transparent)] px-4 text-center text-xs font-medium text-[var(--status-warning-ink)]"
+      class="pointer-events-none sticky bottom-0 z-30 flex h-[170px] items-center justify-center border-t-2 border-dashed border-[var(--status-warning-ink)] bg-[color-mix(in_srgb,var(--status-warning-bg)_92%,transparent)] px-4 text-center text-caption font-medium text-[var(--status-warning-ink)]"
     >
       Зона экранной клавиатуры (iOS / Android) · ориентир видимой области 360×640
     </div>
@@ -1176,14 +1184,14 @@ defineExpose({
       <div
         class="mx-auto flex max-w-[var(--cmp-content-width)] flex-col gap-3 px-[var(--cmp-gutter)] @3xl:flex-row @3xl:items-center @3xl:justify-between"
       >
-        <p class="text-xs leading-relaxed" :style="{ color: 'var(--cmp-ink-secondary)' }">
+        <p class="text-caption leading-relaxed" :style="{ color: 'var(--cmp-ink-secondary)' }">
           Мы используем cookie для аналитики посещаемости (Яндекс.Метрика, VK). Отказ не влияет на
           участие в акции и получение сертификата.
         </p>
         <div class="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            class="min-h-11 rounded-control border px-3.5 text-sm font-medium"
+            class="min-h-11 rounded-control border px-3.5 text-body font-medium"
             :style="{
               borderColor: 'var(--cmp-panel-border)',
               color: 'var(--cmp-ink)',
@@ -1194,7 +1202,7 @@ defineExpose({
           </button>
           <button
             type="button"
-            class="min-h-11 rounded-control px-4 text-sm font-medium transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-90"
+            class="min-h-11 rounded-control px-4 text-body font-medium transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-90"
             :style="{
               backgroundColor: 'var(--cmp-accent)',
               color: 'var(--cmp-accent-ink)',
@@ -1214,7 +1222,7 @@ defineExpose({
       :portal-to="rootRef || 'body'"
     >
       <div
-        class="space-y-3 text-sm leading-normal"
+        class="space-y-3 text-body leading-normal"
         :style="{ color: 'var(--cmp-panel-ink-muted)' }"
       >
         <p>
@@ -1238,7 +1246,7 @@ defineExpose({
       <template #footer>
         <button
           type="button"
-          class="min-h-11 rounded-control px-5 text-sm font-medium text-[var(--cmp-accent-ink)] transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-90"
+          class="min-h-11 rounded-control px-5 text-body font-medium text-[var(--cmp-accent-ink)] transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-90"
           :style="{ backgroundColor: 'var(--cmp-accent)' }"
           @click="rulesOpen = false"
         >

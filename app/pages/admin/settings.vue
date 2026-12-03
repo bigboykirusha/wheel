@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import {
   AlertTriangle,
+  ArrowRight,
   ChevronDown,
   ChevronRight,
-  ExternalLink,
   KeyRound,
   Plus,
   Send,
@@ -472,8 +472,8 @@ async function confirmDsarErase() {
         <div class="rounded-card border border-border bg-surface p-5">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 class="text-sm font-semibold text-ink">Уведомления в Telegram</h2>
-              <p class="mt-0.5 text-xs text-ink-secondary">
+              <h2 class="text-body-lg font-semibold text-ink">Уведомления в Telegram</h2>
+              <p class="mt-0.5 text-caption text-ink-secondary">
                 Оповещения о новых выданных подарках и остатках тиража в рабочий чат клиники.
               </p>
             </div>
@@ -531,7 +531,7 @@ async function confirmDsarErase() {
 
             <div
               v-if="telegramTestOutput || settingsRes?.settings.lastTelegramTestAtMsk"
-              class="rounded-control border border-border bg-canvas px-3 py-2 text-xs text-ink-secondary"
+              class="rounded-control border border-border bg-canvas px-3 py-2 text-caption text-ink-secondary"
             >
               <p v-if="telegramTestOutput" class="font-medium text-ink">{{ telegramTestOutput }}</p>
               <p v-if="settingsRes?.settings.lastTelegramTestAtMsk" class="tabular-nums">
@@ -546,8 +546,10 @@ async function confirmDsarErase() {
         <div class="rounded-card border border-border bg-surface p-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-semibold text-ink">Онлайн-запись SQNS, счётчики и Tilda</h2>
-              <p class="mt-0.5 text-xs text-ink-secondary">
+              <h2 class="text-body-lg font-semibold text-ink">
+                Онлайн-запись SQNS, счётчики и Tilda
+              </h2>
+              <p class="mt-0.5 text-caption text-ink-secondary">
                 Счётчики аналитики включаются на странице акции только после согласия посетителя на
                 cookie.
               </p>
@@ -556,8 +558,8 @@ async function confirmDsarErase() {
               to="/admin/tilda-playground"
               class="inline-flex min-h-11 items-center gap-1 rounded-control text-label font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
             >
-              <span>Макет интеграции с Tilda</span>
-              <ExternalLink aria-hidden="true" class="size-4" />
+              <span>Проверка интеграции с Tilda</span>
+              <ArrowRight aria-hidden="true" class="size-4" />
             </NuxtLink>
           </div>
 
@@ -625,13 +627,13 @@ async function confirmDsarErase() {
       <aside class="lg:col-span-5">
         <div class="rounded-card border border-border bg-surface p-5">
           <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold text-ink">Пример сообщения в Telegram</h2>
+            <h2 class="text-body-lg font-semibold text-ink">Пример сообщения в Telegram</h2>
             <UiBadge :tone="form.telegramIncludePii ? 'warning' : 'success'" size="sm">
               {{ form.telegramIncludePii ? 'С контактами' : 'Без личных данных' }}
             </UiBadge>
           </div>
           <pre
-            class="mt-3 whitespace-pre-wrap rounded-control border border-border bg-canvas p-4 font-sans text-xs leading-relaxed text-ink"
+            class="mt-3 whitespace-pre-wrap rounded-control border border-border bg-canvas p-4 font-sans text-caption leading-relaxed text-ink"
             >{{ telegramPreviewText }}</pre>
           <p class="mt-3 text-caption text-ink-secondary">
             По ссылке из сообщения сотрудник сразу попадает в карточку заявки, где видны телефон для
@@ -645,13 +647,13 @@ async function confirmDsarErase() {
     <section v-else-if="activeTab === 'staff'" class="mt-6 space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-sm font-semibold text-ink">Сотрудники клиники</h2>
-          <p class="text-xs text-ink-secondary">
+          <h2 class="text-body-lg font-semibold text-ink">Сотрудники клиники</h2>
+          <p class="text-caption text-ink-secondary">
             Вход в кабинет доступен только добавленным здесь сотрудникам по рабочей почте и паролю.
           </p>
         </div>
         <UiButton variant="primary" size="sm" @click="createStaffOpen = true">
-          <UserPlus class="h-3.5 w-3.5" />
+          <UserPlus class="size-4" />
           <span>Добавить сотрудника</span>
         </UiButton>
       </div>
@@ -660,7 +662,9 @@ async function confirmDsarErase() {
         <div class="overflow-x-auto">
           <table class="w-full border-collapse text-left">
             <thead>
-              <tr class="border-b border-border bg-canvas text-xs font-medium text-ink-secondary">
+              <tr
+                class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
+              >
                 <th class="py-2.5 pr-3 pl-5 font-medium">Сотрудник</th>
                 <th class="px-3 py-2.5 font-medium">Роль</th>
                 <th class="px-3 py-2.5 font-medium">Статус</th>
@@ -672,9 +676,9 @@ async function confirmDsarErase() {
               <tr v-for="m in staffList" :key="m.id">
                 <td class="py-3 pr-3 pl-5">
                   <p class="font-medium text-ink">{{ m.name }}</p>
-                  <p class="text-xs text-ink-secondary">{{ m.email }}</p>
+                  <p class="text-caption text-ink-secondary">{{ m.email }}</p>
                 </td>
-                <td class="px-3 py-3 text-xs">
+                <td class="px-3 py-3 text-caption">
                   <UiBadge :tone="m.role === 'admin_marketer' ? 'brand' : 'neutral'" size="sm">
                     {{ m.role === 'admin_marketer' ? 'Администратор' : 'Ресепшн' }}
                   </UiBadge>
@@ -690,7 +694,7 @@ async function confirmDsarErase() {
                     </UiBadge>
                   </div>
                 </td>
-                <td class="px-3 py-3 text-xs text-ink-secondary tabular-nums">
+                <td class="px-3 py-3 text-caption text-ink-secondary tabular-nums">
                   {{ m.lastLoginMsk }}
                 </td>
                 <td class="py-3 pr-5 pl-3 text-right">
@@ -788,7 +792,9 @@ async function confirmDsarErase() {
         <div class="overflow-x-auto">
           <table class="w-full border-collapse text-left">
             <thead>
-              <tr class="border-b border-border bg-canvas text-xs font-medium text-ink-secondary">
+              <tr
+                class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
+              >
                 <th class="py-2.5 pr-3 pl-5 font-medium">Время (МСК)</th>
                 <th class="px-3 py-2.5 font-medium">Событие</th>
                 <th class="px-3 py-2.5 font-medium">Сотрудник</th>
@@ -796,7 +802,7 @@ async function confirmDsarErase() {
                 <th class="py-2.5 pr-5 pl-3 font-medium">Комментарий</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-surface-subtle text-xs">
+            <tbody class="divide-y divide-surface-subtle text-label">
               <tr v-if="auditEntries.length === 0">
                 <td colspan="5" class="px-5 py-8 text-center text-ink-secondary">
                   Записей по выбранному фильтру пока нет.
@@ -827,8 +833,8 @@ async function confirmDsarErase() {
     <!-- TAB 4: PRIVACY & DATA ERASURE -->
     <section v-else class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
       <div class="rounded-card border border-border bg-surface p-5 lg:col-span-5">
-        <h2 class="text-sm font-semibold text-ink">Хранение контактных данных</h2>
-        <p class="mt-1 text-xs leading-relaxed text-ink-secondary">
+        <h2 class="text-body-lg font-semibold text-ink">Хранение контактных данных</h2>
+        <p class="mt-1 text-caption leading-relaxed text-ink-secondary">
           Сервис хранит только контакты участников акций и выданные сертификаты — медицинские карты
           и диагнозы здесь не ведутся.
         </p>
@@ -846,8 +852,8 @@ async function confirmDsarErase() {
       </div>
 
       <div class="rounded-card border border-border bg-surface p-5 lg:col-span-7">
-        <h2 class="text-sm font-semibold text-ink">Удаление данных пациента по запросу</h2>
-        <p class="mt-1 text-xs leading-relaxed text-ink-secondary">
+        <h2 class="text-body-lg font-semibold text-ink">Удаление данных пациента по запросу</h2>
+        <p class="mt-1 text-caption leading-relaxed text-ink-secondary">
           Если пациент обратился с просьбой удалить свои персональные данные, введите его номер
           телефона. Вы увидите найденные заявки и сможете полностью очистить контакты.
         </p>
@@ -869,7 +875,7 @@ async function confirmDsarErase() {
 
         <div
           v-if="dsarPreview"
-          class="mt-4 rounded-control border border-border bg-canvas p-4 text-xs"
+          class="mt-4 rounded-control border border-border bg-canvas p-4 text-caption"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <p class="font-semibold text-ink tabular-nums">
@@ -902,7 +908,7 @@ async function confirmDsarErase() {
 
             <div class="mt-4 flex justify-end">
               <UiButton variant="danger" size="sm" @click="dsarConfirmOpen = true">
-                <Trash2 class="h-3.5 w-3.5" />
+                <Trash2 class="size-4" />
                 <span>Удалить данные по номеру</span>
               </UiButton>
             </div>
@@ -919,10 +925,10 @@ async function confirmDsarErase() {
       size="sm"
     >
       <div
-        class="rounded-control border border-status-warning-border bg-status-warning-bg p-3 text-xs text-ink"
+        class="rounded-control border border-status-warning-border bg-status-warning-bg p-3 text-caption text-ink"
       >
         <div class="flex items-start gap-2">
-          <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-status-warning" />
+          <AlertTriangle class="mt-0.5 size-4 shrink-0 text-status-warning" />
           <span>
             Включайте передачу контактов в Telegram только если доступ к чату есть исключительно у
             уполномоченных сотрудников клиники Re’Me.
@@ -970,7 +976,7 @@ async function confirmDsarErase() {
       <template #footer>
         <UiButton variant="secondary" size="lg" @click="createStaffOpen = false">Отмена</UiButton>
         <UiButton variant="primary" size="lg" :loading="staffBusy" @click="handleCreateStaff">
-          <Plus class="h-3.5 w-3.5" />
+          <Plus class="size-4" />
           <span>Добавить</span>
         </UiButton>
       </template>
@@ -1008,10 +1014,10 @@ async function confirmDsarErase() {
     >
       <div
         v-if="dsarPreview"
-        class="rounded-control border border-status-danger-border bg-status-danger-bg p-3 text-xs text-status-danger"
+        class="rounded-control border border-status-danger-border bg-status-danger-bg p-3 text-caption text-status-danger"
       >
         <div class="flex items-start gap-2">
-          <ShieldAlert class="mt-0.5 h-4 w-4 shrink-0" />
+          <ShieldAlert class="mt-0.5 size-4 shrink-0" />
           <span>
             Телефон <strong>{{ dsarPreview.phoneFormatted }}</strong> · заявок:
             {{ dsarPreview.matches.length }} · действующих сертификатов к аннулированию:

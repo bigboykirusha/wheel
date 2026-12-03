@@ -416,9 +416,9 @@ function handleAcceptCookies() {
     <div
       v-else
       data-surface="campaign"
-      class="flex min-h-dvh items-center justify-center bg-[#FAF7F2] px-4 text-center text-[#1F1D1A]"
+      class="flex min-h-dvh items-center justify-center bg-canvas px-4 text-center text-ink"
     >
-      <p class="text-sm text-[#59554C]">Загрузка акции Re’Me Clinic…</p>
+      <p class="text-body text-ink-secondary">Загрузка акции Re’Me Clinic…</p>
     </div>
   </div>
 </template>

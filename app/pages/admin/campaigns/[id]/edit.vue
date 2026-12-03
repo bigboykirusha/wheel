@@ -55,7 +55,7 @@ import {
   type WheelRimStyle,
 } from '~~/shared/constants/presets'
 import { validateCampaignConfig } from '~~/shared/domain/campaign-validation'
-import { formatMskDateYmdToRu } from '~~/shared/domain/msk'
+import { formatMskDateYmdToRu, formatValidityRu } from '~~/shared/domain/msk'
 import { buildSqnsBookingUrl } from '~~/shared/domain/sqns'
 import { evaluateContrast, pickAccessibleInk } from '~~/shared/domain/wcag'
 import { resolveVisibleWheelSectors } from '~~/shared/domain/wheel'
@@ -263,10 +263,7 @@ const minSectorContrast = computed(() => {
 /** Live 1:1 CampaignViewModel shared with public /c/:slug */
 const previewCampaignModel = computed<CampaignViewModel>(() => {
   const d = draft.value
-  const expiresDisplay =
-    d.validityMode === 'FIXED_DATE' && d.validityFixedDate
-      ? `до ${formatMskDateYmdToRu(d.validityFixedDate)} 23:59 МСК`
-      : `${d.validityRelativeDays ?? 14} дней с даты получения (до 23:59 МСК)`
+  const expiresDisplay = formatValidityRu(d)
 
   return {
     id: campaignId.value,

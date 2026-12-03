@@ -368,9 +368,9 @@ function statusMeta(status: EntitlementEffectiveStatus) {
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <NuxtLink
         to="/admin/leads"
-        class="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-ink"
+        class="inline-flex min-h-11 items-center gap-1.5 text-body font-medium text-ink-secondary dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
       >
-        <ArrowLeft class="h-3.5 w-3.5" />
+        <ArrowLeft class="size-4" />
         <span>Все заявки</span>
       </NuxtLink>
     </div>
@@ -386,14 +386,14 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       v-else-if="loadError || !lead"
       class="rounded-card border border-border bg-surface p-8 text-center"
     >
-      <p class="text-sm font-semibold text-ink">Заявка не найдена</p>
-      <p class="mt-1 text-xs text-ink-secondary">
+      <p class="text-body-lg font-semibold text-ink">Заявка не найдена</p>
+      <p class="mt-1 text-caption text-ink-secondary">
         Проверьте ссылку или вернитесь в общий список заявок.
       </p>
       <div class="mt-4">
         <NuxtLink
           to="/admin/leads"
-          class="inline-flex h-9 items-center rounded-control bg-accent px-4 text-xs font-medium text-accent-ink"
+          class="inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-body font-medium text-accent-ink dense:min-h-9"
         >
           К списку заявок
         </NuxtLink>
@@ -404,7 +404,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       <!-- 152-FZ Erased Notice -->
       <div
         v-if="lead.isErased"
-        class="rounded-card border border-status-warning-border bg-status-warning-bg p-4 text-xs text-status-warning"
+        class="rounded-card border border-status-warning-border bg-status-warning-bg p-4 text-caption text-status-warning"
       >
         <p class="font-semibold">Персональные данные удалены по 152-ФЗ ({{ lead.erasedAtMsk }})</p>
         <p class="mt-1 text-ink">
@@ -418,7 +418,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <h1 class="text-2xl font-semibold tracking-tight text-ink">
+              <h1 class="text-title font-semibold text-ink">
                 {{ lead.customerName }}
               </h1>
               <UiBadge :tone="statusMeta(lead.status).tone" dot size="md">
@@ -426,30 +426,32 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               </UiBadge>
             </div>
 
-            <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+            <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body">
               <a
                 v-if="!lead.isErased && lead.canonicalPhone"
                 :href="`tel:${lead.canonicalPhone}`"
-                class="inline-flex items-center gap-1.5 font-medium text-accent tabular-nums hover:underline"
+                class="inline-flex min-h-11 items-center gap-1.5 font-medium text-accent tabular-nums dense:min-h-9 [@media(hover:hover)]:hover:underline"
               >
-                <Phone class="h-4 w-4" />
+                <Phone class="size-4" />
                 <span>{{ lead.phoneFormatted }}</span>
               </a>
               <span v-else class="text-ink-secondary">{{ lead.phoneFormatted }}</span>
-              <span v-if="lead.email" class="text-xs text-ink-secondary">{{ lead.email }}</span>
-              <span v-if="lead.messenger" class="text-xs text-ink-secondary">
+              <span v-if="lead.email" class="text-caption text-ink-secondary">{{
+                lead.email
+              }}</span>
+              <span v-if="lead.messenger" class="text-caption text-ink-secondary">
                 Мессенджер: {{ lead.messenger }}
               </span>
-              <span v-if="lead.visitType" class="text-xs text-ink-secondary">
+              <span v-if="lead.visitType" class="text-caption text-ink-secondary">
                 Визит: {{ lead.visitType }}
               </span>
             </div>
 
-            <p class="mt-2 text-xs text-ink-secondary">
+            <p class="mt-2 text-caption text-ink-secondary">
               Акция:
               <NuxtLink
                 :to="`/admin/campaigns/${lead.campaignId}/edit`"
-                class="font-medium text-ink hover:text-accent hover:underline"
+                class="font-medium text-ink [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline"
               >
                 {{ lead.campaignName }}
               </NuxtLink>
@@ -459,7 +461,9 @@ function statusMeta(status: EntitlementEffectiveStatus) {
 
           <div class="rounded-control border border-border bg-canvas px-3.5 py-2 text-right">
             <p class="text-caption text-ink-secondary">Код сертификата</p>
-            <p class="font-mono text-base font-semibold tracking-wider text-ink">{{ lead.code }}</p>
+            <p class="font-mono text-body-lg font-semibold tracking-wider text-ink">
+              {{ lead.code }}
+            </p>
             <p class="text-caption text-ink-muted">
               {{ lead.codeMode === 'STATIC' ? 'Общий статический' : 'Индивидуальный' }}
             </p>
@@ -471,10 +475,10 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       <section class="rounded-card border border-border bg-surface p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 class="text-sm font-semibold text-ink">
+            <h2 class="text-body-lg font-semibold text-ink">
               {{ formatPrizeHeading(lead.prizeNominal, lead.prizeTitle) }}
             </h2>
-            <p class="mt-0.5 text-xs text-ink-secondary">
+            <p class="mt-0.5 text-caption text-ink-secondary">
               Условия зафиксированы на момент выдачи и не меняются при редактировании кампании.
             </p>
           </div>
@@ -487,7 +491,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               size="sm"
               @click="redeemOpen = true"
             >
-              <TicketCheck class="h-3.5 w-3.5" />
+              <TicketCheck class="size-4" />
               <span>Погасить</span>
             </UiButton>
             <UiButton
@@ -496,7 +500,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               size="sm"
               @click="openExtend"
             >
-              <CalendarClock class="h-3.5 w-3.5" />
+              <CalendarClock class="size-4" />
               <span>Продлить срок</span>
             </UiButton>
             <UiButton
@@ -505,7 +509,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               size="sm"
               @click="voidOpen = true"
             >
-              <XCircle class="h-3.5 w-3.5" />
+              <XCircle class="size-4" />
               <span>Аннулировать</span>
             </UiButton>
             <UiButton
@@ -514,19 +518,21 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               size="sm"
               @click="unredeemOpen = true"
             >
-              <RotateCcw class="h-3.5 w-3.5" />
+              <RotateCcw class="size-4" />
               <span>Отменить погашение</span>
             </UiButton>
           </div>
         </div>
 
-        <dl class="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 text-xs sm:grid-cols-2">
+        <dl
+          class="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 text-body sm:grid-cols-2"
+        >
           <div>
-            <dt class="text-ink-secondary">Доступные услуги</dt>
+            <dt class="text-label text-ink-secondary">Доступные услуги</dt>
             <dd class="mt-0.5 font-medium text-ink">{{ lead.eligibleServices }}</dd>
           </div>
           <div>
-            <dt class="text-ink-secondary">Действует до (МСК)</dt>
+            <dt class="text-label text-ink-secondary">Действует до (МСК)</dt>
             <dd class="mt-0.5 font-medium text-ink tabular-nums">
               {{ lead.expiresAtMsk }}
               <span
@@ -538,7 +544,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
             </dd>
           </div>
           <div>
-            <dt class="text-ink-secondary">Ограничения</dt>
+            <dt class="text-label text-ink-secondary">Ограничения</dt>
             <dd class="mt-0.5 text-ink">
               <template v-if="lead.minCheckRub">
                 Чек от {{ formatRuNumber(lead.minCheckRub) }} ₽,
@@ -548,7 +554,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
             </dd>
           </div>
           <div v-if="lead.redeemedAtMsk">
-            <dt class="text-ink-secondary">Погашение</dt>
+            <dt class="text-label text-ink-secondary">Погашение</dt>
             <dd class="mt-0.5 text-ink tabular-nums">
               {{ lead.redeemedAtMsk }} ({{ lead.redeemedBy || 'сотрудник' }})
               <span v-if="lead.redemptionNote" class="block text-ink-secondary">
@@ -557,7 +563,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
             </dd>
           </div>
           <div v-if="lead.voidedAtMsk">
-            <dt class="text-ink-secondary">Аннулирование</dt>
+            <dt class="text-label text-ink-secondary">Аннулирование</dt>
             <dd class="mt-0.5 text-status-danger tabular-nums">
               {{ lead.voidedAtMsk }} ({{ lead.voidedBy || 'администратор' }})
               <span v-if="lead.voidReason" class="block text-ink"
@@ -572,7 +578,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <!-- Follow-up -->
         <section class="rounded-card border border-border bg-surface p-5">
-          <h2 class="text-sm font-semibold text-ink">Обработка заявки</h2>
+          <h2 class="text-body-lg font-semibold text-ink">Обработка заявки</h2>
           <div class="mt-3 space-y-3">
             <UiSelect
               v-model="followUpStatus"
@@ -605,7 +611,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         <div class="space-y-5">
           <section class="rounded-card border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-sm font-semibold text-ink">Доставка в Telegram</h2>
+              <h2 class="text-body-lg font-semibold text-ink">Доставка в Telegram</h2>
               <UiButton
                 v-if="!lead.isErased"
                 variant="secondary"
@@ -613,15 +619,15 @@ function statusMeta(status: EntitlementEffectiveStatus) {
                 :loading="retryingTg"
                 @click="handleTelegramRetry"
               >
-                <RefreshCw class="h-3.5 w-3.5" />
+                <RefreshCw class="size-4" />
                 <span>{{ lead.deliveries.length ? 'Повторить' : 'Отправить' }}</span>
               </UiButton>
             </div>
 
-            <div v-if="lead.deliveries.length === 0" class="mt-3 text-xs text-ink-secondary">
+            <div v-if="lead.deliveries.length === 0" class="mt-3 text-caption text-ink-secondary">
               Уведомления Telegram не формировались (канал был отключён или без Chat ID).
             </div>
-            <div v-else class="mt-3 divide-y divide-surface-subtle text-xs">
+            <div v-else class="mt-3 divide-y divide-surface-subtle text-caption">
               <div v-for="d in lead.deliveries" :key="d.id" class="py-2.5 first:pt-0 last:pb-0">
                 <div class="flex items-center justify-between gap-2">
                   <span class="font-mono text-caption text-ink">Чат {{ d.chatId }}</span>
@@ -641,10 +647,10 @@ function statusMeta(status: EntitlementEffectiveStatus) {
           </section>
 
           <section class="rounded-card border border-border bg-surface p-5">
-            <h2 class="text-sm font-semibold text-ink">Откуда пришёл участник</h2>
-            <dl class="mt-3 grid grid-cols-2 gap-2.5 text-xs">
+            <h2 class="text-body-lg font-semibold text-ink">Откуда пришёл участник</h2>
+            <dl class="mt-3 grid grid-cols-2 gap-2.5 text-body">
               <div>
-                <dt class="text-ink-secondary">Источник</dt>
+                <dt class="text-label text-ink-secondary">Источник</dt>
                 <dd class="font-medium text-ink">
                   {{
                     lead.attribution.utmSource === 'direct'
@@ -654,15 +660,15 @@ function statusMeta(status: EntitlementEffectiveStatus) {
                 </dd>
               </div>
               <div>
-                <dt class="text-ink-secondary">Канал</dt>
+                <dt class="text-label text-ink-secondary">Канал</dt>
                 <dd class="font-medium text-ink">{{ lead.attribution.utmMedium }}</dd>
               </div>
               <div>
-                <dt class="text-ink-secondary">Рекламная кампания</dt>
+                <dt class="text-label text-ink-secondary">Рекламная кампания</dt>
                 <dd class="font-medium text-ink">{{ lead.attribution.utmCampaign }}</dd>
               </div>
               <div>
-                <dt class="text-ink-secondary">Устройство</dt>
+                <dt class="text-label text-ink-secondary">Устройство</dt>
                 <dd class="font-medium text-ink">
                   {{ formatDeviceTypeRu(lead.attribution.deviceType) }}
                 </dd>
@@ -673,14 +679,14 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       </div>
 
       <section class="border-t border-border pt-4">
-        <h2 class="mb-3 text-sm font-semibold text-ink">Персональные данные</h2>
+        <h2 class="mb-3 text-body-lg font-semibold text-ink">Персональные данные</h2>
         <div class="flex flex-wrap items-center gap-2">
           <UiButton variant="secondary" size="sm" @click="consentOpen = true">
-            <FileCheck2 class="h-3.5 w-3.5" />
+            <FileCheck2 class="size-4" />
             <span>Подтверждение согласия</span>
           </UiButton>
           <UiButton v-if="!lead.isErased" variant="danger" size="sm" @click="eraseOpen = true">
-            <Trash2 class="h-3.5 w-3.5" />
+            <Trash2 class="size-4" />
             <span>Удалить персональные данные</span>
           </UiButton>
         </div>
@@ -688,11 +694,11 @@ function statusMeta(status: EntitlementEffectiveStatus) {
 
       <!-- Audit Trail Slice -->
       <section class="rounded-card border border-border bg-surface p-5">
-        <h2 class="text-sm font-semibold text-ink">Журнал действий по сертификату</h2>
-        <p v-if="lead.audit.length === 0" class="mt-2 text-xs text-ink-secondary">
+        <h2 class="text-body-lg font-semibold text-ink">Журнал действий по сертификату</h2>
+        <p v-if="lead.audit.length === 0" class="mt-2 text-caption text-ink-secondary">
           Событий по этому сертификату пока нет.
         </p>
-        <div v-else class="mt-3 divide-y divide-surface-subtle text-xs">
+        <div v-else class="mt-3 divide-y divide-surface-subtle text-caption">
           <div
             v-for="a in lead.audit"
             :key="a.id"
@@ -799,7 +805,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       title="Доказательство согласия (152-ФЗ / 156-ФЗ)"
       size="md"
     >
-      <div v-if="lead" class="space-y-3 text-xs">
+      <div v-if="lead" class="space-y-3 text-caption">
         <div class="rounded-control border border-border bg-canvas p-4 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-ink-secondary">Согласие на обработку ПДн (152-ФЗ)</span>
@@ -846,7 +852,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       <template #footer>
         <UiButton variant="secondary" size="lg" @click="consentOpen = false">Закрыть</UiButton>
         <UiButton variant="primary" size="lg" @click="printConsent">
-          <Printer class="h-3.5 w-3.5" />
+          <Printer class="size-4" />
           <span>Печать / PDF</span>
         </UiButton>
       </template>
@@ -860,10 +866,10 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       size="sm"
     >
       <div
-        class="rounded-control border border-status-danger-border bg-status-danger-bg p-3 text-xs text-status-danger"
+        class="rounded-control border border-status-danger-border bg-status-danger-bg p-3 text-caption text-status-danger"
       >
         <div class="flex items-start gap-2">
-          <ShieldAlert class="mt-0.5 h-4 w-4 shrink-0" />
+          <ShieldAlert class="mt-0.5 size-4 shrink-0" />
           <span>
             Будут удалены имя, телефон, email, заметки, IP/User-Agent и очищена очередь Telegram.
             Обезличенная запись в журнале аудита сохранится.

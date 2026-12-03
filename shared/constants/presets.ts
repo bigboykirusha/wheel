@@ -195,7 +195,12 @@ export function formatRuNumber(n: number): string {
 export function formatDateRangeCompact(start: string, end: string): string {
   const sParts = start.split('.')
   const eParts = end.split('.')
-  if (sParts.length === 3 && eParts.length === 3 && sParts[2] === eParts[2]) {
+  const hasStart = sParts.length === 3
+  const hasEnd = eParts.length === 3
+  if (!hasStart && !hasEnd) return 'Даты не заданы'
+  if (!hasStart) return `до ${end}`
+  if (!hasEnd) return `с ${start}, без даты окончания`
+  if (sParts[2] === eParts[2]) {
     return `${sParts[0]}.${sParts[1]} – ${end}`
   }
   return `${start} – ${end}`
