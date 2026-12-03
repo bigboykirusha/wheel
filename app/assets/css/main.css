@@ -67,8 +67,9 @@
   }
 }
 
+/* `both`: chips stay invisible during their stagger delay instead of sitting still at the top. */
 .animate-reme-confetti {
-  animation: reme-confetti-drift 1350ms cubic-bezier(0.16, 0.84, 0.24, 1) forwards;
+  animation: reme-confetti-drift 1350ms cubic-bezier(0.16, 0.84, 0.24, 1) both;
 }
 
 @keyframes reme-fade-up {
@@ -94,6 +95,12 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Decorative celebration only: the result itself carries the message. */
+  .animate-reme-confetti,
+  .animate-reme-sheen {
+    display: none;
   }
 }
 

@@ -147,9 +147,12 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     // 6. Submit validation error check (empty form) + WCAG AA
     const spinBtn = page.getByRole('button', { name: /Крутить колесо/i })
     await spinBtn.click()
-    await expect(page.locator('[role="alert"]').first()).toBeVisible()
+    // One submit reports every invalid field; focus lands on the first one.
     await expect(phoneInput).toBeFocused()
+    await expect(phoneInput).toHaveAttribute('aria-invalid', 'true')
     await expect(phoneInput).toHaveAccessibleDescription(/Введите корректный номер телефона/)
+    await expect(page.locator('input[name="pdn"]')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('input[name="pdn"]')).toHaveAccessibleDescription(/согласие/)
     await assertZeroAxeViolations(page)
     await capture(page, 'validation', testInfo.project.name)
 

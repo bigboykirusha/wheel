@@ -221,7 +221,7 @@ export function computeSliceLabelLayout(params: {
     // 2-tier tangential arc block (monumental nominal + calm descriptor beneath)
     const isWordPrize = !/\d/.test(label) && label.length > 5
     const fontSize = sliceCount <= 3 ? 25 : sliceCount <= 4 ? 23 : isWordPrize ? 18.5 : 22
-    const subFontSize = sliceCount <= 4 ? 12 : 10.8
+    const subFontSize = 12
     const maxChars = sliceCount <= 4 ? 14 : 11
     const labelRadius = hubRadius + (outerRadius - hubRadius) * (sublabel ? 0.6 : 0.56)
     const pos = polarToXY(cx, cy, labelRadius, midDeg)
@@ -257,7 +257,7 @@ export function computeSliceLabelLayout(params: {
       rotationDeg,
       textAnchor: 'middle',
       fontSize,
-      subFontSize: 10.5,
+      subFontSize: 12,
       lineHeight: Math.round(fontSize * 1.15),
       lines,
       sublabel: sublabel ? wrapWedgeLabel(sublabel, 14, 1)[0] : undefined,

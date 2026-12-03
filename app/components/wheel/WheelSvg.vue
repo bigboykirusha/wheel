@@ -112,6 +112,22 @@ const computedSlices = computed(() => {
       hubRadius: props.hubRadius,
     })
 
+    // Small wheels hide the descriptor (it would render under ~9px) and centre the nominal instead.
+    const compactLayout = labelLayout.sublabel
+      ? computeSliceLabelLayout({
+          midDeg,
+          sliceCount: list.length,
+          label: sector.shortLabel,
+          baseRotationDeg: props.baseRotationDeg,
+          textMode: props.textMode,
+          pointerPosition: props.pointerPosition,
+          cx,
+          cy,
+          outerRadius: labelOuterR,
+          hubRadius: props.hubRadius,
+        })
+      : null
+
     const xrayPos = polarToXY(cx, cy, props.outerRadius - 20, midDeg)
 
     return {
@@ -124,6 +140,7 @@ const computedSlices = computed(() => {
       fill,
       ink,
       labelLayout,
+      compactLayout,
       xrayPos,
       isCompactSlice: list.length >= 8,
     }
@@ -233,6 +250,40 @@ function handleWedgeClick(sectorId: string) {
 
         <!-- 2-Tier Active Label OR Non-Overlapping Depleted Treatment -->
         <g
+          v-if="item.compactLayout"
+          class="wheel-label-compact"
+          :transform="`rotate(${item.compactLayout.rotationDeg.toFixed(2)} ${item.compactLayout.x.toFixed(2)} ${item.compactLayout.y.toFixed(2)})`"
+          pointer-events="none"
+        >
+          <text
+            :x="item.compactLayout.x"
+            :y="item.compactLayout.y"
+            :fill="item.ink"
+            :text-anchor="item.compactLayout.textAnchor"
+            :font-size="item.compactLayout.fontSize"
+            :font-family="labelFontFamily"
+            font-weight="600"
+            :letter-spacing="item.compactLayout.fontSize >= 18 ? '-0.02em' : '0em'"
+            style="font-variant-numeric: tabular-nums"
+          >
+            <tspan
+              v-for="(line, lineIdx) in item.compactLayout.lines"
+              :key="lineIdx"
+              :x="item.compactLayout.x"
+              :y="
+                item.compactLayout.y +
+                (lineIdx - (item.compactLayout.lines.length - 1) / 2) *
+                  item.compactLayout.lineHeight +
+                item.compactLayout.fontSize * 0.34
+              "
+            >
+              {{ line }}
+            </tspan>
+          </text>
+        </g>
+
+        <g
+          :class="item.compactLayout ? 'wheel-label-full' : undefined"
           :transform="`rotate(${item.labelLayout.rotationDeg.toFixed(2)} ${item.labelLayout.x.toFixed(2)} ${item.labelLayout.y.toFixed(2)})`"
           pointer-events="none"
         >
@@ -390,3 +441,10 @@ function handleWedgeClick(sectorId: string) {
     />
   </svg>
 </template>
+
+<style scoped>
+/* The full two-tier label is the default; a host layout may switch narrow wheels to the compact one. */
+.wheel-label-compact {
+  display: none;
+}
+</style>

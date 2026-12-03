@@ -45,7 +45,7 @@ export type CampaignFormField = z.infer<typeof campaignFormFieldSchema>
 
 export const appearanceConfigSchema = z.object({
   rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
-  eyebrow: z.string().trim().max(100).default('СПЕЦИАЛЬНОЕ ПРЕДЛОЖЕНИЕ RE’ME CLINIC'),
+  eyebrow: z.string().trim().max(100).default('Специальное предложение Re’Me Clinic'),
   headline: z.string().trim().min(1).max(160).default('Крутите колесо и получите подарок клиники'),
   subtitle: z
     .string()

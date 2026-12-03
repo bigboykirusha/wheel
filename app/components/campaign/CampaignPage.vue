@@ -130,8 +130,10 @@ const autocomplete: Partial<Record<CampaignFormFieldView['key'], string>> = {
 const honeypotValue = ref('')
 const pdnAccepted = ref(false)
 const marketingAccepted = ref(false)
+/** Per-field validation messages, shown all at once after one submit. */
+const fieldErrors = ref<Record<string, string>>({})
+/** A form-level message without a field (server or network). */
 const formError = ref<string | null>(null)
-const formErrorField = ref<string | null>(null)
 const announcement = ref('')
 const showCelebration = ref(false)
 const localSubmitting = ref(false)
@@ -229,10 +231,31 @@ function pickPreviewTestIndex(): number {
   return eligible[0]!.idx
 }
 
+function fieldErrorId(field: string) {
+  return `cmp-${props.campaign.id}-${field}-error`
+}
+
 function clearFieldError(field: string) {
-  if (formErrorField.value !== field) return
-  formError.value = null
-  formErrorField.value = null
+  if (!(field in fieldErrors.value)) return
+  fieldErrors.value = Object.fromEntries(
+    Object.entries(fieldErrors.value).filter(([key]) => key !== field)
+  )
+}
+
+function announce(text: string) {
+  // Reset first so the same summary is announced again on a repeated submit.
+  announcement.value = ''
+  void nextTick(() => {
+    announcement.value = text
+  })
+}
+
+function pluralRu(count: number, one: string, few: string, many: string) {
+  const mod10 = count % 10
+  const mod100 = count % 100
+  if (mod10 === 1 && mod100 !== 11) return one
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few
+  return many
 }
 
 function onPhoneInput(event: Event) {
@@ -243,12 +266,49 @@ function onPhoneInput(event: Event) {
   clearFieldError('phone')
 }
 
-function showFieldError(field: string, message: string) {
-  formErrorField.value = field
-  formError.value = message
+function validateForm(): Record<string, string> {
+  const errors: Record<string, string> = {}
+  if (!isValidRuPhone(localPhone.value)) {
+    errors.phone = 'Введите корректный номер телефона (например, +7 999 123-45-67)'
+  }
+  const nameField = props.campaign.formFields.find((f) => f.key === 'name')
+  if (nameField?.enabled && nameField.required && !contact.name.trim()) {
+    errors.name = 'Укажите ваше имя'
+  }
+  const messengerField = props.campaign.formFields.find((f) => f.key === 'messenger')
+  if (messengerField?.enabled && messengerField.required && !contact.messenger.trim()) {
+    errors.messenger = 'Укажите контакт в Telegram или MAX'
+  }
+  const emailField = props.campaign.formFields.find((f) => f.key === 'email')
+  if (emailField?.enabled && (emailField.required || contact.email.trim())) {
+    const cleanEmail = contact.email.trim()
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      errors.email = 'Введите корректный адрес электронной почты'
+    }
+  }
+  if (!pdnAccepted.value) {
+    errors.pdn = 'Отметьте согласие на обработку персональных данных'
+  }
+  return errors
+}
+
+/** Focus the first invalid control in DOM order, scrolling only if its label is out of view. */
+function focusFirstInvalid(errors: Record<string, string>) {
   void nextTick(() => {
-    const control = participationForm.value?.elements.namedItem(field)
-    if (control instanceof HTMLElement) control.focus()
+    const controls = Array.from(participationForm.value?.elements ?? [])
+    const control = controls.find(
+      (el): el is HTMLInputElement =>
+        el instanceof HTMLInputElement && Boolean(el.name) && Boolean(errors[el.name])
+    )
+    if (!control) return
+    const holder = control.closest<HTMLElement>('.campaign-field, .campaign-consent') ?? control
+    const bounds = holder.getBoundingClientRect()
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+    if (bounds.top < 0 || bounds.bottom > viewportHeight) {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      holder.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+    }
+    control.focus({ preventScroll: true })
   })
 }
 
@@ -299,41 +359,24 @@ async function handleFormSubmit() {
     return
   }
 
-  if (!isValidRuPhone(localPhone.value)) {
-    showFieldError('phone', 'Введите корректный номер телефона (например, +7 999 123-45-67)')
-    return
-  }
-  const nameField = props.campaign.formFields.find((f) => f.key === 'name')
-  if (nameField?.enabled && nameField.required && !contact.name.trim()) {
-    showFieldError('name', 'Укажите ваше имя')
-    return
-  }
-  const messengerField = props.campaign.formFields.find((f) => f.key === 'messenger')
-  if (messengerField?.enabled && messengerField.required && !contact.messenger.trim()) {
-    showFieldError('messenger', 'Укажите контакт в Telegram или MAX')
-    return
-  }
-  const emailField = props.campaign.formFields.find((f) => f.key === 'email')
-  if (emailField?.enabled && (emailField.required || contact.email.trim())) {
-    const cleanEmail = contact.email.trim()
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      showFieldError('email', 'Введите корректный адрес электронной почты')
-      return
-    }
-  }
-  if (!pdnAccepted.value) {
-    showFieldError('pdn', 'Необходимо согласие на обработку персональных данных')
-    return
-  }
-
+  const errors = validateForm()
+  fieldErrors.value = errors
   formError.value = null
-  formErrorField.value = null
+  const invalidCount = Object.keys(errors).length
+  if (invalidCount > 0) {
+    announce(`Проверьте ${invalidCount} ${pluralRu(invalidCount, 'поле', 'поля', 'полей')}`)
+    focusFirstInvalid(errors)
+    return
+  }
 
   if (!props.onSubmitSpin) {
     runPreviewTestSpin()
     return
   }
 
+  const nameField = props.campaign.formFields.find((f) => f.key === 'name')
+  const messengerField = props.campaign.formFields.find((f) => f.key === 'messenger')
+  const emailField = props.campaign.formFields.find((f) => f.key === 'email')
   const visitField = props.campaign.formFields.find((f) => f.key === 'visit_type')
   // Server-authoritative CSPRNG spin flow (INV-1.1, INV-1.3, INV-5.4)
   localSubmitting.value = true
@@ -459,7 +502,7 @@ defineExpose({
     <!-- Persistent Zero-DB Test Mode Banner (INV-10.3) -->
     <div
       v-if="isTestMode && isResultActive"
-      class="flex items-center justify-between gap-3 border-b border-[#3F3A34] bg-[#18181B] px-4 py-2 text-xs font-medium text-[#FAF8F4]"
+      class="flex items-center justify-between gap-3 border-b border-[var(--zinc-800)] bg-[var(--zinc-900)] px-4 py-2 text-xs font-medium text-[var(--reme-white)]"
     >
       <span>
         ТЕСТОВЫЙ РЕЖИМ — ПРОМОКОД НЕДЕЙСТВИТЕЛЕН · заявка не сохраняется и остаток призов не
@@ -467,7 +510,7 @@ defineExpose({
       </span>
       <button
         type="button"
-        class="inline-flex shrink-0 items-center gap-1.5 rounded-[5px] border border-[#FAF8F4]/30 px-2.5 py-0.5 text-[11px] text-[#FFFFFF] hover:bg-[#FFFFFF]/10"
+        class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-control border border-[var(--zinc-600)] px-3 text-xs text-[var(--reme-white)] [@media(hover:hover)]:hover:bg-[var(--zinc-800)]"
         @click="emit('resetResult')"
       >
         <RotateCcw class="h-3 w-3" />
@@ -536,22 +579,29 @@ defineExpose({
     <!-- STATE: BRANDED LOADING SKELETON (Zero CLS) -->
     <main
       v-if="screenState === 'loading'"
-      class="mx-auto grid w-full max-w-[1240px] flex-1 grid-cols-1 items-center gap-8 px-4 py-8 @3xl:grid-cols-12 @3xl:px-8"
+      class="flex flex-1 flex-col justify-center"
+      aria-busy="true"
+      aria-label="Загрузка акции"
     >
-      <div class="flex flex-col items-center @3xl:col-span-7">
-        <UiSkeleton
-          height-class="h-[280px] @3xl:h-[420px]"
-          width-class="w-[280px] @3xl:w-[420px]"
-          rounded-class="rounded-full"
-        />
-        <UiSkeleton class="mt-5" height-class="h-4" width-class="w-60" />
-      </div>
-      <div class="space-y-4 rounded-[20px] border border-border p-6 @3xl:col-span-5">
-        <UiSkeleton height-class="h-3" width-class="w-36" />
-        <UiSkeleton height-class="h-8" width-class="w-full" />
-        <UiSkeleton height-class="h-11" width-class="w-full" />
-        <UiSkeleton height-class="h-11" width-class="w-full" />
-        <UiSkeleton height-class="h-12" width-class="w-full" rounded-class="rounded-[12px]" />
+      <!-- Same frame and grid areas as the live page, so the swap does not move anything. -->
+      <div class="campaign-participation">
+        <div class="campaign-offer space-y-3">
+          <UiSkeleton height-class="h-4" width-class="w-48" />
+          <UiSkeleton height-class="h-9 @3xl:h-12" width-class="w-full max-w-[19ch]" />
+          <UiSkeleton height-class="h-5" width-class="w-full max-w-[44ch]" />
+        </div>
+        <div class="campaign-wheel">
+          <div class="mx-auto aspect-square w-full max-w-[min(73cqw,20.5rem)] @3xl:max-w-[31rem]">
+            <UiSkeleton height-class="h-full" width-class="w-full" rounded-class="rounded-full" />
+          </div>
+          <UiSkeleton class="mx-auto mt-3 @3xl:mt-5" height-class="h-4" width-class="w-56" />
+        </div>
+        <div class="campaign-registration space-y-3">
+          <UiSkeleton height-class="h-4" width-class="w-32" />
+          <UiSkeleton height-class="h-11" width-class="w-full" />
+          <UiSkeleton height-class="h-11" width-class="w-full" />
+          <UiSkeleton height-class="h-12" width-class="w-full" rounded-class="rounded-[12px]" />
+        </div>
       </div>
     </main>
 
@@ -565,10 +615,10 @@ defineExpose({
         screenState === 'already-participated' ||
         screenState === 'maintenance'
       "
-      class="mx-auto flex w-full max-w-[620px] flex-1 flex-col justify-center px-4 py-12 text-center"
+      class="mx-auto flex w-full max-w-[var(--cmp-content-width)] flex-1 flex-col justify-center px-[var(--cmp-gutter)] py-12 text-center"
     >
       <div
-        class="border-t px-2 py-8 @3xl:px-8 @3xl:py-12"
+        class="mx-auto w-full max-w-[var(--cmp-message-width)] border-t py-8 @3xl:py-12"
         :style="{
           borderColor: 'var(--cmp-panel-border)',
           color: 'var(--cmp-ink)',
@@ -588,10 +638,7 @@ defineExpose({
           <ShieldCheck v-else class="h-5 w-5" />
         </div>
 
-        <h1
-          tabindex="-1"
-          class="reme-display mt-4 text-2xl leading-tight tracking-tight @3xl:text-3xl"
-        >
+        <h1 tabindex="-1" class="reme-display mt-4 text-title tracking-tight @3xl:text-title-lg">
           <template v-if="screenState === 'prestart'">
             Старт {{ campaign.startsAtLabel }} в 00:00 МСК
           </template>
@@ -608,7 +655,7 @@ defineExpose({
           <template v-else>Страница временно недоступна</template>
         </h1>
 
-        <p class="mt-3 text-sm leading-relaxed" :style="{ color: 'var(--cmp-ink-secondary)' }">
+        <p class="mt-3 text-base leading-normal" :style="{ color: 'var(--cmp-ink-secondary)' }">
           <template v-if="screenState === 'prestart'">
             Колесо фортуны откроется по расписанию. Вы можете записаться на консультацию
             врача-косметолога Re’Me уже сейчас.
@@ -642,7 +689,7 @@ defineExpose({
             :href="campaign.sqnsBookingUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex min-h-12 items-center justify-center gap-2 px-6 text-sm font-medium text-[#FFFFFF] transition-opacity hover:opacity-92"
+            class="inline-flex min-h-12 items-center justify-center gap-2 px-6 text-base font-medium text-[var(--cmp-accent-ink)] transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-92"
             :style="{
               backgroundColor: 'var(--cmp-accent)',
               borderRadius: 'var(--cmp-radius-cta)',
@@ -654,9 +701,10 @@ defineExpose({
           </a>
           <a
             href="tel:+74993722797"
-            class="inline-flex min-h-12 items-center justify-center gap-2 rounded-[12px] border px-5 text-sm font-medium"
+            class="inline-flex min-h-12 items-center justify-center gap-2 border px-5 text-base font-medium tabular-nums"
             :style="{
               borderColor: 'var(--cmp-panel-border)',
+              borderRadius: 'var(--cmp-radius-cta)',
               color: 'var(--cmp-ink)',
             }"
           >
@@ -725,10 +773,7 @@ defineExpose({
             </li>
           </ul>
 
-          <p
-            class="mt-2.5 flex flex-wrap justify-center gap-x-2 gap-y-0.5 text-xs leading-relaxed tabular-nums @3xl:mt-5"
-            :style="{ color: 'var(--cmp-ink-muted)' }"
-          >
+          <p class="campaign-wheel-note tabular-nums" :style="{ color: 'var(--cmp-ink-muted)' }">
             <strong class="font-medium" :style="{ color: 'var(--cmp-ink)' }">
               {{ campaign.isGuaranteedPrize ? 'Подарок гарантирован' : 'Ограниченный тираж' }}
             </strong>
@@ -763,6 +808,7 @@ defineExpose({
               <div
                 v-for="field in campaign.formFields.filter((item) => item.enabled)"
                 :key="field.id"
+                class="campaign-field"
                 :class="{ 'campaign-field-wide': field.key === 'phone' || field.type === 'select' }"
               >
                 <label :for="'cmp-' + campaign.id + '-' + field.key" class="campaign-label">
@@ -780,10 +826,8 @@ defineExpose({
                   class="campaign-control tabular-nums"
                   :required="field.required"
                   :placeholder="field.placeholder"
-                  :aria-invalid="formErrorField === field.key || undefined"
-                  :aria-describedby="
-                    formErrorField === field.key ? 'cmp-error-' + campaign.id : undefined
-                  "
+                  :aria-invalid="fieldErrors[field.key] ? true : undefined"
+                  :aria-describedby="fieldErrors[field.key] ? fieldErrorId(field.key) : undefined"
                   @input="onPhoneInput"
                 />
                 <select
@@ -808,19 +852,16 @@ defineExpose({
                   class="campaign-control"
                   :required="field.required"
                   :placeholder="field.placeholder"
-                  :aria-invalid="formErrorField === field.key || undefined"
-                  :aria-describedby="
-                    formErrorField === field.key ? 'cmp-error-' + campaign.id : undefined
-                  "
+                  :aria-invalid="fieldErrors[field.key] ? true : undefined"
+                  :aria-describedby="fieldErrors[field.key] ? fieldErrorId(field.key) : undefined"
                   @input="clearFieldError(field.key)"
                 />
                 <p
-                  v-if="formErrorField === field.key"
-                  :id="'cmp-error-' + campaign.id"
-                  role="alert"
+                  v-if="fieldErrors[field.key]"
+                  :id="fieldErrorId(field.key)"
                   class="campaign-error"
                 >
-                  {{ formError }}
+                  {{ fieldErrors[field.key] }}
                 </p>
               </div>
             </div>
@@ -834,10 +875,8 @@ defineExpose({
                   class="campaign-checkbox"
                   name="pdn"
                   required
-                  :aria-invalid="formErrorField === 'pdn' || undefined"
-                  :aria-describedby="
-                    formErrorField === 'pdn' ? 'cmp-error-' + campaign.id : undefined
-                  "
+                  :aria-invalid="fieldErrors.pdn ? true : undefined"
+                  :aria-describedby="fieldErrors.pdn ? fieldErrorId('pdn') : undefined"
                   @change="clearFieldError('pdn')"
                 />
                 <span>
@@ -867,12 +906,11 @@ defineExpose({
                 </span>
               </label>
               <p
-                v-if="formErrorField === 'pdn'"
-                :id="'cmp-error-' + campaign.id"
-                role="alert"
-                class="campaign-error"
+                v-if="fieldErrors.pdn"
+                :id="fieldErrorId('pdn')"
+                class="campaign-error campaign-error-consent"
               >
-                {{ formError }}
+                {{ fieldErrors.pdn }}
               </p>
 
               <label class="campaign-consent" :style="{ color: 'var(--cmp-panel-ink-muted)' }">
@@ -891,7 +929,7 @@ defineExpose({
               </label>
             </div>
 
-            <p v-if="formError && !formErrorField" role="alert" class="campaign-error">
+            <p v-if="formError" role="alert" class="campaign-error">
               {{ formError }}
             </p>
 
@@ -899,7 +937,7 @@ defineExpose({
             <button
               type="submit"
               :disabled="isLocked"
-              class="flex min-h-[50px] w-full items-center gap-2 text-[15px] font-medium text-[#FFFFFF] transition-[opacity,transform] duration-[var(--duration-fast)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 [@media(hover:hover)]:hover:opacity-92"
+              class="flex min-h-12 w-full items-center gap-2 text-base font-medium text-[var(--cmp-accent-ink)] transition-[opacity,transform] duration-[var(--duration-fast)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 [@media(hover:hover)]:hover:opacity-92"
               :class="isPillCta ? 'justify-between py-1.5 pr-2 pl-6' : 'justify-center px-6'"
               :style="{
                 backgroundColor: 'var(--cmp-accent)',
@@ -924,7 +962,7 @@ defineExpose({
               </span>
               <span
                 v-if="isPillCta"
-                class="flex h-9 w-9 items-center justify-center rounded-full bg-[#FFFFFF]/18"
+                class="flex h-9 w-9 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--cmp-accent-ink)_18%,transparent)]"
               >
                 <ArrowRight class="h-4 w-4" />
               </span>
@@ -972,7 +1010,7 @@ defineExpose({
             Правила акции
           </button>
         </div>
-        <p class="mt-1 text-[11px] leading-relaxed">
+        <p class="mt-1 text-xs leading-normal">
           {{ organizerLine }}
         </p>
       </div>
@@ -981,7 +1019,7 @@ defineExpose({
     <!-- Mobile 360 Soft-Keyboard Safe-Area Guide (Constructor Preview Only) -->
     <div
       v-if="mode === 'preview' && showSafeArea360"
-      class="pointer-events-none sticky bottom-0 z-30 flex h-[170px] items-center justify-center border-t-2 border-dashed border-[#92400E] bg-[#FFFBEB]/92 px-4 text-center text-xs font-medium text-[#92400E]"
+      class="pointer-events-none sticky bottom-0 z-30 flex h-[170px] items-center justify-center border-t-2 border-dashed border-[var(--status-warning-ink)] bg-[color-mix(in_srgb,var(--status-warning-bg)_92%,transparent)] px-4 text-center text-xs font-medium text-[var(--status-warning-ink)]"
     >
       Зона экранной клавиатуры (iOS / Android) · ориентир видимой области 360×640
     </div>
@@ -992,7 +1030,7 @@ defineExpose({
       aria-label="Уведомление об использовании файлов cookie"
       class="no-print border-t py-3"
       :style="{
-        backgroundColor: isDarkPreset ? '#181512' : '#FFFFFF',
+        backgroundColor: 'var(--cmp-header-bg)',
         borderColor: 'var(--cmp-header-border)',
         color: 'var(--cmp-ink)',
       }"
@@ -1007,7 +1045,7 @@ defineExpose({
         <div class="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            class="min-h-11 rounded-[8px] border px-3.5 text-xs font-medium transition-colors"
+            class="min-h-11 rounded-control border px-3.5 text-sm font-medium"
             :style="{
               borderColor: 'var(--cmp-panel-border)',
               color: 'var(--cmp-ink)',
@@ -1018,7 +1056,7 @@ defineExpose({
           </button>
           <button
             type="button"
-            class="min-h-11 rounded-[8px] px-4 text-xs font-medium transition-opacity hover:opacity-90"
+            class="min-h-11 rounded-control px-4 text-sm font-medium transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-90"
             :style="{
               backgroundColor: 'var(--cmp-accent)',
               color: 'var(--cmp-accent-ink)',
@@ -1038,7 +1076,7 @@ defineExpose({
       :portal-to="rootRef || 'body'"
     >
       <div
-        class="space-y-2.5 text-xs leading-relaxed"
+        class="space-y-3 text-sm leading-normal"
         :style="{ color: 'var(--cmp-panel-ink-muted)' }"
       >
         <p>
@@ -1062,7 +1100,7 @@ defineExpose({
       <template #footer>
         <button
           type="button"
-          class="min-h-11 rounded-[8px] px-5 text-xs font-medium text-[#FFFFFF] transition-opacity hover:opacity-90"
+          class="min-h-11 rounded-control px-5 text-sm font-medium text-[var(--cmp-accent-ink)] transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-90"
           :style="{ backgroundColor: 'var(--cmp-accent)' }"
           @click="rulesOpen = false"
         >
@@ -1090,16 +1128,15 @@ defineExpose({
 }
 
 .campaign-eyebrow {
-  color: var(--cmp-ink-muted);
-  font-size: 0.6875rem;
-  font-weight: 550;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  color: var(--cmp-ink-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.125rem;
 }
 
 .campaign-headline {
   max-width: 22ch;
-  margin-block-start: 0.35rem;
+  margin-block-start: 0.5rem;
   font-size: clamp(1.625rem, 6.9cqw, 2.5rem);
   line-height: 1.1;
   letter-spacing: -0.035em;
@@ -1109,10 +1146,10 @@ defineExpose({
 
 .campaign-summary {
   max-width: 48ch;
-  margin-block-start: 0.65rem;
+  margin-block-start: 0.75rem;
   color: var(--cmp-ink-secondary);
   font-size: 0.875rem;
-  line-height: 1.55;
+  line-height: 1.25rem;
 }
 
 .campaign-wheel {
@@ -1120,6 +1157,33 @@ defineExpose({
   align-self: center;
   min-width: 0;
   text-align: center;
+}
+
+.campaign-wheel-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  margin-block-start: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-wrap: balance;
+}
+
+/* A wheel under ~31rem would render the prize descriptor below 9px: show the centred nominal only. */
+@container (width < 64rem) {
+  .campaign-wheel :deep(.wheel-label-full) {
+    display: none;
+  }
+
+  .campaign-wheel :deep(.wheel-label-compact) {
+    display: inline;
+  }
+}
+
+.campaign-field,
+.campaign-consent {
+  scroll-margin-block-start: 1rem;
 }
 
 .campaign-registration {
@@ -1145,7 +1209,7 @@ defineExpose({
   gap: 0.15rem 0.5rem;
   margin-block-end: 0.375rem;
   font-size: 0.8125rem;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .campaign-optional,
@@ -1179,10 +1243,16 @@ select.campaign-control {
 }
 
 .campaign-error {
-  margin-block: 0.25rem;
+  margin-block: 0.375rem 0;
   color: var(--surface-status-danger);
   font-size: 0.8125rem;
-  line-height: 1.45;
+  line-height: 1.125rem;
+}
+
+/* Aligns the consent error with the consent text, past the checkbox. */
+.campaign-error-consent {
+  margin-block: 0 0.25rem;
+  padding-inline-start: 1.75rem;
 }
 
 .campaign-consents {
@@ -1232,9 +1302,27 @@ select.campaign-control {
     padding-block: clamp(2rem, 4cqw, 4rem);
   }
 
+  /* Top line shared with the offer: the wheel never moves when the text column
+     reflows (late web font, validation messages). */
+  .campaign-wheel {
+    align-self: start;
+  }
+
   .campaign-headline {
     max-width: 19ch;
     font-size: clamp(2rem, 3.85cqw, 3rem);
+  }
+
+  .campaign-summary {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+
+  .campaign-wheel-note {
+    flex-flow: row wrap;
+    justify-content: center;
+    column-gap: 0.5rem;
+    margin-block-start: 1.25rem;
   }
 }
 

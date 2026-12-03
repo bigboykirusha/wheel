@@ -144,7 +144,7 @@ const statusBanner = computed(() => {
       icon: CheckCircle2,
       title: 'Сертификат уже использован',
       detail: `Погашен ${effectiveRedeemedLabel.value}. Вы можете записаться на новую процедуру в Re’Me Clinic.`,
-      tone: 'bg-[#ECFDF3] text-[#166534] border-[#BBF7D0]',
+      tone: 'bg-[var(--status-success-bg)] text-[var(--status-success-ink)] border-[var(--status-success-border)]',
     }
   }
   if (effectiveStatus.value === 'EXPIRED') {
@@ -152,7 +152,7 @@ const statusBanner = computed(() => {
       icon: CalendarClock,
       title: 'Срок действия сертификата истёк',
       detail: `Предложение действовало ${effectiveExpiresDisplay.value}.`,
-      tone: 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]',
+      tone: 'bg-[var(--status-warning-bg)] text-[var(--status-warning-ink)] border-[var(--status-warning-border)]',
     }
   }
   if (effectiveStatus.value === 'VOIDED') {
@@ -160,7 +160,7 @@ const statusBanner = computed(() => {
       icon: Ban,
       title: 'Сертификат аннулирован',
       detail: 'Этот промокод больше не действует. По вопросам обратитесь к администратору клиники.',
-      tone: 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]',
+      tone: 'bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)] border-[var(--status-danger-border)]',
     }
   }
   return null
@@ -170,7 +170,12 @@ const statusBanner = computed(() => {
 const confettiChips = Array.from({ length: 12 }, (_, i) => ({
   left: `${9 + ((i * 7.4) % 82)}%`,
   delay: `${(i % 4) * 95}ms`,
-  color: ['#D6CCA6', '#7B6F4B', '#5E4955', '#CBB687'][i % 4]!,
+  color: [
+    'var(--reme-stone-300)',
+    'var(--reme-olive-400)',
+    'var(--reme-fig)',
+    'var(--reme-champagne)',
+  ][i % 4]!,
   w: i % 2 === 0 ? 7 : 5,
   h: i % 3 === 0 ? 10 : 7,
 }))
@@ -202,9 +207,11 @@ function handleSaveCard() {
 </script>
 
 <template>
-  <div class="@container mx-auto flex w-full max-w-[920px] flex-1 flex-col justify-center">
+  <div
+    class="@container mx-auto flex w-full max-w-[var(--cmp-certificate-width)] flex-1 flex-col justify-center"
+  >
     <div
-      class="flex w-full flex-col justify-center px-4 py-5 @3xl:px-8 @3xl:py-10"
+      class="flex w-full flex-col justify-center px-[var(--cmp-gutter)] py-5 @3xl:py-10"
       :class="
         directSelect
           ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-[var(--cmp-accent)]'
@@ -216,7 +223,7 @@ function handleSaveCard() {
       <div
         v-if="statusBanner"
         role="status"
-        class="mb-4 flex items-start gap-3 rounded-[14px] border px-4 py-3 text-xs"
+        class="mb-4 flex items-start gap-3 rounded-card border px-4 py-3 text-body"
         :class="statusBanner.tone"
       >
         <component :is="statusBanner.icon" class="mt-0.5 h-4 w-4 shrink-0" />
@@ -260,7 +267,7 @@ function handleSaveCard() {
         <div class="grid grid-cols-1 @3xl:grid-cols-12">
           <!-- LEFT FACE: Sculpted Reward Value + Single-Source Validity & Conditions -->
           <div
-            class="relative flex flex-col justify-between overflow-hidden p-6 @3xl:col-span-7 @3xl:p-9"
+            class="relative flex flex-col justify-between overflow-hidden p-5 @3xl:col-span-7 @3xl:p-9"
             :style="{
               background: 'var(--cmp-cert-face-bg)',
               color: 'var(--cmp-cert-face-ink)',
@@ -270,20 +277,18 @@ function handleSaveCard() {
             <div
               v-if="showCelebration && isActiveVoucher && isDarkPreset"
               aria-hidden="true"
-              class="animate-reme-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[#CFB87C]/28 to-transparent"
+              class="animate-reme-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[color-mix(in_srgb,var(--cmp-cert-face-accent)_28%,transparent)] to-transparent"
             />
 
             <div>
               <div
                 class="flex items-center justify-between gap-3 border-b pb-4"
-                :style="{
-                  borderColor: isDarkPreset ? '#3A332A' : 'var(--cmp-cert-face-border)',
-                }"
+                :style="{ borderColor: 'var(--cmp-cert-face-rule)' }"
               >
                 <RemeMark variant="wordmark" crop="trimmed" class="h-[18px] w-auto" />
                 <span
-                  class="text-[10.5px] font-medium tracking-[0.14em] uppercase"
-                  :style="{ color: isDarkPreset ? '#CFB87C' : 'var(--cmp-cert-face-muted)' }"
+                  class="text-label font-medium"
+                  :style="{ color: 'var(--cmp-cert-face-accent)' }"
                 >
                   {{ effectiveHeadline }}
                 </span>
@@ -301,18 +306,18 @@ function handleSaveCard() {
               <div class="mt-6 @3xl:mt-8">
                 <h1
                   tabindex="-1"
-                  class="reme-display text-[clamp(2rem,9cqw,2.875rem)] break-words leading-none tracking-[-0.03em] tabular-nums @3xl:text-[58px]"
+                  class="reme-display text-[clamp(2rem,9cqw,3.625rem)] break-words leading-none tracking-[-0.03em] tabular-nums"
                   :class="effectiveStatus === 'VOIDED' ? 'line-through' : ''"
                 >
                   {{ effectiveNominal }}
                 </h1>
-                <p class="mt-3 text-lg leading-snug font-medium @3xl:text-xl">
+                <p class="mt-3 text-section font-medium">
                   {{ serviceSubtitle }}
                 </p>
 
                 <!-- Certificate validity -->
                 <p
-                  class="mt-4 inline-flex items-center gap-2 text-sm font-medium tabular-nums"
+                  class="mt-4 inline-flex items-center gap-2 text-body font-medium tabular-nums"
                   :style="{
                     color: 'var(--cmp-cert-face-muted)',
                   }"
@@ -325,9 +330,9 @@ function handleSaveCard() {
 
             <!-- Concise Frozen Terms Snapshot -->
             <div
-              class="mt-6 border-t pt-4 text-xs leading-relaxed"
+              class="mt-6 border-t pt-4 text-legal"
               :style="{
-                borderColor: isDarkPreset ? '#3A332A' : 'var(--cmp-cert-face-border)',
+                borderColor: 'var(--cmp-cert-face-rule)',
                 color: 'var(--cmp-cert-face-muted)',
               }"
             >
@@ -337,10 +342,10 @@ function handleSaveCard() {
 
           <!-- RIGHT PERFORATED REDEMPTION STUB -->
           <div
-            class="relative flex flex-col justify-between gap-5 border-t border-dashed p-6 text-[#1F1D1A] @3xl:col-span-5 @3xl:border-t-0 @3xl:border-l @3xl:p-7"
+            class="relative flex flex-col gap-5 border-t border-dashed p-5 text-[var(--cmp-cert-stub-ink)] @3xl:col-span-5 @3xl:border-t-0 @3xl:border-l @3xl:p-7"
             :style="{
               backgroundColor: 'var(--cmp-cert-stub-bg)',
-              borderColor: isDarkPreset ? '#D8D0C2' : '#D4C9B6',
+              borderColor: 'var(--cmp-cert-stub-border)',
             }"
           >
             <!-- Semicircular Perforation Notches on Desktop -->
@@ -361,84 +366,63 @@ function handleSaveCard() {
               }"
             />
 
-            <div class="space-y-4">
-              <!-- Active Promo Code + 1-Tap Copy (Hidden cleanly when VOIDED) -->
-              <div v-if="effectiveStatus !== 'VOIDED'">
-                <span class="block text-xs font-medium text-[#59554C]">
-                  {{
-                    isStaticCode ? 'Промокод акции (по номеру телефона)' : 'Персональный промокод'
-                  }}
-                </span>
-                <div
-                  class="mt-1.5 flex items-center justify-between gap-2 rounded-control bg-[var(--reme-porcelain)] py-1 pr-1 pl-3"
+            <!-- 1. Active promo code + one-tap copy (hidden when VOIDED) -->
+            <div v-if="effectiveStatus !== 'VOIDED'" class="space-y-2">
+              <span class="block text-label font-medium text-[var(--cmp-cert-stub-muted)]">
+                {{ isStaticCode ? 'Промокод акции (по номеру телефона)' : 'Персональный промокод' }}
+              </span>
+              <div
+                class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-control bg-[var(--reme-porcelain)] py-1 pr-1 pl-3"
+              >
+                <span
+                  class="font-mono max-w-full min-w-0 [overflow-wrap:anywhere] select-all text-body-lg font-semibold tabular-nums"
+                  :class="!isActiveVoucher ? 'line-through' : ''"
                 >
-                  <span
-                    class="font-mono min-w-0 break-all select-all text-sm font-semibold text-[#1F1D1A] tabular-nums"
-                    :class="!isActiveVoucher ? 'line-through' : ''"
-                  >
-                    {{ effectiveCode }}
-                  </span>
-                  <button
-                    v-if="isActiveVoucher"
-                    type="button"
-                    class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[9px] border px-3 text-xs font-medium transition-colors"
-                    :class="
-                      copied
-                        ? 'border-[#BBF7D0] bg-[#ECFDF3] text-[#166534]'
-                        : 'border-[#D4CEC2] bg-[#FFFFFF] text-[#1F1D1A] [@media(hover:hover)]:hover:bg-[#1F1D1A] [@media(hover:hover)]:hover:text-[#FFFFFF]'
-                    "
-                    @click.stop="handleCopy"
-                  >
-                    <Check v-if="copied" class="h-3.5 w-3.5" />
-                    <Copy v-else class="h-3.5 w-3.5" />
-                    <span>{{ copied ? 'Скопировано!' : 'Копировать' }}</span>
-                  </button>
-                </div>
+                  {{ effectiveCode }}
+                </span>
+                <button
+                  v-if="isActiveVoucher"
+                  type="button"
+                  class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-3 text-body font-medium transition-colors duration-[var(--duration-fast)]"
+                  :class="
+                    copied
+                      ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-ink)]'
+                      : 'border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] [@media(hover:hover)]:hover:bg-[var(--reme-porcelain)]'
+                  "
+                  @click.stop="handleCopy"
+                >
+                  <Check v-if="copied" class="h-4 w-4" />
+                  <Copy v-else class="h-4 w-4" />
+                  <span>{{ copied ? 'Скопировано' : 'Копировать' }}</span>
+                </button>
               </div>
-
               <p
                 v-if="customerPhone && isActiveVoucher"
-                class="text-xs text-[var(--reme-stone-700)]"
+                class="text-body text-[var(--cmp-cert-stub-muted)]"
               >
-                Сертификат закреплён за номером
+                Закреплён за номером
                 <span class="whitespace-nowrap tabular-nums">{{ customerPhone }}</span>
-              </p>
-
-              <!-- Honest Redemption & Recovery Instructions -->
-              <p class="text-xs leading-relaxed text-[#59554C]">
-                <template v-if="isStaticCode">
-                  Назовите этот промокод и ваш номер телефона администратору при визите в клинику —
-                  предложение подтверждается по номеру.
-                </template>
-                <template v-else-if="isActiveVoucher">
-                  {{ effectiveDescription }}
-                </template>
-                <template v-else>
-                  Если у вас есть вопросы по сертификату, позвоните администратору Re’Me Clinic по
-                  номеру <strong class="font-medium text-[#1F1D1A]">+7 499 372 27 97</strong>.
-                </template>
               </p>
             </div>
 
-            <!-- Action Stack: Primary SQNS Booking Handoff + Save Certificate PNG -->
+            <!-- 2. Next step: booking (primary), then keeping a copy -->
             <div class="no-print space-y-2">
               <a
                 :href="effectiveSqnsUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="flex min-h-[48px] w-full items-center gap-2 text-sm font-medium text-[#FFFFFF] transition-opacity [@media(hover:hover)]:hover:opacity-92"
-                :class="
-                  isPillCta
-                    ? 'justify-between rounded-full py-1.5 pr-2 pl-5'
-                    : 'justify-center rounded-[11px] px-5'
-                "
-                :style="{ backgroundColor: 'var(--cmp-accent)' }"
+                class="flex min-h-12 w-full items-center gap-2 text-body-lg font-medium text-[var(--cmp-accent-ink)] transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-92"
+                :class="isPillCta ? 'justify-between py-1.5 pr-2 pl-5' : 'justify-center px-5'"
+                :style="{
+                  backgroundColor: 'var(--cmp-accent)',
+                  borderRadius: 'var(--cmp-radius-cta)',
+                }"
                 @click.stop="emit('sqnsClick')"
               >
                 <span>Записаться в Re’Me Clinic</span>
                 <span
                   v-if="isPillCta"
-                  class="flex h-8 w-8 items-center justify-center rounded-full bg-[#FFFFFF]/18"
+                  class="flex h-9 w-9 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--cmp-accent-ink)_18%,transparent)]"
                 >
                   <ArrowRight class="h-4 w-4" />
                 </span>
@@ -448,37 +432,56 @@ function handleSaveCard() {
               <button
                 v-if="campaign.showSaveCertificate && isActiveVoucher"
                 type="button"
-                class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[10px] border border-[#DCD5C7] bg-[#FFFFFF] px-4 text-xs font-medium text-[#2B2823] transition-colors [@media(hover:hover)]:hover:bg-[#FAF9F6]"
+                class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-control border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] px-4 text-body font-medium transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-[var(--reme-porcelain)]"
                 @click.stop="handleSaveCard"
               >
-                <Download class="h-3.5 w-3.5" :style="{ color: 'var(--cmp-accent)' }" />
+                <Download class="h-4 w-4" :style="{ color: 'var(--cmp-accent)' }" />
                 <span>Сохранить сертификат (PNG)</span>
               </button>
 
               <a
                 v-if="!isActiveVoucher"
                 href="tel:+74993722797"
-                class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[10px] border border-[#DCD5C7] bg-[#FFFFFF] px-4 text-xs font-medium text-[#2B2823]"
+                class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-control border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] px-4 text-body font-medium"
                 @click.stop
               >
-                <Phone class="h-3.5 w-3.5" :style="{ color: 'var(--cmp-accent)' }" />
+                <Phone class="h-4 w-4" :style="{ color: 'var(--cmp-accent)' }" />
                 <span>Позвонить в клинику</span>
               </a>
             </div>
 
+            <!-- 3. How to use it at the clinic -->
+            <p class="text-body text-[var(--cmp-cert-stub-muted)]">
+              <template v-if="isStaticCode">
+                Назовите этот промокод и ваш номер телефона администратору при визите в клинику —
+                предложение подтверждается по номеру.
+              </template>
+              <template v-else-if="isActiveVoucher">
+                {{ effectiveDescription }}
+              </template>
+              <template v-else>
+                Если у вас есть вопросы по сертификату, позвоните администратору Re’Me Clinic по
+                номеру
+                <strong class="font-medium text-[var(--cmp-cert-stub-ink)]">+7 499 372 27 97</strong
+                >.
+              </template>
+            </p>
+
             <!-- Real Scannable Reception Verification QR (Opaque lookup token only) -->
             <div
               v-if="campaign.showResultQr && isActiveVoucher && !isStaticCode && !isTestMode"
-              class="border-t border-[var(--cmp-cert-face-border)] pt-2"
+              class="mt-auto border-t border-[var(--cmp-cert-face-border)] pt-2"
             >
               <div class="hidden items-center gap-3 @3xl:flex">
                 <div
-                  class="h-16 w-16 shrink-0 rounded-[8px] border border-[#E6DFD3] bg-[#FFFFFF] p-1"
+                  class="h-16 w-16 shrink-0 rounded-sm border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] p-1"
                 >
                   <QrCodeSvg :seed="`v1:ent_${effectiveLookupToken}`" fg-color="#1F1D1A" />
                 </div>
-                <div class="text-[11.5px] leading-snug text-[#59554C]">
-                  <p class="font-medium text-[#1F1D1A]">QR для проверки в клинике</p>
+                <div class="text-caption text-[var(--cmp-cert-stub-muted)]">
+                  <p class="font-medium text-[var(--cmp-cert-stub-ink)]">
+                    QR для проверки в клинике
+                  </p>
                   <p class="mt-0.5">Ускоряет проверку сертификата на ресепшн при оплате.</p>
                 </div>
               </div>
@@ -486,22 +489,22 @@ function handleSaveCard() {
               <div class="@3xl:hidden">
                 <button
                   type="button"
-                  class="flex min-h-11 w-full items-center justify-between text-xs font-medium text-[#2B2823]"
+                  class="flex min-h-11 w-full items-center justify-between text-body font-medium"
                   :aria-expanded="qrExpandedMobile"
                   @click.stop="qrExpandedMobile = !qrExpandedMobile"
                 >
                   <span>QR для проверки в клинике</span>
-                  <span class="text-[11px] font-semibold" :style="{ color: 'var(--cmp-accent)' }">
+                  <span class="text-label font-medium" :style="{ color: 'var(--cmp-accent)' }">
                     {{ qrExpandedMobile ? 'Скрыть' : 'Показать' }}
                   </span>
                 </button>
                 <div v-if="qrExpandedMobile" class="mt-2 flex items-center gap-3 pb-1">
                   <div
-                    class="h-20 w-20 shrink-0 rounded-[8px] border border-[#E6DFD3] bg-[#FFFFFF] p-1"
+                    class="h-20 w-20 shrink-0 rounded-sm border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] p-1"
                   >
                     <QrCodeSvg :seed="`v1:ent_${effectiveLookupToken}`" fg-color="#1F1D1A" />
                   </div>
-                  <p class="text-[11.5px] leading-snug text-[#59554C]">
+                  <p class="text-caption text-[var(--cmp-cert-stub-muted)]">
                     Покажите экран администратору на ресепшн для быстрого сканирования.
                   </p>
                 </div>
@@ -515,7 +518,7 @@ function handleSaveCard() {
       <div v-if="showDemoReset" class="no-print mt-4 text-center">
         <button
           type="button"
-          class="inline-flex min-h-11 items-center gap-1.5 px-3 text-xs transition-colors"
+          class="inline-flex min-h-11 items-center gap-1.5 px-3 text-body"
           :style="{ color: 'var(--cmp-ink-muted)' }"
           @click.stop="emit('resetDemo')"
         >

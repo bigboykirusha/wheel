@@ -179,10 +179,21 @@
   --cmp-cert-face-border: #e2dacb;
   --cmp-cert-stub-bg: #ffffff;
   --cmp-cert-notch-bg: #f7f5f0;
+  --cmp-cert-face-rule: var(--cmp-cert-face-border);
+  --cmp-cert-face-accent: var(--cmp-cert-face-muted);
+  /* The redemption stub is always light paper, whatever the preset tone. */
+  --cmp-cert-stub-ink: var(--reme-ink-900);
+  --cmp-cert-stub-muted: var(--reme-stone-700);
+  --cmp-cert-stub-border: #d4c9b6;
+  --cmp-cert-stub-control-border: var(--reme-stone-300);
   --cmp-result-stage-bg: #f7f5f0;
   --cmp-radius-cta: 12px;
+  /* One frame: header, content, skeleton, end states and footer share width and gutter. */
   --cmp-content-width: 73rem;
   --cmp-gutter: clamp(1rem, 4cqw, 2rem);
+  /* Focus objects centred inside the frame. */
+  --cmp-certificate-width: 57.5rem;
+  --cmp-message-width: 38.75rem;
 
   --surface-canvas: var(--cmp-canvas);
   --surface-card: var(--cmp-panel-bg);
@@ -257,6 +268,9 @@
   --cmp-cert-face-muted: #c6bcac;
   --cmp-cert-face-border: rgba(207, 184, 124, 0.36);
   --cmp-cert-stub-bg: #faf8f4;
+  --cmp-cert-stub-border: #d8d0c2;
+  --cmp-cert-face-rule: #3a332a;
+  --cmp-cert-face-accent: #cfb87c;
   --cmp-cert-notch-bg: #241f1a;
   --cmp-result-stage-bg: transparent;
   --cmp-radius-cta: 12px;
@@ -347,6 +361,23 @@
   --font-display: var(--font-family-display);
   --font-ui: var(--font-family-ui);
   --font-mono: var(--font-family-mono);
+  /* Shared type scale (size / line height). Nothing below 12px outside the wheel SVG. */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-legal: 0.75rem;
+  --text-legal--line-height: 1.125rem;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.125rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-body-lg: 1rem;
+  --text-body-lg--line-height: 1.5rem;
+  --text-section: 1.125rem;
+  --text-section--line-height: 1.625rem;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.875rem;
+  --text-title-lg: 1.875rem;
+  --text-title-lg--line-height: 2.25rem;
   --radius-sm: var(--radius-sm-token);
   --radius-control: var(--radius-control-token);
   --radius-card: var(--radius-card-token);

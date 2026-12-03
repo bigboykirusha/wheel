@@ -109,7 +109,7 @@ try {
 
     const appearance = {
       rimStyle: 'architectural',
-      eyebrow: 'СПЕЦИАЛЬНОЕ ПРЕДЛОЖЕНИЕ RE’ME CLINIC',
+      eyebrow: 'Специальное предложение Re’Me Clinic',
       headline: 'Крутите колесо и получите подарок клиники',
       subtitle:
         'Оставьте номер телефона, запустите колесо и сразу получите персональный сертификат на процедуры Re’Me Clinic.',
