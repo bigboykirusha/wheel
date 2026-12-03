@@ -18,9 +18,11 @@ import {
   Plus,
   QrCode,
   RotateCcw,
+  SlidersHorizontal,
   Smartphone,
   Trash2,
   Upload,
+  X,
 } from '@lucide/vue'
 import CampaignShareDialog from '~/components/admin/CampaignShareDialog.vue'
 import PreviewStageFrame, {
@@ -746,6 +748,41 @@ const lifecycleOptions: Array<{ id: PublicScreenState; label: string }> = [
   { id: 'ended', label: 'Завершена' },
 ]
 
+const screenLabel = computed(
+  () => lifecycleOptions.find((o) => o.id === screenState.value)?.label ?? ''
+)
+
+const previewViewItems = computed<MenuItem[]>(() => [
+  ...lifecycleOptions.map((o, i) => ({
+    id: `screen:${o.id}`,
+    label: o.label,
+    checked: screenState.value === o.id,
+    heading: i === 0 ? 'Экран пациента' : undefined,
+  })),
+  {
+    id: 'inspect',
+    label: 'Выбирать области кликом',
+    description: 'Нажмите на часть превью, чтобы её настроить',
+    checked: inspectPreview.value,
+    separatorBefore: true,
+  },
+  {
+    id: 'xray',
+    label: 'Шансы на колесе',
+    description: 'Вероятность выпадения каждого приза',
+    checked: showXRay.value,
+  },
+])
+
+function onPreviewView(id: string) {
+  if (id.startsWith('screen:')) screenState.value = id.slice('screen:'.length) as PublicScreenState
+  else if (id === 'inspect') inspectPreview.value = !inspectPreview.value
+  else if (id === 'xray') showXRay.value = !showXRay.value
+}
+
+const previewChip =
+  'inline-flex min-h-11 items-center gap-1.5 rounded-control border border-status-warning-border bg-status-warning-bg px-2.5 text-label font-medium text-status-warning transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9'
+
 const rimStyleOptions: Array<{ value: WheelRimStyle; label: string }> = [
   { value: 'architectural', label: 'Архитектурный (стрелка сверху)' },
   { value: 'sculpted', label: 'Тёплый эспрессо (стрелка справа)' },
@@ -998,48 +1035,37 @@ const statusBadgeInfo = computed(() => {
             </div>
           </div>
 
+          <!-- Rare preview settings live in one menu; an active mode stays visible as a chip. -->
           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-            <div class="w-32">
-              <UiSelect
-                v-model="screenState"
-                size="sm"
-                aria-label="Экран для предпросмотра"
-                :options="lifecycleOptions.map((o) => ({ value: o.id, label: o.label }))"
-              />
-            </div>
-
             <button
+              v-if="inspectPreview"
               type="button"
-              title="Выбирать области кликом на превью"
-              aria-label="Выбирать области для редактирования"
-              :aria-pressed="inspectPreview"
-              :class="[
-                toolButton,
-                'border border-border',
-                inspectPreview ? 'bg-surface-elevated text-ink' : 'bg-surface',
-              ]"
-              @click="inspectPreview = !inspectPreview"
+              :class="previewChip"
+              aria-label="Выключить выбор областей"
+              @click="inspectPreview = false"
             >
               <Crosshair class="size-4" aria-hidden="true" />
+              <span>Выбор областей</span>
+              <X class="size-3.5" aria-hidden="true" />
             </button>
-
-            <!-- The accessible name starts with the visible words (WCAG 2.5.3). -->
             <button
+              v-if="showXRay"
               type="button"
-              title="Показать вероятности выпадения на колесе"
-              :aria-pressed="showXRay"
-              class="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-control border px-2.5 text-label font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9"
-              :class="
-                showXRay
-                  ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
-                  : 'border-border bg-surface text-ink-secondary [@media(hover:hover)]:hover:bg-surface-elevated'
-              "
-              @click="showXRay = !showXRay"
+              :class="previewChip"
+              aria-label="Скрыть шансы на колесе"
+              @click="showXRay = false"
             >
               <Eye class="size-4" aria-hidden="true" />
-              <span class="max-md:sr-only">Шансы %</span>
-              <span class="sr-only"> на колесе</span>
+              <span>Шансы %</span>
+              <X class="size-3.5" aria-hidden="true" />
             </button>
+            <UiMenu
+              :label="screenState === 'wheel' ? 'Вид' : `Вид: ${screenLabel}`"
+              aria-label="Вид предпросмотра"
+              :icon="SlidersHorizontal"
+              :items="previewViewItems"
+              @select="onPreviewView"
+            />
           </div>
         </div>
 

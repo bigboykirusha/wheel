@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
+import { Check } from '@lucide/vue'
 import {
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuItemIndicator,
   DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRoot,
@@ -25,6 +28,10 @@ export interface MenuItem {
   /** External page, opened in a new tab. */
   href?: string
   separatorBefore?: boolean
+  /** Small heading shown above this item, starting a group. */
+  heading?: string
+  /** A choice or a switch: the menu marks it and announces its state. */
+  checked?: boolean
 }
 
 withDefaults(
@@ -59,7 +66,9 @@ const itemClass =
 </script>
 
 <template>
-  <DropdownMenuRoot>
+  <!-- Non-modal: a modal menu hides the page with aria-hidden while its links stay focusable
+       (axe aria-hidden-focus). Focus still moves into the menu and back to the trigger. -->
+  <DropdownMenuRoot :modal="false">
     <DropdownMenuTrigger as-child>
       <slot name="trigger">
         <UiButton
@@ -88,9 +97,35 @@ const itemClass =
 
         <template v-for="item in items" :key="item.id">
           <DropdownMenuSeparator v-if="item.separatorBefore" class="-mx-1 my-1 h-px bg-border" />
+          <DropdownMenuLabel
+            v-if="item.heading"
+            class="px-2.5 pt-2 pb-1 text-caption font-medium text-ink-secondary"
+          >
+            {{ item.heading }}
+          </DropdownMenuLabel>
+
+          <DropdownMenuCheckboxItem
+            v-if="item.checked !== undefined"
+            :model-value="item.checked"
+            :disabled="item.disabled"
+            :class="[itemClass, 'text-ink data-[highlighted]:bg-surface-elevated']"
+            @select="emit('select', item.id)"
+          >
+            <span class="flex size-4 shrink-0 items-center justify-center text-accent">
+              <DropdownMenuItemIndicator>
+                <Check aria-hidden="true" class="size-4" />
+              </DropdownMenuItemIndicator>
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block">{{ item.label }}</span>
+              <span v-if="item.description" class="block text-caption text-ink-secondary">
+                {{ item.description }}
+              </span>
+            </span>
+          </DropdownMenuCheckboxItem>
 
           <DropdownMenuItem
-            v-if="item.to || item.href"
+            v-else-if="item.to || item.href"
             as-child
             :disabled="item.disabled"
             @select="emit('select', item.id)"
