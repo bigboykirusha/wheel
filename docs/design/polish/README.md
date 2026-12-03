@@ -19,7 +19,7 @@ Tailwind tokens in `tokens.css` (`@theme inline`). Weights are 400, 500 and 600.
 | `text-label` | 13 / 18 | Field labels, tabs, column heads |
 | `text-body` | 14 / 20 | Workspace text, buttons |
 | `text-body-lg` | 16 / 24 | Campaign text, every input, workspace card titles |
-| `text-section` | 18 / 26 | Dialog titles, the second login step |
+| `text-section` | 18 / 26 | Dialog titles and single subheads (second login step, certificate line, wide campaign descriptor); not workspace cards |
 | `text-title` | 24 / 30 | Page titles |
 | `text-title-lg` | 30 / 36 | Page titles from 768px |
 

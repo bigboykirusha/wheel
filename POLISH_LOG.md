@@ -40,7 +40,7 @@ This log records the decisions of the autonomous polish pass, in order. Each ent
 
 The design system already exists: tokens in `app/assets/css/tokens.css` and the ruler in `docs/design/polish/README.md` (frame, type scale, 44/36px controls, one primary action). No new system was invented. This phase moves the screens that predate the ruler onto it and fixes what the captured screens showed.
 
-- **Certificate after reload.** Recovering a certificate on page load used to move focus to its heading, so Chromium drew a dark focus ring around the amount with nothing pressed. The heading now takes focus only after the visitor submits the form and spins. A tap on «Правила» or the cookie bar before the recovery answer arrives no longer counts. The e2e test checks both cases.
+- **Certificate after reload.** Recovering a certificate on page load used to move focus to its heading, so Chromium drew a dark focus ring around the amount with nothing pressed. The heading now takes focus only after a valid form submit starts the spin. A tap on «Правила», the cookie bar or an invalid submit before the recovery answer arrives no longer counts. The e2e test checks both cases.
 - **Day plurals.** «сертификат действует 21 дн.», «14 дней» and «21 дней» came from two separate builders, one on the server and one in the constructor preview. The preview also ignored the redemption cutoff. Both now use `formatValidityRu` from `shared/domain/msk.ts`, which gives «21 день (не позднее 30.04.2027 МСК)». A unit test covers it. The text is computed live, so certificates already issued keep their frozen terms.
 - **Message states.** The hairline above the icon is gone from the ended, paused, sold-out and already-participated screens. On a phone it read as a stray line over empty space.
 - **Campaign dates.** A draft without dates read «Не задан – Бессрочно». It now reads «Даты не заданы», «до 03.03.2027» or «с 02.12.2026, без даты окончания».
@@ -73,7 +73,8 @@ Two rounds of fixes after QA, the limit.
   - The e2e checks that a production build neither links nor serves the page. The generated Tilda snippets (button, popup, inline block, UTM pass-through) are still covered on the Tilda fixture page.
   - To bring the page back in production, remove `'/admin/tilda-playground'` from the `devOnly` set in `nuxt.config.ts` and the two `showTildaMockup` guards. First make the embed record nothing in that mode.
 - **Focus.** It moves only on a requested spin (see Phase 3).
-- **Docs.** The docs and this log were corrected.
+- **Docs.** The docs and this log were corrected. The settings card «Онлайн-запись SQNS, счётчики и Tilda» is now «Онлайн-запись SQNS и счётчики», since its only Tilda element was the dev-only link. The design gallery's type-scale rows match the ruler.
+- **Flaky e2e step.** Once, the admin sign-in typed into the login form before hydration, and the email was wiped. This is the same race the previous commit fixed for redemption. The test now waits for the page to settle before typing.
 
 **Verification.**
 

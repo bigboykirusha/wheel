@@ -549,9 +549,7 @@ const showTildaMockup = import.meta.dev
         <div class="rounded-card border border-border bg-surface p-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-body-lg font-semibold text-ink">
-                Онлайн-запись SQNS, счётчики и Tilda
-              </h2>
+              <h2 class="text-body-lg font-semibold text-ink">Онлайн-запись SQNS и счётчики</h2>
               <p class="mt-0.5 text-caption text-ink-secondary">
                 Счётчики аналитики включаются на странице акции только после согласия посетителя на
                 cookie.

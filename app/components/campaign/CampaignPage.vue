@@ -463,7 +463,6 @@ function runPreviewTestSpin(forcedIndex?: number) {
 
 async function handleFormSubmit() {
   if (isLocked.value) return
-  spinRequested.value = true
 
   // Constructor preview mode runs strictly Zero-DB Test Spin (INV-10.2)
   if (props.mode === 'preview') {
@@ -480,6 +479,7 @@ async function handleFormSubmit() {
     focusFirstInvalid(errors)
     return
   }
+  spinRequested.value = true
 
   if (!props.onSubmitSpin) {
     runPreviewTestSpin()

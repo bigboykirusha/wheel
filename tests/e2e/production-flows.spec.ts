@@ -329,7 +329,8 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     const adminCtx = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } })
     const adminPage = await adminCtx.newPage()
 
-    await adminPage.goto('/admin/login')
+    // Typing before hydration would be wiped when v-model mounts (seen as an empty email).
+    await adminPage.goto('/admin/login', { waitUntil: 'networkidle' })
     await adminPage.locator('input[type="email"]').fill('admin@reme-clinic.ru')
     await adminPage.locator('input[type="password"]').fill('RemeAdmin!2026#')
 
