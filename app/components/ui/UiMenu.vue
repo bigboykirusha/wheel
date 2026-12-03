@@ -68,9 +68,9 @@ const itemClass =
 </script>
 
 <template>
-  <!-- Non-modal: a modal menu hides the page with aria-hidden while its links stay focusable
-       (axe aria-hidden-focus). Focus still moves into the menu and back to the trigger. -->
-  <DropdownMenuRoot :modal="false">
+  <!-- Modal on purpose: a tap outside only closes the menu and never reaches the control under it
+       (in the constructor that could be «Опубликовать», which publishes a draft without a confirm). -->
+  <DropdownMenuRoot>
     <DropdownMenuTrigger as-child>
       <slot name="trigger">
         <UiButton

@@ -252,9 +252,14 @@ function openForm() {
   if (isLocked.value) return
   stepped.value = true
   step.value = 'form'
+  // A touch screen gets the title, not the phone field: an on-screen keyboard opening with the
+  // form would cover the consents and the button before the visitor has seen them.
+  const touch = window.matchMedia('(pointer: coarse)').matches
   void nextTick(() =>
     revealStep(
-      participationForm.value?.querySelector<HTMLElement>('input:not([tabindex="-1"]), select'),
+      touch
+        ? rootRef.value?.querySelector<HTMLElement>('#campaign-form-title')
+        : participationForm.value?.querySelector<HTMLElement>('input:not([tabindex="-1"]), select'),
       rootRef.value?.querySelector<HTMLElement>('.campaign-registration') ?? null,
       'start'
     )
@@ -926,7 +931,7 @@ defineExpose({
             <ArrowLeft class="h-4 w-4" aria-hidden="true" />
             <span>К колесу</span>
           </button>
-          <h2 id="campaign-form-title" class="reme-display campaign-form-title">
+          <h2 id="campaign-form-title" tabindex="-1" class="reme-display campaign-form-title">
             Куда закрепить подарок?
           </h2>
           <p class="campaign-form-lead">
@@ -1468,6 +1473,7 @@ defineExpose({
 
 .campaign-form-title {
   margin-block: 0.25rem 1rem;
+  outline: none;
   font-size: 1.5rem;
   line-height: 1.2;
   letter-spacing: -0.025em;

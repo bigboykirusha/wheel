@@ -146,15 +146,18 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
 
     // 6. The wheel screen holds one button; it opens the form step with focus in the phone field,
     // and «К колесу» returns to the wheel with focus back on that button.
+    // A touch screen focuses the form title so no keyboard covers the form; a mouse gets the field.
     const spinBtn = page.getByRole('button', { name: /Крутить колесо/i })
+    const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    const formStart = touch ? page.locator('#campaign-form-title') : phoneInput
     await expect(phoneInput).toBeHidden()
     await spinBtn.click()
-    await expect(phoneInput).toBeFocused()
+    await expect(formStart).toBeFocused()
     await page.getByRole('button', { name: 'К колесу' }).click()
     await expect(spinBtn).toBeFocused()
     await expect(phoneInput).toBeHidden()
     await spinBtn.click()
-    await expect(phoneInput).toBeFocused()
+    await expect(formStart).toBeFocused()
     await assertNoHorizontalOverflow(page)
 
     // Submit validation error check (empty form) + WCAG AA
