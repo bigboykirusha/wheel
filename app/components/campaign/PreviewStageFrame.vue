@@ -24,6 +24,7 @@ const props = withDefaults(
     selectedSectorId?: string | null
     showXRay?: boolean
     showSafeArea360?: boolean
+    previewStep?: 'intro' | 'form'
   }>(),
   {
     resultStatus: 'ISSUED',
@@ -37,6 +38,7 @@ const props = withDefaults(
     selectedSectorId: null,
     showXRay: false,
     showSafeArea360: false,
+    previewStep: undefined,
   }
 )
 
@@ -153,6 +155,7 @@ defineExpose({
           :selected-sector-id="selectedSectorId"
           :show-x-ray="showXRay"
           :show-safe-area360="viewport !== 'desktop' && showSafeArea360"
+          :preview-step="previewStep"
           @select-sector="emit('selectSector', $event)"
           @focus-zone="emit('focusZone', $event)"
           @spin-complete="emit('spinComplete', $event)"

@@ -184,12 +184,13 @@ test.describe('Isolated production hosts and Tilda', () => {
       await expect(popup.getByRole('button', { name: 'Закрыть окно' })).toBeFocused()
       const popupCampaign = page.frameLocator('#reme-wheel-iframe')
       await expect(popupCampaign.getByRole('heading', { level: 1 })).toBeVisible()
-      await popupCampaign.locator('input[type="tel"]').press('Escape')
+      await popupCampaign.getByRole('button', { name: /Крутить колесо/ }).press('Escape')
       await expect(popup).toBeHidden()
       await expect(trigger).toBeFocused()
 
       // The iframe can award a prize even when the embedding browser denies storage access.
       await inline.getByRole('button', { name: 'Только необходимые' }).click()
+      await inline.getByRole('button', { name: /Крутить колесо/ }).click()
       await inline.locator('input[type="tel"]').fill('8 (910) 555-57-92')
       await inline.getByLabel(/Ваше имя/i).fill('Участник Теста')
       await inline.getByRole('checkbox').first().check({ force: true })

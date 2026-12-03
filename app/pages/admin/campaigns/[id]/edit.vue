@@ -1060,6 +1060,7 @@ const statusBadgeInfo = computed(() => {
             :direct-select="inspectPreview"
             :selected-sector-id="editingSectorId"
             :show-x-ray="showXRay"
+            :preview-step="activeTab === 'form' ? 'form' : 'intro'"
             @select-sector="handleDirectWedge"
             @focus-zone="handleDirectZone"
             @spin-complete="handleSpinComplete"

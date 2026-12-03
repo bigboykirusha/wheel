@@ -144,8 +144,20 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await page.keyboard.press('Escape')
     await expect(rulesButton).toBeFocused()
 
-    // 6. Submit validation error check (empty form) + WCAG AA
+    // 6. The wheel screen holds one button; it opens the form step with focus in the phone field,
+    // and «К колесу» returns to the wheel with focus back on that button.
     const spinBtn = page.getByRole('button', { name: /Крутить колесо/i })
+    await expect(phoneInput).toBeHidden()
+    await spinBtn.click()
+    await expect(phoneInput).toBeFocused()
+    await page.getByRole('button', { name: 'К колесу' }).click()
+    await expect(spinBtn).toBeFocused()
+    await expect(phoneInput).toBeHidden()
+    await spinBtn.click()
+    await expect(phoneInput).toBeFocused()
+    await assertNoHorizontalOverflow(page)
+
+    // Submit validation error check (empty form) + WCAG AA
     await spinBtn.click()
     // One submit reports every invalid field; focus lands on the first one.
     await expect(phoneInput).toBeFocused()
@@ -201,6 +213,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     const cleanPage = await cleanContext.newPage()
     await cleanPage.emulateMedia({ reducedMotion: 'reduce' })
     await cleanPage.goto('/c/bellarti-winter', { waitUntil: 'networkidle' })
+    await cleanPage.getByRole('button', { name: /Крутить колесо/i }).click()
     const cleanPhone = cleanPage.locator('input[type="tel"]').first()
     await cleanPhone.fill(rawPhone)
     await expect(cleanPhone).toHaveValue(/\+7/)
