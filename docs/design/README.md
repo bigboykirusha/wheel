@@ -37,7 +37,7 @@ Every public campaign and constructor live preview renders the exact same `<Camp
 
 ## 4. Production-Bound Component Inventory
 
-- **UI Primitives (`app/components/ui/`):** `UiButton` (`primary | secondary | ghost | danger`; `sm | md | lg`), `UiBadge`, `UiInput`, `UiTextarea`, `UiSelect`, `UiCheckbox`, `UiSwitch`, `UiTabs` (`underline | segmented`, edge fade on overflow), `UiMenu` (Reka dropdown), `UiDialog`, `UiPopover`, `UiTooltip`, `UiToast` (+ `useToast`), `UiEmptyState`, `UiSkeleton`, `UiStockGauge`, `QrCodeSvg`.
+- **UI Primitives (`app/components/ui/`):** `UiButton` (`primary | secondary | ghost | danger`; `sm | md | lg`), `UiBadge`, `UiInput`, `UiTextarea`, `UiSelect`, `UiCheckbox`, `UiSwitch`, `UiTabs` (`underline | segmented`, edge fade on overflow), `UiMenu` (Reka dropdown), `UiDialog`, `UiPopover`, `UiToast` (+ `useToast`), `UiEmptyState`, `UiSkeleton`, `UiStockGauge`, `QrCodeSvg`.
 - **Wheel (`app/components/wheel/`):** `WheelSvg`, `WheelStage` (2–12 sectors, non-overlapping `РАЗОБРАН` depleted badge, `Вероятности` overlay, WAAPI `transform` spin physics on outer wrapper), `MiniWheelIcon`.
 - **Campaign & Certificate (`app/components/campaign/`):** `CampaignPage` (all 8 public states, clear separation between campaign countdown and certificate validity, 2 unbundled 156-FZ checkboxes, 38-FZ footer, Reka UI Rules modal, cookie bar), `CertificateCard` (2-panel perforated ticket, zero duplicated nominal/terms, accurate browser-recovery & clinic-redemption copy, collapsible mobile Reception QR, 1-tap Canvas 2D PNG download, all 6 entitlement states), `PreviewStageFrame`.
 - **Admin Chrome (`app/components/admin/`):** `AdminShell` (single-row A2 topbar, 2-role IA: `Администратор` 5-item nav vs `Ресепшн` focused `Погашение` nav).

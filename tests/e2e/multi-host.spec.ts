@@ -87,7 +87,7 @@ test.describe('Isolated production hosts and Tilda', () => {
 
     // Check client navigation from another admin document with its existing CSP.
     await page.goto(adminOrigin + '/admin/settings')
-    await page.getByRole('link', { name: 'Макет интеграции с Tilda' }).click()
+    await page.getByRole('link', { name: 'Проверка интеграции с Tilda' }).click()
     await expect(page).toHaveURL(adminOrigin + '/admin/tilda-playground')
     const accessibility = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

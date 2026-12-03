@@ -25,7 +25,7 @@ definePageMeta({
 })
 
 useSeoMeta({
-  title: 'Макет интеграции с Tilda — Re’Me Clinic',
+  title: 'Проверка интеграции с Tilda — Re’Me Clinic',
 })
 
 const route = useRoute()

@@ -270,7 +270,8 @@ onMounted(async () => {
 
   // 1. Bounded HttpOnly cookie recovery check (never reads query strings — A3)
   try {
-    const rec = await $fetch<{ entitlement: EntitlementViewDTO }>(
+    // 204 (no cookie in this browser) resolves to an empty body.
+    const rec = await $fetch<{ entitlement: EntitlementViewDTO } | null>(
       `/api/public/campaigns/${slug.value}/recovery`,
       { method: 'POST' }
     )
@@ -280,7 +281,7 @@ onMounted(async () => {
       screenState.value = 'result'
     }
   } catch {
-    // 404 (fresh browser) or 410 (revoked/erased -> server already cleared cookie)
+    // 404 (expired) or 410 (revoked/erased -> server already cleared cookie)
   }
 
   // 2. Record wheel_open + widget ready_ms

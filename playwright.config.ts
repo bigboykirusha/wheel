@@ -60,7 +60,7 @@ export default defineConfig({
             ADMIN_APP_ORIGIN: adminOrigin,
             BETTER_AUTH_URL: adminOrigin,
             NUXT_PUBLIC_APP_ORIGIN: publicOrigin,
-            TILDA_ALLOWED_ORIGINS: `${tildaOrigin} ${adminOrigin}`,
+            TILDA_ALLOWED_ORIGINS: tildaOrigin,
           },
         },
       ],

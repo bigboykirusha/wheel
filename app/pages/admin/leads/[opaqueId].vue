@@ -303,13 +303,14 @@ async function handleUnredeem() {
 async function handleTelegramRetry() {
   if (!lead.value || retryingTg.value) return
   retryingTg.value = true
+  const firstSend = lead.value.deliveries.length === 0
   try {
     const out = await $fetch<{ ok?: boolean; queued?: number }>(
       `/api/admin/leads/${lead.value.opaqueId}/telegram-retry`,
       { method: 'POST' }
     )
     toast.success(
-      'Повторная отправка запущена',
+      firstSend ? 'Отправка запущена' : 'Повторная отправка запущена',
       out.queued ? `Поставлено в очередь: ${out.queued}` : undefined
     )
     await refresh()
@@ -613,7 +614,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
                 @click="handleTelegramRetry"
               >
                 <RefreshCw class="h-3.5 w-3.5" />
-                <span>Повторить</span>
+                <span>{{ lead.deliveries.length ? 'Повторить' : 'Отправить' }}</span>
               </UiButton>
             </div>
 

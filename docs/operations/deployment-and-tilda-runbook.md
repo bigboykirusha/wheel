@@ -16,7 +16,7 @@ Single-process production deployment, operations, and Tilda integration guide fo
 - Public host simulation: `http://wheel.localhost:3000` (`/admin/*` blocked `404`)
 - Staff host simulation: `http://admin-wheel.localhost:3000` (`/` enters staff portal)
 - Combined single-origin fallback: `http://localhost:3000`
-- For local popup and inline previews, add the playground origin to `TILDA_ALLOWED_ORIGINS`. For example, use `http://admin-wheel.localhost:3000` for the split-host playground. The default production allowlist contains the clinic Tilda origins.
+- The staff origin (`ADMIN_APP_ORIGIN`) may always frame `/c/<slug>?embed=1`, so the popup and inline previews on `/admin/tilda-playground` work without extra settings. `TILDA_ALLOWED_ORIGINS` lists the other parent pages; the default contains the clinic Tilda origins.
 
 ---
 

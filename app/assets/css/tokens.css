@@ -383,10 +383,8 @@
   --color-badge-brand-ink: var(--badge-brand-ink);
   --color-badge-brand-border: var(--badge-brand-border);
   --color-badge-brand-dot: var(--badge-brand-dot);
-  /* Operational neutrals used by switch tracks, tooltips and overlays. */
+  /* Operational neutrals used by switch tracks and overlays. */
   --color-track: var(--zinc-300);
-  --color-tooltip: var(--zinc-900);
-  --color-on-tooltip: var(--reme-white);
   --color-meter-idle: var(--zinc-400);
   --color-scrim: var(--zinc-900);
   --color-thumb: var(--reme-white);

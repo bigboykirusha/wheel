@@ -77,7 +77,7 @@ All JSON payloads validate through shared **Zod v4** schemas in `shared/schemas/
 - `GET /api/public/campaigns/:slug` — Refresh non-PII `PublicCampaignDTO` (zero weights/stock/codes).
 - `GET /api/public/altcha/challenge` — Issue optional PoW challenge (when enabled).
 - `POST /api/public/campaigns/:slug/spin` — Atomic `BEGIN IMMEDIATE` spin + lead commit; accepts `idempotencyKey` in body, sets `HttpOnly` bounded recovery cookie, returns `winningSectorId`, `landingOffsetRatio`, `entitlement`.
-- `POST /api/public/campaigns/:slug/recovery` — Reads `HttpOnly` recovery cookie (never query string!), returns `200 EntitlementViewDTO`, `404` (absent/expired), or `410` (`VOIDED`/erased + clears cookie).
+- `POST /api/public/campaigns/:slug/recovery` — Reads `HttpOnly` recovery cookie (never query string!), returns `200 EntitlementViewDTO`, `204` (no cookie in this browser), `404` (expired), or `410` (`VOIDED`/erased or unknown token + clears cookie).
 - `POST /api/public/campaigns/:slug/events` — Records `wheel_open`, `wheel_spin`, or `sqns_booking_click` (`wheel_lead_submit` is recorded server-side on spin commit, `A16`). Returns `204`.
 
 ### 4.2 Auth Endpoints (`/api/auth/*` — Better Auth)

@@ -45,7 +45,7 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 - The constructor preview has one «Вид» menu (screen as radio items, «Выбирать области кликом» and «Шансы %» as checkbox items). An active mode shows as a chip next to the menu, and the chip turns it off.
 - `UiMenu` stays modal on purpose: a tap outside an open menu only closes it and never reaches the control underneath. In the constructor that control can be «Опубликовать», which publishes a draft without a confirm. The cost is a known axe finding (`aria-hidden-focus`) while a Reka menu is open.
 - Focus returns to the opener after every dialog and menu. A dialog opened from a menu item returns focus to the menu button. `UiDialog` accepts `returnFocus` for cases where the result replaces the opener.
-- Dialogs, menus, tooltips and toasts portal to `<body>`. `app.vue` sets `data-surface="admin"` on the body for staff routes so these overlays use workspace tokens.
+- Dialogs, menus and toasts portal to `<body>`. `app.vue` sets `data-surface="admin"` on the body for staff routes so these overlays use workspace tokens.
 
 ## Colour
 

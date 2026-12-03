@@ -14,7 +14,8 @@ import { buildRecoveryCookieName } from '../../../../utils/spin-engine'
  * Reads STRICTLY from the HttpOnly path-scoped cookie (never query strings!).
  * Returns:
  * - 200 EntitlementViewDTO when active/redeemed/expired
- * - 404 when cookie missing, unknown, or past recovery TTL
+ * - 204 when this browser holds no recovery cookie (every first visit: not an error)
+ * - 404 when the cookie is past its recovery TTL
  * - 410 Gone (+ clears cookie) immediately when VOIDED or 152-FZ erased
  */
 export default defineEventHandler((event) => {
@@ -32,11 +33,8 @@ export default defineEventHandler((event) => {
   const cookieName = buildRecoveryCookieName(slug)
   const recoverySecret = getCookie(event, cookieName)
   if (!recoverySecret || recoverySecret.length < 16) {
-    throwApiError(event, {
-      statusCode: 404,
-      code: 'NO_RECOVERY_SESSION',
-      message: 'Сохранённый сертификат в этом браузере не найден.',
-    })
+    setResponseStatus(event, 204)
+    return null
   }
 
   const sqlite = getSqlite()
@@ -78,8 +76,7 @@ export default defineEventHandler((event) => {
     | undefined
 
   if (!row) {
-    // Token either never existed or was nulled by VOID / 152-FZ erasure -> return 410 if cookie was present?
-    // Per A3: missing/unknown returns 404; revoked/VOIDED returns 410 + clears cookie.
+    // A present but unknown token was nulled by VOID / 152-FZ erasure (A3): 410 + clear cookie.
     clearCookie()
     throwApiError(event, {
       statusCode: 410,
