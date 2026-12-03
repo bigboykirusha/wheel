@@ -311,15 +311,15 @@ async function confirmRedeem() {
 }
 
 /**
- * The card leads with the nominal; the title follows. «Сертификат 3 000 ₽ на …» drops its first
- * words up to the nominal; any other title («45 минут авторского массажа …») is kept whole.
+ * The card leads with the nominal; the title follows. «Сертификат 3 000 ₽ на …» drops the words up
+ * to the nominal; any other title («Скидка 10% …», «45 минут авторского массажа …») is kept whole.
  */
 function prizeRest(nominal: string, title: string) {
   if (!title) return ''
   const at = title.indexOf(nominal)
   const before = title.slice(0, Math.max(0, at)).trim()
   const after = title.slice(at + nominal.length)
-  if (at < 0 || before.split(/\s+/).length > 1 || (after && !/^\s/.test(after))) return title
+  if (at < 0 || !/^(сертификат)?$/i.test(before) || (after && !/^\s/.test(after))) return title
   return after.trim()
 }
 

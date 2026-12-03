@@ -374,7 +374,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await adminPage.setViewportSize({ width: 1440, height: 900 })
     await adminPage.getByRole('button', { name: 'Десктоп' }).click()
     // Rare preview modes live in the «Вид» menu; an active one shows as a chip that turns it off.
-    const viewMenu = adminPage.getByRole('button', { name: 'Вид предпросмотра' })
+    const viewMenu = adminPage.getByRole('button', { name: 'Вид', exact: true })
     await viewMenu.click()
     await adminPage.getByRole('menuitemcheckbox', { name: /Выбирать области кликом/ }).click()
     await expect(viewMenu).toBeFocused()
@@ -385,7 +385,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     const backToSectors = adminPage.getByRole('button', { name: 'Все сектора' })
     await expect(backToSectors).toBeVisible()
     await backToSectors.click()
-    await adminPage.getByRole('button', { name: 'Выключить выбор областей' }).click()
+    await adminPage.getByRole('button', { name: /^Выбор областей, выключить/ }).click()
     await adminPage.getByRole('button', { name: /Тестовый спин/i }).click()
     await expect(adminPage.locator('text=TEST-0000').first()).toBeVisible({ timeout: 10_000 })
     await capture(adminPage, 'constructor-test')

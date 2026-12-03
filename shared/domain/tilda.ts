@@ -177,7 +177,8 @@ export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: st
     // A step of the wheel page is out of view and the frame could not scroll this page itself.
     if (e.data.type === 'reme-wheel:reveal' && Number.isFinite(e.data.top) && e.data.top >= 0) {
       var y = frame.getBoundingClientRect().top + Math.min(e.data.top, frame.offsetHeight);
-      window.scrollBy({ top: y - 72, behavior: 'smooth' });
+      var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollBy({ top: y - 72, behavior: calm ? 'auto' : 'smooth' });
     }
   });
   frame.src = u.toString();

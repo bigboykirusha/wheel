@@ -126,7 +126,8 @@ function handleWindowMessage(e: MessageEvent) {
   ) {
     const frame = inlineFrame.value
     const y = frame.getBoundingClientRect().top + Math.min(e.data.top, frame.offsetHeight)
-    window.scrollBy({ top: y - 72, behavior: 'smooth' })
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollBy({ top: y - 72, behavior: calm ? 'auto' : 'smooth' })
   }
   if (e.source === popupFrame.value?.contentWindow && e.data.type === 'reme-wheel:close') {
     popupOpen.value = false

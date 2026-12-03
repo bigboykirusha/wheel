@@ -191,12 +191,28 @@ const filterTabs = computed(() =>
 /** A short list needs no search; it appears once the list is long or a query is typed. */
 const showSearch = computed(() => nonArchived.value.length > 5 || searchQuery.value !== '')
 
-/** The finite prize closest to running out, only when it is at or under its alert threshold. */
+/** Of the prizes at or under their own alert threshold, the one with the fewest left. */
 function lowStock(cmp: AdminCampaignItem) {
   if (cmp.status !== 'ACTIVE' && cmp.status !== 'PAUSED') return null
-  const worst = worstFiniteStock(cmp)
-  return worst && worst.remaining <= worst.threshold ? worst : null
+  return (
+    cmp.live.sectors
+      .filter((s) => s.status !== 'ARCHIVED' && s.stockCap !== null)
+      .map((s) => ({
+        label: s.shortLabel,
+        remaining: Math.max(0, (s.stockCap ?? 0) - (s.issuedCount ?? 0)),
+        cap: s.stockCap ?? 0,
+        threshold: s.lowStockThreshold,
+      }))
+      .filter((s) => s.remaining <= s.threshold)
+      .sort((a, b) => a.remaining - b.remaining)[0] ?? null
+  )
 }
+
+/** Low-stock prizes whose campaign row the current filter or search hides. */
+const hiddenLowStock = computed(() => {
+  const shown = new Set(filteredCampaigns.value.map((c) => c.id))
+  return (recentFeed.value?.lowStock ?? []).filter((l) => !shown.has(l.campaignId))
+})
 
 function statusMeta(status: CampaignStatus) {
   switch (status) {
@@ -209,22 +225,6 @@ function statusMeta(status: CampaignStatus) {
     default:
       return { label: 'Завершена', tone: 'neutral' as const }
   }
-}
-
-function worstFiniteStock(cmp: AdminCampaignItem) {
-  const finite = cmp.live.sectors
-    .filter((s) => s.status !== 'ARCHIVED' && s.stockCap !== null)
-    .map((s) => ({
-      label: s.shortLabel,
-      remaining: Math.max(0, (s.stockCap ?? 0) - (s.issuedCount ?? 0)),
-      cap: s.stockCap ?? 0,
-      threshold: s.lowStockThreshold,
-      pct: Math.round(
-        (Math.max(0, (s.stockCap ?? 0) - (s.issuedCount ?? 0)) / Math.max(1, s.stockCap ?? 1)) * 100
-      ),
-    }))
-    .sort((a, b) => a.pct - b.pct)
-  return finite[0] ?? null
 }
 
 function toMiniSectors(cmp: AdminCampaignItem) {
@@ -396,11 +396,20 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
       </UiButton>
     </template>
 
-    <!-- Operational attention: a prize running out is shown on its own row. -->
+    <!-- Operational attention. A prize running out shows on its row; here only when the row is hidden. -->
     <div
-      v-if="totalFailedTg"
+      v-if="totalFailedTg || hiddenLowStock.length"
       class="mb-4 flex flex-wrap items-center gap-x-5 rounded-control border border-status-warning-border bg-status-warning-bg px-3.5 text-body text-status-warning"
     >
+      <NuxtLink
+        v-if="hiddenLowStock.length"
+        :to="'/admin/campaigns/' + hiddenLowStock[0]!.campaignId + '/edit'"
+        class="inline-flex min-h-11 items-center gap-2 font-medium underline underline-offset-4"
+      >
+        <AlertTriangle class="size-4 shrink-0" aria-hidden="true" /> Заканчиваются призы:
+        {{ hiddenLowStock[0]!.campaignName }}
+        <template v-if="hiddenLowStock.length > 1"> и ещё {{ hiddenLowStock.length - 1 }}</template>
+      </NuxtLink>
       <NuxtLink
         v-if="totalFailedTg"
         to="/admin/leads?tg=failed"

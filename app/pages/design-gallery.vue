@@ -11,6 +11,7 @@ import {
   MoreHorizontal,
   Pause,
   SearchX,
+  SlidersHorizontal,
   Settings2,
   Square,
 } from '@lucide/vue'
@@ -86,6 +87,18 @@ const staffMenu: MenuItem[] = [
     icon: KeyRound,
   },
   { id: 'signout', label: 'Выйти', icon: LogOut, separatorBefore: true },
+]
+
+const viewMenu: MenuItem[] = [
+  { id: 'wheel', label: 'Колесо', checked: true, radio: true, heading: 'Экран пациента' },
+  { id: 'result', label: 'Сертификат', checked: false, radio: true },
+  {
+    id: 'xray',
+    label: 'Шансы на колесе',
+    description: 'Вероятность выпадения каждого приза',
+    checked: false,
+    separatorBefore: true,
+  },
 ]
 
 function onRowMenu(id: string) {
@@ -359,6 +372,7 @@ const campaign = computed<CampaignViewModel>(() => {
                 icon-only
                 @select="onRowMenu"
               />
+              <UiMenu :items="viewMenu" label="Вид" :icon="SlidersHorizontal" @select="() => {}" />
               <UiMenu :items="staffMenu" label="Анна Петрова" variant="ghost" @select="() => {}">
                 <template #header>
                   <span class="block text-body font-semibold text-ink">Анна Петрова</span>

@@ -32,6 +32,8 @@ export interface MenuItem {
   heading?: string
   /** A choice or a switch: the menu marks it and announces its state. */
   checked?: boolean
+  /** With `checked`: one of a group of exclusive choices (announced as a radio item). */
+  radio?: boolean
 }
 
 withDefaults(
@@ -107,6 +109,7 @@ const itemClass =
           <DropdownMenuCheckboxItem
             v-if="item.checked !== undefined"
             :model-value="item.checked"
+            :role="item.radio ? 'menuitemradio' : 'menuitemcheckbox'"
             :disabled="item.disabled"
             :class="[itemClass, 'text-ink data-[highlighted]:bg-surface-elevated']"
             @select="emit('select', item.id)"

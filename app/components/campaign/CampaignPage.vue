@@ -212,9 +212,10 @@ const introCta = ref<HTMLButtonElement | null>(null)
 /** Step changes fade in; the first paint does not, so the headline is never held back. */
 const stepped = ref(false)
 
+// The constructor drives the step from its tab; a test spin or «Сбросить» returns to it.
 watch(
-  () => props.previewStep,
-  (next) => {
+  [() => props.previewStep, () => props.screenState],
+  ([next]) => {
     if (next && !localSpinning.value) step.value = next
   },
   { immediate: true }
@@ -261,6 +262,8 @@ function openForm() {
 }
 
 function backToWheel() {
+  // While a submit runs the form stays: its answer (an error) must land where it is seen.
+  if (localSubmitting.value) return
   stepped.value = true
   step.value = 'intro'
   void nextTick(() => revealStep(introCta.value, wheelRegion.value))
@@ -421,6 +424,11 @@ function runPreviewTestSpin(forcedIndex?: number) {
   localSpinning.value = true
   showCelebration.value = false
   announcement.value = 'Тестовая прокрутка колеса…'
+  // The submit button that started it is now hidden: keep focus on the locked start button.
+  void nextTick(() => {
+    if (document.activeElement === document.body || !document.activeElement)
+      introCta.value?.focus({ preventScroll: true })
+  })
 
   wheelStageRef.value?.spinTo(
     winIdx,
@@ -488,6 +496,7 @@ async function handleFormSubmit() {
         return
       }
       formError.value = res.message
+      step.value = 'form'
       return
     }
 
@@ -541,6 +550,7 @@ async function handleFormSubmit() {
     )
   } catch {
     localSubmitting.value = false
+    step.value = 'form'
     formError.value =
       'Не удалось связаться с сервером. Нажмите кнопку ещё раз — повторная отправка безопасна и не создаст дубль.'
   }
@@ -907,7 +917,12 @@ defineExpose({
         </div>
 
         <section class="campaign-registration" aria-labelledby="campaign-form-title">
-          <button type="button" class="campaign-back" @click="backToWheel">
+          <button
+            type="button"
+            class="campaign-back"
+            :aria-disabled="localSubmitting || undefined"
+            @click="backToWheel"
+          >
             <ArrowLeft class="h-4 w-4" aria-hidden="true" />
             <span>К колесу</span>
           </button>

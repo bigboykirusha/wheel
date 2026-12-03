@@ -555,10 +555,17 @@ function handleSpinComplete(payload: { sectorId: string; code: string; isTest: b
   screenState.value = 'result'
 }
 
+const testSpinButton = ref<InstanceType<typeof UiButton> | null>(null)
+
 function handleResetResult() {
   isTestMode.value = false
   testSpinWonId.value = null
   screenState.value = 'wheel'
+  // «Сбросить тест» disappears with the result: hand focus to the button that starts a new one.
+  void nextTick(() => {
+    if (document.activeElement === document.body)
+      (testSpinButton.value?.$el as HTMLElement | undefined)?.focus()
+  })
 }
 
 async function handleSaveDraft() {
@@ -757,6 +764,7 @@ const previewViewItems = computed<MenuItem[]>(() => [
     id: `screen:${o.id}`,
     label: o.label,
     checked: screenState.value === o.id,
+    radio: true,
     heading: i === 0 ? 'Экран пациента' : undefined,
   })),
   {
@@ -1028,7 +1036,7 @@ const statusBadgeInfo = computed(() => {
               >
                 <RotateCcw class="size-4" aria-hidden="true" />
               </button>
-              <UiButton variant="secondary" size="sm" @click="runTestSpin">
+              <UiButton ref="testSpinButton" variant="secondary" size="sm" @click="runTestSpin">
                 <Play class="size-4" aria-hidden="true" />
                 <span>Тестовый спин</span>
               </UiButton>
@@ -1041,7 +1049,7 @@ const statusBadgeInfo = computed(() => {
               v-if="inspectPreview"
               type="button"
               :class="previewChip"
-              aria-label="Выключить выбор областей"
+              aria-label="Выбор областей, выключить"
               @click="inspectPreview = false"
             >
               <Crosshair class="size-4" aria-hidden="true" />
@@ -1052,7 +1060,7 @@ const statusBadgeInfo = computed(() => {
               v-if="showXRay"
               type="button"
               :class="previewChip"
-              aria-label="Скрыть шансы на колесе"
+              aria-label="Шансы %, скрыть на колесе"
               @click="showXRay = false"
             >
               <Eye class="size-4" aria-hidden="true" />
@@ -1061,7 +1069,6 @@ const statusBadgeInfo = computed(() => {
             </button>
             <UiMenu
               :label="screenState === 'wheel' ? 'Вид' : `Вид: ${screenLabel}`"
-              aria-label="Вид предпросмотра"
               :icon="SlidersHorizontal"
               :items="previewViewItems"
               @select="onPreviewView"
