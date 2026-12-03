@@ -1,6 +1,19 @@
 <script setup lang="ts">
-import { BarChart3, LayoutGrid, LogOut, Menu, Settings, TicketCheck, Users, X } from '@lucide/vue'
+import {
+  BarChart3,
+  ChevronDown,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Settings,
+  ShieldCheck,
+  TicketCheck,
+  Users,
+  X,
+} from '@lucide/vue'
+import StaffMfaSettings from '~/components/admin/StaffMfaSettings.vue'
 import RemeMark from '~/components/brand/RemeMark.vue'
+import UiMenu, { type MenuItem } from '~/components/ui/UiMenu.vue'
 import { useStaffAuth } from '~/composables/useStaffAuth'
 
 const props = withDefaults(
@@ -72,6 +85,30 @@ async function handleSignOut() {
   }
 }
 
+// Account actions live in the staff menu, not on work screens: 2FA is optional (docs/engineering/04).
+const mfa = ref<InstanceType<typeof StaffMfaSettings> | null>(null)
+const mfaStatus = computed(() => (user.value?.twoFactorEnabled ? 'Включена' : 'Не включена'))
+const staffMenu = computed<MenuItem[]>(() => [
+  {
+    id: 'mfa',
+    label: 'Двухфакторная защита',
+    description: mfaStatus.value,
+    icon: ShieldCheck,
+  },
+  {
+    id: 'signout',
+    label: 'Выйти',
+    icon: LogOut,
+    separatorBefore: true,
+    disabled: signingOut.value,
+  },
+])
+
+function onStaffMenu(id: string) {
+  if (id === 'mfa') mfa.value?.open()
+  if (id === 'signout') void handleSignOut()
+}
+
 watch(
   () => route.fullPath,
   () => {
@@ -85,8 +122,8 @@ watch(
     <!-- Unified Single-Row Clinic Portal Topbar -->
     <header class="no-print sticky top-0 z-30 border-b border-border bg-surface">
       <div
-        class="mx-auto flex h-15 items-center justify-between gap-4 px-4 sm:px-6"
-        :class="fullWidth ? 'max-w-none' : 'max-w-[1200px]'"
+        class="mx-auto flex h-15 items-center justify-between gap-4 px-4 md:px-6"
+        :class="fullWidth ? 'max-w-none' : 'max-w-frame'"
       >
         <div class="flex min-w-0 items-center gap-6">
           <NuxtLink
@@ -103,7 +140,7 @@ watch(
               :key="item.key"
               :to="item.to"
               :aria-current="activeSection === item.key ? 'page' : undefined"
-              class="relative inline-flex h-full shrink-0 items-center gap-1.5 text-[13px] font-medium transition-colors"
+              class="relative inline-flex h-full shrink-0 items-center gap-1.5 text-label font-medium transition-colors duration-[var(--duration-fast)]"
               :class="
                 activeSection === item.key
                   ? 'text-ink'
@@ -120,32 +157,37 @@ watch(
           </nav>
         </div>
 
-        <!-- Staff Identity + Sign Out -->
-        <div aria-label="Кабинет Re’Me Clinic" class="flex min-h-11 shrink-0 items-center gap-2.5">
-          <div class="hidden items-center gap-2 sm:flex">
-            <span
-              class="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-accent-ink"
-            >
-              {{ currentUser.initials }}
-            </span>
-            <div class="hidden text-left xl:block">
-              <p class="text-xs leading-tight font-medium text-ink">{{ currentUser.name }}</p>
-              <p class="text-[10.5px] leading-tight text-ink-secondary">
-                {{ currentUser.roleLabel }}
-              </p>
-            </div>
+        <!-- Staff menu: identity, optional 2FA, sign out -->
+        <div class="flex min-h-11 shrink-0 items-center gap-2.5">
+          <div class="hidden md:block">
+            <UiMenu :items="staffMenu" label="Меню сотрудника" @select="onStaffMenu">
+              <template #trigger>
+                <button
+                  type="button"
+                  class="inline-flex min-h-11 items-center gap-2 rounded-control py-1 pr-2 pl-1 text-left transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
+                >
+                  <span
+                    aria-hidden="true"
+                    class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-caption font-semibold text-accent-ink"
+                  >
+                    {{ currentUser.initials }}
+                  </span>
+                  <span class="sr-only">Меню сотрудника</span>
+                  <!-- One line keeps the trigger on the 36px scale; the role is in the menu header. -->
+                  <span class="hidden max-w-40 truncate text-label font-medium text-ink xl:block">
+                    {{ currentUser.name }}
+                  </span>
+                  <ChevronDown aria-hidden="true" class="size-4 shrink-0 text-ink-secondary" />
+                </button>
+              </template>
+              <template #header>
+                <span class="block text-body font-semibold text-ink">{{ currentUser.name }}</span>
+                <span class="block text-caption text-ink-secondary">
+                  {{ currentUser.roleLabel }}
+                </span>
+              </template>
+            </UiMenu>
           </div>
-
-          <button
-            type="button"
-            :disabled="signingOut"
-            aria-label="Выйти из кабинета"
-            title="Выйти из кабинета"
-            class="hidden size-11 items-center justify-center rounded-control text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-ink disabled:opacity-50 md:inline-flex"
-            @click="handleSignOut"
-          >
-            <LogOut class="h-3.5 w-3.5" />
-          </button>
 
           <button
             ref="mobileMenuButton"
@@ -157,8 +199,8 @@ watch(
             @click="mobileMenuOpen = !mobileMenuOpen"
             @keydown.esc="closeMobileMenu"
           >
-            <X v-if="mobileMenuOpen" class="h-4 w-4" />
-            <Menu v-else class="h-4 w-4" />
+            <X v-if="mobileMenuOpen" aria-hidden="true" class="size-4" />
+            <Menu v-else aria-hidden="true" class="size-4" />
           </button>
         </div>
       </div>
@@ -176,72 +218,78 @@ watch(
             :key="item.key"
             :to="item.to"
             :aria-current="activeSection === item.key ? 'page' : undefined"
-            class="flex min-h-11 items-center gap-2.5 rounded-control px-3 text-sm font-medium"
+            class="flex min-h-11 items-center gap-2.5 rounded-control px-3 text-body font-medium"
             :class="
               activeSection === item.key
                 ? 'bg-surface-elevated text-ink'
-                : 'text-ink-secondary hover:bg-canvas'
+                : 'text-ink-secondary [@media(hover:hover)]:hover:bg-canvas'
             "
           >
-            <component :is="item.icon" class="h-4 w-4 text-accent" />
+            <component :is="item.icon" aria-hidden="true" class="size-4 text-accent" />
             <span>{{ item.label }}</span>
           </NuxtLink>
         </nav>
 
-        <div class="mt-3 flex items-center justify-between border-t border-border pt-3">
-          <div class="text-xs">
-            <p class="font-medium text-ink">{{ currentUser.name }}</p>
-            <p class="text-[11px] text-ink-secondary">{{ currentUser.roleLabel }}</p>
+        <div class="mt-3 border-t border-border pt-3">
+          <p class="px-3 text-body font-medium text-ink">{{ currentUser.name }}</p>
+          <p class="px-3 text-caption text-ink-secondary">{{ currentUser.roleLabel }}</p>
+          <div class="mt-2 space-y-1">
+            <button
+              type="button"
+              class="flex min-h-11 w-full items-center gap-2.5 rounded-control px-3 text-left text-body font-medium text-ink-secondary [@media(hover:hover)]:hover:bg-canvas"
+              @click="mfa?.open()"
+            >
+              <ShieldCheck aria-hidden="true" class="size-4 text-accent" />
+              <span class="min-w-0 flex-1">Двухфакторная защита</span>
+              <span class="text-caption text-ink-muted">{{ mfaStatus }}</span>
+            </button>
+            <button
+              type="button"
+              :disabled="signingOut"
+              class="flex min-h-11 w-full items-center gap-2.5 rounded-control px-3 text-left text-body font-medium text-ink-secondary disabled:opacity-50 [@media(hover:hover)]:hover:bg-canvas"
+              @click="handleSignOut"
+            >
+              <LogOut aria-hidden="true" class="size-4 text-accent" />
+              <span>Выйти</span>
+            </button>
           </div>
-          <button
-            type="button"
-            :disabled="signingOut"
-            class="inline-flex min-h-10 items-center gap-1.5 rounded-control border border-border px-3 text-xs font-medium text-ink-secondary hover:text-ink"
-            @click="handleSignOut"
-          >
-            <LogOut class="h-3.5 w-3.5" />
-            <span>Выйти</span>
-          </button>
         </div>
       </div>
     </header>
 
-    <!-- Main Workspace Region -->
+    <StaffMfaSettings ref="mfa" :show-trigger="false" />
+
+    <!-- One frame: the page title shares the logo's left edge; work pages cap the column. -->
     <main
-      class="mx-auto w-full flex-1 px-4 py-6 sm:px-6 sm:py-8"
-      :class="fullWidth ? 'max-w-none' : narrow ? 'max-w-[920px]' : 'max-w-[1200px]'"
+      class="mx-auto w-full flex-1 px-4 py-6 md:px-6 md:py-8"
+      :class="fullWidth ? 'max-w-none' : 'max-w-frame'"
     >
       <div
         v-if="isReceptionBlocked"
-        class="mx-auto max-w-md rounded-card border border-border bg-surface p-6 text-center"
+        class="max-w-md rounded-card border border-border bg-surface p-6"
       >
-        <h1 class="text-base font-semibold text-ink">Раздел доступен только администратору</h1>
-        <p class="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+        <h1 class="text-section font-semibold text-ink">Раздел доступен только администратору</h1>
+        <p class="mt-1.5 text-body text-ink-secondary">
           Для роли «Ресепшн» открыт рабочий экран проверки и погашения подарков.
         </p>
-        <div class="mt-4 flex justify-center">
-          <NuxtLink
-            to="/admin/redeem"
-            class="inline-flex h-9 items-center rounded-control bg-accent px-4 text-xs font-medium text-accent-ink hover:bg-accent-hover"
-          >
-            Перейти к погашению
-          </NuxtLink>
-        </div>
+        <NuxtLink
+          to="/admin/redeem"
+          class="mt-4 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-body font-medium text-accent-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-accent-hover"
+        >
+          Перейти к погашению
+        </NuxtLink>
       </div>
 
-      <template v-else>
+      <div v-else :class="narrow ? 'max-w-work' : undefined">
         <div
           v-if="pageTitle || $slots.actions"
           class="mb-6 flex flex-wrap items-end justify-between gap-3"
         >
           <div v-if="pageTitle" class="min-w-0">
-            <h1 class="text-2xl leading-tight font-semibold tracking-tight text-ink sm:text-3xl">
+            <h1 class="text-title font-semibold tracking-tight text-ink md:text-title-lg">
               {{ pageTitle }}
             </h1>
-            <p
-              v-if="pageSubtitle"
-              class="mt-1 text-xs leading-relaxed text-ink-secondary sm:text-sm"
-            >
+            <p v-if="pageSubtitle" class="mt-1 text-body text-ink-secondary">
               {{ pageSubtitle }}
             </p>
           </div>
@@ -251,7 +299,7 @@ watch(
         </div>
 
         <slot />
-      </template>
+      </div>
     </main>
   </div>
 </template>

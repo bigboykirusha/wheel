@@ -273,7 +273,7 @@ async function copyValue(key: string, text: string, label: string) {
         </p>
 
         <pre
-          class="font-mono max-h-48 overflow-auto rounded-control border border-border bg-canvas p-3 text-[11px] leading-relaxed text-ink"
+          class="font-mono max-h-48 overflow-auto rounded-control border border-border bg-canvas p-3 text-caption text-ink"
           >{{ activeSnippet }}</pre>
 
         <div class="flex flex-wrap items-center justify-between gap-2">

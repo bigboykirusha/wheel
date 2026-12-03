@@ -6,7 +6,6 @@ import {
   ExternalLink,
   KeyRound,
   Plus,
-  Search,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -624,7 +623,7 @@ async function confirmDsarErase() {
           <pre
             class="mt-3 whitespace-pre-wrap rounded-control border border-border bg-canvas p-4 font-sans text-xs leading-relaxed text-ink"
             >{{ telegramPreviewText }}</pre>
-          <p class="mt-3 text-[11.5px] leading-relaxed text-ink-secondary">
+          <p class="mt-3 text-caption text-ink-secondary">
             По ссылке из сообщения сотрудник сразу попадает в карточку заявки, где видны телефон для
             звонка и кнопки работы с сертификатом.
           </p>
@@ -659,7 +658,7 @@ async function confirmDsarErase() {
                 <th class="py-2.5 pr-5 pl-3 text-right font-medium">Действия</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-surface-subtle text-[13px]">
+            <tbody class="divide-y divide-surface-subtle text-label">
               <tr v-for="m in staffList" :key="m.id">
                 <td class="py-3 pr-3 pl-5">
                   <p class="font-medium text-ink">{{ m.name }}</p>
@@ -766,18 +765,13 @@ async function confirmDsarErase() {
           size="sm"
           aria-label="Категория событий"
         />
-        <div class="relative sm:w-64">
-          <Search
-            class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            v-model="auditSearch"
-            type="search"
-            aria-label="Поиск по журналу действий"
-            placeholder="Сотрудник, причина…"
-            class="h-10 w-full rounded-control border border-border-strong bg-surface pr-3 pl-8 text-base text-ink placeholder:text-ink-muted focus:border-focus focus:ring-2 focus:ring-focus/15 focus:outline-none md:h-9 md:text-[13px]"
-          />
-        </div>
+        <UiInput
+          v-model="auditSearch"
+          type="search"
+          aria-label="Поиск по журналу действий"
+          placeholder="Сотрудник, причина…"
+          class="sm:w-64"
+        />
       </div>
 
       <div class="overflow-hidden rounded-card border border-border bg-surface">

@@ -135,7 +135,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
           <div class="w-full sm:w-64">
             <UiSelect v-model="campaignId" label="Акция" :options="campaignOptions" />
           </div>
-          <div>
+          <div class="max-w-full min-w-0">
             <p class="mb-1.5 text-xs font-medium text-ink-secondary">Период</p>
             <UiTabs
               v-model="period"
@@ -335,7 +335,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
             </thead>
             <tbody
               role="rowgroup"
-              class="block divide-y divide-surface-subtle text-[13px] tabular-nums sm:table-row-group"
+              class="block divide-y divide-surface-subtle text-label tabular-nums sm:table-row-group"
             >
               <tr
                 v-for="p in analytics.prizeDistribution"

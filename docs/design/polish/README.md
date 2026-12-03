@@ -30,12 +30,16 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 - Controls are 44px. The `dense:` variant (`(min-width: 64rem) and (hover: hover) and (pointer: fine)`) lowers `sm` and `md` controls to 36px. A tablet or touch laptop keeps 44px.
 - `lg` buttons, irreversible confirmations and the main action of a work screen stay 44px everywhere.
 - Inputs, selects and textareas use 16px text at every width.
-- A switch keeps its 22px track; its hit area extends to 44px.
+- A switch keeps its 22px track; its hit area extends to 44px. A switch without a visible label (a table row) takes `ariaLabel`.
+- Toggle groups (preview width, prize type, stock limit, code mode) follow the segmented `UiTabs` scale: 44px on touch, 32px items in a 36px track with a mouse, `aria-pressed` on each button.
+- In a dense list a whole row can be one target (the constructor's prize rows). Only an inline field, such as the weight, sits above it.
 
 ## Actions and menus
 
 - One primary (olive) action per screen.
 - Frequent actions stay visible as text buttons next to their object. Rare ones move to an «Ещё» menu (`UiMenu`) with text items. Destructive items confirm in a dialog that names the object.
+- On phones a campaign card's «Ещё» sits in the card's top-right corner as an icon button, so «Настроить» and «Ссылка и Tilda» share one line. Below 1024px the constructor header folds «Ссылка и Tilda» and «Отменить правки» into its own «Ещё».
+- The staff menu (name, two-factor protection, sign-out) replaces page-level 2FA buttons; the drawer offers the same items on phones.
 - Focus returns to the opener after every dialog and menu. A dialog opened from a menu item returns focus to the menu button. `UiDialog` accepts `returnFocus` for cases where the result replaces the opener.
 - Dialogs, menus, tooltips and toasts portal to `<body>`. `app.vue` sets `data-surface="admin"` on the body for staff routes so these overlays use workspace tokens.
 

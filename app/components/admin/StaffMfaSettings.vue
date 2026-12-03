@@ -8,6 +8,7 @@ import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth
 import { useToast } from '~/composables/useToast'
 import { copyTextSafely } from '~/utils/clipboard'
 
+const props = withDefaults(defineProps<{ showTrigger?: boolean }>(), { showTrigger: true })
 const emit = defineEmits<{ changed: [] }>()
 const { user, fetchMe } = useStaffAuth()
 const toast = useToast()
@@ -97,6 +98,11 @@ async function confirmOptionalMfaDisable() {
   }
 }
 
+// The staff menu opens the same flow without rendering the inline buttons.
+defineExpose({
+  open: () => openOptionalMfa(user.value?.twoFactorEnabled ? 'disable' : 'enable'),
+})
+
 async function copyMfaBackupCodes() {
   const ok = await copyTextSafely(mfaBackupCodes.value.join('\n'))
   if (ok) {
@@ -110,18 +116,20 @@ async function copyMfaBackupCodes() {
 </script>
 
 <template>
-  <UiButton
-    v-if="!user?.twoFactorEnabled"
-    variant="secondary"
-    size="sm"
-    @click="openOptionalMfa('enable')"
-  >
-    <ShieldCheck class="h-3.5 w-3.5" />
-    <span>Подключить 2FA</span>
-  </UiButton>
-  <UiButton v-else variant="secondary" size="sm" @click="openOptionalMfa('disable')">
-    Отключить 2FA
-  </UiButton>
+  <template v-if="props.showTrigger">
+    <UiButton
+      v-if="!user?.twoFactorEnabled"
+      variant="secondary"
+      size="sm"
+      @click="openOptionalMfa('enable')"
+    >
+      <ShieldCheck aria-hidden="true" class="size-4" />
+      <span>Подключить 2FA</span>
+    </UiButton>
+    <UiButton v-else variant="secondary" size="sm" @click="openOptionalMfa('disable')">
+      Отключить 2FA
+    </UiButton>
+  </template>
   <!-- Optional Self-Service 2FA Dialog -->
   <UiDialog
     v-model:open="mfaDialogOpen"
@@ -132,7 +140,7 @@ async function copyMfaBackupCodes() {
   >
     <template v-if="mfaMode === 'enable'">
       <form v-if="!mfaTotpUri" class="space-y-3" @submit.prevent="startOptionalMfaSetup">
-        <p class="text-xs leading-relaxed text-ink-secondary">
+        <p class="text-body text-ink-secondary">
           Подтвердите ваш текущий пароль, чтобы сгенерировать QR-код для приложения Яндекс Ключ или
           Google Authenticator.
         </p>
@@ -144,7 +152,7 @@ async function copyMfaBackupCodes() {
           size="md"
           required
         />
-        <UiButton type="submit" variant="primary" size="sm" block :loading="mfaBusy">
+        <UiButton type="submit" variant="primary" size="lg" block :loading="mfaBusy">
           Показать QR-код
         </UiButton>
       </form>
@@ -154,7 +162,7 @@ async function copyMfaBackupCodes() {
           <div class="h-40 w-40 rounded-control border border-border bg-surface p-2">
             <QrCodeSvg :seed="mfaTotpUri" fg-color="#18181B" />
           </div>
-          <p class="mt-2 text-center text-[11px] text-ink-secondary">
+          <p class="mt-2 text-center text-caption text-ink-secondary">
             Отсканируйте код в приложении-аутентификаторе
           </p>
         </div>
@@ -164,18 +172,18 @@ async function copyMfaBackupCodes() {
           class="rounded-control border border-border bg-canvas p-3"
         >
           <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-ink">Резервные коды</span>
+            <span class="text-label font-semibold text-ink">Резервные коды</span>
             <button
               type="button"
-              class="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+              class="-my-2 -mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-label font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
               @click="copyMfaBackupCodes"
             >
-              <Check v-if="copiedBackup" class="h-3 w-3 text-status-success" />
-              <Copy v-else class="h-3 w-3" />
+              <Check v-if="copiedBackup" aria-hidden="true" class="size-3.5 text-status-success" />
+              <Copy v-else aria-hidden="true" class="size-3.5" />
               <span>{{ copiedBackup ? 'Скопировано' : 'Копировать' }}</span>
             </button>
           </div>
-          <div class="font-mono mt-2 grid grid-cols-2 gap-1.5 text-[11px] text-ink">
+          <div class="mt-2 grid grid-cols-2 gap-1.5 font-mono text-caption text-ink tabular-nums">
             <span
               v-for="bc in mfaBackupCodes"
               :key="bc"
@@ -197,14 +205,14 @@ async function copyMfaBackupCodes() {
           mono
           required
         />
-        <UiButton type="submit" variant="primary" size="sm" block :loading="mfaBusy">
+        <UiButton type="submit" variant="primary" size="lg" block :loading="mfaBusy">
           Подтвердить и включить
         </UiButton>
       </form>
     </template>
 
     <form v-else class="space-y-3" @submit.prevent="confirmOptionalMfaDisable">
-      <p class="text-xs leading-relaxed text-ink-secondary">
+      <p class="text-body text-ink-secondary">
         Введите текущий пароль, чтобы отключить запрос одноразового кода при входе.
       </p>
       <UiInput
@@ -215,7 +223,7 @@ async function copyMfaBackupCodes() {
         size="md"
         required
       />
-      <UiButton type="submit" variant="danger" size="sm" block :loading="mfaBusy">
+      <UiButton type="submit" variant="danger" size="lg" block :loading="mfaBusy">
         Отключить 2FA
       </UiButton>
     </form>

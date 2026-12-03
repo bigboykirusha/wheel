@@ -1,17 +1,10 @@
 <script setup lang="ts">
-import {
-  AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  FileSpreadsheet,
-  Search,
-  X,
-} from '@lucide/vue'
+import { AlertTriangle, ChevronLeft, ChevronRight, Download, FileSpreadsheet } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiEmptyState from '~/components/ui/UiEmptyState.vue'
+import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import type { EntitlementEffectiveStatus, FollowUpStatus } from '~~/shared/constants/domain'
@@ -260,28 +253,13 @@ onBeforeUnmount(() => {
     <!-- Filters Toolbar -->
     <section aria-label="Фильтры заявок" class="border-y border-border py-3">
       <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 md:grid-cols-12">
-        <div class="relative md:col-span-4">
-          <Search
-            aria-hidden="true"
-            class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            v-model="search"
-            type="search"
-            aria-label="Поиск по имени, телефону, коду или подарку"
-            placeholder="Имя, телефон, код или подарок…"
-            class="h-11 w-full rounded-control md:h-9 border border-border-strong bg-surface pr-11 pl-8 text-base text-ink placeholder:text-ink-muted focus:border-focus focus:ring-2 focus:ring-focus/15 focus:outline-none md:text-[13px]"
-          />
-          <button
-            v-if="search"
-            type="button"
-            aria-label="Очистить поиск"
-            class="absolute top-1/2 right-0 inline-flex size-11 md:size-9 -translate-y-1/2 items-center justify-center rounded text-ink-muted hover:text-ink"
-            @click="search = ''"
-          >
-            <X class="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <UiInput
+          v-model="search"
+          type="search"
+          aria-label="Поиск по имени, телефону, коду или подарку"
+          placeholder="Имя, телефон, код или подарок…"
+          class="md:col-span-4"
+        />
 
         <UiButton
           variant="secondary"
@@ -400,7 +378,7 @@ onBeforeUnmount(() => {
                 <th class="py-2.5 pr-5 pl-3 text-right font-medium">Выдан (МСК)</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-surface-subtle text-[13px]">
+            <tbody class="divide-y divide-surface-subtle text-label">
               <tr
                 v-for="lead in leads"
                 :key="lead.opaqueId"
@@ -419,13 +397,13 @@ onBeforeUnmount(() => {
                 </td>
                 <td class="px-3 py-3">
                   <p class="font-medium text-ink">{{ lead.prizeNominal }}</p>
-                  <p class="font-mono text-[11.5px] text-ink-secondary">{{ lead.code }}</p>
+                  <p class="font-mono text-caption text-ink-secondary">{{ lead.code }}</p>
                 </td>
                 <td class="px-3 py-3">
                   <p class="max-w-[200px] truncate text-xs font-medium text-ink">
                     {{ lead.campaignName }}
                   </p>
-                  <p class="text-[11px] text-ink-secondary">
+                  <p class="text-caption text-ink-secondary">
                     Источник: {{ lead.utmSource === 'direct' ? 'прямой переход' : lead.utmSource }}
                   </p>
                 </td>
@@ -433,14 +411,14 @@ onBeforeUnmount(() => {
                   <UiBadge :tone="statusMeta(lead.status).tone" dot size="sm">
                     {{ statusMeta(lead.status).label }}
                   </UiBadge>
-                  <p class="mt-0.5 text-[11px] text-ink-secondary tabular-nums">
+                  <p class="mt-0.5 text-caption text-ink-secondary tabular-nums">
                     до {{ lead.expiresAtMsk.slice(0, 10) }}
                   </p>
                 </td>
                 <td class="px-3 py-3">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span
-                      class="rounded bg-surface-elevated px-1.5 py-0.5 text-[11px] text-ink-secondary"
+                      class="rounded bg-surface-elevated px-1.5 py-0.5 text-caption text-ink-secondary"
                     >
                       {{ followUpLabel(lead.followUpStatus) }}
                     </span>
@@ -485,10 +463,10 @@ onBeforeUnmount(() => {
             <span class="font-medium text-ink">
               {{ lead.prizeNominal }} · <span class="font-mono">{{ lead.code }}</span>
             </span>
-            <span class="text-[11px] text-ink-secondary tabular-nums">{{ lead.issuedAtMsk }}</span>
+            <span class="text-caption text-ink-secondary tabular-nums">{{ lead.issuedAtMsk }}</span>
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-1.5">
-            <span class="rounded bg-surface-elevated px-1.5 py-0.5 text-[11px] text-ink-secondary">
+            <span class="rounded bg-surface-elevated px-1.5 py-0.5 text-caption text-ink-secondary">
               {{ lead.campaignName }}
             </span>
             <UiBadge v-if="lead.telegramStatus === 'FAILED'" tone="danger" size="sm">

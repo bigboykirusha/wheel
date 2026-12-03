@@ -32,6 +32,8 @@ withDefaults(
     items: MenuItem[]
     /** Trigger text; for an icon-only trigger it becomes the accessible name. */
     label: string
+    /** Full accessible name when the visible label is short (must start with the label). */
+    ariaLabel?: string
     icon?: Component
     iconOnly?: boolean
     variant?: 'secondary' | 'ghost'
@@ -39,6 +41,7 @@ withDefaults(
     align?: 'start' | 'end'
   }>(),
   {
+    ariaLabel: undefined,
     icon: undefined,
     iconOnly: false,
     variant: 'secondary',
@@ -63,7 +66,7 @@ const itemClass =
           :variant="variant"
           :size="size"
           :icon-only="iconOnly"
-          :aria-label="iconOnly ? label : undefined"
+          :aria-label="ariaLabel ?? (iconOnly ? label : undefined)"
         >
           <component :is="icon" v-if="icon" aria-hidden="true" class="size-4" />
           <span v-if="!iconOnly">{{ label }}</span>

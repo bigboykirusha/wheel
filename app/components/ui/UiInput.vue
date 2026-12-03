@@ -15,6 +15,7 @@ const props = withDefaults(
     autocomplete?: string
     inputmode?: 'text' | 'tel' | 'email' | 'numeric' | 'url' | 'search'
     enterkeyhint?: 'search' | 'go' | 'done' | 'next' | 'enter' | 'send'
+    spellcheck?: boolean
     disabled?: boolean
     required?: boolean
     readonly?: boolean
@@ -39,6 +40,7 @@ const props = withDefaults(
     autocomplete: undefined,
     inputmode: undefined,
     enterkeyhint: undefined,
+    spellcheck: undefined,
     disabled: false,
     required: false,
     readonly: false,
@@ -121,6 +123,7 @@ defineExpose({ focus: () => input.value?.focus() })
         :autocomplete="autocomplete"
         :inputmode="inputmode"
         :enterkeyhint="enterkeyhint"
+        :spellcheck="spellcheck"
         :disabled="disabled"
         :readonly="readonly"
         :required="required"
@@ -130,7 +133,7 @@ defineExpose({ focus: () => input.value?.focus() })
         :aria-label="label ? undefined : ariaLabel"
         :aria-invalid="error ? 'true' : undefined"
         :aria-describedby="error ? errId : hint ? inputId + '-hint' : undefined"
-        class="min-h-[inherit] min-w-0 flex-1 bg-transparent px-3 text-base text-ink placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
+        class="min-w-0 flex-1 self-stretch bg-transparent px-3 text-base text-ink placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
         :class="[
           mono || type === 'number' || type === 'tel' ? 'tabular-nums' : '',
           mono ? 'font-mono' : '',

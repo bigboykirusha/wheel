@@ -244,25 +244,38 @@ test.describe('Isolated production hosts and Tilda', () => {
     const publishedUrl = publicOrigin + '/c/' + campaign.live.slug
 
     await page.goto(adminOrigin + '/admin/campaigns')
-    const row = page
-      .locator('div.grid')
-      .filter({
-        has: page.getByRole('link', { name: campaignName, exact: true }),
-      })
-      .filter({ has: page.getByRole('button', { name: 'Дублировать акцию' }) })
-    await row.getByRole('button', { name: 'Поставить на паузу' }).click()
-    await expect(row.getByRole('button', { name: 'Возобновить' })).toBeVisible()
+    const row = page.locator('[data-campaign-row]').filter({
+      has: page.getByRole('link', { name: campaignName, exact: true }),
+    })
+    // Rare row actions live in «Ещё»; the menu returns focus to its button.
+    const more = row.getByRole('button', { name: `Ещё действия: ${campaignName}` })
+    const rowAction = async (name: string) => {
+      await more.click()
+      await page.getByRole('menuitem', { name, exact: true }).click()
+    }
+    const expectMenuItem = async (name: string) => {
+      await more.click()
+      await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(more).toBeFocused()
+    }
+    await expect(row.getByRole('link', { name: 'Настроить' })).toBeVisible()
+    await expect(row.getByRole('button', { name: 'Ссылка и Tilda' })).toBeVisible()
+
+    await rowAction('Поставить на паузу')
+    await expectMenuItem('Возобновить')
     const patient = await page.context().newPage()
     await patient.goto(publishedUrl)
     await expect(patient.getByRole('heading', { name: /Обновляем условия акции/ })).toBeVisible()
-    await row.getByRole('button', { name: 'Возобновить' }).click()
-    await expect(row.getByRole('button', { name: 'Поставить на паузу' })).toBeVisible()
+    await rowAction('Возобновить')
+    await expectMenuItem('Поставить на паузу')
 
-    await row.getByRole('button', { name: 'Завершить акцию' }).click()
-    const end = page.getByRole('dialog', { name: 'Завершить акцию?' })
+    await rowAction('Завершить…')
+    const end = page.getByRole('dialog', { name: `Завершить акцию «${campaignName}»?` })
     await end.getByRole('button', { name: 'Отмена' }).click()
-    await expect(row.getByRole('button', { name: 'Поставить на паузу' })).toBeVisible()
-    await row.getByRole('button', { name: 'Завершить акцию' }).click()
+    await expect(more).toBeFocused()
+    await expectMenuItem('Поставить на паузу')
+    await rowAction('Завершить…')
     await end.getByRole('button', { name: 'Завершить акцию' }).click()
     await expect(end).toBeHidden()
     await patient.reload()
@@ -271,14 +284,14 @@ test.describe('Isolated production hosts and Tilda', () => {
     ).toBeVisible()
     await patient.close()
 
-    await row.getByRole('button', { name: 'В архив', exact: true }).click()
+    await rowAction('В архив')
     await expect(row).toHaveCount(0)
     await page.getByRole('tab', { name: /Архив/ }).click()
-    await row.getByRole('button', { name: 'Восстановить из архива' }).click()
+    await rowAction('Восстановить из архива')
     await page.getByRole('tab', { name: /Все/ }).click()
     const [clone] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/clone')),
-      row.getByRole('button', { name: 'Дублировать акцию' }).click(),
+      rowAction('Дублировать'),
     ])
     expect(clone.ok()).toBe(true)
     const { campaign: draft } = (await clone.json()) as {

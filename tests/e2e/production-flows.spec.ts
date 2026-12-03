@@ -264,9 +264,13 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     // Reception lands on /admin/redeem
     await expect(receptionPage).toHaveURL(/\/admin\/redeem/, { timeout: 15_000 })
     await assertZeroAxeViolations(receptionPage)
-    await receptionPage.getByRole('button', { name: 'Подключить 2FA' }).click()
+    // Optional 2FA lives in the staff menu (two presses), not on the work screen.
+    const staffMenu = receptionPage.getByRole('button', { name: /Меню сотрудника/ })
+    await staffMenu.click()
+    await receptionPage.getByRole('menuitem', { name: /Двухфакторная защита/ }).click()
     await expect(receptionPage.getByLabel('Текущий пароль')).toBeVisible()
     await receptionPage.getByRole('button', { name: 'Закрыть диалог' }).click()
+    await expect(staffMenu).toBeFocused()
 
     // Reception blocked from /admin/campaigns (RBAC)
     await receptionPage.goto('/admin/campaigns')
@@ -292,7 +296,11 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(receptionPage.getByRole('dialog')).toBeVisible()
     await receptionPage.getByRole('button', { name: 'Подтвердить погашение' }).click()
 
-    await expect(receptionPage.getByText(/Уже погашен/i)).toBeVisible({ timeout: 10_000 })
+    // The card stays in place, announces its new status and takes focus.
+    await expect(receptionPage.getByRole('status').filter({ hasText: /Погашен/ })).toBeVisible({
+      timeout: 10_000,
+    })
+    await expect(receptionPage.locator('h3[id^="redeem-card-"]').first()).toBeFocused()
     await receptionCtx.close()
 
     // -----------------------------------------------------------------------
@@ -452,7 +460,8 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     expect((await secondSession.request.get('/api/admin/me')).status()).toBe(401)
     await secondSession.close()
 
-    await adminPage.getByRole('button', { name: 'Выйти из кабинета' }).click()
+    await adminPage.getByRole('button', { name: /Меню сотрудника/ }).click()
+    await adminPage.getByRole('menuitem', { name: 'Выйти' }).click()
     await expect(adminPage).toHaveURL(/\/admin\/login/)
     await adminPage.getByLabel('Рабочая почта').fill(loginPayload.email)
     await adminPage.locator('input[type="password"]').fill(loginPayload.password)

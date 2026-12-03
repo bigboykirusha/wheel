@@ -457,9 +457,9 @@ function statusMeta(status: EntitlementEffectiveStatus) {
           </div>
 
           <div class="rounded-control border border-border bg-canvas px-3.5 py-2 text-right">
-            <p class="text-[11px] text-ink-secondary">Код сертификата</p>
+            <p class="text-caption text-ink-secondary">Код сертификата</p>
             <p class="font-mono text-base font-semibold tracking-wider text-ink">{{ lead.code }}</p>
-            <p class="text-[10.5px] text-ink-muted">
+            <p class="text-caption text-ink-muted">
               {{ lead.codeMode === 'STATIC' ? 'Общий статический' : 'Индивидуальный' }}
             </p>
           </div>
@@ -530,7 +530,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               {{ lead.expiresAtMsk }}
               <span
                 v-if="lead.originalExpiresAtMsk !== lead.expiresAtMsk"
-                class="block text-[11px] font-normal text-ink-secondary"
+                class="block text-caption font-normal text-ink-secondary"
               >
                 Исходно: {{ lead.originalExpiresAtMsk }}
               </span>
@@ -623,16 +623,16 @@ function statusMeta(status: EntitlementEffectiveStatus) {
             <div v-else class="mt-3 divide-y divide-surface-subtle text-xs">
               <div v-for="d in lead.deliveries" :key="d.id" class="py-2.5 first:pt-0 last:pb-0">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-mono text-[11px] text-ink">Чат {{ d.chatId }}</span>
+                  <span class="font-mono text-caption text-ink">Чат {{ d.chatId }}</span>
                   <UiBadge :tone="formatTelegramDeliveryStatusRu(d.status).tone" size="sm">
                     {{ formatTelegramDeliveryStatusRu(d.status).label }}
                   </UiBadge>
                 </div>
-                <p class="mt-1 text-[11px] text-ink-secondary tabular-nums">
+                <p class="mt-1 text-caption text-ink-secondary tabular-nums">
                   Обновлено: {{ d.updatedAtMsk }} · попыток: {{ d.attemptCount }} из
                   {{ d.maxAttempts }}
                 </p>
-                <p v-if="d.lastError" class="mt-1 text-[11px] text-status-danger">
+                <p v-if="d.lastError" class="mt-1 text-caption text-status-danger">
                   {{ d.lastError }}
                 </p>
               </div>
@@ -704,7 +704,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               </p>
               <p v-if="a.reason" class="mt-0.5 text-ink-secondary">Причина: {{ a.reason }}</p>
             </div>
-            <span class="text-[11px] text-ink-secondary tabular-nums">{{ a.timestampMsk }}</span>
+            <span class="text-caption text-ink-secondary tabular-nums">{{ a.timestampMsk }}</span>
           </div>
         </div>
       </section>

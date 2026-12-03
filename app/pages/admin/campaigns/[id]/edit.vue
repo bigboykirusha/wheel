@@ -13,6 +13,7 @@ import {
   Download,
   Eye,
   Monitor,
+  MoreHorizontal,
   Play,
   Plus,
   QrCode,
@@ -28,8 +29,10 @@ import PreviewStageFrame, {
 import QrCodeSvg from '~/components/ui/QrCodeSvg.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
+import UiCheckbox from '~/components/ui/UiCheckbox.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
 import UiInput from '~/components/ui/UiInput.vue'
+import UiMenu, { type MenuItem } from '~/components/ui/UiMenu.vue'
 import UiPopover from '~/components/ui/UiPopover.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import UiSwitch from '~/components/ui/UiSwitch.vue'
@@ -550,6 +553,33 @@ async function handleSaveDraft() {
   }
 }
 
+// Below 1024px the bar keeps Save and Publish visible; rare actions fold into «Ещё».
+const headerMenu = computed<MenuItem[]>(() => [
+  { id: 'share', label: 'Ссылка и Tilda', icon: QrCode },
+  ...(serverMeta.value?.hasPendingDraft
+    ? [{ id: 'discard', label: 'Отменить правки', icon: RotateCcw, disabled: saving.value }]
+    : []),
+])
+
+function onHeaderMenu(id: string) {
+  if (id === 'share') shareDialogOpen.value = true
+  if (id === 'discard') void handleDiscardDraft()
+}
+
+// Toggle groups follow the segmented UiTabs scale: 44px on touch, 32px in a 36px track with a mouse.
+const segTrack = 'gap-0.5 rounded-control bg-surface-elevated p-0.5'
+function segItem(active: boolean) {
+  return [
+    'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-sm px-2.5 text-label font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-45 dense:min-h-8',
+    active
+      ? 'bg-surface text-ink shadow-[var(--shadow-control)]'
+      : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink',
+  ]
+}
+// Small square tools beside a field or in the preview bar.
+const toolButton =
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-45 dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink'
+
 async function handleDiscardDraft() {
   if (saving.value) return
   saving.value = true
@@ -690,23 +720,19 @@ const statusBadgeInfo = computed(() => {
     data-surface="admin"
     class="flex min-h-dvh flex-col bg-surface text-ink antialiased lg:h-dvh lg:overflow-hidden"
   >
-    <!-- STICKY WORKBENCH COMMAND BAR -->
+    <!-- Command bar: title row, then one row of actions (two 44px rows on phones). -->
     <header
-      class="flex shrink-0 flex-col gap-2 border-b border-border bg-surface px-4 py-2 lg:flex-row lg:items-center lg:justify-between"
+      class="flex shrink-0 flex-col gap-1 border-b border-border bg-surface px-4 py-2 md:px-6 lg:flex-row lg:items-center lg:justify-between lg:gap-2"
     >
       <div class="flex min-w-0 items-center gap-2">
         <NuxtLink
           to="/admin/campaigns"
-          aria-label="Все акции"
-          class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-ink"
+          class="-ml-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
         >
-          <ArrowLeft class="h-3.5 w-3.5" />
-          <span class="hidden sm:inline">Акции</span>
+          <ArrowLeft aria-hidden="true" class="size-4" />
+          <span class="max-sm:sr-only">Все акции</span>
         </NuxtLink>
-        <h1
-          class="min-w-0 text-base leading-tight font-semibold break-words text-ink lg:truncate"
-          :title="draft.name"
-        >
+        <h1 class="min-w-0 truncate text-body-lg font-semibold text-ink" :title="draft.name">
           {{ draft.name || 'Новая акция' }}
         </h1>
         <UiBadge :tone="statusBadgeInfo.tone" dot size="sm">
@@ -722,9 +748,9 @@ const statusBadgeInfo = computed(() => {
         </UiBadge>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 lg:shrink-0">
-        <UiButton variant="ghost" size="sm" @click="shareDialogOpen = true">
-          <QrCode class="h-3.5 w-3.5 text-accent" />
+      <div class="flex items-center gap-2 lg:shrink-0">
+        <UiButton variant="ghost" size="sm" class="max-lg:hidden" @click="shareDialogOpen = true">
+          <QrCode aria-hidden="true" class="size-4 text-accent" />
           <span>Ссылка и Tilda</span>
         </UiButton>
 
@@ -732,11 +758,27 @@ const statusBadgeInfo = computed(() => {
           v-if="serverMeta?.hasPendingDraft"
           variant="ghost"
           size="sm"
+          class="max-lg:hidden"
           :disabled="saving"
           @click="handleDiscardDraft"
         >
           Отменить правки
         </UiButton>
+
+        <!-- Below 1024px the rare actions fold into «Ещё» so the bar stays one row. -->
+        <div class="lg:hidden">
+          <UiMenu
+            :items="headerMenu"
+            label="Ещё"
+            aria-label="Ещё действия с акцией"
+            :icon="MoreHorizontal"
+            icon-only
+            align="start"
+            @select="onHeaderMenu"
+          />
+        </div>
+
+        <span class="flex-1 lg:hidden" aria-hidden="true" />
 
         <UiButton
           v-if="serverMeta?.status !== 'ENDED'"
@@ -745,16 +787,15 @@ const statusBadgeInfo = computed(() => {
           :loading="saving"
           @click="handleSaveDraft"
         >
-          <Check v-if="!hasUnsavedChanges && !saving" class="h-3.5 w-3.5 text-status-success" />
-          <span>
-            {{
-              serverMeta?.status === 'ACTIVE' || serverMeta?.status === 'PAUSED'
-                ? 'Сохранить черновик'
-                : hasUnsavedChanges
-                  ? 'Сохранить'
-                  : 'Сохранено'
-            }}
+          <Check
+            v-if="!hasUnsavedChanges && !saving"
+            aria-hidden="true"
+            class="size-4 text-status-success"
+          />
+          <span v-if="serverMeta?.status === 'ACTIVE' || serverMeta?.status === 'PAUSED'">
+            Сохранить<span class="max-sm:sr-only"> черновик</span>
           </span>
+          <span v-else>{{ hasUnsavedChanges ? 'Сохранить' : 'Сохранено' }}</span>
         </UiButton>
 
         <UiButton
@@ -773,11 +814,13 @@ const statusBadgeInfo = computed(() => {
         >
           <template #trigger>
             <UiButton variant="primary" size="sm">
-              <span>{{
-                serverMeta?.status === 'ACTIVE' ? 'Опубликовать изменения' : 'Опубликовать'
-              }}</span>
               <span
-                class="rounded-full bg-status-danger-bg px-1.5 text-[10px] font-bold text-status-danger"
+                >Опубликовать<span v-if="serverMeta?.status === 'ACTIVE'" class="max-sm:sr-only">
+                  изменения</span
+                ></span
+              >
+              <span
+                class="rounded-full bg-status-danger-bg px-1.5 text-caption font-semibold text-status-danger tabular-nums"
               >
                 {{ readiness.issues.length }}
               </span>
@@ -785,20 +828,20 @@ const statusBadgeInfo = computed(() => {
           </template>
 
           <div class="space-y-3">
-            <p class="text-xs font-semibold text-ink">Проверьте перед публикацией:</p>
-            <ul class="space-y-2 text-xs">
+            <p class="text-body font-semibold text-ink">Проверьте перед публикацией:</p>
+            <ul class="space-y-2 text-label">
               <li
                 v-for="iss in readiness.issues"
                 :key="iss.code + iss.message"
-                class="flex items-start justify-between gap-2 rounded-[7px] border border-status-danger-border bg-status-danger-bg p-2 text-status-danger"
+                class="flex items-center justify-between gap-2 rounded-control border border-status-danger-border bg-status-danger-bg py-1 pr-1 pl-2.5 text-status-danger"
               >
                 <span class="flex items-start gap-1.5">
-                  <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <AlertTriangle aria-hidden="true" class="mt-0.5 size-3.5 shrink-0" />
                   <span>{{ iss.message }}</span>
                 </span>
                 <button
                   type="button"
-                  class="shrink-0 font-semibold underline"
+                  class="inline-flex min-h-11 shrink-0 items-center rounded-sm px-2 font-semibold underline dense:min-h-9"
                   @click="jumpToIssue(iss.tab)"
                 >
                   Открыть
@@ -815,9 +858,11 @@ const statusBadgeInfo = computed(() => {
           :loading="publishing"
           @click="handlePublishAttempt"
         >
-          <span>{{
-            serverMeta?.status === 'ACTIVE' ? 'Опубликовать изменения' : 'Опубликовать'
-          }}</span>
+          <span
+            >Опубликовать<span v-if="serverMeta?.status === 'ACTIVE'" class="max-sm:sr-only">
+              изменения</span
+            ></span
+          >
         </UiButton>
       </div>
     </header>
@@ -840,41 +885,31 @@ const statusBadgeInfo = computed(() => {
         :class="mobilePane === 'preview' ? 'flex' : 'hidden lg:flex'"
       >
         <div
-          class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-3.5 py-2 text-xs"
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-3 py-2"
         >
           <div class="flex w-full flex-wrap items-center justify-between gap-2 lg:w-auto">
-            <div class="inline-flex rounded-[7px] bg-surface-elevated p-0.5">
+            <div :class="[segTrack, 'inline-flex']" role="group" aria-label="Ширина предпросмотра">
               <button
                 type="button"
-                aria-label="Десктоп"
-                class="inline-flex min-h-11 items-center gap-1 rounded-[5px] px-2 font-medium transition-colors md:min-h-7"
-                :class="
-                  viewport === 'desktop' ? 'bg-surface text-ink shadow-2xs' : 'text-ink-secondary'
-                "
+                :class="segItem(viewport === 'desktop')"
                 :aria-pressed="viewport === 'desktop'"
                 @click="viewport = 'desktop'"
               >
-                <Monitor class="h-3.5 w-3.5" />
-                <span class="hidden xl:inline">Десктоп</span>
+                <Monitor class="size-4" aria-hidden="true" />
+                <span class="max-xl:sr-only">Десктоп</span>
               </button>
               <button
                 type="button"
-                class="inline-flex min-h-11 items-center gap-1 rounded-[5px] px-2 font-medium tabular-nums transition-colors md:min-h-7"
-                :class="
-                  viewport === '390' ? 'bg-surface text-ink shadow-2xs' : 'text-ink-secondary'
-                "
+                :class="[segItem(viewport === '390'), 'tabular-nums']"
                 :aria-pressed="viewport === '390'"
                 @click="viewport = '390'"
               >
-                <Smartphone class="h-3.5 w-3.5" />
+                <Smartphone class="size-4" aria-hidden="true" />
                 390
               </button>
               <button
                 type="button"
-                class="min-h-11 rounded-[5px] px-2 font-medium tabular-nums transition-colors md:min-h-7"
-                :class="
-                  viewport === '360' ? 'bg-surface text-ink shadow-2xs' : 'text-ink-secondary'
-                "
+                :class="[segItem(viewport === '360'), 'tabular-nums']"
                 :aria-pressed="viewport === '360'"
                 @click="viewport = '360'"
               >
@@ -887,13 +922,13 @@ const statusBadgeInfo = computed(() => {
                 v-if="isTestMode && screenState === 'result'"
                 type="button"
                 aria-label="Сбросить тест"
-                class="inline-flex size-11 items-center justify-center rounded-control border border-border text-ink-secondary hover:bg-surface-elevated hover:text-ink md:size-8"
+                :class="[toolButton, 'border border-border']"
                 @click="handleResetResult"
               >
-                <RotateCcw class="h-3.5 w-3.5" />
+                <RotateCcw class="size-4" aria-hidden="true" />
               </button>
               <UiButton variant="secondary" size="sm" @click="runTestSpin">
-                <Play class="h-3.5 w-3.5" />
+                <Play class="size-4" aria-hidden="true" />
                 <span>Тестовый спин</span>
               </UiButton>
             </div>
@@ -914,28 +949,32 @@ const statusBadgeInfo = computed(() => {
               title="Выбирать области кликом на превью"
               aria-label="Выбирать области для редактирования"
               :aria-pressed="inspectPreview"
-              class="inline-flex size-11 items-center justify-center rounded-control border border-border text-ink-secondary md:size-8"
-              :class="{ 'bg-surface-elevated text-ink': inspectPreview }"
+              :class="[
+                toolButton,
+                'border border-border',
+                inspectPreview ? 'bg-surface-elevated text-ink' : 'bg-surface',
+              ]"
               @click="inspectPreview = !inspectPreview"
             >
               <Crosshair class="size-4" aria-hidden="true" />
             </button>
 
+            <!-- The accessible name starts with the visible words (WCAG 2.5.3). -->
             <button
               type="button"
               title="Показать вероятности выпадения на колесе"
-              aria-label="Показать вероятности на колесе"
               :aria-pressed="showXRay"
-              class="inline-flex size-11 items-center justify-center gap-1 rounded-control border font-medium transition-colors md:h-8 md:w-auto md:px-2.5"
+              class="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-control border px-2.5 text-label font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9"
               :class="
                 showXRay
                   ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
-                  : 'border-border bg-surface text-ink-secondary hover:bg-surface-elevated'
+                  : 'border-border bg-surface text-ink-secondary [@media(hover:hover)]:hover:bg-surface-elevated'
               "
               @click="showXRay = !showXRay"
             >
-              <Eye class="h-3.5 w-3.5" />
-              <span class="hidden md:inline">Шансы %</span>
+              <Eye class="size-4" aria-hidden="true" />
+              <span class="max-md:sr-only">Шансы %</span>
+              <span class="sr-only"> на колесе</span>
             </button>
           </div>
         </div>
@@ -966,7 +1005,7 @@ const statusBadgeInfo = computed(() => {
 
         <div
           v-if="!minSectorContrast.passesAA || inspectPreview"
-          class="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-1.5 text-xs"
+          class="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-1.5 text-caption"
         >
           <span v-if="!minSectorContrast.passesAA" class="text-status-danger">
             Проверьте цвет секторов: низкая читаемость текста ({{ minSectorContrast.ratio }}:1).
@@ -1044,7 +1083,7 @@ const statusBadgeInfo = computed(() => {
             </div>
 
             <div class="space-y-3 border-t border-border pt-4">
-              <p class="text-xs font-semibold text-ink">Основные условия</p>
+              <p class="text-body font-semibold text-ink">Основные условия</p>
               <UiSwitch
                 v-model="draft.isGuaranteedPrize"
                 label="Гарантированный подарок каждому участнику"
@@ -1064,13 +1103,17 @@ const statusBadgeInfo = computed(() => {
             <div class="border-t border-border pt-4">
               <button
                 type="button"
-                class="flex min-h-9 w-full items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink"
+                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                 :aria-expanded="campaignAdvancedOpen"
                 @click="campaignAdvancedOpen = !campaignAdvancedOpen"
               >
                 <span class="inline-flex items-center gap-1.5">
-                  <ChevronDown v-if="campaignAdvancedOpen" class="h-3.5 w-3.5" />
-                  <ChevronRight v-else class="h-3.5 w-3.5" />
+                  <ChevronDown
+                    v-if="campaignAdvancedOpen"
+                    class="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
                   Расширенные настройки (адрес ссылки, повторное участие, превью в соцсетях)
                 </span>
               </button>
@@ -1154,37 +1197,35 @@ const statusBadgeInfo = computed(() => {
           <!-- TAB 2: SECTORS, WEIGHTS & STOCK -->
           <div v-else-if="activeTab === 'sectors'">
             <div v-if="editingSector" class="space-y-4">
-              <div class="flex items-center justify-between border-b border-border pb-3">
+              <div class="flex items-center justify-between gap-2 border-b border-border pb-3">
                 <button
                   type="button"
-                  class="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-ink-secondary hover:text-ink"
+                  class="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                   @click="editingSectorId = null"
                 >
-                  <ChevronLeft class="h-4 w-4" />
+                  <ChevronLeft class="size-4" aria-hidden="true" />
                   <span>Все сектора</span>
                 </button>
-                <div class="flex items-center gap-1.5 text-xs tabular-nums">
-                  <span class="font-medium text-ink">
+                <div class="flex items-center gap-1">
+                  <span class="mr-1 text-label font-medium text-ink tabular-nums">
                     {{ editingSectorIndex + 1 }} / {{ draft.sectors.length }}
                   </span>
-                  <div class="inline-flex overflow-hidden rounded-[6px] border border-border">
-                    <button
-                      type="button"
-                      aria-label="Предыдущий сектор"
-                      class="inline-flex h-8 w-8 items-center justify-center hover:bg-canvas"
-                      @click="stepSector(-1)"
-                    >
-                      <ChevronLeft class="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Следующий сектор"
-                      class="inline-flex h-8 w-8 items-center justify-center border-l border-border hover:bg-canvas"
-                      @click="stepSector(1)"
-                    >
-                      <ChevronRight class="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    aria-label="Предыдущий сектор"
+                    :class="toolButton"
+                    @click="stepSector(-1)"
+                  >
+                    <ChevronLeft class="size-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Следующий сектор"
+                    :class="toolButton"
+                    @click="stepSector(1)"
+                  >
+                    <ChevronRight class="size-4" aria-hidden="true" />
+                  </button>
                   <button
                     type="button"
                     :disabled="
@@ -1196,30 +1237,36 @@ const statusBadgeInfo = computed(() => {
                         ? 'Архивировать сектор'
                         : 'Удалить сектор'
                     "
-                    class="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-ink-muted hover:bg-status-danger-bg hover:text-status-danger disabled:opacity-35"
+                    :class="[
+                      toolButton,
+                      '[@media(hover:hover)]:hover:bg-status-danger-bg [@media(hover:hover)]:hover:text-status-danger',
+                    ]"
                     @click="removeOrArchiveSector(editingSector)"
                   >
-                    <Trash2 class="h-3.5 w-3.5" />
+                    <Trash2 class="size-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>
 
               <!-- Prize Type -->
               <div>
-                <span class="mb-1.5 block text-xs font-medium text-ink-secondary">Вид подарка</span>
+                <span
+                  id="sector-prize-type"
+                  class="mb-1.5 block text-label font-medium text-ink-secondary"
+                >
+                  Вид подарка
+                </span>
                 <div
-                  class="grid grid-cols-3 gap-0.5 rounded-control bg-surface-elevated p-0.5 text-xs"
+                  :class="[segTrack, 'grid w-full grid-cols-3']"
+                  role="group"
+                  aria-labelledby="sector-prize-type"
                 >
                   <button
                     v-for="pt in prizeTypeOptions"
                     :key="pt.k"
                     type="button"
-                    class="h-8 rounded-[6px] font-medium transition-colors"
-                    :class="
-                      editingSector.prizeType === pt.k
-                        ? 'bg-surface text-ink shadow-2xs'
-                        : 'text-ink-secondary'
-                    "
+                    :class="segItem(editingSector.prizeType === pt.k)"
+                    :aria-pressed="editingSector.prizeType === pt.k"
                     @click="editingSector.prizeType = pt.k"
                   >
                     {{ pt.l }}
@@ -1234,7 +1281,7 @@ const statusBadgeInfo = computed(() => {
                   :maxlength="20"
                 >
                   <template #label-right>
-                    <span class="text-[11px] font-normal text-ink-muted tabular-nums">
+                    <span class="text-caption font-normal text-ink-secondary tabular-nums">
                       {{ editingSector.shortLabel.length }}/20
                     </span>
                   </template>
@@ -1279,7 +1326,7 @@ const statusBadgeInfo = computed(() => {
                   editingSector.prizeType === 'FIXED_DISCOUNT' &&
                   Number(editingSector.prizeValue) > 4000
                 "
-                class="rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[11.5px] leading-relaxed text-status-warning"
+                class="rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-caption text-status-warning"
               >
                 Сумма свыше 4 000 ₽ — рекомендуется согласовать формулировку акции с юристом
                 клиники.
@@ -1292,7 +1339,7 @@ const statusBadgeInfo = computed(() => {
                   type="number"
                   min="1"
                   max="9999"
-                  label="Частота выпадения (вес)"
+                  label="Частота (вес)"
                   @update:model-value="(v) => (editingSector!.weight = Math.max(1, Number(v) || 1))"
                 >
                   <template #suffix>
@@ -1305,21 +1352,22 @@ const statusBadgeInfo = computed(() => {
                 </UiInput>
 
                 <div>
-                  <span class="mb-1.5 block text-xs font-medium text-ink-secondary">
+                  <span
+                    id="sector-stock-mode"
+                    class="mb-1.5 block text-label font-medium text-ink-secondary"
+                  >
                     Количество (выдано: {{ editingSector.issuedCount ?? 0 }})
                   </span>
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
                     <div
-                      class="inline-flex h-9 shrink-0 rounded-control bg-surface-elevated p-0.5 text-xs"
+                      :class="[segTrack, 'inline-flex shrink-0']"
+                      role="group"
+                      aria-labelledby="sector-stock-mode"
                     >
                       <button
                         type="button"
-                        class="rounded-[6px] px-2 font-medium"
-                        :class="
-                          editingSector.stockCap === null
-                            ? 'bg-surface text-ink shadow-2xs'
-                            : 'text-ink-secondary'
-                        "
+                        :class="segItem(editingSector.stockCap === null)"
+                        :aria-pressed="editingSector.stockCap === null"
                         @click="setSectorUnlimited"
                       >
                         Без лимита
@@ -1327,12 +1375,8 @@ const statusBadgeInfo = computed(() => {
                       <button
                         type="button"
                         :disabled="isLastUnlimited(editingSector.id || editingSector.shortLabel)"
-                        class="rounded-[6px] px-2 font-medium disabled:opacity-40"
-                        :class="
-                          editingSector.stockCap !== null
-                            ? 'bg-surface text-ink shadow-2xs'
-                            : 'text-ink-secondary'
-                        "
+                        :class="segItem(editingSector.stockCap !== null)"
+                        :aria-pressed="editingSector.stockCap !== null"
                         @click="setSectorLimited"
                       >
                         Лимит
@@ -1342,9 +1386,10 @@ const statusBadgeInfo = computed(() => {
                       v-if="editingSector.stockCap !== null"
                       v-model.number="editingSector.stockCap"
                       type="number"
+                      inputmode="numeric"
                       :min="Math.max(1, editingSector.issuedCount ?? 0)"
                       aria-label="Максимум выдач"
-                      class="h-9 min-w-0 flex-1 rounded-control border border-border-strong px-2 text-[13px] tabular-nums focus:border-focus focus:outline-none"
+                      class="min-h-11 w-20 min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-2.5 text-base text-ink tabular-nums focus:border-focus focus:outline-none dense:min-h-9"
                     />
                   </div>
                 </div>
@@ -1353,26 +1398,33 @@ const statusBadgeInfo = computed(() => {
               <!-- Swatch Picker -->
               <div>
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-medium text-ink-secondary">Цвет сектора</span>
+                  <span id="sector-colour" class="text-label font-medium text-ink-secondary">
+                    Цвет сектора
+                  </span>
                   <span
                     v-if="editingContrast && !editingContrast.passesAA"
-                    class="text-xs font-medium text-status-danger"
+                    class="text-label font-medium text-status-danger"
                   >
                     Низкий контраст
                   </span>
                 </div>
-                <div class="mt-2 grid grid-cols-6 gap-2">
+                <div
+                  class="mt-2 grid grid-cols-6 gap-2"
+                  role="group"
+                  aria-labelledby="sector-colour"
+                >
                   <button
                     v-for="sw in BRAND_SAFE_SWATCHES"
                     :key="sw.hex"
                     type="button"
                     :title="sw.name"
                     :aria-label="`Цвет ${sw.name}`"
-                    class="h-7 w-full rounded-[7px] border transition-transform"
+                    :aria-pressed="editingSector.colorHex.toUpperCase() === sw.hex"
+                    class="h-11 w-full rounded-control border transition-transform duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:h-8"
                     :class="
                       editingSector.colorHex.toUpperCase() === sw.hex
                         ? 'ring-2 ring-accent ring-offset-1'
-                        : 'border-ink/15 hover:scale-105'
+                        : 'border-ink/15 [@media(hover:hover)]:hover:scale-105'
                     "
                     :style="{ backgroundColor: sw.hex }"
                     @click="editingSector.colorHex = sw.hex"
@@ -1384,13 +1436,17 @@ const statusBadgeInfo = computed(() => {
               <div class="border-t border-border pt-3.5">
                 <button
                   type="button"
-                  class="flex min-h-9 w-full items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink"
+                  class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                   :aria-expanded="sectorAdvancedOpen"
                   @click="sectorAdvancedOpen = !sectorAdvancedOpen"
                 >
                   <span class="inline-flex items-center gap-1.5">
-                    <ChevronDown v-if="sectorAdvancedOpen" class="h-3.5 w-3.5" />
-                    <ChevronRight v-else class="h-3.5 w-3.5" />
+                    <ChevronDown
+                      v-if="sectorAdvancedOpen"
+                      class="size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
                     Расширенные настройки приза (промокод, подпись, своя ссылка записи)
                   </span>
                 </button>
@@ -1414,30 +1470,29 @@ const statusBadgeInfo = computed(() => {
                   />
 
                   <div class="space-y-2 pt-1">
-                    <span class="block text-xs font-medium text-ink-secondary">Вид промокода</span>
+                    <span
+                      id="sector-code-mode"
+                      class="block text-label font-medium text-ink-secondary"
+                    >
+                      Вид промокода
+                    </span>
                     <div
-                      class="grid grid-cols-2 gap-1.5 rounded-control bg-surface-elevated p-0.5 text-xs"
+                      :class="[segTrack, 'grid grid-cols-2']"
+                      role="group"
+                      aria-labelledby="sector-code-mode"
                     >
                       <button
                         type="button"
-                        class="h-8 rounded-[6px] font-medium"
-                        :class="
-                          editingSector.codeMode === 'AUTO_GENERATED'
-                            ? 'bg-surface text-ink shadow-2xs'
-                            : 'text-ink-secondary'
-                        "
+                        :class="segItem(editingSector.codeMode === 'AUTO_GENERATED')"
+                        :aria-pressed="editingSector.codeMode === 'AUTO_GENERATED'"
                         @click="editingSector.codeMode = 'AUTO_GENERATED'"
                       >
                         Индивидуальный (авто)
                       </button>
                       <button
                         type="button"
-                        class="h-8 rounded-[6px] font-medium"
-                        :class="
-                          editingSector.codeMode === 'STATIC'
-                            ? 'bg-surface text-ink shadow-2xs'
-                            : 'text-ink-secondary'
-                        "
+                        :class="segItem(editingSector.codeMode === 'STATIC')"
+                        :aria-pressed="editingSector.codeMode === 'STATIC'"
                         @click="editingSector.codeMode = 'STATIC'"
                       >
                         Один общий код
@@ -1498,7 +1553,7 @@ const statusBadgeInfo = computed(() => {
               <div class="space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span
-                    class="text-xs font-medium"
+                    class="text-label font-medium"
                     :class="
                       unlimitedCount >= 1 || !draft.isGuaranteedPrize
                         ? 'text-ink-secondary'
@@ -1514,58 +1569,60 @@ const statusBadgeInfo = computed(() => {
                     }}
                   </span>
                   <UiButton variant="secondary" size="sm" @click="addSector">
-                    <Plus class="h-3.5 w-3.5" />
+                    <Plus class="size-4" aria-hidden="true" />
                     <span>Добавить приз</span>
                   </UiButton>
                 </div>
 
+                <!-- Decorative: the same chances are in the «Шанс» column below. -->
                 <div
+                  aria-hidden="true"
                   class="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-elevated ring-1 ring-border-strong"
                 >
-                  <button
+                  <span
                     v-for="sec in activeSectors"
                     :key="sec.id || sec.shortLabel"
-                    type="button"
-                    :title="`${sec.shortLabel}: ${Math.round(probMap.get(sec.id || sec.shortLabel) ?? 0)}%`"
-                    class="h-full border-r border-border-strong/70 transition-[width] last:border-r-0"
+                    class="h-full border-r border-border-strong/70 last:border-r-0"
                     :style="{
                       width: `${probMap.get(sec.id || sec.shortLabel) ?? 0}%`,
                       backgroundColor: sec.colorHex,
                     }"
-                    @click="editingSectorId = sec.id || sec.shortLabel"
                   />
                 </div>
               </div>
 
-              <div class="overflow-hidden rounded-[10px] border border-border">
+              <div class="overflow-hidden rounded-card border border-border">
                 <div
-                  class="grid grid-cols-[minmax(0,1fr)_56px_42px_62px_28px] items-center gap-1.5 border-b border-border bg-canvas px-2.5 py-2 text-[11px] font-medium text-ink-secondary xl:grid-cols-[minmax(0,1fr)_64px_46px_68px_28px] xl:gap-2 xl:px-3"
+                  class="grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 border-b border-border bg-canvas px-2.5 py-2 text-caption font-medium text-ink-secondary xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3"
                 >
                   <span>Приз на колесе</span>
                   <span class="text-right">Вес</span>
                   <span class="text-right">Шанс</span>
                   <span class="text-center">Остаток</span>
-                  <span class="sr-only">Настроить</span>
+                  <span />
                 </div>
 
+                <!-- The whole row opens the prize; only the weight field sits above that target. -->
                 <div class="divide-y divide-surface-subtle">
                   <div
                     v-for="sec in activeSectors"
                     :key="sec.id || sec.shortLabel"
-                    class="grid grid-cols-[minmax(0,1fr)_56px_42px_62px_28px] items-center gap-1.5 px-2.5 py-2.5 text-xs transition-colors hover:bg-canvas xl:grid-cols-[minmax(0,1fr)_64px_46px_68px_28px] xl:gap-2 xl:px-3"
+                    class="relative grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 px-2.5 py-1.5 text-body transition-colors duration-[var(--duration-fast)] xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3 [@media(hover:hover)]:hover:bg-canvas"
                   >
                     <button
                       type="button"
-                      class="flex min-w-0 items-center gap-2 text-left"
+                      class="flex min-h-11 min-w-0 items-center gap-2 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus dense:min-h-9"
                       @click="editingSectorId = sec.id || sec.shortLabel"
                     >
                       <span
-                        class="h-3.5 w-3.5 shrink-0 rounded-full border border-border-strong"
+                        aria-hidden="true"
+                        class="size-3.5 shrink-0 rounded-full border border-border-strong"
                         :style="{ backgroundColor: sec.colorHex }"
                       />
                       <span class="min-w-0 truncate">
+                        <span class="sr-only">Настроить приз </span>
                         <strong class="font-medium text-ink">{{ sec.shortLabel }}</strong>
-                        <span v-if="sec.shortSublabel" class="ml-1 text-[11px] text-ink-secondary">
+                        <span v-if="sec.shortSublabel" class="ml-1 text-caption text-ink-secondary">
                           {{ sec.shortSublabel }}
                         </span>
                       </span>
@@ -1574,45 +1631,35 @@ const statusBadgeInfo = computed(() => {
                     <input
                       v-model.number="sec.weight"
                       type="number"
+                      inputmode="numeric"
                       min="1"
                       max="9999"
                       :aria-label="`Вес сектора ${sec.shortLabel}`"
-                      class="h-7 w-full rounded-[6px] border border-border-strong bg-surface px-1.5 text-right text-xs font-medium text-ink tabular-nums focus:border-focus focus:outline-none"
+                      class="relative z-10 min-h-11 w-full rounded-sm border border-border-strong bg-surface px-1.5 text-right text-base font-medium text-ink tabular-nums focus:border-focus focus:outline-none dense:min-h-9"
                     />
 
-                    <span
-                      class="font-mono text-right text-[11.5px] text-ink-secondary tabular-nums"
-                    >
+                    <span class="text-right text-label text-ink-secondary tabular-nums">
                       {{ Math.round(probMap.get(sec.id || sec.shortLabel) ?? 0) }}%
                     </span>
 
-                    <button
-                      type="button"
-                      class="rounded-[6px] px-1.5 py-1 text-center text-[11px] font-medium tabular-nums"
+                    <span
+                      class="rounded-sm px-1.5 py-1 text-center text-caption font-medium tabular-nums"
                       :class="
                         sec.stockCap === null
                           ? 'bg-surface-elevated text-ink-secondary'
                           : sec.stockCap - (sec.issuedCount ?? 0) <= sec.lowStockThreshold
-                            ? 'bg-status-warning-bg text-status-warning ring-1 ring-inset ring-status-warning-border'
+                            ? 'bg-status-warning-bg text-status-warning ring-1 ring-status-warning-border ring-inset'
                             : 'bg-surface-elevated text-ink'
                       "
-                      @click="editingSectorId = sec.id || sec.shortLabel"
                     >
                       {{
                         sec.stockCap === null
                           ? 'Без лим.'
                           : `${Math.max(0, sec.stockCap - (sec.issuedCount ?? 0))}/${sec.stockCap}`
                       }}
-                    </button>
+                    </span>
 
-                    <button
-                      type="button"
-                      :aria-label="`Настроить сектор ${sec.shortLabel}`"
-                      class="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-secondary hover:bg-surface-elevated hover:text-ink"
-                      @click="editingSectorId = sec.id || sec.shortLabel"
-                    >
-                      <ChevronRight class="h-4 w-4" />
-                    </button>
+                    <ChevronRight aria-hidden="true" class="size-4 text-ink-secondary" />
                   </div>
                 </div>
               </div>
@@ -1629,8 +1676,8 @@ const statusBadgeInfo = computed(() => {
           <!-- TAB 3: APPEARANCE & CURATED RE'ME PRESETS -->
           <div v-else-if="activeTab === 'appearance'" class="space-y-5">
             <div>
-              <p class="text-xs font-semibold text-ink">Фирменное оформление Re’Me</p>
-              <p class="mt-0.5 text-[11.5px] text-ink-secondary">
+              <p class="text-body font-semibold text-ink">Фирменное оформление Re’Me</p>
+              <p class="mt-0.5 text-caption text-ink-secondary">
                 Готовые цветовые решения по брендбуку клиники
               </p>
               <div class="mt-2.5 grid grid-cols-1 gap-2 @sm:grid-cols-2">
@@ -1638,26 +1685,27 @@ const statusBadgeInfo = computed(() => {
                   v-for="preset in CURATED_PRESETS"
                   :key="preset.id"
                   type="button"
-                  class="rounded-[10px] border p-3 text-left transition-colors"
+                  class="rounded-card border p-3 text-left transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                   :class="
                     draft.themePreset === preset.id
                       ? 'border-accent bg-accent/8 ring-1 ring-accent'
-                      : 'border-border bg-surface hover:border-border-strong'
+                      : 'border-border bg-surface [@media(hover:hover)]:hover:border-border-strong'
                   "
+                  :aria-pressed="draft.themePreset === preset.id"
                   @click="applyPreset(preset.id)"
                 >
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-semibold text-ink">{{ preset.name }}</span>
-                    <div class="flex shrink-0 gap-1">
+                    <span class="text-body font-semibold text-ink">{{ preset.name }}</span>
+                    <div class="flex shrink-0 gap-1" aria-hidden="true">
                       <span
                         v-for="sw in preset.swatches"
                         :key="sw"
-                        class="h-3.5 w-3.5 rounded-full border border-ink/15"
+                        class="size-3.5 rounded-full border border-ink/15"
                         :style="{ backgroundColor: sw }"
                       />
                     </div>
                   </div>
-                  <p class="mt-1 text-[11px] leading-snug text-ink-secondary">
+                  <p class="mt-1 text-caption text-ink-secondary">
                     {{ preset.subtitle }}
                   </p>
                 </button>
@@ -1682,20 +1730,24 @@ const statusBadgeInfo = computed(() => {
             <div class="border-t border-border pt-4">
               <button
                 type="button"
-                class="flex min-h-9 w-full items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink"
+                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                 :aria-expanded="appearanceAdvancedOpen"
                 @click="appearanceAdvancedOpen = !appearanceAdvancedOpen"
               >
                 <span class="inline-flex items-center gap-1.5">
-                  <ChevronDown v-if="appearanceAdvancedOpen" class="h-3.5 w-3.5" />
-                  <ChevronRight v-else class="h-3.5 w-3.5" />
+                  <ChevronDown
+                    v-if="appearanceAdvancedOpen"
+                    class="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
                   Дополнительное оформление (стрелка, надзаголовок, фон, свой логотип)
                 </span>
               </button>
 
               <div
                 v-if="appearanceAdvancedOpen"
-                class="mt-3 space-y-3.5 rounded-card border border-border bg-canvas p-4 text-xs"
+                class="mt-3 space-y-3.5 rounded-card border border-border bg-canvas p-4 text-label"
               >
                 <UiInput
                   v-model="draft.appearance.eyebrow"
@@ -1719,12 +1771,12 @@ const statusBadgeInfo = computed(() => {
 
                 <div class="space-y-2 border-t border-border pt-3">
                   <p class="font-medium text-ink">Фоновое изображение и логотип</p>
-                  <p class="text-ink-secondary">PNG, JPG или WebP размером до 5 МБ.</p>
+                  <p class="text-caption text-ink-secondary">PNG, JPG или WebP размером до 5 МБ.</p>
                   <div class="flex flex-wrap items-center gap-2">
                     <label
-                      class="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-control border border-border-strong bg-surface px-3 font-medium text-ink hover:bg-surface-elevated"
+                      class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink transition-colors duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
                     >
-                      <Upload class="h-3.5 w-3.5" />
+                      <Upload class="size-4" aria-hidden="true" />
                       <span>{{ uploadingMedia ? 'Загрузка…' : 'Загрузить фон' }}</span>
                       <input
                         type="file"
@@ -1744,9 +1796,9 @@ const statusBadgeInfo = computed(() => {
                     </UiButton>
 
                     <label
-                      class="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-control border border-border-strong bg-surface px-3 font-medium text-ink hover:bg-surface-elevated"
+                      class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink transition-colors duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
                     >
-                      <Upload class="h-3.5 w-3.5" />
+                      <Upload class="size-4" aria-hidden="true" />
                       <span>Свой логотип</span>
                       <input
                         type="file"
@@ -1776,8 +1828,8 @@ const statusBadgeInfo = computed(() => {
           <!-- TAB 4: PRE-SPIN FORM FIELDS & LEGAL -->
           <div v-else-if="activeTab === 'form'" class="space-y-5">
             <div>
-              <p class="text-xs font-semibold text-ink">Анкета участника перед запуском колеса</p>
-              <p class="mt-0.5 text-xs text-ink-secondary">
+              <p class="text-body font-semibold text-ink">Анкета участника перед запуском колеса</p>
+              <p class="mt-0.5 text-caption text-ink-secondary">
                 Телефон обязателен для привязки подарка. Остальные поля можно включать по желанию.
               </p>
             </div>
@@ -1788,49 +1840,52 @@ const statusBadgeInfo = computed(() => {
               <div
                 v-for="(field, idx) in draft.form.fields"
                 :key="field.id"
-                class="flex items-center justify-between gap-3 bg-surface px-3.5 py-3 text-xs"
+                class="grid grid-cols-1 gap-x-3 gap-y-1 bg-surface px-3.5 py-2.5 @md:grid-cols-[minmax(0,1fr)_auto] @md:items-center"
               >
-                <div class="min-w-0 flex-1">
+                <div class="min-w-0">
                   <div class="flex items-center gap-2">
-                    <p class="truncate font-medium text-ink">{{ field.label }}</p>
+                    <p class="truncate text-body font-medium text-ink">{{ field.label }}</p>
                     <UiBadge v-if="field.locked" tone="brand" size="sm">Всегда включено</UiBadge>
                   </div>
-                  <p class="mt-0.5 text-[11px] text-ink-secondary">
+                  <p class="mt-0.5 text-caption text-ink-secondary">
                     {{ field.placeholder || 'Выпадающий список' }}
                   </p>
                 </div>
 
-                <div class="flex shrink-0 items-center gap-2">
-                  <label
+                <div class="flex items-center justify-end gap-1">
+                  <UiCheckbox
                     v-if="field.enabled && !field.locked"
-                    class="inline-flex cursor-pointer items-center gap-1 text-[11px] text-ink-secondary"
+                    v-model="field.required"
+                    compact
+                    class="mr-auto pr-2 @md:mr-0"
                   >
-                    <input v-model="field.required" type="checkbox" class="accent-[#5A5037]" />
-                    <span>Обязательное</span>
-                  </label>
+                    Обязательное
+                  </UiCheckbox>
 
-                  <div class="inline-flex overflow-hidden rounded-[6px] border border-border">
-                    <button
-                      type="button"
-                      :disabled="idx === 0"
-                      aria-label="Переместить выше"
-                      class="inline-flex h-7 w-6 items-center justify-center text-ink-secondary hover:bg-canvas disabled:opacity-30"
-                      @click="moveField(idx, -1)"
-                    >
-                      <ArrowUp class="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      :disabled="idx === draft.form.fields.length - 1"
-                      aria-label="Переместить ниже"
-                      class="inline-flex h-7 w-6 items-center justify-center border-l border-border text-ink-secondary hover:bg-canvas disabled:opacity-30"
-                      @click="moveField(idx, 1)"
-                    >
-                      <ArrowDown class="h-3 w-3" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    :disabled="idx === 0"
+                    :aria-label="`Переместить выше: ${field.label}`"
+                    :class="toolButton"
+                    @click="moveField(idx, -1)"
+                  >
+                    <ArrowUp class="size-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="idx === draft.form.fields.length - 1"
+                    :aria-label="`Переместить ниже: ${field.label}`"
+                    :class="toolButton"
+                    @click="moveField(idx, 1)"
+                  >
+                    <ArrowDown class="size-4" aria-hidden="true" />
+                  </button>
 
-                  <UiSwitch v-model="field.enabled" :disabled="field.locked" />
+                  <UiSwitch
+                    v-model="field.enabled"
+                    :disabled="field.locked"
+                    :aria-label="`Показывать поле «${field.label}»`"
+                  />
                 </div>
               </div>
             </div>
@@ -1839,13 +1894,17 @@ const statusBadgeInfo = computed(() => {
             <div class="border-t border-border pt-4">
               <button
                 type="button"
-                class="flex min-h-9 w-full items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink"
+                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                 :aria-expanded="legalAdvancedOpen"
                 @click="legalAdvancedOpen = !legalAdvancedOpen"
               >
                 <span class="inline-flex items-center gap-1.5">
-                  <ChevronDown v-if="legalAdvancedOpen" class="h-3.5 w-3.5" />
-                  <ChevronRight v-else class="h-3.5 w-3.5" />
+                  <ChevronDown
+                    v-if="legalAdvancedOpen"
+                    class="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
                   Юридические документы и предупреждение о противопоказаниях
                 </span>
               </button>
@@ -1910,20 +1969,28 @@ const statusBadgeInfo = computed(() => {
             </div>
 
             <div class="space-y-2 border-t border-border pt-4">
-              <span class="block text-xs font-medium text-ink-secondary">
+              <span
+                id="result-status-preview"
+                class="block text-label font-medium text-ink-secondary"
+              >
                 Посмотреть вид сертификата в разных статусах
               </span>
-              <div class="flex flex-wrap gap-1.5">
+              <div
+                class="flex flex-wrap gap-1.5"
+                role="group"
+                aria-labelledby="result-status-preview"
+              >
                 <button
                   v-for="st in resultStatusPreviewOptions"
                   :key="st.id"
                   type="button"
-                  class="rounded-control border px-2.5 py-1 text-xs font-medium transition-colors"
+                  class="inline-flex min-h-11 items-center rounded-control border px-3 text-label font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9"
                   :class="
                     previewResultStatus === st.id && screenState === 'result'
                       ? 'border-accent bg-accent/10 text-ink'
-                      : 'border-border bg-surface text-ink-secondary hover:text-ink'
+                      : 'border-border bg-surface text-ink-secondary [@media(hover:hover)]:hover:text-ink'
                   "
+                  :aria-pressed="previewResultStatus === st.id && screenState === 'result'"
                   @click="
                     () => {
                       previewResultStatus = st.id
@@ -1939,39 +2006,43 @@ const statusBadgeInfo = computed(() => {
             <!-- Canonical URL, QR & Tilda Integration Card -->
             <div class="space-y-3 rounded-card border border-border bg-canvas p-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-xs font-semibold text-ink">Ссылка, QR-код и вставка в Tilda</p>
+                <p class="text-body font-semibold text-ink">Ссылка, QR-код и вставка в Tilda</p>
                 <div class="flex items-center gap-1.5">
                   <a
                     :href="`/api/admin/campaigns/${campaignId}/qr.svg`"
-                    class="inline-flex min-h-9 items-center gap-1 rounded-[6px] border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-surface-elevated md:min-h-7"
+                    class="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
                   >
-                    <Download class="h-3 w-3" />
+                    <Download class="size-4" aria-hidden="true" />
                     SVG
                   </a>
                   <a
                     :href="`/api/admin/campaigns/${campaignId}/qr.png`"
-                    class="inline-flex min-h-9 items-center gap-1 rounded-[6px] border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-surface-elevated md:min-h-7"
+                    class="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
                   >
-                    <Download class="h-3 w-3" />
+                    <Download class="size-4" aria-hidden="true" />
                     PNG
                   </a>
                 </div>
               </div>
               <div class="flex items-center gap-3">
-                <div class="h-16 w-16 shrink-0 rounded-[8px] border border-border bg-surface p-1">
+                <div class="size-16 shrink-0 rounded-control border border-border bg-surface p-1">
                   <QrCodeSvg :seed="`${publicOrigin}/c/${draft.slug}`" fg-color="#18181B" />
                 </div>
                 <div class="min-w-0 flex-1 space-y-2">
-                  <p class="font-mono truncate text-xs text-ink">
+                  <p class="truncate font-mono text-caption text-ink">
                     {{ publicOrigin }}/c/{{ draft.slug }}
                   </p>
                   <div class="flex flex-wrap items-center gap-2">
                     <UiButton variant="secondary" size="sm" @click="copyCanonicalUrl">
-                      <Check v-if="copiedUrl" class="h-3.5 w-3.5 text-status-success" />
-                      <Copy v-else class="h-3.5 w-3.5" />
+                      <Check
+                        v-if="copiedUrl"
+                        class="size-4 text-status-success"
+                        aria-hidden="true"
+                      />
+                      <Copy v-else class="size-4" aria-hidden="true" />
                       <span>{{ copiedUrl ? 'Скопировано' : 'Копировать ссылку' }}</span>
                     </UiButton>
-                    <UiButton variant="primary" size="sm" @click="shareDialogOpen = true">
+                    <UiButton variant="secondary" size="sm" @click="shareDialogOpen = true">
                       <span>Инструкция и код для Tilda</span>
                     </UiButton>
                   </div>
@@ -1990,15 +2061,15 @@ const statusBadgeInfo = computed(() => {
       description="Новые настройки сразу появятся на странице для будущих участников."
       size="sm"
     >
-      <p class="text-xs leading-relaxed text-ink-secondary">
+      <p class="text-body text-ink-secondary">
         Все сертификаты, которые пациенты уже получили ранее, сохранят свои прежние условия и срок
         действия.
       </p>
       <template #footer>
-        <UiButton variant="secondary" size="sm" @click="livePublishConfirmOpen = false">
+        <UiButton variant="secondary" size="lg" @click="livePublishConfirmOpen = false">
           Отмена
         </UiButton>
-        <UiButton variant="primary" size="sm" :loading="publishing" @click="commitPublish(true)">
+        <UiButton variant="primary" size="lg" :loading="publishing" @click="commitPublish(true)">
           Опубликовать изменения
         </UiButton>
       </template>

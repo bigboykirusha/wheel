@@ -9,6 +9,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
+import { getLastPressed, trackLastPressed } from '~/utils/last-pressed'
 
 const props = withDefaults(
   defineProps<{
@@ -32,6 +33,7 @@ const props = withDefaults(
 
 const open = defineModel<boolean>('open', { default: false })
 let opener: HTMLElement | null = null
+if (import.meta.client) trackLastPressed()
 
 /** A menu item disappears with its menu: return focus to the button that opened the menu. */
 function resolveOpener(active: HTMLElement): HTMLElement {
@@ -46,9 +48,11 @@ function resolveOpener(active: HTMLElement): HTMLElement {
 watch(
   open,
   (visible) => {
-    if (visible && import.meta.client && document.activeElement instanceof HTMLElement) {
-      opener = resolveOpener(document.activeElement)
-    }
+    if (!visible || !import.meta.client) return
+    const active = document.activeElement
+    const candidate =
+      active instanceof HTMLElement && active !== document.body ? active : getLastPressed()
+    opener = candidate ? resolveOpener(candidate) : null
   },
   { flush: 'sync', immediate: true }
 )
