@@ -58,6 +58,40 @@ Components use semantic tokens only. Status dots, neutral and brand badges, swit
 
 Only `transform` and `opacity` animate. The spin (3.6–4.2 s, landing inside 12–88% of the wedge) is unchanged. Under reduced motion there is no spin, sheen or confetti, and the result appears in place. Loading buttons keep their width.
 
+## Before and after
+
+The same synthetic states, shot before the polish and after the final pass. Screens are WebP at up to 1200px wide.
+
+| State | Viewport | Before | After |
+| --- | --- | --- | --- |
+| Campaign start | 360×640 | [before](before/p1-start-360.webp) | [after](after/p1-start-360.webp) |
+| Empty form submitted | 360×640 | [before](before/p2-validation-360.webp) | [after](after/p2-validation-360.webp) |
+| Certificate | 390×844 | [before](before/p3-certificate-390.webp) | [after](after/p3-certificate-390.webp) |
+| Campaign start | 1440×900 | [before](before/p1-start-1440.webp) | [after](after/p1-start-1440.webp) |
+| Redemption, empty | 1440×900 | [before](before/a1-redeem-empty-1440.webp) | [after](after/a1-redeem-empty-1440.webp) |
+| Redemption, just redeemed | 1280×800 | [before](before/a8-redeem-confirmed-1280.webp) | [after](after/a8-redeem-confirmed-1280.webp) |
+| Campaigns | 1440×900 | [before](before/a4-campaigns-1440.webp) | [after](after/a4-campaigns-1440.webp) |
+| Campaigns | 390×844 | [before](before/a4-campaigns-390.webp) | [after](after/a4-campaigns-390.webp) |
+| Constructor | 360×640 | [before](before/a5-constructor-360.webp) | [after](after/a5-constructor-360.webp) |
+| Constructor | 1440×900 | [before](before/a5-constructor-1440.webp) | [after](after/a5-constructor-1440.webp) |
+| Settings | 1440×900 | [before](before/n4-settings-1440.webp) | [after](after/n4-settings-1440.webp) |
+| Design gallery | 1440×900 | [before](before/g1-gallery-1440.webp) | [after](after/g1-gallery-1440.webp) |
+
+Measured on the same states:
+
+| Check | Before | After |
+| --- | --- | --- |
+| Targets under 44px, campaigns (360 / touch 768) | 15 / 23 | 1 / 1 ¹ |
+| Targets under 44px, constructor (360 / touch 768) | 32 / 35 | 1 / 1 ¹ |
+| Empty form: presses to see every error | 3 | 1 |
+| Focus after a redemption | `BODY` | the redeemed card |
+| Workspace content lines at 1440 (h1 left edge) | two: 144px and 284px | one, on the logo's edge |
+| Production CLS, campaign page (10 loads × 360/1440 × reduced/full motion) | up to 0.139 | 0 |
+| axe (WCAG 2.1 AA) violations, constructor | 1 | 0 |
+| Horizontal overflow | none | none |
+
+¹ What the probe still counts is not a small target: on campaigns, the 42px `<input>` inside its 44px search box; in the constructor, the 40×22px switch track, whose hit area is 48×44px.
+
 ## Gallery
 
 Run `pnpm dev` and open `/design-gallery`. It shows the type scale, every button variant and size with disabled and loading states, fields (search, hint, error, disabled), confirmations, status badges, tabs with edge fade, menus that open a confirmation dialog, empty states and the campaign preview. The header states which control scale the current screen gets. Check both scales in two contexts: a touch viewport and a desktop with a mouse.
