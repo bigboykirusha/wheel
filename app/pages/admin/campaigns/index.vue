@@ -20,7 +20,6 @@ import UiDialog from '~/components/ui/UiDialog.vue'
 import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiInput from '~/components/ui/UiInput.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
-import UiStockGauge from '~/components/ui/UiStockGauge.vue'
 import UiMenu, { type MenuItem } from '~/components/ui/UiMenu.vue'
 import UiTabs from '~/components/ui/UiTabs.vue'
 import MiniWheelIcon from '~/components/wheel/MiniWheelIcon.vue'
@@ -130,7 +129,6 @@ const busyId = ref<string | null>(null)
 const nonArchived = computed(() => campaigns.value.filter((c) => !c.isArchived))
 const archivedCount = computed(() => campaigns.value.filter((c) => c.isArchived).length)
 const totalFailedTg = computed(() => recentFeed.value?.failedDeliveries.length ?? 0)
-const lowStockCount = computed(() => recentFeed.value?.lowStock.length ?? 0)
 
 const filteredCampaigns = computed(() => {
   const base =
@@ -163,32 +161,42 @@ const groupedSections = computed(() => {
   return sections.filter((s) => s.list.length > 0)
 })
 
-const filterTabs = computed(() => [
-  { id: 'ALL', label: 'Все', count: nonArchived.value.length },
-  {
-    id: 'ACTIVE',
-    label: 'Активные',
-    count: nonArchived.value.filter((c) => c.status === 'ACTIVE').length,
-  },
-  {
-    id: 'DRAFT',
-    label: 'Черновики',
-    count: nonArchived.value.filter((c) => c.status === 'DRAFT').length,
-  },
-  {
-    id: 'PAUSED',
-    label: 'На паузе',
-    count: nonArchived.value.filter((c) => c.status === 'PAUSED').length,
-  },
-  {
-    id: 'ENDED',
-    label: 'Завершённые',
-    count: nonArchived.value.filter((c) => c.status === 'ENDED').length,
-  },
-  ...(archivedCount.value > 0
-    ? [{ id: 'ARCHIVED', label: 'Архив', count: archivedCount.value }]
-    : []),
-])
+const filterTabs = computed(() =>
+  [
+    { id: 'ALL', label: 'Все', count: nonArchived.value.length },
+    {
+      id: 'ACTIVE',
+      label: 'Активные',
+      count: nonArchived.value.filter((c) => c.status === 'ACTIVE').length,
+    },
+    {
+      id: 'DRAFT',
+      label: 'Черновики',
+      count: nonArchived.value.filter((c) => c.status === 'DRAFT').length,
+    },
+    {
+      id: 'PAUSED',
+      label: 'На паузе',
+      count: nonArchived.value.filter((c) => c.status === 'PAUSED').length,
+    },
+    {
+      id: 'ENDED',
+      label: 'Завершённые',
+      count: nonArchived.value.filter((c) => c.status === 'ENDED').length,
+    },
+    { id: 'ARCHIVED', label: 'Архив', count: archivedCount.value },
+  ].filter((tab) => tab.id === 'ALL' || tab.count > 0 || tab.id === statusFilter.value)
+)
+
+/** A short list needs no search; it appears once the list is long or a query is typed. */
+const showSearch = computed(() => nonArchived.value.length > 5 || searchQuery.value !== '')
+
+/** The finite prize closest to running out, only when it is at or under its alert threshold. */
+function lowStock(cmp: AdminCampaignItem) {
+  if (cmp.status !== 'ACTIVE' && cmp.status !== 'PAUSED') return null
+  const worst = worstFiniteStock(cmp)
+  return worst && worst.remaining <= worst.threshold ? worst : null
+}
 
 function statusMeta(status: CampaignStatus) {
   switch (status) {
@@ -380,7 +388,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
 </script>
 
 <template>
-  <AdminShell active-section="campaigns" page-title="Акции и колесо фортуны">
+  <AdminShell active-section="campaigns" page-title="Акции">
     <template #actions>
       <UiButton variant="primary" size="md" @click="openCreateDialog">
         <Plus aria-hidden="true" class="size-4" />
@@ -388,19 +396,11 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
       </UiButton>
     </template>
 
-    <!-- Operational Attention Strip -->
+    <!-- Operational attention: a prize running out is shown on its own row. -->
     <div
-      v-if="totalFailedTg || lowStockCount"
+      v-if="totalFailedTg"
       class="mb-4 flex flex-wrap items-center gap-x-5 rounded-control border border-status-warning-border bg-status-warning-bg px-3.5 text-body text-status-warning"
     >
-      <NuxtLink
-        v-if="lowStockCount"
-        :to="'/admin/campaigns/' + recentFeed?.lowStock[0]?.campaignId + '/edit'"
-        class="inline-flex min-h-11 items-center gap-2 font-medium underline underline-offset-4"
-      >
-        <AlertTriangle class="size-4 shrink-0" aria-hidden="true" /> Заканчиваются призы в секторах:
-        {{ lowStockCount }}
-      </NuxtLink>
       <NuxtLink
         v-if="totalFailedTg"
         to="/admin/leads?tg=failed"
@@ -422,6 +422,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
       />
 
       <UiInput
+        v-if="showSearch"
         id="campaign-search"
         v-model="searchQuery"
         type="search"
@@ -502,10 +503,10 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                 <!-- Padding with a matching negative margin gives the name a 44px target without moving it. -->
                 <NuxtLink
                   :to="`/admin/campaigns/${cmp.id}/edit`"
-                  class="-my-2.5 block truncate py-2.5 text-body-lg font-semibold text-ink [@media(hover:hover)]:hover:text-accent"
+                  class="-my-2.5 block py-2.5 text-body-lg font-semibold text-ink [@media(hover:hover)]:hover:text-accent"
                   :title="cmp.live.name"
                 >
-                  {{ cmp.live.name }}
+                  <span class="line-clamp-2 break-words">{{ cmp.live.name }}</span>
                 </NuxtLink>
                 <div class="mt-1 flex flex-wrap items-center gap-1.5">
                   <UiBadge :tone="statusMeta(cmp.status).tone" dot size="sm">
@@ -524,43 +525,33 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                     </UiBadge>
                   </NuxtLink>
                 </div>
-                <p
-                  class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-label text-ink-secondary tabular-nums"
-                >
-                  <span class="min-w-0 truncate font-mono text-caption text-ink">
-                    /c/{{ cmp.live.slug }}
-                  </span>
-                  <span>{{ formatDateRangeCompact(cmp.startsAtLabel, cmp.endsAtLabel) }}</span>
+                <p class="mt-1 text-label text-ink-secondary tabular-nums">
+                  {{ formatDateRangeCompact(cmp.startsAtLabel, cmp.endsAtLabel) }}
                 </p>
               </div>
             </div>
 
-            <div class="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-4">
-              <div>
-                <UiStockGauge
-                  v-if="worstFiniteStock(cmp)"
-                  :label="worstFiniteStock(cmp)!.label"
-                  :remaining="worstFiniteStock(cmp)!.remaining"
-                  :cap="worstFiniteStock(cmp)!.cap"
-                  :low-threshold="worstFiniteStock(cmp)!.threshold"
-                  :is-live="cmp.status === 'ACTIVE' || cmp.status === 'PAUSED'"
-                />
-              </div>
-              <div class="min-w-0 text-label tabular-nums">
-                <p class="text-ink">
-                  <strong class="font-semibold">{{ formatRuNumber(cmp.spinsCount) }}</strong>
-                  <span class="text-ink-secondary"> выдано · </span>
-                  <strong class="font-semibold">{{ formatRuNumber(cmp.redeemedCount) }}</strong>
-                  <span class="text-ink-secondary"> погашено</span>
-                </p>
-                <p class="mt-0.5 text-caption text-ink-secondary">
-                  {{
-                    cmp.spinsCount > 0
-                      ? `Погашение ${Math.round((cmp.redeemedCount / cmp.spinsCount) * 100)}%`
-                      : 'Ещё нет участий'
-                  }}
-                </p>
-              </div>
+            <!-- One result line; a warning only when a prize is about to run out. -->
+            <div class="min-w-0 text-body tabular-nums">
+              <p v-if="cmp.status === 'DRAFT' && cmp.spinsCount === 0" class="text-ink-secondary">
+                Ещё не опубликована
+              </p>
+              <p v-else class="text-ink">
+                <strong class="font-semibold">{{ formatRuNumber(cmp.spinsCount) }}</strong>
+                <span class="text-ink-secondary"> выдано · </span>
+                <strong class="font-semibold">{{ formatRuNumber(cmp.redeemedCount) }}</strong>
+                <span class="text-ink-secondary"> погашено</span>
+              </p>
+              <p
+                v-if="lowStock(cmp)"
+                class="mt-0.5 flex items-center gap-1.5 text-label font-medium text-status-warning"
+              >
+                <AlertTriangle aria-hidden="true" class="size-3.5 shrink-0" />
+                <span>
+                  {{ lowStock(cmp)!.label }}: осталось {{ lowStock(cmp)!.remaining }} из
+                  {{ lowStock(cmp)!.cap }}
+                </span>
+              </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2 lg:justify-end">
@@ -602,7 +593,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
       class="mt-8 border-t border-border pt-5"
     >
       <div class="flex items-center justify-between gap-2">
-        <h2 class="text-body-lg font-semibold text-ink">Последние выданные сертификаты</h2>
+        <h2 class="text-body-lg font-semibold text-ink">Последние сертификаты</h2>
         <NuxtLink
           to="/admin/leads"
           class="-my-2 inline-flex min-h-11 items-center text-body font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
