@@ -233,6 +233,15 @@ function handleSaveCard() {
         </div>
       </div>
 
+      <!-- A warm line before the ticket on wide screens; on a phone it would push «Записаться» out of view. -->
+      <p
+        v-if="!statusBanner && isActiveVoucher"
+        class="reme-display mb-6 hidden text-center text-title tracking-tight @3xl:block"
+        :style="{ color: 'var(--cmp-ink)' }"
+      >
+        {{ showCelebration ? 'Поздравляем! Подарок ваш' : 'Ваш подарок' }}
+      </p>
+
       <!-- UNIFIED 2-PANEL BOUTIQUE GIFT TICKET -->
       <article
         class="relative overflow-hidden rounded-card border"
