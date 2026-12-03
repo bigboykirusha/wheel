@@ -265,7 +265,8 @@ const staffList = computed(() => staffRes.value?.staff ?? [])
 watch(
   () => currentUser.value?.twoFactorEnabled,
   (next, prev) => {
-    if (prev !== undefined && next !== prev) void refreshStaff()
+    // Sign-out clears the user first; only a real on/off change re-reads the table.
+    if (prev !== undefined && next !== undefined && next !== prev) void refreshStaff()
   }
 )
 

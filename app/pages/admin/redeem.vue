@@ -106,10 +106,10 @@ const showShiftLog = ref(false)
 
 const redeemModalItem = ref<LookupMatchItem | null>(null)
 const redeemNote = ref('')
-// The certificate whose confirmation is in flight; another dialog stays usable meanwhile.
-const redeemingId = ref<string | null>(null)
-const redeeming = computed(
-  () => redeemingId.value !== null && redeemModalItem.value?.entitlementId === redeemingId.value
+// Certificates whose confirmation is in flight; another certificate's dialog stays usable meanwhile.
+const redeemingIds = ref<string[]>([])
+const redeeming = computed(() =>
+  redeemModalItem.value ? redeemingIds.value.includes(redeemModalItem.value.entitlementId) : false
 )
 const redeemError = ref<string | null>(null)
 
@@ -240,6 +240,14 @@ function openRedeemDialog(item: LookupMatchItem) {
   redeemError.value = null
 }
 
+/** A dialog cancelled mid-request returned focus to «Погасить подарок», which the new status removes. */
+async function rescueFocusToCard(entitlementId: string) {
+  await nextTick()
+  const active = document.activeElement
+  if (active && active !== document.body) return
+  document.getElementById(cardHeadingId(entitlementId))?.focus()
+}
+
 function markRedeemedLocally(entitlementId: string) {
   lookupResult.value = {
     ...lookupResult.value,
@@ -259,8 +267,11 @@ function settleWithin(work: Promise<unknown>, ms: number) {
 
 async function confirmRedeem() {
   const target = redeemModalItem.value
-  if (!target || redeemingId.value === target.entitlementId) return
-  redeemingId.value = target.entitlementId
+  if (!target || redeemingIds.value.includes(target.entitlementId)) return
+  const done = () => {
+    redeemingIds.value = redeemingIds.value.filter((id) => id !== target.entitlementId)
+  }
+  redeemingIds.value = [...redeemingIds.value, target.entitlementId]
   redeemError.value = null
   // The dialog may be cancelled while the request runs: act on it only while it still shows this certificate.
   const stillShown = () => redeemModalItem.value?.entitlementId === target.entitlementId
@@ -273,6 +284,7 @@ async function confirmRedeem() {
     markRedeemedLocally(target.entitlementId)
     if (!stillShown()) {
       toast.success('Сертификат погашен', `${target.code} · ${target.customerName}`)
+      void rescueFocusToCard(target.entitlementId)
       void refreshLookup()
       void refreshShift()
       return
@@ -289,9 +301,12 @@ async function confirmRedeem() {
       redeemError.value = message
       focusCardAfterClose = target.entitlementId
     }
+    // The request is over: the confirm button is usable again while the card re-reads its status.
+    done()
     await settleWithin(refreshLookup(), 2500)
+    if (!stillShown()) void rescueFocusToCard(target.entitlementId)
   } finally {
-    if (redeemingId.value === target.entitlementId) redeemingId.value = null
+    done()
   }
 }
 

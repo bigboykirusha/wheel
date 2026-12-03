@@ -2149,18 +2149,25 @@ const statusBadgeInfo = computed(() => {
       </template>
     </UiDialog>
 
+    <!-- While the request runs the draft is already being dropped: the dialog cannot be dismissed. -->
     <UiDialog
-      v-model:open="discardConfirmOpen"
-      title="Отменить правки?"
+      :open="discardConfirmOpen"
+      :title="`Отменить правки в акции «${serverMeta?.live.name || draft.name || 'Новая акция'}»?`"
       description="Черновик правок и несохранённые изменения удалятся без возможности вернуть их."
       size="sm"
       :return-focus="() => (discarded ? pageHeading : null)"
+      @update:open="(next: boolean) => (next || !saving) && (discardConfirmOpen = next)"
     >
       <p class="text-body text-ink-secondary">
         Останется текущая опубликованная версия, страница для пациентов не изменится.
       </p>
       <template #footer>
-        <UiButton variant="secondary" size="lg" @click="discardConfirmOpen = false">
+        <UiButton
+          variant="secondary"
+          size="lg"
+          :disabled="saving"
+          @click="discardConfirmOpen = false"
+        >
           Оставить правки
         </UiButton>
         <UiButton variant="danger" size="lg" :loading="saving" @click="handleDiscardDraft">
