@@ -314,22 +314,19 @@ function focusFirstInvalid(errors: Record<string, string>) {
     if (!control) return
     const holder = control.closest<HTMLElement>('.campaign-field, .campaign-consent') ?? control
     // In a Tilda frame the frame's own viewport says nothing (an inline block grows to its
-    // content): ask against the host page, and centre the field clear of a sticky host header.
-    const framed = window.self !== window.top
-    let outOfView: boolean
-    if (framed) {
-      outOfView = !(await fullyVisible(holder))
-    } else {
-      const bounds = holder.getBoundingClientRect()
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight
-      outOfView = bounds.top < 0 || bounds.bottom > viewportHeight
+    // content): ask against the host page. Scroll instantly, centred clear of a sticky host
+    // header, then focus natively, so the browser still scrolls the host if our scroll could not
+    // cross the origin boundary.
+    if (window.self !== window.top) {
+      if (!(await fullyVisible(holder))) holder.scrollIntoView({ block: 'center' })
+      control.focus()
+      return
     }
-    if (outOfView) {
+    const bounds = holder.getBoundingClientRect()
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+    if (bounds.top < 0 || bounds.bottom > viewportHeight) {
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      holder.scrollIntoView({
-        block: framed ? 'center' : 'start',
-        behavior: reduce ? 'auto' : 'smooth',
-      })
+      holder.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
     }
     control.focus({ preventScroll: true })
   })

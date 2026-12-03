@@ -51,12 +51,12 @@ Components use semantic tokens only. Status dots, neutral and brand badges, swit
 
 ## Forms
 
-- **Patient form.** One submit reports every invalid field. Each message is tied to its control with `aria-invalid` and `aria-describedby`, and one polite summary («Проверьте 3 поля») announces the count. Focus moves to the first invalid control and keeps its label in view.
+- **Patient form.** One submit reports every invalid field. Each message is tied to its control with `aria-invalid` and `aria-describedby`, and one polite summary («Проверьте 3 поля») announces the count. Focus moves to the first invalid control and keeps its label in view. Inside a Tilda frame the check runs against the host page: Chromium centres the field in the host viewport for both the inline block and the popup. Safari cannot scroll a host page across origins, so in an inline block it falls back to its own focus scrolling, which stops at the viewport edge, as before this pass.
 - **Kit fields.** `UiInput` and `UiTextarea` keep `role="alert"` on their messages, because workspace forms do not move focus to the first invalid field.
 
 ## Motion
 
-Only `transform` and `opacity` animate. The spin (3.6–4.2 s, landing inside 12–88% of the wedge) is unchanged. Under reduced motion there is no spin, sheen or confetti, and the result appears in place. Loading buttons keep their width.
+Only `transform` and `opacity` animate. The spin (3.6–4.2 s, landing inside 12–88% of the wedge) is unchanged. Under reduced motion there is no spin, sheen or confetti, and the result appears in place. Loading buttons keep their width and their focus: a loading `UiButton` is `aria-disabled` and ignores presses instead of becoming `disabled`, which would drop focus to `<body>`.
 
 ## Before and after
 
