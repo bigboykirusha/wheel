@@ -313,13 +313,12 @@ function focusFirstInvalid(errors: Record<string, string>) {
     )
     if (!control) return
     const holder = control.closest<HTMLElement>('.campaign-field, .campaign-consent') ?? control
-    // In a Tilda frame the frame's own viewport says nothing (an inline block grows to its
-    // content): ask against the host page. Scroll instantly, centred clear of a sticky host
-    // header, then focus natively, so the browser still scrolls the host if our scroll could not
-    // cross the origin boundary.
+    // In a Tilda frame focus natively and at once, as before, so the browser does its own host
+    // scrolling. The frame's own viewport says nothing (an inline block grows to its content), so
+    // then ask against the host page and centre the label too if it is still cut off.
     if (window.self !== window.top) {
-      if (!(await fullyVisible(holder))) holder.scrollIntoView({ block: 'center' })
       control.focus()
+      if (!(await fullyVisible(holder))) holder.scrollIntoView({ block: 'center' })
       return
     }
     const bounds = holder.getBoundingClientRect()
