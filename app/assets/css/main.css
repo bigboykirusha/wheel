@@ -16,6 +16,12 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /* Workspace pages differ in length: keep the scrollbar's lane reserved so switching tabs
+     does not shift the layout sideways when a page starts or stops scrolling. */
+  html:has([data-surface='admin']) {
+    scrollbar-gutter: stable;
+  }
+
   :focus-visible {
     outline: 2px solid var(--surface-focus);
     outline-offset: 2px;
