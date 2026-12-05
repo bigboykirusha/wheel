@@ -104,11 +104,12 @@ function onBoxClick(event: MouseEvent) {
     </label>
 
     <div
-      class="flex cursor-text items-center overflow-hidden rounded-control border bg-surface transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-within:border-focus focus-within:ring-2 focus-within:ring-focus/15"
+      class="flex cursor-text items-center overflow-hidden rounded-control bg-surface -outline-offset-1 outline-1 transition-[outline-color,box-shadow] duration-[var(--duration-fast)] focus-within:outline-focus focus-within:ring-2 focus-within:ring-focus/15"
       :class="[
-        error ? 'border-status-danger' : 'border-control-border',
+        error ? 'outline-status-danger' : 'outline-control-border',
         disabled ? 'bg-surface-elevated opacity-65' : '',
-        size === 'md' ? 'min-h-11' : 'min-h-11 dense:min-h-9',
+        // A fixed box: the clear button appearing with the first character must not grow it.
+        size === 'md' ? 'h-11' : 'h-11 dense:h-9',
       ]"
       @click="onBoxClick"
     >
@@ -154,8 +155,8 @@ function onBoxClick(event: MouseEvent) {
         v-if="isSearch && hasValue && !disabled && !readonly"
         type="button"
         :aria-label="clearLabel"
-        class="inline-flex shrink-0 items-center justify-center text-ink-muted transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus [@media(hover:hover)]:hover:text-ink"
-        :class="size === 'md' ? 'size-11' : 'size-11 dense:size-9'"
+        class="inline-flex shrink-0 items-center justify-center self-stretch text-ink-muted transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus [@media(hover:hover)]:hover:text-ink"
+        :class="size === 'md' ? 'w-11' : 'w-11 dense:w-9'"
         @click="clear"
       >
         <X aria-hidden="true" class="size-4" />

@@ -197,6 +197,9 @@ export default defineEventHandler(async (event) => {
       consentSnapshot: {
         pdnAccepted: Boolean(consent.pdnAccepted),
         marketingAccepted: Boolean(consent.marketingAccepted),
+        pdnConsentText: typeof consent.pdnConsentText === 'string' ? consent.pdnConsentText : '',
+        marketingConsentText:
+          typeof consent.marketingConsentText === 'string' ? consent.marketingConsentText : '',
         pdnConsentUrl: String(
           consent.pdnConsentUrl || 'https://reme-clinic.ru/personal-data-consent'
         ),

@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import type { SqliteClient } from '../db/client'
+import { MARKETING_CONSENT, PDN_CONSENT } from '../../shared/constants/domain'
 import { computeEntitlementExpiryMs, formatMskDateTimeRu } from '../../shared/domain/msk'
 import { buildSqnsBookingUrl } from '../../shared/domain/sqns'
 import type { EntitlementViewDTO } from '../../shared/schemas/public'
@@ -385,7 +386,11 @@ export function executeAtomicSpin(
       winEpochMs: nowMs,
     })
 
+    const pdnConsentText = Object.values(PDN_CONSENT).join(' ')
+    const marketingConsentText = Object.values(MARKETING_CONSENT).join('')
     const policyBundleText = JSON.stringify({
+      pdnConsentText,
+      marketingConsentText,
       pdnConsentUrl: legal.pdnConsentUrl,
       privacyPolicyUrl: legal.privacyPolicyUrl,
       advertisingConsentUrl: legal.advertisingConsentUrl,
@@ -430,9 +435,8 @@ export function executeAtomicSpin(
     const consentSnapshot = {
       pdnAccepted: true,
       marketingAccepted: Boolean(input.marketingConsent),
-      pdnConsentText: `Даю согласие на обработку ПДн в соответствии с Политикой конфиденциальности ООО «РАЗВИТИЕ».`,
-      marketingConsentText:
-        'Получать персональные предложения Re’Me Clinic (рекламное согласие, необязательно).',
+      pdnConsentText,
+      marketingConsentText,
       pdnConsentUrl: legal.pdnConsentUrl,
       privacyPolicyUrl: legal.privacyPolicyUrl,
       advertisingConsentUrl: legal.advertisingConsentUrl,

@@ -48,6 +48,7 @@ const consent = ref(false)
 const alerts = ref(true)
 const tab = ref('all')
 const filter = ref('archived')
+const section = ref('sectors')
 const segment = ref('week')
 const lastMenuAction = ref('—')
 const { push } = useToast()
@@ -113,6 +114,22 @@ const sectorCount = ref('6')
 const presetOptions = CURATED_PRESETS.map(({ id, name }) => ({ value: id, label: name }))
 const sectorOptions = ['2', '6', '8', '12'].map((count) => ({ value: count, label: count }))
 const examplePrizes = [6000, 4000, 3000, 2000, 1500, 1000, 900, 800, 700, 600, 500, 300]
+// Real service names: the wheel shrinks a long word instead of breaking it.
+const exampleServices = [
+  'Консультация',
+  'Биоревитализация',
+  'Чистка лица',
+  'Массаж 45 минут',
+  'Пилинг',
+  'Мезотерапия',
+  'Уход Re’Me',
+  'Микротоки',
+  'Карбокситерапия',
+  'Скидка 15%',
+  'Дарсонваль',
+  'Маска',
+]
+const labelSet = ref<'amounts' | 'services'>('amounts')
 
 const campaign = computed<CampaignViewModel>(() => {
   const preset = getPresetById(presetId.value)
@@ -125,7 +142,7 @@ const campaign = computed<CampaignViewModel>(() => {
     isGuaranteedPrize: true,
     startsAtLabel: '01.12.2026',
     endsAtLabel: '31.12.2026',
-    countdownLabel: 'до 31 декабря',
+    countdownLabel: 'Акция до 31 декабря',
     expiresDisplay: '21 день',
     validityMode: 'RELATIVE_DAYS',
     validityRelativeDays: 21,
@@ -153,21 +170,19 @@ const campaign = computed<CampaignViewModel>(() => {
     metaDescription: '',
     sectors: examplePrizes.slice(0, Number(sectorCount.value)).map((amount, index) => ({
       id: String(amount),
-      shortLabel: amount.toLocaleString('ru-RU') + ' ₽',
+      shortLabel:
+        labelSet.value === 'services'
+          ? exampleServices[index]!
+          : amount.toLocaleString('ru-RU') + ' ₽',
       fullTitle: 'Сертификат на уходовые процедуры',
       serviceLine: 'на уходовые процедуры',
-      prizeType: 'FIXED_DISCOUNT',
-      prizeValue: String(amount),
       colorHex: preset.wedgePalette[index % preset.wedgePalette.length]!,
       status: 'ACTIVE',
-      displayOrder: index,
       weight: 10,
       stockCap: index === 2 ? 2 : null,
       issuedCount: index === 2 ? 2 : 0,
       codeMode: 'AUTO_GENERATED',
-      codePrefix: 'TEST-',
       eligibleServices: 'Уходовые процедуры',
-      lowStockThreshold: 2,
     })),
     formFields: [
       {
@@ -194,7 +209,9 @@ const campaign = computed<CampaignViewModel>(() => {
         <h1 class="text-title font-semibold md:text-title-lg">Компоненты Re’Me Clinic</h1>
         <p class="mt-2 max-w-2xl text-body text-ink-secondary">
           Одна линейка для страницы акции и кабинета: рамка, шкала текста и шкала контролов.
-          Контролы 44 px; 36 px только при точном указателе от 1024 px. На этом экране:
+          Контролы 44 px; 36 px только при точном указателе от 1024 px. Пациент на странице акции
+          получает свою шкалу: поля 48 px, главная кнопка 56 px, у чекбокса согласия есть состояние
+          ошибки. На этом экране:
           <strong class="font-semibold text-ink" data-testid="density">{{
             dense ? 'плотная шкала, 36 px' : 'сенсорная шкала, 44 px'
           }}</strong>.
@@ -336,6 +353,10 @@ const campaign = computed<CampaignViewModel>(() => {
               aria-label="Статус акции"
             />
             <!-- Narrow box: the edge fade appears only on the side that hides tabs. -->
+            <p class="text-caption text-ink-secondary">
+              Фильтр в узком контейнере прокручивается; край затухает только со стороны скрытых
+              вкладок.
+            </p>
             <div class="max-w-[17rem]">
               <UiTabs
                 v-model="filter"
@@ -347,6 +368,24 @@ const campaign = computed<CampaignViewModel>(() => {
                   { id: 'archived', label: 'Архив', count: 2 },
                 ]"
                 aria-label="Фильтр акций, узкий контейнер"
+              />
+            </div>
+            <p class="text-caption text-ink-secondary">
+              Короткий набор разделов, который должен быть виден целиком, переносится рядами; у
+              каждого ряда своя линия.
+            </p>
+            <div class="max-w-[21rem]">
+              <UiTabs
+                v-model="section"
+                wrap
+                :items="[
+                  { id: 'campaign', label: 'Основное' },
+                  { id: 'sectors', label: 'Призы', count: 6 },
+                  { id: 'appearance', label: 'Оформление' },
+                  { id: 'form', label: 'Форма' },
+                  { id: 'result', label: 'Сертификат и Tilda' },
+                ]"
+                aria-label="Разделы конструктора, узкий контейнер"
               />
             </div>
             <UiTabs
@@ -409,7 +448,7 @@ const campaign = computed<CampaignViewModel>(() => {
 
       <section aria-labelledby="gallery-campaign">
         <h2 id="gallery-campaign" class="text-section font-semibold">Страница акции</h2>
-        <div class="my-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="my-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <UiSelect v-model="presetId" label="Оформление" :options="presetOptions" />
           <UiSelect
             v-model="viewport"
@@ -446,7 +485,17 @@ const campaign = computed<CampaignViewModel>(() => {
               { value: 'VOIDED', label: 'Аннулирован' },
             ]"
           />
-          <UiSelect v-else v-model="sectorCount" label="Секторы" :options="sectorOptions" />
+          <template v-else>
+            <UiSelect v-model="sectorCount" label="Секторы" :options="sectorOptions" />
+            <UiSelect
+              v-model="labelSet"
+              label="Подписи призов"
+              :options="[
+                { value: 'amounts', label: 'Суммы' },
+                { value: 'services', label: 'Названия услуг' },
+              ]"
+            />
+          </template>
         </div>
         <div class="h-[min(78dvh,46rem)] bg-surface-elevated p-3">
           <PreviewStageFrame

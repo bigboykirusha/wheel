@@ -109,10 +109,9 @@ try {
 
     const appearance = {
       rimStyle: 'architectural',
-      eyebrow: 'Специальное предложение Re’Me Clinic',
-      headline: 'Крутите колесо и получите подарок клиники',
-      subtitle:
-        'Оставьте номер телефона, запустите колесо и сразу получите персональный сертификат на процедуры Re’Me Clinic.',
+      eyebrow: '',
+      headline: 'Подарки к вашему визиту',
+      subtitle: '',
       ctaLabel: 'Крутить колесо',
       showLogo: true,
       showCelebration: true,
@@ -195,8 +194,7 @@ try {
 
     const result = {
       resultHeadline: 'Подарочный сертификат',
-      resultDescription:
-        'Покажите промокод или назовите ваш номер телефона администратору Re’Me Clinic при визите. Сертификат сохранится в этом браузере на время действия.',
+      resultDescription: 'Покажите промокод администратору при визите в клинику.',
       sqnsBookingUrl: `${defaultSqns}#/combo/bellarti`,
       showResultQr: true,
       showSaveCertificate: true,

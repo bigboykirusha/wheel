@@ -55,7 +55,12 @@ import {
   type WheelRimStyle,
 } from '~~/shared/constants/presets'
 import { validateCampaignConfig } from '~~/shared/domain/campaign-validation'
-import { formatMskDateYmdToRu, formatValidityRu } from '~~/shared/domain/msk'
+import {
+  formatCampaignCountdownMsk,
+  formatMskDateYmdToRu,
+  formatValidityRu,
+  mskDateEndInclusiveMs,
+} from '~~/shared/domain/msk'
 import { buildSqnsBookingUrl } from '~~/shared/domain/sqns'
 import { evaluateContrast, pickAccessibleInk } from '~~/shared/domain/wcag'
 import { resolveVisibleWheelSectors } from '~~/shared/domain/wheel'
@@ -107,6 +112,9 @@ if (!detailRes.value) {
 }
 
 const serverMeta = computed(() => detailRes.value?.campaign ?? null)
+const isLiveCampaign = computed(
+  () => serverMeta.value?.status === 'ACTIVE' || serverMeta.value?.status === 'PAUSED'
+)
 const draft = ref<CampaignEditorPayload>(
   JSON.parse(JSON.stringify(detailRes.value.campaign.editor))
 )
@@ -141,6 +149,10 @@ const shareDialogOpen = ref(false)
 const publishPopoverOpen = ref(false)
 const livePublishConfirmOpen = ref(false)
 const hasUnsavedChanges = ref(false)
+const draftStatus = computed(() => {
+  if (hasUnsavedChanges.value) return 'Не сохранено'
+  return serverMeta.value?.hasPendingDraft ? 'Черновик правок' : ''
+})
 const saving = ref(false)
 const publishing = ref(false)
 const uploadingMedia = ref(false)
@@ -183,6 +195,7 @@ function handleBeforeUnload(e: BeforeUnloadEvent) {
 }
 
 onMounted(() => {
+  if (window.innerWidth < 640) viewport.value = window.innerWidth < 390 ? '360' : '390'
   window.addEventListener('beforeunload', handleBeforeUnload)
 })
 
@@ -209,8 +222,17 @@ const readiness = computed(() =>
     existingSectorsById: existingSectorsById.value,
   })
 )
+const campaignNameInput = useTemplateRef<InstanceType<typeof UiInput>>('campaignNameInput')
+const campaignNameIssue = computed(() =>
+  readiness.value.issues.find((issue) => issue.code === 'INVALID_CAMPAIGN_NAME')
+)
 
 const activeSectors = computed(() => draft.value.sectors.filter((s) => s.status !== 'ARCHIVED'))
+
+/** Names the phone wheel can only show small or cut; said next to the list where they are fixed. */
+const crampedLabelWarning = computed(
+  () => readiness.value.warnings.find((w) => w.code === 'WHEEL_LABEL_CRAMPED')?.message ?? ''
+)
 
 const visibleSectors = computed(() =>
   resolveVisibleWheelSectors(
@@ -274,8 +296,9 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     isGuaranteedPrize: d.isGuaranteedPrize,
     startsAtLabel: d.startsAtDate ? formatMskDateYmdToRu(d.startsAtDate) : 'Открыта',
     endsAtLabel: d.endsAtDate ? formatMskDateYmdToRu(d.endsAtDate) : 'Бессрочно',
+    // The same words the public page puts in its header.
     countdownLabel: d.endsAtDate
-      ? `до ${formatMskDateYmdToRu(d.endsAtDate).slice(0, 5)} МСК`
+      ? formatCampaignCountdownMsk(mskDateEndInclusiveMs(d.endsAtDate))
       : 'Акция открыта',
     expiresDisplay,
     validityMode: d.validityMode,
@@ -305,6 +328,8 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     pdnConsentUrl: d.legal.pdnConsentUrl,
     privacyPolicyUrl: d.legal.privacyPolicyUrl,
     advertisingConsentUrl: d.legal.advertisingConsentUrl,
+    rulesUrl: d.legal.rulesUrl,
+    rulesSummaryText: d.legal.rulesSummaryText,
     medicalDisclaimerText: d.legal.medicalDisclaimerText,
     organizerLegalLine: d.legal.organizerLegalLine,
     customEndedHeadline: d.result.customEndedHeadline,
@@ -318,20 +343,19 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
       fullTitle: s.fullTitle,
       serviceLine: s.serviceLine || s.fullTitle,
       colorHex: s.colorHex,
+      iconPath: s.iconPath,
       weight: s.weight,
       stockCap: s.stockCap,
       issuedCount: s.issuedCount ?? 0,
       status: s.status,
-      prizeType: s.prizeType,
-      prizeValue: s.prizeValue,
       codeMode: s.codeMode,
-      codePrefix: s.codePrefix,
       staticCode: s.staticCode ?? undefined,
       minCheckRub: s.minCheckRub ?? null,
       eligibleServices: s.eligibleServices || 'Процедуры клиники Re’Me',
       resultHeadlineOverride: s.resultHeadlineOverride || undefined,
+      resultDescriptionOverride: s.resultDescriptionOverride || undefined,
+      resultImagePath: s.resultImagePath,
       sqnsUrlOverride: s.sqnsUrlOverride || undefined,
-      lowStockThreshold: s.lowStockThreshold,
     })),
     formFields: d.form.fields,
     spinsCount: serverMeta.value?.spinsCount ?? 0,
@@ -506,7 +530,23 @@ watch(editingSectorId, async (next, prev) => {
   row?.focus()
 })
 
-async function handleMediaUpload(e: Event, target: 'background' | 'logo') {
+const sectorMediaFields = [
+  { field: 'iconPath', label: 'Иконка приза', upload: 'Загрузить иконку', remove: 'Убрать иконку' },
+  {
+    field: 'resultImagePath',
+    label: 'Изображение сертификата',
+    upload: 'Загрузить изображение',
+    remove: 'Убрать изображение',
+  },
+] as const
+
+async function handleMediaUpload(
+  e: Event,
+  target:
+    | 'background'
+    | 'logo'
+    | { sector: SectorEditorInput; field: (typeof sectorMediaFields)[number]['field'] }
+) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
@@ -523,8 +563,10 @@ async function handleMediaUpload(e: Event, target: 'background' | 'logo') {
     })
     if (target === 'background') {
       draft.value.appearance.backgroundImagePath = res.path
-    } else {
+    } else if (target === 'logo') {
       draft.value.appearance.logoImagePath = res.path
+    } else if (draft.value.sectors.includes(target.sector)) {
+      target.sector[target.field] = res.path
     }
     toast.success('Изображение загружено', `${res.width}×${res.height}`)
   } catch (err) {
@@ -545,7 +587,7 @@ function runTestSpin() {
   nextTick(() => previewRef.value?.triggerTestSpin())
 }
 
-function handleSpinComplete(payload: { sectorId: string; code: string; isTest: boolean }) {
+function handleSpinComplete(payload: { sectorId: string }) {
   testSpinWonId.value = payload.sectorId
   isTestMode.value = true
   previewResultStatus.value = 'ISSUED'
@@ -565,27 +607,34 @@ function handleResetResult() {
   })
 }
 
+function focusInvalidCampaignName() {
+  if (!campaignNameIssue.value) return false
+  mobilePane.value = 'settings'
+  activeTab.value = 'campaign'
+  void nextTick(() => campaignNameInput.value?.focus())
+  return true
+}
+
 async function handleSaveDraft() {
-  if (saving.value || serverMeta.value?.status === 'ENDED') return
+  if (saving.value || serverMeta.value?.status === 'ENDED' || focusInvalidCampaignName()) return
+  const saveToDraft = isLiveCampaign.value
   saving.value = true
   try {
-    const isLiveCampaign =
-      serverMeta.value?.status === 'ACTIVE' || serverMeta.value?.status === 'PAUSED'
     const res = await $fetch<AdminCampaignDetailResponse>(
       `/api/admin/campaigns/${campaignId.value}`,
       {
         method: 'PATCH',
         body: {
           ...draft.value,
-          saveToDraft: isLiveCampaign,
+          saveToDraft,
         },
       }
     )
     await refresh()
     hydrateFromServer(res.campaign.editor, true)
     toast.success(
-      isLiveCampaign ? 'Черновик правок сохранён' : 'Изменения сохранены',
-      isLiveCampaign
+      saveToDraft ? 'Черновик правок сохранён' : 'Изменения сохранены',
+      saveToDraft
         ? 'Нажмите «Опубликовать изменения», когда будете готовы обновить страницу для пациентов.'
         : res.campaign.editor.name
     )
@@ -634,6 +683,7 @@ const toolButton =
 // Discarding drops the server draft and unsaved edits at once, so it confirms first.
 const discardConfirmOpen = ref(false)
 const pageHeading = ref<HTMLElement | null>(null)
+const editorMainId = useId()
 let discarded = false
 
 function askDiscard() {
@@ -664,7 +714,7 @@ async function handleDiscardDraft() {
 }
 
 function handlePublishAttempt() {
-  if (serverMeta.value?.status === 'ENDED') return
+  if (serverMeta.value?.status === 'ENDED' || focusInvalidCampaignName()) return
   if (!readiness.value.ready) {
     publishPopoverOpen.value = true
     return
@@ -821,6 +871,12 @@ const statusBadgeInfo = computed(() => {
     data-surface="admin"
     class="flex min-h-dvh flex-col bg-surface text-ink antialiased lg:h-dvh lg:overflow-hidden"
   >
+    <a
+      :href="`#${editorMainId}`"
+      class="sr-only z-40 rounded-control bg-surface px-4 py-3 font-medium focus:not-sr-only focus:absolute focus:top-2 focus:left-4"
+    >
+      К содержанию
+    </a>
     <!-- Command bar: title row, then one row of actions (two 44px rows on phones). -->
     <header
       class="flex shrink-0 flex-col gap-1 border-b border-border bg-surface px-4 py-2 md:px-6 lg:flex-row lg:items-center lg:justify-between lg:gap-2"
@@ -841,16 +897,17 @@ const statusBadgeInfo = computed(() => {
         >
           {{ draft.name || 'Новая акция' }}
         </h1>
-        <UiBadge :tone="statusBadgeInfo.tone" dot size="sm">
+        <UiBadge
+          :tone="statusBadgeInfo.tone"
+          dot
+          size="sm"
+          :class="{ 'max-sm:hidden': draftStatus }"
+        >
           {{ statusBadgeInfo.label }}
         </UiBadge>
-        <UiBadge
-          v-if="hasUnsavedChanges || serverMeta?.hasPendingDraft"
-          tone="warning"
-          size="sm"
-          class="max-sm:hidden"
-        >
-          {{ hasUnsavedChanges ? 'Не сохранено' : 'Черновик правок' }}
+        <UiBadge v-if="draftStatus" tone="warning" size="sm">
+          <span class="sr-only sm:hidden">{{ statusBadgeInfo.label }}. </span>
+          <span>{{ draftStatus }}</span>
         </UiBadge>
       </div>
 
@@ -898,9 +955,10 @@ const statusBadgeInfo = computed(() => {
             aria-hidden="true"
             class="size-4 text-status-success"
           />
-          <span v-if="serverMeta?.status === 'ACTIVE' || serverMeta?.status === 'PAUSED'">
-            Сохранить<span class="max-sm:sr-only"> черновик</span>
-          </span>
+          <template v-if="isLiveCampaign">
+            <span class="sm:hidden">В черновик</span>
+            <span class="hidden sm:inline">Сохранить черновик</span>
+          </template>
           <span v-else>{{ hasUnsavedChanges ? 'Сохранить' : 'Сохранено' }}</span>
         </UiButton>
 
@@ -914,7 +972,7 @@ const statusBadgeInfo = computed(() => {
         </UiButton>
 
         <UiPopover
-          v-else-if="!readiness.ready"
+          v-else-if="!readiness.ready && !campaignNameIssue"
           v-model:open="publishPopoverOpen"
           width-class="w-80"
         >
@@ -973,9 +1031,11 @@ const statusBadgeInfo = computed(() => {
       </div>
     </header>
 
-    <div class="border-b border-border px-4 lg:hidden">
+    <!-- A view switch, not navigation: segmented, so it does not read as one more tab row. -->
+    <div class="border-b border-border px-4 py-2 lg:hidden">
       <UiTabs
         v-model="mobilePane"
+        variant="segmented"
         :items="[
           { id: 'settings', label: 'Настройки' },
           { id: 'preview', label: 'Предпросмотр' },
@@ -984,7 +1044,7 @@ const statusBadgeInfo = computed(() => {
       />
     </div>
 
-    <div class="flex min-h-0 flex-1 flex-col lg:flex-row">
+    <main :id="editorMainId" tabindex="-1" class="flex min-h-0 flex-1 flex-col lg:flex-row">
       <!-- LEFT PANE: LIVE SHARED PREVIEW + ZERO-DB TEST SPIN -->
       <section
         class="min-h-0 min-w-0 flex-col border-b border-border lg:w-[53%] lg:border-r lg:border-b-0 xl:w-[56%]"
@@ -1121,6 +1181,7 @@ const statusBadgeInfo = computed(() => {
             :model-value="activeTab"
             :items="workbenchTabs"
             variant="underline"
+            wrap
             aria-label="Разделы конструктора"
             @update:model-value="onTabChange"
           />
@@ -1129,7 +1190,13 @@ const statusBadgeInfo = computed(() => {
         <div class="flex-1 px-4 py-5 lg:overflow-y-auto xl:px-6">
           <!-- TAB 1: BASICS, DATES & CERTIFICATE VALIDITY -->
           <div v-if="activeTab === 'campaign'" class="space-y-5">
-            <UiInput v-model="draft.name" label="Название акции (для сотрудников)" required />
+            <UiInput
+              ref="campaignNameInput"
+              v-model="draft.name"
+              label="Название акции (для сотрудников)"
+              :error="campaignNameIssue?.message"
+              required
+            />
 
             <div class="grid grid-cols-1 gap-3 @sm:grid-cols-2">
               <UiInput
@@ -1628,6 +1695,52 @@ const statusBadgeInfo = computed(() => {
                     label="Свой надзаголовок сертификата"
                     optional-label="необяз."
                   />
+                  <UiTextarea
+                    v-model="editingSector.resultDescriptionOverride"
+                    label="Своё описание сертификата"
+                    :rows="2"
+                    :maxlength="500"
+                  />
+                  <div class="space-y-3">
+                    <div v-for="media in sectorMediaFields" :key="media.field" class="space-y-1">
+                      <p class="text-label font-medium text-ink">{{ media.label }}</p>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <label
+                          class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
+                        >
+                          <Upload class="size-4" aria-hidden="true" />
+                          <span>{{ media.upload }}</span>
+                          <input
+                            type="file"
+                            accept=".png,.jpg,.jpeg,.webp"
+                            class="sr-only"
+                            :disabled="uploadingMedia"
+                            @change="
+                              handleMediaUpload($event, {
+                                sector: editingSector,
+                                field: media.field,
+                              })
+                            "
+                          />
+                        </label>
+                        <UiButton
+                          v-if="editingSector[media.field]"
+                          variant="ghost"
+                          size="sm"
+                          :disabled="uploadingMedia"
+                          @click="editingSector[media.field] = null"
+                        >
+                          {{ media.remove }}
+                        </UiButton>
+                      </div>
+                    </div>
+                    <p v-if="uploadingMedia" role="status" class="text-label text-ink-secondary">
+                      Загрузка изображения…
+                    </p>
+                    <p v-if="uploadError" role="alert" class="text-label text-status-danger">
+                      {{ uploadError }}
+                    </p>
+                  </div>
                   <UiInput
                     v-model="editingSector.sqnsUrlOverride"
                     label="Отдельная ссылка онлайн-записи SQNS для этого приза"
@@ -1650,7 +1763,7 @@ const statusBadgeInfo = computed(() => {
 
             <!-- MASTER SECTOR LIST -->
             <div v-else class="space-y-4">
-              <div class="space-y-2">
+              <div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span
                     class="text-label font-medium"
@@ -1661,11 +1774,9 @@ const statusBadgeInfo = computed(() => {
                     "
                   >
                     {{
-                      draft.isGuaranteedPrize
-                        ? unlimitedCount >= 1
-                          ? `Секторов на колесе: ${activeSectors.length} · Гарантия подарка соблюдена`
-                          : 'Сделайте хотя бы один приз безлимитным!'
-                        : `Секторов на колесе: ${activeSectors.length}`
+                      draft.isGuaranteedPrize && unlimitedCount < 1
+                        ? 'Укажите хотя бы один приз без лимита'
+                        : 'Призы на колесе'
                     }}
                   </span>
                   <UiButton variant="secondary" size="sm" @click="addSector">
@@ -1673,27 +1784,19 @@ const statusBadgeInfo = computed(() => {
                     <span>Добавить приз</span>
                   </UiButton>
                 </div>
-
-                <!-- Decorative: the same chances are in the «Шанс» column below. -->
-                <div
-                  aria-hidden="true"
-                  class="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-elevated ring-1 ring-border-strong"
-                >
-                  <span
-                    v-for="sec in activeSectors"
-                    :key="sec.id || sec.shortLabel"
-                    class="h-full border-r border-border-strong/70 last:border-r-0"
-                    :style="{
-                      width: `${probMap.get(sec.id || sec.shortLabel) ?? 0}%`,
-                      backgroundColor: sec.colorHex,
-                    }"
-                  />
-                </div>
               </div>
+
+              <p
+                v-if="crampedLabelWarning"
+                class="flex items-start gap-2 rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-label text-status-warning"
+              >
+                <AlertTriangle aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
+                <span>{{ crampedLabelWarning }}</span>
+              </p>
 
               <div class="overflow-hidden rounded-card border border-border">
                 <div
-                  class="grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 border-b border-border bg-canvas px-2.5 py-2 text-caption font-medium text-ink-secondary xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3"
+                  class="grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 border-b border-border bg-canvas px-2.5 py-2 text-caption font-medium text-ink-secondary @max-md:hidden xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3"
                 >
                   <span>Приз на колесе</span>
                   <span class="text-right">Вес</span>
@@ -1707,12 +1810,12 @@ const statusBadgeInfo = computed(() => {
                   <div
                     v-for="sec in activeSectors"
                     :key="sec.id || sec.shortLabel"
-                    class="relative grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 px-2.5 py-1.5 text-body transition-colors duration-[var(--duration-fast)] xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3 [@media(hover:hover)]:hover:bg-canvas"
+                    class="relative grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 px-2.5 py-1.5 text-body transition-colors duration-[var(--duration-fast)] @max-md:grid-cols-[repeat(3,minmax(0,1fr))_1rem] @max-md:gap-y-0 @max-md:px-3 @max-md:pb-3 xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3 [@media(hover:hover)]:hover:bg-canvas"
                   >
                     <button
                       type="button"
                       :data-sector-row="sec.id || sec.shortLabel"
-                      class="flex min-h-11 min-w-0 items-center gap-2 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus dense:min-h-9"
+                      class="flex min-h-11 min-w-0 items-center gap-2 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus @max-md:col-span-3 dense:min-h-9"
                       @click="editingSectorId = sec.id || sec.shortLabel"
                     >
                       <span
@@ -1720,7 +1823,9 @@ const statusBadgeInfo = computed(() => {
                         class="size-3.5 shrink-0 rounded-full border border-border-strong"
                         :style="{ backgroundColor: sec.colorHex }"
                       />
-                      <span class="min-w-0 truncate">
+                      <span
+                        class="min-w-0 truncate @max-md:whitespace-normal @max-md:[overflow-wrap:anywhere]"
+                      >
                         <span class="sr-only">Настроить приз </span>
                         <strong class="font-medium text-ink">{{ sec.shortLabel }}</strong>
                         <span v-if="sec.shortSublabel" class="ml-1 text-caption text-ink-secondary">
@@ -1729,38 +1834,67 @@ const statusBadgeInfo = computed(() => {
                       </span>
                     </button>
 
-                    <input
-                      v-model.number="sec.weight"
-                      type="number"
-                      inputmode="numeric"
-                      min="1"
-                      max="9999"
-                      :aria-label="`Вес сектора ${sec.shortLabel}`"
-                      class="relative z-10 min-h-11 w-full rounded-sm border border-border-strong bg-surface px-1.5 text-right text-base font-medium text-ink tabular-nums focus:border-focus focus:outline-none dense:min-h-9"
-                    />
+                    <label class="relative z-10 flex min-w-0 flex-col gap-1">
+                      <span aria-hidden="true" class="text-caption text-ink-secondary @md:hidden">
+                        Вес
+                      </span>
+                      <input
+                        v-model.number="sec.weight"
+                        type="number"
+                        inputmode="numeric"
+                        min="1"
+                        max="9999"
+                        :aria-label="`Вес сектора ${sec.shortLabel}`"
+                        class="min-h-11 w-full rounded-sm border border-border-strong bg-surface px-1.5 text-right text-base font-medium text-ink tabular-nums focus:border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/40 dense:min-h-9"
+                      />
+                    </label>
 
-                    <span class="text-right text-label text-ink-secondary tabular-nums">
-                      {{ Math.round(probMap.get(sec.id || sec.shortLabel) ?? 0) }}%
+                    <!-- Weight, chance and stock share one anatomy: caption above, value in a
+                         44px line on a phone; the column header names them on wider screens. -->
+                    <span
+                      class="flex min-w-0 flex-col gap-1 text-right tabular-nums @max-md:text-center"
+                    >
+                      <span class="text-caption text-ink-secondary @md:sr-only">Шанс</span>
+                      <span
+                        class="text-label text-ink-secondary @max-md:flex @max-md:min-h-11 @max-md:items-center @max-md:justify-center @max-md:text-body @max-md:font-medium @max-md:text-ink"
+                        >{{ Math.round(probMap.get(sec.id || sec.shortLabel) ?? 0) }}%</span
+                      >
                     </span>
 
                     <span
-                      class="rounded-sm px-1.5 py-1 text-center text-caption font-medium tabular-nums"
-                      :class="
-                        sec.stockCap === null
-                          ? 'bg-surface-elevated text-ink-secondary'
-                          : sec.stockCap - (sec.issuedCount ?? 0) <= sec.lowStockThreshold
-                            ? 'bg-status-warning-bg text-status-warning ring-1 ring-status-warning-border ring-inset'
-                            : 'bg-surface-elevated text-ink'
-                      "
+                      class="flex min-w-0 flex-col gap-1 text-center tabular-nums @max-md:col-span-2"
                     >
-                      {{
-                        sec.stockCap === null
-                          ? 'Без лим.'
-                          : `${Math.max(0, sec.stockCap - (sec.issuedCount ?? 0))}/${sec.stockCap}`
-                      }}
+                      <span class="text-caption text-ink-secondary @md:sr-only">Остаток</span>
+                      <span
+                        class="inline-flex items-center justify-center gap-1 text-label font-medium @max-md:min-h-11 @max-md:text-body"
+                        :class="
+                          sec.stockCap === null
+                            ? 'text-ink-secondary'
+                            : sec.stockCap - (sec.issuedCount ?? 0) <= sec.lowStockThreshold
+                              ? 'font-semibold text-status-warning'
+                              : 'text-ink'
+                        "
+                      >
+                        <AlertTriangle
+                          v-if="
+                            sec.stockCap !== null &&
+                            sec.stockCap - (sec.issuedCount ?? 0) <= sec.lowStockThreshold
+                          "
+                          aria-hidden="true"
+                          class="size-3.5 shrink-0"
+                        />
+                        {{
+                          sec.stockCap === null
+                            ? 'Без лим.'
+                            : `${Math.max(0, sec.stockCap - (sec.issuedCount ?? 0))}/${sec.stockCap}`
+                        }}
+                      </span>
                     </span>
 
-                    <ChevronRight aria-hidden="true" class="size-4 text-ink-secondary" />
+                    <ChevronRight
+                      aria-hidden="true"
+                      class="size-4 text-ink-secondary @max-md:col-start-4 @max-md:row-start-1"
+                    />
                   </div>
                 </div>
               </div>
@@ -1821,7 +1955,7 @@ const statusBadgeInfo = computed(() => {
               />
               <UiTextarea
                 v-model="draft.appearance.subtitle"
-                label="Поясняющий текст над формой"
+                label="Описание на первом экране"
                 :rows="2"
               />
               <UiInput v-model="draft.appearance.ctaLabel" label="Текст кнопки запуска колеса" />
@@ -1992,6 +2126,56 @@ const statusBadgeInfo = computed(() => {
                     :aria-label="`Показывать поле «${field.label}»`"
                   />
                 </div>
+                <details v-if="field.enabled" class="col-span-full min-w-0 border-t border-border">
+                  <summary
+                    class="min-h-11 cursor-pointer rounded-control py-3 text-label font-medium text-ink-secondary"
+                  >
+                    Настроить поле
+                    <span class="sr-only">«{{ field.label }}»</span>
+                  </summary>
+                  <div class="grid min-w-0 gap-3 pb-2 @md:grid-cols-2">
+                    <UiInput v-model="field.label" label="Подпись поля" :maxlength="80" />
+                    <UiInput
+                      v-model="field.placeholder"
+                      label="Подсказка в поле"
+                      :maxlength="120"
+                    />
+                    <div v-if="field.type === 'select'" class="col-span-full space-y-2">
+                      <div
+                        v-for="(option, optionIndex) in field.options"
+                        :key="optionIndex"
+                        class="flex items-end gap-2"
+                      >
+                        <UiInput
+                          :model-value="option"
+                          :label="`Вариант ${optionIndex + 1}`"
+                          :maxlength="80"
+                          @update:model-value="
+                            (value) => {
+                              if (field.options) field.options[optionIndex] = value
+                            }
+                          "
+                        />
+                        <UiButton
+                          icon-only
+                          variant="ghost"
+                          :aria-label="`Удалить вариант ${optionIndex + 1}`"
+                          @click="field.options?.splice(optionIndex, 1)"
+                        >
+                          <Trash2 class="size-4" aria-hidden="true" />
+                        </UiButton>
+                      </div>
+                      <UiButton
+                        variant="secondary"
+                        size="sm"
+                        :disabled="(field.options?.length ?? 0) >= 10"
+                        @click="(field.options ??= []).push('')"
+                      >
+                        Добавить вариант
+                      </UiButton>
+                    </div>
+                  </div>
+                </details>
               </div>
             </div>
 
@@ -2032,6 +2216,16 @@ const statusBadgeInfo = computed(() => {
                   v-model="draft.legal.advertisingConsentUrl"
                   label="Ссылка на согласие на рекламные рассылки"
                   mono
+                />
+                <UiInput
+                  v-model="draft.legal.rulesUrl"
+                  label="Ссылка на полные правила акции"
+                  mono
+                />
+                <UiTextarea
+                  v-model="draft.legal.rulesSummaryText"
+                  label="Дополнительные условия акции"
+                  :rows="2"
                 />
                 <UiTextarea
                   v-model="draft.legal.medicalDisclaimerText"
@@ -2157,7 +2351,7 @@ const statusBadgeInfo = computed(() => {
           </div>
         </div>
       </section>
-    </div>
+    </main>
 
     <!-- Safe Live-Edit Publish Confirmation Dialog -->
     <UiDialog

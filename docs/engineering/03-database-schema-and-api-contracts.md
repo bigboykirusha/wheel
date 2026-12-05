@@ -94,5 +94,5 @@ All JSON payloads validate through shared **Zod v4** schemas in `shared/schemas/
   - `POST /api/admin/media` — Multipart ≤5 MB, magic-byte whitelist (`jpg`/`png`/`webp`, raw SVG banned), `sharp` re-encode + EXIF strip → hash-named local file.
   - `GET /api/admin/leads`, `GET /api/admin/leads/:opaqueId`, `PATCH /api/admin/leads/:opaqueId/followup`, `POST /api/admin/leads/:opaqueId/telegram-retry`, `POST /api/admin/leads/:opaqueId/erase` (complete 152-FZ erasure across all tables, `A4`/`A5`), `GET /api/admin/leads/export.{csv,xlsx}` (formula-safe + `ACCESS` audit log).
   - `GET /api/admin/dashboard/recent` — In-app recent winners, low-stock flags, and failed Telegram deliveries (`A6` operational resilience).
-  - `GET /api/admin/analytics/overview?campaignId=&from=&to=` — Complete 4-step MSK funnel (`wheel_open → wheel_lead_submit → wheel_spin → sqns_booking_click → redeemed`), median `ready_ms`, prize distribution, UTM/device breakdown.
+  - `GET /api/admin/analytics/overview?campaignId=&from=&to=` — MSK funnel (`wheel_open → wheel_lead_submit → wheel_spin → sqns_booking_click → redeemed`), median `ready_ms` from campaign setup to its first ready client render, prize distribution and UTM/device breakdown.
   - `GET/PATCH /api/admin/settings`, `POST /api/admin/settings/telegram-test`, `GET/POST/PATCH /api/admin/staff`, `GET /api/admin/audit-logs`.

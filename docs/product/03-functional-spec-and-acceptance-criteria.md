@@ -13,7 +13,7 @@
   - `Опубликовать` validates all invariants (`2–12` active sectors, all active weights `>= 1`, `INV-6.2` guaranteed fallback if guaranteed, mandatory `Телефон` enabled, valid MSK schedule dates, required legal links & disclaimer present). Failing checks display an actionable inline checklist.
   - Campaign lifecycle uses **4 states** (`Draft → Active ↔ Paused → Ended`) + orthogonal `is_archived` flag.
 - **`FR-CMP-03` Live Preview & Zero-DB Test Spin:**
-  - Synchronized live preview toggles across `Desktop`, `Mobile 390×844`, and `Mobile 360×640` (with static soft-keyboard & cookie-bar safe-area guide).
+  - Synchronized live preview toggles across `Desktop`, `Mobile 390×844`, and `Mobile 360×640` with a soft-keyboard safe-area guide.
   - **`Тестовый спин`** spins live inside the preview showing a persistent `"ТЕСТОВЫЙ РЕЖИМ"` banner and `TEST-0000` result screen **without** writing to production DB, consuming inventory, firing Metrica/VK pixels, sending live staff alerts, or blocking tester phones (`INV-10.1`–`INV-10.3`).
 - **`FR-CMP-04` Safe Live Edits:** Active campaigns permit safe live edits (weights, `stock_cap >= issued_count`, adding/soft-archiving sectors, visual/copy tweaks, end-date extension) with confirmation that edits apply only to future participants while historical entitlements preserve their frozen `terms_snapshot` (`INV-8.1`, `INV-8.2`).
 
@@ -29,10 +29,10 @@
 
 ### Functional Requirements
 - **`FR-WHL-01` Flexible Yet Guardrailed Visual Constructor:** Operators start from **curated Re'Me presets** and freely customize:
-  - **Individual sector colors**, Short Wedge Labels (≤20 chars recommended, auto-flipped 180° upright on left half), Full Offer Titles, and optional sanitized sector icons/images (`PNG/JPG/WebP ≤2 MB`, EXIF stripped, raw SVG rejected).
+  - **Individual sector colors**, Short Wedge Labels (≤20 chars recommended, auto-flipped 180° upright on left half), Full Offer Titles, and optional sanitized sector icons/images (`PNG/JPG/WebP ≤5 MB`, EXIF stripped, raw SVG rejected).
   - **Wheel appearance & decorative elements** (rim/border styling, pointer style, center hub/monogram).
-  - **Background colors & sanitized background images**.
-  - **Headlines, descriptions, CTA button labels**, logo display/upload, and **approved Cyrillic typography options** (with contrast guardrails so unreadable combinations are flagged).
+  - **Preset background colors and custom sanitized background images**.
+  - **Headlines, descriptions, CTA button labels**, logo display/upload, and **approved Cyrillic typography** from the design system (with contrast guardrails).
   - *Explicit exclusions:* zero arbitrary HTML/CSS injection, zero manual `-1000..1000px` freeform positioning, zero complicated drag-and-drop canvas editors.
 - **`FR-WHL-02` 3 Core Prize Types, Per-Sector Result CTA & Weights:** Each sector configures:
   - One of **3 core prize types** (`FIXED_DISCOUNT` [`₽`], `PERCENT_DISCOUNT` [`%`], `FREE_SERVICE_OR_GIFT`), optional `min_check_rub` & `eligible_services_text`.
@@ -57,8 +57,8 @@
 - **`FR-FRM-03` Pre-Spin Transparency & Unbundled Consents:**
   - Displays key pre-spin offer terms (eligible services, validity date, non-stacking rule, `18+` minimum age, `Правила акции` link) and the 38-FZ Art. 24(7) medical contraindications block.
   - Renders **two separate, unchecked-by-default checkboxes**: (1) Mandatory PDn Processing Consent linking Re'Me's `/personal-data-consent` & `/privacy-policy` (156-FZ compliant); (2) Optional Marketing/Advertising Consent linking `/advertising-consent`.
-  - Persists immutable `consent_snapshot` (verbatim texts, checkbox states, policy URLs, SHA-256 hashes, MSK timestamp, IP, UA) atomically with spin commit — saving **zero** PDn on rejected submissions (`INV-8.3`).
-- **`FR-FRM-04` Participation Integrity & Session Recovery:** Uses per-form `idempotency_key` for dropped-response replay (`INV-5.1`), signed zero-PII `recovery_token` for same-browser win persistence (`INV-5.2`), canonical E.164 dedup + proportionate anti-abuse (evaluated in Phase 2, **never** misrepresenting an unverified phone as cryptographic identity proof), and privacy-safe duplicate-phone guidance (`INV-5.3`).
+  - Persists immutable `consent_snapshot` (verbatim labels, checkbox states, policy URLs, SHA-256 of the displayed labels and configured legal terms, MSK timestamp, IP, UA) atomically with spin commit — saving **zero** PDn on rejected submissions (`INV-8.3`).
+- **`FR-FRM-04` Participation Integrity & Session Recovery:** Uses per-form `idempotency_key` for dropped-response replay (`INV-5.1`), a bounded, path-scoped `HttpOnly` cookie with a hashed opaque recovery token for same-browser win persistence (`INV-5.2`), canonical E.164 dedup + proportionate anti-abuse (evaluated in Phase 2, **never** misrepresenting an unverified phone as cryptographic identity proof), and privacy-safe duplicate-phone guidance (`INV-5.3`).
 
 ### Acceptance Criteria
 - `AC-FRM-01`: Pasting `+79000000099`, `89000000099`, `8 (900) 000-00-99`, or `9000000099` formats without digit loss and normalizes to `+79000000099` (`AT-06`).
@@ -95,7 +95,7 @@
 ### Functional Requirements
 - **`FR-PUB-01` Standalone Subdomain Publishing & Consent-Gated Attribution:**
   - Active campaigns publish at `wheel.reme-clinic.ru/c/<slug>` with editable Meta/OG tags and downloadable SVG + PNG QR codes. Tilda can link directly to the campaign or use the supplied optional T123 popup and inline snippets for explicitly allowed origins.
-  - Displays a compact first-visit Cookie Consent bar (unless a shared `.reme-clinic.ru` consent cookie already exists). Declining/ignoring cookies **never** blocks spinning, `recovery_token`, or internal first-party UTM capture — it suppresses only third-party `mc.yandex.ru` (`94949330`) & `top-fwz1.mail.ru` (`3386239`) calls.
+  - The clinic site owns the consent notice. The wheel loads `mc.yandex.ru` (`94949330`) and `top-fwz1.mail.ru` (`3386239`) only when it can read `reme_analytics_consent=granted`. Participation, recovery and internal first-party UTM capture work independently of this cookie.
   - Pre-spin funnel events: `wheel_open` (page rendered) → `wheel_lead_submit` (atomic spin+lead commit) & `wheel_spin` (animation started post-commit) → `sqns_booking_click` (result CTA clicked).
 - **`FR-NTF-01` Privacy-Configurable Telegram Notifications:**
   - Outbox dispatches alerts to configured clinic Telegram chat IDs with automatic retries on transient failures, **`Отправить тест`** in Settings, and per-lead delivery status + **`Отправить ещё раз`** on Lead Detail.

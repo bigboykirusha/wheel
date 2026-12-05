@@ -15,8 +15,6 @@
   --reme-porcelain: #faf9f6;
   --reme-alabaster: #faf7f2;
   --reme-stone-50: #f7f5f0;
-  --reme-stone-100: #f2ece0;
-  --reme-stone-200: #e5dec9;
   --reme-stone-300: #ddd3ba;
   --reme-stone-400: #c7beb0;
   --reme-stone-500: #a39a8a;
@@ -24,7 +22,6 @@
   --reme-stone-700: #59554c;
   --reme-ink-900: #1f1d1a;
   --reme-ink-800: #2b2823;
-  --reme-espresso: #362d24;
   --reme-obsidian: #221d18;
   --reme-obsidian-deep: #1b1713;
 
@@ -93,7 +90,7 @@
   --surface-accent-hover: var(--reme-olive-700);
   --surface-accent-ink: var(--reme-white);
   --surface-border: #e5dfd3;
-  --surface-border-strong: #c7beb0;
+  --surface-border-strong: var(--reme-stone-400);
   --surface-control-border: var(--reme-stone-500);
   --surface-focus: var(--reme-olive-600);
 
@@ -157,8 +154,6 @@
   --surface-border-strong: var(--zinc-300);
   --surface-control-border: #8b8885;
   --surface-focus: var(--reme-olive-600);
-  --radius-card-token: 0.75rem;
-  --radius-control-token: 0.5rem;
 }
 
 /* ===========================================================================
@@ -167,43 +162,50 @@
  * =========================================================================== */
 [data-surface='campaign'] {
   /* Default: Architectural Re'Me (Brandbook Sans-Serif + Warm Stone Form Panel) */
-  --cmp-canvas: #ffffff;
-  --cmp-header-bg: #ffffff;
+  --cmp-canvas: var(--reme-white);
+  --cmp-header-bg: var(--reme-white);
   --cmp-header-border: #e5dfd3;
   --cmp-stage-glow: none;
-  --cmp-panel-bg: #f7f5f0;
-  --cmp-panel-border: #e5dfd3;
-  --cmp-footer-bg: #faf9f6;
-  --cmp-footer-border: #e5dfd3;
-  --cmp-ink: #1f1d1a;
-  --cmp-ink-secondary: #59554c;
-  --cmp-ink-muted: #59554c;
-  --cmp-panel-ink: #1f1d1a;
-  --cmp-panel-ink-muted: #59554c;
+  --cmp-panel-bg: var(--reme-stone-50);
+  --cmp-panel-border: var(--cmp-header-border);
+  --cmp-footer-bg: var(--reme-porcelain);
+  --cmp-ink: var(--reme-ink-900);
+  --cmp-ink-secondary: var(--reme-stone-700);
+  --cmp-ink-muted: var(--cmp-ink-secondary);
+  --cmp-panel-ink: var(--cmp-ink);
+  --cmp-panel-ink-muted: var(--cmp-ink-secondary);
   --cmp-input-border: #8e8476;
-  --cmp-accent: #5a5037;
-  --cmp-accent-hover: #473f2b;
-  --cmp-accent-ink: #ffffff;
-  --cmp-badge-bg: #f4efe4;
-  --cmp-badge-ink: #2b2823;
+  --cmp-accent: var(--reme-olive-600);
+  --cmp-accent-hover: var(--reme-olive-700);
+  --cmp-accent-ink: var(--reme-white);
+  /* The page's main action stands on the canvas, not on a panel. It has its own pair so a dark
+     preset can light it up without repainting panel buttons and focus rings. */
+  --cmp-cta-bg: var(--cmp-accent);
+  --cmp-cta-bg-hover: var(--cmp-accent-hover);
+  --cmp-cta-ink: var(--cmp-accent-ink);
+  /* Halo outside a focused field: it sits on the canvas, so it follows the canvas action. */
+  --cmp-focus-halo: color-mix(in srgb, var(--cmp-cta-bg) 28%, transparent);
   --cmp-cert-face-bg: var(--reme-alabaster);
-  --cmp-cert-face-ink: #1f1d1a;
-  --cmp-cert-face-muted: #59554c;
+  --cmp-cert-face-ink: var(--cmp-ink);
+  --cmp-cert-face-muted: var(--cmp-ink-secondary);
   --cmp-cert-face-border: #e2dacb;
-  --cmp-cert-stub-bg: #ffffff;
-  --cmp-cert-notch-bg: #f7f5f0;
-  --cmp-cert-face-rule: var(--cmp-cert-face-border);
+  --cmp-cert-stub-bg: var(--reme-white);
   --cmp-cert-face-accent: var(--cmp-cert-face-muted);
   /* The redemption stub is always light paper, whatever the preset tone. */
   --cmp-cert-stub-ink: var(--reme-ink-900);
   --cmp-cert-stub-muted: var(--reme-stone-700);
   --cmp-cert-stub-border: #d4c9b6;
   --cmp-cert-stub-control-border: var(--reme-stone-300);
-  --cmp-result-stage-bg: #f7f5f0;
-  --cmp-radius-cta: 12px;
-  /* One frame: header, content, skeleton, end states and footer share width and gutter. */
+  /* The promo code field: a tinted well with a hairline, visible on white and cream stubs. */
+  --cmp-cert-code-bg: #f1ebdf;
+  /* Booking on the stub: the stub is light paper in every preset. */
+  --cmp-cert-cta-bg: var(--cmp-accent);
+  --cmp-cert-cta-bg-hover: var(--cmp-accent-hover);
+  --cmp-cert-cta-ink: var(--cmp-accent-ink);
+  --cmp-result-stage-bg: var(--reme-stone-50);
+  /* One horizontal frame for the header and content on every preset. */
   --cmp-content-width: 73rem;
-  --cmp-gutter: clamp(1rem, 4cqw, 2rem);
+  --cmp-gutter: clamp(1.25rem, 4cqw, 2rem);
   /* Focus objects centred inside the frame. */
   --cmp-certificate-width: 57.5rem;
   --cmp-message-width: 38.75rem;
@@ -219,35 +221,26 @@
   --surface-accent-ink: var(--cmp-accent-ink);
   --surface-border: var(--cmp-panel-border);
   --surface-focus: var(--cmp-accent);
+  --radius-control-token: 0.75rem;
+  --radius-card-token: 1rem;
 }
 
 /* Preset 2: Warm Travertine Atelier (Seamless reme-clinic.ru companion) */
 [data-surface='campaign'][data-preset='warm-travertine'] {
-  --cmp-canvas: #faf7f2;
-  --cmp-header-bg: #faf7f2;
+  --cmp-canvas: var(--reme-alabaster);
+  --cmp-header-bg: var(--reme-alabaster);
   --cmp-header-border: #e6dec9;
   --cmp-panel-bg: #f2ece0;
   --cmp-panel-border: #e4dac8;
   --cmp-footer-bg: #f4efe4;
-  --cmp-footer-border: #e6dec9;
   --cmp-ink: #322920;
   --cmp-ink-secondary: #5c5145;
-  --cmp-ink-muted: #5c5145;
-  --cmp-panel-ink: #322920;
-  --cmp-panel-ink-muted: #5c5145;
   --cmp-input-border: #8d8271;
   --cmp-accent: #5e5438;
   --cmp-accent-hover: #4b432c;
-  --cmp-badge-bg: #eae2cf;
-  --cmp-badge-ink: #322920;
   --cmp-cert-face-bg: #f6f0e5;
-  --cmp-cert-face-ink: #322920;
-  --cmp-cert-face-muted: #5c5145;
   --cmp-cert-face-border: #e2d8c7;
-  --cmp-cert-stub-bg: #ffffff;
-  --cmp-cert-notch-bg: #faf7f2;
-  --cmp-result-stage-bg: #faf7f2;
-  --cmp-radius-cta: 9999px;
+  --cmp-result-stage-bg: var(--reme-alabaster);
 }
 
 /* Preset 3: Nocturne Mineral Fig (Two-Act Dark Stage -> Crisp Alabaster Form & Obsidian Certificate) */
@@ -262,19 +255,22 @@
     #211c17 100%
   );
   --cmp-panel-bg: #faf8f4;
-  --cmp-panel-border: #433c33;
+  --cmp-panel-border: var(--cmp-cert-stub-border);
   --cmp-footer-bg: #1d1914;
-  --cmp-footer-border: #3d362d;
   --cmp-ink: #f5efe4;
   --cmp-ink-secondary: #cfc6b7;
   --cmp-ink-muted: #c6bcac;
   --cmp-panel-ink: #26211b;
   --cmp-panel-ink-muted: #5c5347;
   --cmp-input-border: #9e9484;
-  --cmp-accent: #5e4955;
-  --cmp-accent-hover: #4c3b45;
-  --cmp-badge-bg: #322920;
-  --cmp-badge-ink: #e8dfcf;
+  --cmp-accent: var(--reme-fig);
+  --cmp-accent-hover: var(--reme-fig-hover);
+  /* Fig sinks into the dark stage (1.9:1). The main action turns champagne with obsidian ink:
+     8.6:1 for the text, 8.4:1 for the button against the canvas. */
+  --cmp-cta-bg: var(--reme-champagne);
+  --cmp-cta-bg-hover: #dcc896;
+  --cmp-cta-ink: var(--reme-obsidian);
+  --cmp-focus-halo: color-mix(in srgb, var(--reme-champagne) 60%, transparent);
   --surface-elevated: #332c25;
   --cmp-cert-face-bg: var(--reme-obsidian-deep);
   --cmp-cert-face-ink: #f5efe4;
@@ -282,40 +278,30 @@
   --cmp-cert-face-border: rgba(207, 184, 124, 0.36);
   --cmp-cert-stub-bg: #faf8f4;
   --cmp-cert-stub-border: #d8d0c2;
-  --cmp-cert-face-rule: #3a332a;
-  --cmp-cert-face-accent: #cfb87c;
-  --cmp-cert-notch-bg: #241f1a;
+  --cmp-cert-face-accent: var(--reme-champagne);
+  /* Booking repeats the obsidian face with champagne type (8.6:1). */
+  --cmp-cert-cta-bg: var(--reme-obsidian);
+  --cmp-cert-cta-bg-hover: #3a322a;
+  --cmp-cert-cta-ink: var(--reme-champagne);
   --cmp-result-stage-bg: transparent;
-  --cmp-radius-cta: 12px;
 }
 
 /* Preset 4: Botanical Sage (Calm Care & Diagnostics) */
 [data-surface='campaign'][data-preset='botanical-sage'] {
   --cmp-canvas: #fafaf7;
-  --cmp-header-bg: #ffffff;
+  --cmp-header-bg: var(--reme-white);
   --cmp-header-border: #e1e3dc;
   --cmp-panel-bg: #f2f4ee;
   --cmp-panel-border: #dce0d6;
   --cmp-footer-bg: #f5f6f2;
-  --cmp-footer-border: #e1e3dc;
   --cmp-ink: #1e241d;
   --cmp-ink-secondary: #4c554a;
-  --cmp-ink-muted: #4c554a;
-  --cmp-panel-ink: #1e241d;
-  --cmp-panel-ink-muted: #4c554a;
   --cmp-input-border: #828c7d;
-  --cmp-accent: #435240;
-  --cmp-accent-hover: #354233;
-  --cmp-badge-bg: #e7ebe2;
-  --cmp-badge-ink: #243022;
+  --cmp-accent: var(--reme-sage);
+  --cmp-accent-hover: var(--reme-sage-hover);
   --cmp-cert-face-bg: #f1f4ec;
-  --cmp-cert-face-ink: #1e241d;
-  --cmp-cert-face-muted: #4c554a;
-  --cmp-cert-face-border: #dce0d6;
-  --cmp-cert-stub-bg: #ffffff;
-  --cmp-cert-notch-bg: #fafaf7;
-  --cmp-result-stage-bg: #fafaf7;
-  --cmp-radius-cta: 12px;
+  --cmp-cert-face-border: var(--cmp-panel-border);
+  --cmp-result-stage-bg: var(--cmp-canvas);
 }
 
 /* Preset 5: Warm Terracotta (Seasonal Gift Campaigns) */
@@ -326,25 +312,14 @@
   --cmp-panel-bg: #f5ede4;
   --cmp-panel-border: #e6d8c9;
   --cmp-footer-bg: #f6efe7;
-  --cmp-footer-border: #e9ded2;
   --cmp-ink: #2e221d;
   --cmp-ink-secondary: #624e45;
-  --cmp-ink-muted: #624e45;
-  --cmp-panel-ink: #2e221d;
-  --cmp-panel-ink-muted: #624e45;
   --cmp-input-border: #927e70;
-  --cmp-accent: #7a4735;
-  --cmp-accent-hover: #64392a;
-  --cmp-badge-bg: #efe2d5;
-  --cmp-badge-ink: #4a2a1f;
+  --cmp-accent: var(--reme-terracotta);
+  --cmp-accent-hover: var(--reme-terracotta-hover);
   --cmp-cert-face-bg: #f9ede3;
-  --cmp-cert-face-ink: #2e221d;
-  --cmp-cert-face-muted: #624e45;
-  --cmp-cert-face-border: #e6d8c9;
-  --cmp-cert-stub-bg: #ffffff;
-  --cmp-cert-notch-bg: #fbf8f4;
-  --cmp-result-stage-bg: #fbf8f4;
-  --cmp-radius-cta: 9999px;
+  --cmp-cert-face-border: var(--cmp-panel-border);
+  --cmp-result-stage-bg: var(--cmp-canvas);
 }
 
 @theme inline {

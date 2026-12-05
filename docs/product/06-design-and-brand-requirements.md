@@ -67,13 +67,13 @@ The hardest Phase 2 design challenge is fitting all mandatory elements on small 
   3. Curated form inputs (`>=16px` font size to prevent iOS auto-zoom, `>=44px` height) with auto-panning above virtual keyboard.
   4. **Two separate, readable, unbundled unchecked checkboxes** (PDn Consent + optional Marketing Consent) linking directly to `reme-clinic.ru` policies (no 1-line mid-word truncation).
   5. Pre-spin key terms summary (`18+`, non-stacking, expiry) + `Правила акции` link + **38-FZ Art. 24(7) medical contraindications warning** (if lawyer confirms ≥5% area applies to own wheel, Phase 2 must prototype this exact vertical budget first before approving visual mockups!).
-  6. **Compact first-visit standalone Cookie Consent bar** (for direct Telegram/MAX/VK/QR arrivals who have never visited `reme-clinic.ru` — must never overlap checkboxes, CTA button, or medical disclaimer!).
+  6. Analytics consent uses the [shared clinic-site cookie](./05-clinic-workflows-integrations-and-cutover.md#3-standalone-distribution--cookie-consent-behavior).
 - **Recommended Layout Exploration for Phase 2:** Compare a clean stacked editorial flow (compact top wheel / half-wheel peek + crisp form card below) vs. a two-panel desktop card, validating soft-keyboard ergonomics on real iOS Safari and Android Chrome.
 
 ---
 
 ## 6. Motion, Interaction & Taste Principles
 
-- **Quiet Medical Luxury Motion:** Smooth, physically credible wheel deceleration (`~3.5–4.5s`) landing squarely inside `[12%, 88%]` of the winning wedge — **zero artificial near-misses**, **zero arcade/casino sound effects**, and **zero flashy pulsing floating buttons**.
-- **Celebration & Feedback:** Subtle champagne/ivory celebratory burst (`prefers-reduced-motion` immediately swaps to calm fade reveal); tactile mobile haptics optional; unmistakable `"Скопировано!"` feedback on promo copy; instant submit-button loading state.
+- **Quiet Medical Luxury Motion:** Smooth, physically credible wheel deceleration (`3.6–4.2s`) landing squarely inside `[12%, 88%]` of the winning wedge — **zero artificial near-misses**, **zero arcade/casino sound effects**, and **zero flashy pulsing floating buttons**.
+- **Celebration & Feedback:** Subtle champagne/ivory celebratory burst (`prefers-reduced-motion` reveals the certificate without animation); tactile mobile haptics optional; unmistakable `"Скопировано!"` feedback on promo copy; instant submit-button loading state.
 - **No Premature Visual Commitment:** Exact component library styling, spacing grid, shadow tokens, wheel illustration rendering (vector SVG vs. Canvas), and finalized mockups are intentionally deferred to the dedicated Design step once **Phase 2 — Engineering Foundation** is underway.

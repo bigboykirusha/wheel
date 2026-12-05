@@ -38,7 +38,7 @@ function toneStyle(tone: ToastTone) {
   <div
     aria-live="polite"
     aria-atomic="false"
-    class="no-print pointer-events-none fixed right-4 bottom-4 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
+    class="no-print pointer-events-none fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
   >
     <div
       v-for="item in toasts"
@@ -49,10 +49,11 @@ function toneStyle(tone: ToastTone) {
     >
       <component
         :is="toneStyle(item.tone).icon"
+        aria-hidden="true"
         class="mt-0.5 h-4 w-4 shrink-0"
         :class="toneStyle(item.tone).iconClass"
       />
-      <div class="min-w-0 flex-1 text-label">
+      <div class="min-w-0 flex-1 text-label wrap-anywhere">
         <p class="text-body font-semibold text-ink">{{ item.title }}</p>
         <p v-if="item.description" class="mt-0.5 text-ink-secondary">
           {{ item.description }}
@@ -64,7 +65,7 @@ function toneStyle(tone: ToastTone) {
         class="-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink-muted dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
         @click="dismiss(item.id)"
       >
-        <X class="h-3.5 w-3.5" />
+        <X aria-hidden="true" class="h-3.5 w-3.5" />
       </button>
     </div>
   </div>

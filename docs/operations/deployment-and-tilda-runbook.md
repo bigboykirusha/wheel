@@ -17,6 +17,7 @@ Single-process production deployment, operations, and Tilda integration guide fo
 - Staff host simulation: `http://admin-wheel.localhost:3000` (`/` enters staff portal)
 - Combined single-origin fallback: `http://localhost:3000`
 - The Tilda mock-up page `/admin/tilda-playground` exists only under `pnpm dev`: a production build omits it, because it would frame the live campaign (real spins and analytics events). For its popup and inline previews, add the playground origin to `TILDA_ALLOWED_ORIGINS`. For example, use `http://admin-wheel.localhost:3000` for the split-host playground. The default production allowlist contains the clinic Tilda origins.
+- The clinic site owns the analytics consent notice. Verify that it shares `reme_analytics_consent=granted` with `wheel.reme-clinic.ru` for accepted analytics. Direct visitors without a readable grant get first-party attribution only.
 
 ---
 
@@ -136,7 +137,7 @@ Open **`Акции → Ссылка и Tilda`** (or the **`Сертификат 
 2. **Printed Clinic QR Codes:**
    - Download `PNG` (print) or `SVG` (vector layout) from **`Ссылка и Tilda → QR-код для клиники`** (`?utm_source=qr_clinic` included).
 3. **Optional Tilda Popup (`#reme-wheel`) or Inline Block (`T123`):**
-   - **When useful:** The popup loads the iframe when a visitor clicks the Tilda button. The inline block embeds the wheel in a Tilda promo page and adjusts its height to the campaign content. Since the two-step wheel page, the inline snippet also scrolls the Tilda page to the new step (the form, or the wheel on «К колесу» and at the spin) in a browser that does not let the frame scroll the page itself (measured in Playwright WebKit; not yet checked on a real iPhone). Re-copy and re-paste an inline block that was pasted before this change.
+   - **When useful:** The popup loads the iframe when a visitor clicks the Tilda button. The inline block embeds the wheel in a Tilda promo page and adjusts its height to the campaign content. The inline snippet can scroll the Tilda page to the contact dialog or wheel when the browser cannot scroll the parent directly.
    - **Setup:** Add block **«Другое → T123 HTML-код»** in Tilda, paste the copied snippet from **`Код для блока T123`**, and (for popup mode) set any Tilda button link to `#reme-wheel`.
    - **Framing and recovery:** Only `/c/:slug?embed=1` can be framed, and `TILDA_ALLOWED_ORIGINS` lists each allowed parent by its exact origin. Add the exact preview origin to use a `tilda.ws` preview. Browsers can restrict storage and recovery cookies in cross-site previews. Verify certificate recovery after publishing on the same-site clinic domain.
 

@@ -164,6 +164,21 @@ export function computeEntitlementExpiryMs(params: {
   return computeRelativeMskExpiryMs(winEpochMs, days, params.redemptionHardCutoffDate)
 }
 
+const RU_MONTHS_GENITIVE = [
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
+]
+
 /**
  * Builds a concise Russian countdown badge label relative to Europe/Moscow.
  */
@@ -175,16 +190,17 @@ export function formatCampaignCountdownMsk(
   const diffMs = endsAtMs - nowMs
   if (diffMs <= 0) return 'Завершается'
   const totalMinutes = Math.floor(diffMs / 60_000)
-  const days = Math.floor(totalMinutes / (60 * 24))
-  const hours = Math.floor((totalMinutes % (60 * 24)) / 60)
+  const hours = Math.floor(totalMinutes / 60)
   const minutes = totalMinutes % 60
-  if (days >= 1) {
-    return `${days} дн. ${hours} ч · до ${formatMskDateRu(endsAtMs).slice(0, 5)} МСК`
+  if (hours >= 24) {
+    // «Акция до 5 марта»: says what ends, in words, so it is not read as the certificate date.
+    const [day, month] = formatMskDateRu(endsAtMs).split('.')
+    return `Акция до ${Number(day)} ${RU_MONTHS_GENITIVE[Number(month) - 1]}`
   }
   if (hours >= 1) {
-    return `${hours} ч ${minutes} мин`
+    return `Осталось ${hours} ч ${minutes} мин`
   }
-  return `${Math.max(1, minutes)} мин`
+  return `Осталось ${Math.max(1, minutes)} мин`
 }
 
 /** «1 день», «3 дня», «21 день», «14 дней». */

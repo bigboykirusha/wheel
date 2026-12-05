@@ -81,25 +81,27 @@ export default defineEventHandler(async (event) => {
   }
 
   const { form } = parseCampaignConfigs(campaignRow)
+  const enabledFields = new Set(
+    form.fields.filter((field) => field.enabled).map((field) => field.key)
+  )
   for (const field of form.fields) {
-    if (!field.enabled || !field.required || field.key === 'phone') continue
-    if (field.key === 'name' && !body.name.trim()) {
+    if (!field.enabled || field.key === 'phone') continue
+    if (field.key === 'name' && field.required && !body.name) {
       throwApiError(event, {
         statusCode: 400,
         code: 'VALIDATION_ERROR',
         message: `Заполните поле «${field.label}».`,
       })
     }
-    if (field.key === 'messenger' && !body.messenger.trim()) {
+    if (field.key === 'messenger' && field.required && !body.messenger) {
       throwApiError(event, {
         statusCode: 400,
         code: 'VALIDATION_ERROR',
         message: `Заполните поле «${field.label}».`,
       })
     }
-    if (field.key === 'email') {
-      const cleanEmail = body.email.trim()
-      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (field.key === 'email' && (field.required || body.email)) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) {
         throwApiError(event, {
           statusCode: 400,
           code: 'VALIDATION_ERROR',
@@ -107,7 +109,11 @@ export default defineEventHandler(async (event) => {
         })
       }
     }
-    if (field.key === 'visit_type' && !body.visitType.trim()) {
+    if (
+      field.key === 'visit_type' &&
+      (field.required || body.visitType) &&
+      !field.options?.includes(body.visitType)
+    ) {
       throwApiError(event, {
         statusCode: 400,
         code: 'VALIDATION_ERROR',
@@ -117,8 +123,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const customFields: Record<string, string> = {}
-  if (body.messenger.trim()) customFields.messenger = body.messenger.trim()
-  if (body.visitType.trim()) customFields.visitType = body.visitType.trim()
+  if (enabledFields.has('messenger') && body.messenger) customFields.messenger = body.messenger
+  if (enabledFields.has('visit_type') && body.visitType) customFields.visitType = body.visitType
 
   // 7. Execute synchronous BEGIN IMMEDIATE atomic spin (A1, A2, A3, A9, A11, A16)
   const result = executeAtomicSpin(
@@ -127,8 +133,8 @@ export default defineEventHandler(async (event) => {
       campaignSlug: slug,
       idempotencyKey: body.idempotencyKey,
       canonicalPhone,
-      displayName: body.name,
-      email: body.email,
+      displayName: enabledFields.has('name') ? body.name : '',
+      email: enabledFields.has('email') ? body.email : '',
       customFields,
       pdnConsent: true,
       marketingConsent: body.marketingConsent,

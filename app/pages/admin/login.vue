@@ -4,7 +4,6 @@ import RemeMark from '~/components/brand/RemeMark.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiInput from '~/components/ui/UiInput.vue'
 import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
-import { useToast } from '~/composables/useToast'
 
 definePageMeta({ layout: false })
 
@@ -13,7 +12,6 @@ useSeoMeta({
 })
 
 const route = useRoute()
-const toast = useToast()
 const { fetchMe } = useStaffAuth()
 
 const step = ref<'credentials' | 'totp'>('credentials')
@@ -73,7 +71,6 @@ async function submitCredentials() {
       return
     }
 
-    toast.success('Добро пожаловать в кабинет Re’Me')
     await navigateTo(getPostLoginPath(me.user.role))
   } catch (err) {
     errorMsg.value = extractApiErrorMessage(err, 'Неверная рабочая почта или пароль.')
@@ -116,7 +113,6 @@ async function submitTotp() {
       errorMsg.value = 'Сессия не подтверждена. Повторите вход.'
       return
     }
-    toast.success('Добро пожаловать в кабинет Re’Me')
     await navigateTo(getPostLoginPath(me.user.role))
   } catch (err) {
     errorMsg.value = extractApiErrorMessage(
@@ -211,7 +207,7 @@ async function submitTotp() {
         <form v-else class="mt-6 space-y-4" novalidate @submit.prevent="submitTotp">
           <div class="flex items-start gap-3">
             <div
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F4EFE4] text-accent"
+              class="flex size-10 shrink-0 items-center justify-center rounded-full bg-badge-brand-bg text-accent"
             >
               <ShieldCheck class="h-5 w-5" />
             </div>

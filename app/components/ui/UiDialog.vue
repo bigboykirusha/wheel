@@ -17,6 +17,9 @@ const props = withDefaults(
     description?: string
     size?: 'sm' | 'md' | 'lg'
     portalTo?: string | HTMLElement
+    modal?: boolean
+    dismissible?: boolean
+    sheetOnPhone?: boolean
     /**
      * Where focus goes on close when the result replaced the opener (a redeemed card,
      * a deleted row). Falls back to the opener, then to Reka's default.
@@ -27,13 +30,64 @@ const props = withDefaults(
     description: undefined,
     size: 'md',
     portalTo: 'body',
+    modal: true,
+    dismissible: true,
+    sheetOnPhone: false,
     returnFocus: undefined,
   }
 )
 
+const emit = defineEmits<{ openAutoFocus: [event: Event] }>()
+
 const open = defineModel<boolean>('open', { default: false })
+const body = ref<HTMLElement | null>(null)
+const bodyScrollable = ref(false)
+const sheetViewportStyle = ref<Record<string, string>>()
 let opener: HTMLElement | null = null
 if (import.meta.client) trackLastPressed()
+
+watch(
+  body,
+  (element, _, onCleanup) => {
+    bodyScrollable.value = false
+    if (!element) return
+    const measure = () => {
+      bodyScrollable.value = element.scrollHeight > element.clientHeight
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    onCleanup(() => observer.disconnect())
+  },
+  { flush: 'post' }
+)
+
+watch(
+  () => open.value && props.sheetOnPhone && props.modal,
+  (active, _, onCleanup) => {
+    if (!active || !import.meta.client || !window.visualViewport) return
+    const viewport = window.visualViewport
+    const sync = () => {
+      // Keep the footer above the keyboard while allowing native pinch zoom.
+      sheetViewportStyle.value =
+        viewport.scale > 1.01
+          ? undefined
+          : {
+              '--dialog-sheet-height': `${viewport.height}px`,
+              '--dialog-sheet-bottom': `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`,
+            }
+    }
+    sync()
+    viewport.addEventListener('resize', sync)
+    viewport.addEventListener('scroll', sync)
+    onCleanup(() => {
+      viewport.removeEventListener('resize', sync)
+      viewport.removeEventListener('scroll', sync)
+      sheetViewportStyle.value = undefined
+    })
+  },
+  { immediate: true }
+)
 
 /** A menu item disappears with its menu: return focus to the button that opened the menu. */
 function resolveOpener(active: HTMLElement): HTMLElement {
@@ -58,6 +112,11 @@ watch(
 )
 
 function restoreFocus(event: Event) {
+  if (!props.modal) {
+    event.preventDefault()
+    opener = null
+    return
+  }
   const preferred = props.returnFocus?.()
   const target = preferred?.isConnected ? preferred : opener?.isConnected ? opener : null
   if (target) {
@@ -65,6 +124,10 @@ function restoreFocus(event: Event) {
     target.focus({ preventScroll: true })
   }
   opener = null
+}
+
+function guardDismiss(event: Event) {
+  if (!props.dismissible) event.preventDefault()
 }
 
 const maxWidthClass = computed(() => {
@@ -75,17 +138,34 @@ const maxWidthClass = computed(() => {
 </script>
 
 <template>
-  <DialogRoot v-model:open="open">
+  <DialogRoot v-model:open="open" :modal="modal">
     <slot name="trigger" />
     <DialogPortal :to="portalTo">
-      <DialogOverlay class="fixed inset-0 z-40 bg-scrim/45" />
+      <DialogOverlay v-if="modal" class="fixed inset-0 z-40 bg-scrim/45" />
+      <div
+        v-else-if="open"
+        aria-hidden="true"
+        class="pointer-events-none fixed inset-0 z-40 bg-scrim/45"
+      />
       <DialogContent
-        class="fixed top-1/2 left-1/2 z-50 max-h-[88dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-border bg-surface p-6 text-ink shadow-[var(--shadow-popover)] focus:outline-none"
-        :class="maxWidthClass"
+        class="fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none sm:p-6"
+        :class="[
+          maxWidthClass,
+          modal ? 'max-h-[88dvh]' : 'max-h-[88%]',
+          { 'dialog-sheet': sheetOnPhone },
+        ]"
+        :data-modal="modal || undefined"
+        :style="sheetViewportStyle"
+        @open-auto-focus="emit('openAutoFocus', $event)"
+        @escape-key-down="guardDismiss"
+        @interact-outside="(event) => (!modal ? event.preventDefault() : guardDismiss(event))"
         @close-auto-focus="restoreFocus"
       >
-        <div class="flex items-start justify-between gap-4 border-b border-border pb-3.5">
-          <div class="min-w-0">
+        <div
+          class="flex shrink-0 items-start justify-between gap-4"
+          :class="{ 'border-b border-border pb-3.5': $slots.default }"
+        >
+          <div class="min-w-0 wrap-anywhere">
             <DialogTitle class="text-section font-semibold text-ink">
               {{ title }}
             </DialogTitle>
@@ -94,20 +174,27 @@ const maxWidthClass = computed(() => {
             </DialogDescription>
           </div>
           <DialogClose
+            data-dialog-close
             aria-label="Закрыть диалог"
+            :disabled="!dismissible"
             class="-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
           >
             <X class="h-4 w-4" />
           </DialogClose>
         </div>
 
-        <div class="mt-4">
+        <div
+          v-if="$slots.default"
+          ref="body"
+          :tabindex="bodyScrollable ? 0 : undefined"
+          class="-mx-1 mt-3 min-h-0 overflow-y-auto overscroll-contain px-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:mt-4"
+        >
           <slot />
         </div>
 
         <div
           v-if="$slots.footer"
-          class="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4"
+          class="mt-4 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-3 sm:mt-5 sm:pt-4"
         >
           <slot name="footer" />
         </div>
@@ -115,3 +202,24 @@ const maxWidthClass = computed(() => {
     </DialogPortal>
   </DialogRoot>
 </template>
+
+<style scoped>
+@container (width < 40rem) {
+  .dialog-sheet {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100% - 1rem);
+    translate: none;
+    border-width: 1px 0 0;
+    border-radius: var(--radius-card-token) var(--radius-card-token) 0 0;
+    padding-inline: var(--cmp-gutter, 1rem);
+    padding-block-end: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .dialog-sheet[data-modal='true'] {
+    bottom: var(--dialog-sheet-bottom, 0px);
+    max-height: calc(var(--dialog-sheet-height, 100dvh) - 1rem - env(safe-area-inset-top));
+  }
+}
+</style>

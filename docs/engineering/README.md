@@ -22,6 +22,8 @@
 | **Deployment & Backups** | Portable single-process Linux deploy (Caddy TLS + static Maintenance Fallback, `systemd` or single container, `VACUUM INTO` + `age` backups, local synthetic-data restore drills) — **host unresolved (`UR-3`)** | Apache-2.0 (Caddy) / BSD-3 (`age`) | `ADR-009` |
 | **Testing & A11y** | **Vitest** (unit + real-SQLite concurrency) + **Playwright** + **`@axe-core/playwright`** + real-device mobile WebView checklist | `vitest@5.1.2` (MIT), `@playwright/test@1.65.2` (Apache-2.0), `@axe-core/playwright@4.14.1` (MPL-2.0 devDep) | `ADR-010` |
 
+Production builds and checks use Node 24 LTS. The older repository engine floor of 22.14 predates Nuxt 4.7.1, which reports it as unsupported.
+
 ---
 
 ## 2. Engineering Documentation Index

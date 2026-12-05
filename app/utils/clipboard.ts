@@ -20,21 +20,41 @@ export async function copyTextSafely(text: string): Promise<boolean> {
     }
   }
   if (typeof document === 'undefined') return false
+  const previousFocus = document.activeElement
   const ta = document.createElement('textarea')
   ta.value = text
   ta.setAttribute('readonly', '')
   ta.style.position = 'fixed'
   ta.style.opacity = '0'
   document.body.appendChild(ta)
-  ta.select()
-  let ok: boolean
   try {
-    ok = document.execCommand('copy')
+    ta.select()
+    ta.setSelectionRange(0, ta.value.length)
+    return document.execCommand('copy')
   } catch {
-    ok = false
+    return false
+  } finally {
+    ta.remove()
+    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      previousFocus.focus({ preventScroll: true })
+    }
   }
-  document.body.removeChild(ta)
-  return ok
+}
+
+function wrapCanvasText(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word
+    if (line && ctx.measureText(next).width > width) {
+      lines.push(line)
+      line = word
+    } else {
+      line = next
+    }
+  }
+  if (line) lines.push(line)
+  return lines
 }
 
 /**
@@ -53,9 +73,27 @@ export function downloadCertificatePng(params: {
   try {
     const canvas = document.createElement('canvas')
     canvas.width = 1080
-    canvas.height = 640
     const ctx = canvas.getContext('2d')
     if (!ctx) return false
+
+    const padding = 72
+    const textWidth = canvas.width - padding * 2
+    const displayFont = '600 76px "Geologica Variable", "Golos Text Variable", sans-serif'
+    const serviceFont = '500 28px "Golos Text Variable", sans-serif'
+    const conditionsFont = '400 19px "Golos Text Variable", sans-serif'
+    ctx.font = displayFont
+    const nominal = wrapCanvasText(ctx, params.nominal, textWidth)
+    ctx.font = serviceFont
+    const service = wrapCanvasText(ctx, params.serviceLine, textWidth)
+    ctx.font = conditionsFont
+    const conditions = wrapCanvasText(ctx, params.conditionsLine, textWidth)
+
+    const nominalBottom = 248 + Math.max(0, nominal.length - 1) * 84
+    const serviceBottom = nominalBottom + 46 + Math.max(0, service.length - 1) * 38
+    const codeTop = serviceBottom + 42
+    const conditionsTop = codeTop + 168
+    const addressTop = conditionsTop + Math.max(1, conditions.length) * 28 + 12
+    canvas.height = addressTop + 66
 
     const isDark = Boolean(params.dark)
     ctx.fillStyle = isDark ? '#1D1914' : '#FAF7F2'
@@ -73,40 +111,50 @@ export function downloadCertificatePng(params: {
 
     ctx.fillStyle = isDark ? '#CFB87C' : '#5A5037'
     ctx.font = '500 18px "Golos Text Variable", sans-serif'
-    ctx.fillText('ПОДАРОЧНЫЙ СЕРТИФИКАТ', 72, 142)
+    ctx.fillText('Подарочный сертификат', padding, 142)
 
     // Giant prize nominal
     ctx.fillStyle = isDark ? '#F5EFE4' : '#1F1D1A'
-    ctx.font = '600 84px "Geologica Variable", "Golos Text Variable", sans-serif'
-    ctx.fillText(params.nominal, 72, 258)
+    ctx.font = displayFont
+    nominal.forEach((line, index) => ctx.fillText(line, padding, 248 + index * 84, textWidth))
 
     // Service line
     ctx.fillStyle = isDark ? '#E8DFCF' : '#2B2823'
-    ctx.font = '500 28px "Golos Text Variable", sans-serif'
-    ctx.fillText(params.serviceLine.slice(0, 56), 72, 316)
+    ctx.font = serviceFont
+    service.forEach((line, index) =>
+      ctx.fillText(line, padding, nominalBottom + 46 + index * 38, textWidth)
+    )
 
     // Promo code box
     ctx.fillStyle = isDark ? '#FAF8F4' : '#FFFFFF'
-    ctx.fillRect(72, 366, 460, 88)
+    const codeWidth = Math.max(460, Math.min(textWidth, params.code.length * 19 + 48))
+    ctx.fillRect(padding, codeTop, codeWidth, 88)
     ctx.strokeStyle = isDark ? '#CFB87C' : '#D4CEC2'
     ctx.lineWidth = 1.5
-    ctx.strokeRect(72, 366, 460, 88)
+    ctx.strokeRect(padding, codeTop, codeWidth, 88)
 
     ctx.fillStyle = '#59554C'
     ctx.font = '500 15px "Golos Text Variable", sans-serif'
-    ctx.fillText('ПРОМОКОД', 96, 394)
+    ctx.fillText('Промокод', 96, codeTop + 28)
 
     ctx.fillStyle = '#1F1D1A'
     ctx.font = '600 30px "IBM Plex Mono", monospace'
-    ctx.fillText(params.code, 96, 434)
+    ctx.fillText(params.code, 96, codeTop + 68, codeWidth - 48)
 
     // Validity & clinic details
     ctx.fillStyle = isDark ? '#CFC6B7' : '#59554C'
     ctx.font = '500 20px "Golos Text Variable", sans-serif'
-    ctx.fillText(`Действует ${params.expiresDisplay}`, 72, 504)
-    ctx.font = '400 17px "Golos Text Variable", sans-serif'
-    ctx.fillText(params.conditionsLine.slice(0, 84), 72, 538)
-    ctx.fillText('Москва, пр-д Берёзовой Рощи, д. 10 (м. ЦСКА) · +7 499 372 27 97', 72, 574)
+    ctx.fillText(`Действует ${params.expiresDisplay}`, padding, codeTop + 134, textWidth)
+    ctx.font = conditionsFont
+    conditions.forEach((line, index) =>
+      ctx.fillText(line, padding, conditionsTop + index * 28, textWidth)
+    )
+    ctx.fillText(
+      'Москва, пр-д Берёзовой Рощи, д. 10 (м. ЦСКА) · +7 499 372 27 97',
+      padding,
+      addressTop,
+      textWidth
+    )
 
     const link = document.createElement('a')
     link.download = `reme-certificate-${params.code.toLowerCase()}.png`

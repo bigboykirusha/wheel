@@ -2,23 +2,23 @@ import type { MaybeRefOrGetter, Ref } from 'vue'
 import { toValue } from 'vue'
 import { computeTargetRotationDeg, cubicBezierY } from '~~/shared/domain/wheel'
 
-export interface WheelSpinOptions {
+interface WheelSpinOptions {
   rotorRef: Ref<HTMLElement | null>
   pointerRef?: Ref<HTMLElement | null>
-  durationMs?: number
-  easing?: [number, number, number, number]
   pointerDeg?: MaybeRefOrGetter<number>
   initialDeg?: number
-  fullTurns?: number
-  enableHaptics?: boolean
 }
 
-export interface SpinRequest {
+interface SpinRequest {
   winIndex: number
   sliceCount: number
-  landingOffsetRatio?: number
-  onFinish?: () => void
+  landingOffsetRatio: number
+  onFinish: () => void
 }
+
+const SPIN_DURATION_MS = 3900
+const SPIN_EASING = [0.12, 0.85, 0.18, 1] as const
+const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
 /**
  * WebKit-safe WAAPI wheel spin controller.
@@ -31,18 +31,22 @@ export function useWheelSpin(options: WheelSpinOptions) {
   const currentDeg = ref(options.initialDeg ?? 0)
 
   let activeAnim: Animation | null = null
-  let alignmentAnim: Animation | null = null
+  let alignment: { animation: Animation; startDeg: number; targetDeg: number } | undefined
   let pointerAnim: Animation | null = null
   let rafId: number | null = null
-  let finishTimer: number | undefined
+  let stopWatchingMotion: (() => void) | undefined
 
   function prefersReducedMotion() {
     return import.meta.client && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   }
 
   function cancelAlignment() {
-    alignmentAnim?.cancel()
-    alignmentAnim = null
+    if (!alignment) return
+    const { animation, startDeg, targetDeg } = alignment
+    const progress = animation.effect?.getComputedTiming().progress ?? 0
+    applyStaticDeg(startDeg + (targetDeg - startDeg) * progress)
+    animation.cancel()
+    alignment = undefined
   }
 
   function stopLoop() {
@@ -53,12 +57,10 @@ export function useWheelSpin(options: WheelSpinOptions) {
   }
 
   function cancelActive() {
+    stopWatchingMotion?.()
+    stopWatchingMotion = undefined
     stopLoop()
     cancelAlignment()
-    if (finishTimer !== undefined) {
-      window.clearTimeout(finishTimer)
-      finishTimer = undefined
-    }
     if (activeAnim) {
       activeAnim.cancel()
       activeAnim = null
@@ -79,7 +81,7 @@ export function useWheelSpin(options: WheelSpinOptions) {
     }
   }
 
-  function triggerPointerTick(angularSpeedDegPerMs: number) {
+  function triggerPointerTick(angularSpeedDegPerMs: number, haptics: boolean) {
     const pointerEl = options.pointerRef?.value
     if (!pointerEl || typeof pointerEl.animate !== 'function') return
 
@@ -97,13 +99,13 @@ export function useWheelSpin(options: WheelSpinOptions) {
       ],
       {
         duration: tickMs,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        easing: EASE_OUT,
       }
     )
 
-    if (options.enableHaptics && isSlow && typeof navigator !== 'undefined' && navigator.vibrate) {
+    if (haptics && isSlow) {
       try {
-        navigator.vibrate(6)
+        navigator.vibrate?.(6)
       } catch {
         // Ignore restricted WebView vibration calls
       }
@@ -114,29 +116,21 @@ export function useWheelSpin(options: WheelSpinOptions) {
     if (isSpinning.value) return
     cancelAlignment()
 
-    const durationMs = options.durationMs ?? 3900
-    const easing = options.easing ?? [0.12, 0.85, 0.18, 1]
     const pointerDeg = toValue(options.pointerDeg) ?? 0
-    const fullTurns = options.fullTurns ?? 5
 
     const targetDeg = computeTargetRotationDeg({
       currentDeg: currentDeg.value,
       winIndex: req.winIndex,
       sliceCount: req.sliceCount,
-      landingOffsetRatio: req.landingOffsetRatio ?? 0.3 + Math.random() * 0.4,
+      landingOffsetRatio: req.landingOffsetRatio,
       pointerDeg,
-      fullTurns,
+      fullTurns: 5,
     })
 
     const el = options.rotorRef.value
     if (prefersReducedMotion() || !el || typeof el.animate !== 'function') {
-      isSpinning.value = true
       applyStaticDeg(targetDeg)
-      finishTimer = window.setTimeout(() => {
-        finishTimer = undefined
-        isSpinning.value = false
-        req.onFinish?.()
-      }, 240)
+      req.onFinish()
       return
     }
 
@@ -145,15 +139,17 @@ export function useWheelSpin(options: WheelSpinOptions) {
     isSpinning.value = true
     el.style.willChange = 'transform'
 
-    const [x1, y1, x2, y2] = easing
-    activeAnim = el.animate(
+    const [x1, y1, x2, y2] = SPIN_EASING
+    const haptics = window.matchMedia('(pointer: coarse)').matches
+    const animation = el.animate(
       [{ transform: `rotate(${startDeg}deg)` }, { transform: `rotate(${targetDeg}deg)` }],
       {
-        duration: durationMs,
+        duration: SPIN_DURATION_MS,
         easing: `cubic-bezier(${x1}, ${y1}, ${x2}, ${y2})`,
         fill: 'forwards',
       }
     )
+    activeAnim = animation
 
     let lastPeg = Math.floor((startDeg - pointerDeg) / sliceDeg)
     let prevDeg = startDeg
@@ -161,9 +157,9 @@ export function useWheelSpin(options: WheelSpinOptions) {
     let lastTickTimestamp = 0
 
     const tick = (now: number) => {
-      if (!activeAnim || !isSpinning.value) return
-      const curTime = Number(activeAnim.currentTime ?? 0)
-      const u = Math.min(1, Math.max(0, curTime / durationMs))
+      if (activeAnim !== animation) return
+      const curTime = Number(animation.currentTime ?? 0)
+      const u = Math.min(1, Math.max(0, curTime / SPIN_DURATION_MS))
       const deg = startDeg + (targetDeg - startDeg) * cubicBezierY(u, x1, y1, x2, y2)
       const peg = Math.floor((deg - pointerDeg) / sliceDeg)
       const dt = Math.max(1, curTime - prevTimeMs)
@@ -172,7 +168,7 @@ export function useWheelSpin(options: WheelSpinOptions) {
       if (peg !== lastPeg && now - lastTickTimestamp >= 46) {
         lastPeg = peg
         lastTickTimestamp = now
-        triggerPointerTick(speed)
+        triggerPointerTick(speed, haptics)
       }
 
       prevDeg = deg
@@ -185,20 +181,20 @@ export function useWheelSpin(options: WheelSpinOptions) {
 
     rafId = requestAnimationFrame(tick)
 
-    activeAnim.finished
-      .then(() => {
-        stopLoop()
-        pointerAnim?.cancel()
-        pointerAnim = null
-        applyStaticDeg(targetDeg)
-        activeAnim?.cancel()
-        activeAnim = null
-        isSpinning.value = false
-        req.onFinish?.()
-      })
-      .catch(() => {
-        // Cancelled cleanly via reset/unmount
-      })
+    const finish = () => {
+      if (activeAnim !== animation) return
+      applyStaticDeg(targetDeg)
+      cancelActive()
+      req.onFinish()
+    }
+    animation.onfinish = finish
+
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onMotionChange = (event: MediaQueryListEvent) => {
+      if (event.matches) finish()
+    }
+    motionPreference.addEventListener('change', onMotionChange)
+    stopWatchingMotion = () => motionPreference.removeEventListener('change', onMotionChange)
   }
 
   function focusSector(sectorIndex: number, sliceCount: number) {
@@ -212,18 +208,15 @@ export function useWheelSpin(options: WheelSpinOptions) {
     const targetDeg = currentDeg.value + ((targetMod - currentMod + 540) % 360) - 180
     const el = options.rotorRef.value
     if (!prefersReducedMotion() && el && typeof el.animate === 'function') {
-      const anim = el.animate(
-        [{ transform: `rotate(${currentDeg.value}deg)` }, { transform: `rotate(${targetDeg}deg)` }],
-        { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+      const startDeg = currentDeg.value
+      const animation = el.animate(
+        [{ transform: `rotate(${startDeg}deg)` }, { transform: `rotate(${targetDeg}deg)` }],
+        { duration: 220, easing: EASE_OUT, fill: 'forwards' }
       )
-      alignmentAnim = anim
-      anim.finished
-        .then(() => {
-          if (alignmentAnim !== anim) return
-          applyStaticDeg(targetDeg)
-          cancelAlignment()
-        })
-        .catch(() => {})
+      alignment = { animation, startDeg, targetDeg }
+      animation.onfinish = () => {
+        if (alignment?.animation === animation) cancelAlignment()
+      }
     } else {
       applyStaticDeg(targetDeg)
     }
@@ -234,11 +227,8 @@ export function useWheelSpin(options: WheelSpinOptions) {
   })
 
   return {
-    isSpinning: readonly(isSpinning),
     currentDeg: readonly(currentDeg),
     spinTo,
     focusSector,
-    applyStaticDeg,
-    cancelActive,
   }
 }

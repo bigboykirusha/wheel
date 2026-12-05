@@ -8,7 +8,7 @@ withDefaults(
   {
     heightClass: 'h-4',
     widthClass: 'w-full',
-    roundedClass: 'rounded-[6px]',
+    roundedClass: 'rounded-sm',
   }
 )
 </script>

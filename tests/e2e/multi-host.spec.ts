@@ -71,8 +71,11 @@ test.describe('Isolated production hosts and Tilda', () => {
     await share.getByRole('button', { name: 'Копировать ссылку' }).click()
     await expect(share.getByRole('button', { name: 'Скопировано' })).toBeVisible()
     await capture(page, 'campaign-share')
-    await share.getByRole('tab', { name: 'QR-код для клиники' }).click()
-    await expect(share.getByRole('img', { name: /QR-код.*utm_source=qr_clinic/ })).toBeVisible()
+    await share.getByRole('tab', { name: 'QR-код', exact: true }).click()
+    await expect(share.getByRole('img', { name: 'QR-код' })).toBeVisible()
+    await expect(
+      share.getByText(campaignUrl + '?utm_source=qr_clinic', { exact: true })
+    ).toBeVisible()
     for (const format of ['PNG', 'SVG']) {
       const [download] = await Promise.all([
         page.waitForEvent('download'),
@@ -81,7 +84,7 @@ test.describe('Isolated production hosts and Tilda', () => {
       expect(download.suggestedFilename()).toMatch(new RegExp('\\.' + format.toLowerCase() + '$'))
       expect(await download.failure()).toBeNull()
     }
-    await share.getByRole('tab', { name: 'Код для блока T123' }).click()
+    await share.getByRole('tab', { name: 'Код T123', exact: true }).click()
     await expect(share.locator('pre')).toContainText(campaignUrl + '?embed=1')
     await share.getByRole('button', { name: 'Закрыть диалог' }).click()
 
@@ -165,13 +168,19 @@ test.describe('Isolated production hosts and Tilda', () => {
       await expect(popup.getByRole('button', { name: 'Закрыть окно' })).toBeFocused()
       const popupCampaign = page.frameLocator('#reme-wheel-iframe')
       await expect(popupCampaign.getByRole('heading', { level: 1 })).toBeVisible()
-      await popupCampaign.getByRole('button', { name: /Крутить колесо/ }).press('Escape')
+      const enterPopup = popupCampaign.getByRole('button', { name: 'Участвовать в акции' })
+      await enterPopup.click()
+      const contactDialog = popupCampaign.getByRole('dialog', { name: 'Укажите контакты' })
+      await expect(contactDialog).toBeVisible()
+      await contactDialog.locator('input[type="tel"]').press('Escape')
+      await expect(contactDialog).toHaveCount(0)
+      await expect(popup).toBeVisible()
+      await enterPopup.press('Escape')
       await expect(popup).toBeHidden()
       await expect(trigger).toBeFocused()
 
       // The iframe can award a prize even when the embedding browser denies storage access.
-      await inline.getByRole('button', { name: 'Только необходимые' }).click()
-      await inline.getByRole('button', { name: /Крутить колесо/ }).click()
+      await inline.getByRole('button', { name: 'Участвовать в акции' }).click()
       await inline.locator('input[type="tel"]').fill('8 (910) 555-57-92')
       await inline.getByLabel(/Ваше имя/i).fill('Участник Теста')
       await inline.getByRole('checkbox').first().check({ force: true })
@@ -211,15 +220,25 @@ test.describe('Isolated production hosts and Tilda', () => {
     await create.getByRole('button', { name: 'Создать черновик' }).click()
     await expect(page).toHaveURL(/\/admin\/campaigns\/[^/]+\/edit$/)
     await page.getByRole('tab', { name: 'Основное' }).click()
+    const campaignNameInput = page.getByLabel('Название акции (для сотрудников)')
+    await campaignNameInput.fill('')
+    await page.getByRole('tab', { name: 'Оформление' }).click()
+    const publish = page.getByRole('button', { name: 'Опубликовать', exact: true })
+    await publish.click()
+    await expect(campaignNameInput).toBeFocused()
+    await expect(campaignNameInput).toHaveAttribute('aria-invalid', 'true')
+    await expect(campaignNameInput).toHaveAccessibleDescription(/от 2 символов/)
+    await capture(page, 'campaign-publish-name-error')
+    await campaignNameInput.fill(campaignName)
     const advanced = page.getByRole('button', { name: /Расширенные настройки \(адрес ссылки/ })
     await expect(advanced).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByLabel('Короткий адрес страницы')).toHaveCount(0)
     await advanced.click()
     await expect(page.getByLabel('Короткий адрес страницы')).toBeVisible()
-    await expect(page.getByLabel('Название акции (для сотрудников)')).toHaveValue(campaignName)
+    await expect(campaignNameInput).toHaveValue(campaignName)
     const [publication] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/publish')),
-      page.getByRole('button', { name: 'Опубликовать', exact: true }).click(),
+      publish.click(),
     ])
     expect(publication.ok()).toBe(true)
     const { campaign } = (await publication.json()) as { campaign: { live: { slug: string } } }

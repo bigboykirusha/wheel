@@ -62,15 +62,14 @@ withDefaults(
 const emit = defineEmits<{
   select: [id: string]
 }>()
+const open = ref(false)
 
 const itemClass =
   'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-left text-body outline-none select-none dense:min-h-9 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45'
 </script>
 
 <template>
-  <!-- Modal on purpose: a tap outside only closes the menu and never reaches the control under it
-       (in the constructor that could be «Опубликовать», which publishes a draft without a confirm). -->
-  <DropdownMenuRoot>
+  <DropdownMenuRoot v-model:open="open" :modal="false">
     <DropdownMenuTrigger as-child>
       <slot name="trigger">
         <UiButton
@@ -86,11 +85,20 @@ const itemClass =
     </DropdownMenuTrigger>
 
     <DropdownMenuPortal>
+      <!-- An outside tap closes the menu without pressing a button behind it. -->
+      <div
+        v-if="open"
+        aria-hidden="true"
+        class="fixed inset-0 z-50"
+        @mousedown.prevent
+        @click="open = false"
+      />
       <DropdownMenuContent
         :align="align"
         :side-offset="4"
         :collision-padding="8"
         class="z-50 max-h-[var(--reka-dropdown-menu-content-available-height)] min-w-48 max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto rounded-card border border-border bg-surface p-1 text-ink shadow-[var(--shadow-popover)]"
+        @pointer-down-outside.prevent
       >
         <DropdownMenuLabel v-if="$slots.header" class="px-2.5 pt-2 pb-2.5">
           <slot name="header" />

@@ -1,21 +1,28 @@
 export type WheelTextMode = 'radial' | 'tangential' | 'auto'
 
-export interface WheelSectorInput {
+interface WheelSectorArtwork {
   id: string
   shortLabel: string
   shortSublabel?: string
   fullTitle?: string
   colorHex: string
   textColorHex?: string
+  iconPath?: string | null
+}
+
+export interface WheelSectorInput extends WheelSectorArtwork {
   weight: number
   stockCap: number | null
   issuedCount: number
   status?: 'ACTIVE' | 'ARCHIVED'
-  icon?: string
 }
 
-export interface VisibleWheelSector extends WheelSectorInput {
+export interface WheelSectorDisplay extends WheelSectorArtwork {
   isDepleted: boolean
+  probabilityPct?: number
+}
+
+export interface VisibleWheelSector extends WheelSectorInput, WheelSectorDisplay {
   probabilityPct: number
 }
 
@@ -30,6 +37,8 @@ export interface SliceLabelLayout {
   rotationDeg: number
   textAnchor: 'start' | 'middle' | 'end'
   fontSize: number
+  /** The size this wedge gives a short label; `fontSize` is below it only for a long one. */
+  maxFontSize: number
   subFontSize: number
   lineHeight: number
   lines: string[]
@@ -66,10 +75,10 @@ export function isSectorEligible(sector: WheelSectorInput): boolean {
  * Under AUTO_HIDE, if hiding depleted sectors would leave fewer than 2 slices (|E| === 1),
  * deterministically falls back to MARK_DEPLETED so the wheel never collapses to 1 slice.
  */
-export function resolveVisibleWheelSectors(
-  sectors: WheelSectorInput[],
+export function resolveVisibleWheelSectors<T extends WheelSectorInput>(
+  sectors: T[],
   exhaustedMode: 'MARK_DEPLETED' | 'AUTO_HIDE' = 'MARK_DEPLETED'
-): VisibleWheelSector[] {
+): (T & VisibleWheelSector)[] {
   const active = sectors.filter((s) => s.status !== 'ARCHIVED')
   const eligible = active.filter(isSectorEligible)
   const totalWeight = eligible.reduce((sum, s) => sum + s.weight, 0)
@@ -173,6 +182,34 @@ export function wrapWedgeLabel(text: string, maxCharsPerLine: number, maxLines =
   })
 }
 
+/** Average advance of a wedge label glyph in em (Geologica 600, measured 0.50–0.62 on prize words). */
+const LABEL_CHAR_EM = 0.64
+/** Below this many SVG units a label is unreadable on a phone wheel: shorten it instead. */
+const MIN_LABEL_FONT = 12
+
+/**
+ * Fits a wedge label into a corridor of `corridor` SVG units. Words are never split: the line
+ * takes the longest word, and the font shrinks from `maxFont` until the longest line fits.
+ * Only a label that would need a font under the floor is shortened with an ellipsis.
+ */
+export function fitWedgeLabel(
+  text: string,
+  options: { maxFont: number; corridor: number; minCharsPerLine: number; maxLines: number }
+): { lines: string[]; fontSize: number } {
+  const clean = text.trim().replace(/\s+/g, ' ')
+  const longestWord = Math.max(1, ...clean.split(' ').map((word) => word.length))
+  const perLine = Math.max(options.minCharsPerLine, longestWord)
+  let lines = wrapWedgeLabel(clean, perLine, options.maxLines)
+  const longestLine = Math.max(1, ...lines.map((line) => line.length))
+  const fitted = options.corridor / (longestLine * LABEL_CHAR_EM)
+  if (fitted < MIN_LABEL_FONT) {
+    const maxChars = Math.max(2, Math.floor(options.corridor / (LABEL_CHAR_EM * MIN_LABEL_FONT)))
+    lines = lines.map((line) => (line.length > maxChars ? `${line.slice(0, maxChars - 1)}…` : line))
+  }
+  const fontSize = Math.max(MIN_LABEL_FONT, Math.min(options.maxFont, fitted))
+  return { lines, fontSize: Math.round(fontSize * 10) / 10 }
+}
+
 /**
  * Computes elevated 2-tier SVG text placement (Nominal + Optional Descriptor).
  * - For 12-o'clock pointers with <=6 slices: tangential upright-at-top layout (reads dead
@@ -220,20 +257,27 @@ export function computeSliceLabelLayout(params: {
   if (resolvedMode === 'tangential') {
     // 2-tier tangential arc block (monumental nominal + calm descriptor beneath)
     const isWordPrize = !/\d/.test(label) && label.length > 5
-    const fontSize = sliceCount <= 3 ? 25 : sliceCount <= 4 ? 23 : isWordPrize ? 18.5 : 22
+    const maxFont = sliceCount <= 3 ? 25 : sliceCount <= 4 ? 23 : isWordPrize ? 18.5 : 22
     const subFontSize = 12
-    const maxChars = sliceCount <= 4 ? 14 : 11
     const labelRadius = hubRadius + (outerRadius - hubRadius) * (sublabel ? 0.6 : 0.56)
     const pos = polarToXY(cx, cy, labelRadius, midDeg)
     // Keep tangential labels upright on both halves of the settled wheel.
     const rotationDeg = screenMid > 90 && screenMid < 270 ? midDeg + 180 : midDeg
-    const lines = wrapWedgeLabel(label, maxChars, 2)
+    // The text runs across the wedge: its chord at the label radius, with a margin, is the room.
+    const chord = 2 * labelRadius * Math.sin(Math.PI / Math.max(2, sliceCount)) * 0.84
+    const { lines, fontSize } = fitWedgeLabel(label, {
+      maxFont,
+      corridor: chord,
+      minCharsPerLine: sliceCount <= 4 ? 14 : 11,
+      maxLines: 2,
+    })
     return {
       x: pos.x,
       y: pos.y,
       rotationDeg,
       textAnchor: 'middle',
       fontSize,
+      maxFontSize: maxFont,
       subFontSize,
       lineHeight: Math.round(fontSize * 1.15),
       lines,
@@ -249,14 +293,23 @@ export function computeSliceLabelLayout(params: {
     const isLeftHemisphere = screenMid >= 180
     const rotationDeg = isLeftHemisphere ? midDeg + 90 : midDeg - 90
     const isWordPrize = !/\d/.test(label) && label.length > 5
-    const fontSize = isWordPrize ? 17.5 : 20.5
-    const lines = wrapWedgeLabel(label, 11, 1)
+    // Centred on the radius between the hub and the rim, with clearance at both ends.
+    const halfRoom = Math.min(midRadius - (hubRadius + 14), outerRadius - 10 - midRadius)
+    // 19 units keep a service name at 10px on the 270px phone wheel of the sculpted rim.
+    const maxFont = isWordPrize ? 19 : 20.5
+    const { lines, fontSize } = fitWedgeLabel(label, {
+      maxFont,
+      corridor: halfRoom * 2,
+      minCharsPerLine: 11,
+      maxLines: 1,
+    })
     return {
       x: pos.x,
       y: pos.y,
       rotationDeg,
       textAnchor: 'middle',
       fontSize,
+      maxFontSize: maxFont,
       subFontSize: 12,
       lineHeight: Math.round(fontSize * 1.15),
       lines,
@@ -265,16 +318,20 @@ export function computeSliceLabelLayout(params: {
     }
   }
 
-  // Dense 8–12 slice radial layout (outward-anchored with 180 deg left-hemisphere upright flip)
-  const fontSize = sliceCount <= 8 ? 16 : sliceCount <= 10 ? 15 : 14
-  const maxLines = sliceCount <= 8 ? 2 : 1
-  const maxChars = sliceCount <= 8 ? 11 : 12
+  // Dense 8–12 slice radial layout (outward-anchored with 180 deg left-hemisphere upright flip).
+  // The label runs along the radius from the rim toward the hub, so its length is what limits it.
   const anchorRadius = outerRadius * 0.9
   const pos = polarToXY(cx, cy, anchorRadius, midDeg)
   const isLeftHemisphere = screenMid >= 180
   const rotationDeg = isLeftHemisphere ? midDeg + 90 : midDeg - 90
   const textAnchor = isLeftHemisphere ? 'start' : 'end'
-  const lines = wrapWedgeLabel(label, maxChars, maxLines)
+  const maxFont = sliceCount <= 8 ? 19 : sliceCount <= 10 ? 18 : 17
+  const { lines, fontSize } = fitWedgeLabel(label, {
+    maxFont,
+    corridor: anchorRadius - (hubRadius + 14),
+    minCharsPerLine: sliceCount <= 8 ? 11 : 12,
+    maxLines: sliceCount <= 8 ? 2 : 1,
+  })
 
   return {
     x: pos.x,
@@ -282,11 +339,60 @@ export function computeSliceLabelLayout(params: {
     rotationDeg,
     textAnchor,
     fontSize,
+    maxFontSize: maxFont,
     subFontSize: 9.5,
     lineHeight: Math.round(fontSize * 1.18),
     lines,
     mode: 'radial',
   }
+}
+
+/** Campaign wheel width in CSS px on a 360px phone; the sculpted rim gives 2rem to its side pointer. */
+export function phoneWheelWidthPx(pointerPosition: 'top' | 'right'): number {
+  return pointerPosition === 'right' ? 270 : 302
+}
+
+/** Smallest wedge label that still reads comfortably on that phone wheel, in CSS px. */
+export const MIN_PHONE_LABEL_PX = 10
+
+/**
+ * How a prize name comes out on a 360px phone wheel: its size in CSS px, whether it had to be
+ * cut, and whether shortening it would help (`cramped`: cut, or shrunk for its length below
+ * MIN_PHONE_LABEL_PX). Same geometry as WheelSvg (outer radius 215, hub 47, no descriptor).
+ */
+export function measurePhoneWedgeLabel(params: {
+  label: string
+  sliceCount: number
+  pointerPosition: 'top' | 'right'
+}): { px: number; cut: boolean; cramped: boolean } {
+  const layout = computeSliceLabelLayout({
+    midDeg: 0,
+    sliceCount: params.sliceCount,
+    label: params.label,
+    pointerPosition: params.pointerPosition,
+    outerRadius: 215,
+    hubRadius: 47,
+  })
+  const px =
+    Math.round(((layout.fontSize * phoneWheelWidthPx(params.pointerPosition)) / 500) * 10) / 10
+  const cut = layout.lines.some((line) => line.endsWith('…'))
+  const shrunk = layout.fontSize < layout.maxFontSize - 0.05
+  return { px, cut, cramped: cut || (shrunk && px < MIN_PHONE_LABEL_PX) }
+}
+
+/** Longest single word this wheel shows without cramping it, for the constructor hint. */
+export function maxPhoneLabelChars(sliceCount: number, pointerPosition: 'top' | 'right'): number {
+  let chars = 24
+  while (chars > 2) {
+    const { cramped } = measurePhoneWedgeLabel({
+      label: 'о'.repeat(chars),
+      sliceCount,
+      pointerPosition,
+    })
+    if (!cramped) break
+    chars -= 1
+  }
+  return chars
 }
 
 /**

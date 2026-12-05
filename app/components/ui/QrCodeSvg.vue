@@ -4,12 +4,14 @@ import QRCode from 'qrcode'
 const props = withDefaults(
   defineProps<{
     seed: string
+    label?: string
     fgColor?: string
     bgColor?: string
   }>(),
   {
     fgColor: '#1F1D1A',
     bgColor: '#FFFFFF',
+    label: 'QR-код',
   }
 )
 
@@ -46,7 +48,7 @@ const qrGeometry = computed(() => {
     :viewBox="`0 0 ${qrGeometry.viewSize} ${qrGeometry.viewSize}`"
     shape-rendering="crispEdges"
     role="img"
-    :aria-label="`QR-код ${seed}`"
+    :aria-label="label"
     class="block h-full w-full"
   >
     <rect :width="qrGeometry.viewSize" :height="qrGeometry.viewSize" :fill="bgColor" />

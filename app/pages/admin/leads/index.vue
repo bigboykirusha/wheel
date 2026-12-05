@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
           v-model="search"
           type="search"
           aria-label="Поиск по имени, телефону, коду или подарку"
-          placeholder="Имя, телефон, код или подарок…"
+          placeholder="Имя, телефон или код"
           class="md:col-span-4"
         />
 
@@ -364,7 +364,7 @@ onBeforeUnmount(() => {
     <!-- Desktop Semantic Table -->
     <template v-else>
       <div
-        class="mt-5 hidden overflow-hidden rounded-card border border-border bg-surface md:block"
+        class="mt-5 hidden overflow-hidden rounded-card border border-border bg-surface lg:block"
       >
         <div class="overflow-x-auto">
           <table class="w-full border-collapse text-left">
@@ -389,7 +389,7 @@ onBeforeUnmount(() => {
                 <td class="py-3 pr-3 pl-5">
                   <NuxtLink
                     :to="`/admin/leads/${lead.opaqueId}`"
-                    class="block font-medium text-ink [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline"
+                    class="block font-medium wrap-anywhere text-ink [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline"
                   >
                     {{ lead.customerName }}
                   </NuxtLink>
@@ -398,14 +398,16 @@ onBeforeUnmount(() => {
                   </span>
                 </td>
                 <td class="px-3 py-3">
-                  <p class="font-medium text-ink">{{ lead.prizeNominal }}</p>
-                  <p class="font-mono text-caption text-ink-secondary">{{ lead.code }}</p>
+                  <p class="font-medium wrap-anywhere text-ink">{{ lead.prizeNominal }}</p>
+                  <p class="font-mono text-caption wrap-anywhere text-ink-secondary">
+                    {{ lead.code }}
+                  </p>
                 </td>
                 <td class="px-3 py-3">
                   <p class="max-w-[200px] truncate text-caption font-medium text-ink">
                     {{ lead.campaignName }}
                   </p>
-                  <p class="text-caption text-ink-secondary">
+                  <p class="max-w-48 text-caption wrap-anywhere text-ink-secondary">
                     Источник: {{ lead.utmSource === 'direct' ? 'прямой переход' : lead.utmSource }}
                   </p>
                 </td>
@@ -443,7 +445,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Mobile Card Stack -->
-      <div class="mt-4 space-y-3 md:hidden">
+      <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:hidden">
         <NuxtLink
           v-for="lead in leads"
           :key="lead.opaqueId"
@@ -452,7 +454,9 @@ onBeforeUnmount(() => {
         >
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <p class="truncate text-body-lg font-semibold text-ink">{{ lead.customerName }}</p>
+              <p class="text-body-lg font-semibold wrap-anywhere text-ink">
+                {{ lead.customerName }}
+              </p>
               <p class="mt-0.5 text-caption text-ink-secondary tabular-nums">
                 {{ lead.phoneFormatted }}
               </p>
@@ -462,13 +466,15 @@ onBeforeUnmount(() => {
             </UiBadge>
           </div>
           <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-caption">
-            <span class="font-medium text-ink">
+            <span class="font-medium wrap-anywhere text-ink">
               {{ lead.prizeNominal }} · <span class="font-mono">{{ lead.code }}</span>
             </span>
             <span class="text-caption text-ink-secondary tabular-nums">{{ lead.issuedAtMsk }}</span>
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-1.5">
-            <span class="rounded bg-surface-elevated px-1.5 py-0.5 text-caption text-ink-secondary">
+            <span
+              class="rounded bg-surface-elevated px-1.5 py-0.5 text-caption wrap-anywhere text-ink-secondary"
+            >
               {{ lead.campaignName }}
             </span>
             <UiBadge v-if="lead.telegramStatus === 'FAILED'" tone="danger" size="sm">
@@ -481,7 +487,7 @@ onBeforeUnmount(() => {
       <!-- Pagination -->
       <div
         v-if="totalPages > 1"
-        class="mt-5 flex items-center justify-between rounded-card border border-border bg-surface px-4 py-3 text-label"
+        class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3 text-label"
       >
         <span class="text-ink-secondary tabular-nums">
           Страница {{ page }} из {{ totalPages }} (всего {{ total }})

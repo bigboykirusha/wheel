@@ -9,6 +9,7 @@ import {
   Clock,
   History,
   Phone,
+  Receipt,
   SearchX,
   ShieldAlert,
   TicketCheck,
@@ -106,6 +107,7 @@ const showShiftLog = ref(false)
 
 const redeemModalItem = ref<LookupMatchItem | null>(null)
 const redeemNote = ref('')
+const redeemNoteOpen = ref(false)
 // Certificates whose confirmation is in flight; another certificate's dialog stays usable meanwhile.
 const redeemingIds = ref<string[]>([])
 const redeeming = computed(() =>
@@ -237,6 +239,7 @@ function openRedeemDialog(item: LookupMatchItem) {
   focusCardAfterClose = null
   redeemModalItem.value = item
   redeemNote.value = ''
+  redeemNoteOpen.value = false
   redeemError.value = null
 }
 
@@ -501,12 +504,17 @@ onBeforeUnmount(cancelLookup)
               <CalendarClock aria-hidden="true" class="size-4 shrink-0 text-accent" />
               <span>До {{ item.expiresAtMsk }}</span>
             </li>
+            <!-- The one condition checked by hand at the till gets its own line. -->
+            <li
+              v-if="item.minCheckRub"
+              class="flex items-center gap-1.5 font-medium text-ink tabular-nums"
+            >
+              <Receipt aria-hidden="true" class="size-4 shrink-0 text-accent" />
+              <span>Чек от {{ formatRuNumber(item.minCheckRub) }} ₽</span>
+            </li>
             <li>
-              <template v-if="item.minCheckRub">
-                Чек от {{ formatRuNumber(item.minCheckRub) }} ₽ ·
-              </template>
-              {{ item.minAge }}+ · {{ item.singleUse ? 'разово' : 'многоразовый' }} ·
-              {{ item.nonStackable ? 'не суммируется' : 'суммируется' }}
+              {{ item.minAge }}+ · {{ item.singleUse ? 'однократно' : 'многократно' }} ·
+              {{ item.nonStackable ? 'не суммируется с акциями' : 'суммируется с акциями' }}
             </li>
             <li>Услуги: {{ item.eligibleServices }}</li>
             <li v-if="item.staffNote" class="text-ink">Заметка клиники: {{ item.staffNote }}</li>
@@ -734,15 +742,19 @@ onBeforeUnmount(cancelLookup)
       >
         <span class="flex items-center gap-2">
           <History aria-hidden="true" class="size-4 text-accent" />
-          <span class="text-body font-semibold text-ink">Мои погашения за смену (16&nbsp;ч)</span>
+          <span class="text-body font-semibold text-ink">Мои погашения за смену</span>
           <span
             class="rounded-full bg-surface-elevated px-2 py-0.5 text-caption font-medium text-ink-secondary tabular-nums"
           >
             {{ shiftItems.length }}
           </span>
         </span>
-        <ChevronUp v-if="showShiftLog" aria-hidden="true" class="size-4 text-ink-secondary" />
-        <ChevronDown v-else aria-hidden="true" class="size-4 text-ink-secondary" />
+        <ChevronUp
+          v-if="showShiftLog"
+          aria-hidden="true"
+          class="size-4 shrink-0 text-ink-secondary"
+        />
+        <ChevronDown v-else aria-hidden="true" class="size-4 shrink-0 text-ink-secondary" />
       </button>
 
       <div v-if="showShiftLog" class="border-t border-border px-5 py-4">
@@ -775,8 +787,8 @@ onBeforeUnmount(cancelLookup)
     <!-- Atomic Redemption Confirmation Dialog -->
     <UiDialog
       :open="Boolean(redeemModalItem)"
-      title="Подтверждение погашения подарка"
-      description="Действие фиксируется в журнале клиники. Отменить погашение сможет только администратор."
+      title="Погасить подарок?"
+      description="Отменить погашение может администратор клиники."
       size="sm"
       :return-focus="focusAfterRedeemDialog"
       @update:open="
@@ -793,19 +805,42 @@ onBeforeUnmount(cancelLookup)
           <p class="mt-1 font-medium text-ink">
             {{ formatPrizeHeading(redeemModalItem.prizeNominal, redeemModalItem.prizeTitle) }}
           </p>
-          <p class="mt-1 text-ink-secondary tabular-nums">
-            {{ redeemModalItem.customerName }} · {{ redeemModalItem.phoneFormatted }}
+          <!-- Checked once more right before the irreversible step. -->
+          <p class="mt-1 flex flex-wrap gap-x-3 font-medium text-ink tabular-nums">
+            <span v-if="redeemModalItem.minCheckRub">
+              Чек от {{ formatRuNumber(redeemModalItem.minCheckRub) }} ₽
+            </span>
+            <span>До {{ redeemModalItem.expiresAtMsk }}</span>
           </p>
-          <p class="mt-1 text-ink-secondary">Услуги: {{ redeemModalItem.eligibleServices }}</p>
+          <p class="mt-1 flex flex-wrap gap-x-2 text-ink-secondary tabular-nums">
+            <span>{{ redeemModalItem.customerName }}</span>
+            <span class="whitespace-nowrap">{{ redeemModalItem.phoneFormatted }}</span>
+          </p>
+          <p class="mt-1 text-caption text-ink-secondary">{{ redeemModalItem.eligibleServices }}</p>
         </div>
 
-        <UiTextarea
-          v-model="redeemNote"
-          label="Заметка администратора (необязательно)"
-          placeholder="Например: применён на визите у косметолога, номер чека SQNS…"
-          :rows="2"
-          :maxlength="400"
-        />
+        <div>
+          <button
+            type="button"
+            class="flex min-h-11 w-full items-center justify-between gap-3 rounded-control text-left text-body font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
+            :aria-expanded="redeemNoteOpen"
+            aria-controls="redeem-note-panel"
+            @click="redeemNoteOpen = !redeemNoteOpen"
+          >
+            <span>Добавить заметку</span>
+            <ChevronUp v-if="redeemNoteOpen" aria-hidden="true" class="size-4 shrink-0" />
+            <ChevronDown v-else aria-hidden="true" class="size-4 shrink-0" />
+          </button>
+          <div v-show="redeemNoteOpen" id="redeem-note-panel" class="mt-1">
+            <UiTextarea
+              v-model="redeemNote"
+              label="Заметка для коллег"
+              placeholder="Например: номер чека SQNS"
+              :rows="2"
+              :maxlength="400"
+            />
+          </div>
+        </div>
 
         <p
           v-if="redeemError"
@@ -819,7 +854,7 @@ onBeforeUnmount(cancelLookup)
       <template #footer>
         <UiButton variant="secondary" size="lg" @click="redeemModalItem = null">Отмена</UiButton>
         <UiButton variant="primary" size="lg" :loading="redeeming" @click="confirmRedeem">
-          Подтвердить погашение
+          Погасить
         </UiButton>
       </template>
     </UiDialog>

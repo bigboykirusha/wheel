@@ -3,11 +3,13 @@ import CampaignPage, {
   type SpinSubmitPayload,
   type SpinSubmitResult,
 } from '~/components/campaign/CampaignPage.vue'
+import UiButton from '~/components/ui/UiButton.vue'
 import { useConsentPixels } from '~/composables/useConsentPixels'
 import type { CampaignViewModel, PresetId, PublicScreenState } from '~~/shared/constants/presets'
+import { formatCampaignCountdownMsk } from '~~/shared/domain/msk'
 import type { EntitlementViewDTO, PublicCampaignDTO } from '~~/shared/schemas/public'
 
-definePageMeta({ layout: false })
+definePageMeta({ layout: false, key: (route) => route.path })
 
 const route = useRoute()
 const slug = computed(() =>
@@ -16,10 +18,12 @@ const slug = computed(() =>
     .toLowerCase()
 )
 const isEmbed = computed(() => route.query.embed === '1')
+const setupStartedAt = import.meta.client ? performance.now() : 0
 
 const {
   data: publicDto,
   error: loadError,
+  status: loadStatus,
   refresh,
 } = await useFetch<PublicCampaignDTO>(() => `/api/public/campaigns/${slug.value}`, {
   key: () => `public-campaign-${slug.value}`,
@@ -34,6 +38,7 @@ if (loadError.value?.statusCode === 404) {
 }
 
 const config = useRuntimeConfig()
+const countdownNow = ref<number | null>(null)
 
 useSeoMeta({
   title: () => publicDto.value?.appearance.metaTitle || 'Колесо фортуны — Re’Me Clinic',
@@ -60,7 +65,10 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     isGuaranteedPrize: dto.isGuaranteedPrize,
     startsAtLabel: dto.startsAtLabel,
     endsAtLabel: dto.endsAtLabel,
-    countdownLabel: dto.countdownLabel,
+    countdownLabel:
+      countdownNow.value === null
+        ? dto.countdownLabel
+        : formatCampaignCountdownMsk(dto.endsAtMs, countdownNow.value),
     expiresDisplay: dto.expiresDisplay,
     validityMode: 'RELATIVE_DAYS',
     validityRelativeDays: 14,
@@ -89,31 +97,15 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     pdnConsentUrl: dto.legal.pdnConsentUrl,
     privacyPolicyUrl: dto.legal.privacyPolicyUrl,
     advertisingConsentUrl: dto.legal.advertisingConsentUrl,
+    rulesUrl: dto.legal.rulesUrl,
+    rulesSummaryText: dto.legal.rulesSummaryText,
     medicalDisclaimerText: dto.legal.medicalDisclaimerText,
     organizerLegalLine: dto.legal.organizerLegalLine,
     customEndedHeadline: dto.result.customEndedHeadline,
     customEndedDescription: dto.result.customEndedDescription,
     metaTitle: dto.appearance.metaTitle,
     metaDescription: dto.appearance.metaDescription,
-    // Strictly non-sensitive visual sectors (weight/stock never exist in PublicCampaignDTO — AT-01!)
-    sectors: dto.sectors.map((s) => ({
-      id: s.id,
-      shortLabel: s.shortLabel,
-      shortSublabel: s.shortSublabel,
-      fullTitle: s.fullTitle,
-      serviceLine: s.serviceLine,
-      colorHex: s.colorHex,
-      weight: s.isDepleted ? 0 : 10,
-      stockCap: s.isDepleted ? 1 : null,
-      issuedCount: s.isDepleted ? 1 : 0,
-      prizeType: 'FIXED_DISCOUNT',
-      prizeValue: '',
-      codeMode: 'AUTO_GENERATED',
-      codePrefix: '',
-      minCheckRub: s.minCheckRub,
-      eligibleServices: s.eligibleServices,
-      lowStockThreshold: 5,
-    })),
+    sectors: dto.sectors,
     formFields: dto.formFields,
     spinsCount: 0,
     redeemedCount: 0,
@@ -175,7 +167,7 @@ function getOrCreateIdempotencyKey(): string {
 function captureAttribution() {
   if (typeof window === 'undefined') return undefined
   const sp = new URLSearchParams(window.location.search)
-  const getParam = (k: string) => sp.get(k)?.trim() || undefined
+  const getParam = (key: string) => sp.get(key)?.trim().slice(0, 120) || undefined
   return {
     utmSource: getParam('utm_source'),
     utmMedium: getParam('utm_medium'),
@@ -245,17 +237,34 @@ async function solveOptionalAltcha(): Promise<string | undefined> {
 
 const campaignContent = useTemplateRef<HTMLElement>('campaignContent')
 let embedResizeObserver: ResizeObserver | undefined
+let recoveryController: AbortController | undefined
+let spinAttempted = false
 
 function requestEmbedClose(event: KeyboardEvent) {
-  if (event.key === 'Escape' && !event.defaultPrevented) {
+  if (
+    event.key === 'Escape' &&
+    !event.defaultPrevented &&
+    !campaignContent.value?.querySelector('[role="dialog"][data-state="open"]')
+  ) {
     window.parent.postMessage({ type: 'reme-wheel:close' }, '*')
   }
 }
 
-onMounted(async () => {
-  const mountStart = performance.now()
-  pixels.hydrateConsent()
-
+onMounted(() => {
+  watch(
+    () =>
+      screenState.value === 'wheel' && publicDto.value?.showCountdown && publicDto.value?.endsAtMs,
+    (endsAtMs, _, onCleanup) => {
+      if (!endsAtMs) return
+      const updateCountdown = () => {
+        countdownNow.value = Date.now()
+      }
+      updateCountdown()
+      const timer = window.setInterval(updateCountdown, 15_000)
+      onCleanup(() => window.clearInterval(timer))
+    },
+    { immediate: true }
+  )
   if (isEmbed.value && window.parent !== window && campaignContent.value) {
     window.addEventListener('keydown', requestEmbedClose)
     embedResizeObserver = new ResizeObserver(([entry]) => {
@@ -268,28 +277,41 @@ onMounted(async () => {
     embedResizeObserver.observe(campaignContent.value)
   }
 
-  // 1. Bounded HttpOnly cookie recovery check (never reads query strings — A3)
+  let opened = false
+  watch(
+    publicDto,
+    (campaign) => {
+      if (!campaign || opened) return
+      opened = true
+      pixels.hydrateConsent()
+      const readyMs = Math.min(60_000, Math.round(performance.now() - setupStartedAt))
+      sendPublicEvent('wheel_open', readyMs)
+      recoveryController = new AbortController()
+      void recoverCertificate(campaign.slug, recoveryController.signal)
+    },
+    { immediate: true, flush: 'post' }
+  )
+})
+
+async function recoverCertificate(campaignSlug: string, signal: AbortSignal) {
   try {
     // 204 (no cookie in this browser) resolves to an empty body.
     const rec = await $fetch<{ entitlement: EntitlementViewDTO } | null>(
-      `/api/public/campaigns/${slug.value}/recovery`,
-      { method: 'POST' }
+      `/api/public/campaigns/${campaignSlug}/recovery`,
+      { method: 'POST', signal }
     )
-    if (rec?.entitlement) {
+    if (rec?.entitlement && !signal.aborted && !spinAttempted) {
       recoveredEntitlement.value = rec.entitlement
       wonSectorId.value = rec.entitlement.sectorId
       screenState.value = 'result'
     }
   } catch {
-    // 404 (expired) or 410 (revoked/erased -> server already cleared cookie)
+    // A failed or cancelled recovery must leave the campaign available.
   }
-
-  // 2. Record wheel_open + widget ready_ms
-  const readyMs = Math.round(performance.now() - mountStart)
-  sendPublicEvent('wheel_open', readyMs)
-})
+}
 
 async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitResult> {
+  spinAttempted = true
   const idempotencyKey = getOrCreateIdempotencyKey()
   const altchaPayload = await solveOptionalAltcha()
 
@@ -308,7 +330,7 @@ async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitR
         messenger: payload.messenger,
         email: payload.email,
         visitType: payload.visitType,
-        pdnConsent: true,
+        pdnConsent: payload.pdnConsent,
         marketingConsent: payload.marketingConsent,
         companyWebsite: payload.companyWebsite,
         altchaPayload,
@@ -370,27 +392,17 @@ async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitR
 }
 
 onBeforeUnmount(() => {
+  recoveryController?.abort()
   embedResizeObserver?.disconnect()
   window.removeEventListener('keydown', requestEmbedClose)
 })
 
-function handleSpinComplete(payload: {
-  sectorId: string
-  code: string
-  isTest: boolean
-  phone: string
-  entitlement?: EntitlementViewDTO
-}) {
+function handleSpinComplete(payload: { sectorId: string; entitlement?: EntitlementViewDTO }) {
   wonSectorId.value = payload.sectorId
   if (payload.entitlement) {
     recoveredEntitlement.value = payload.entitlement
   }
   screenState.value = 'result'
-}
-
-function handleAcceptCookies() {
-  pixels.acceptAnalyticsCookies()
-  pixels.trackGoal('wheel_open')
 }
 </script>
 
@@ -404,13 +416,10 @@ function handleAcceptCookies() {
       :screen-state="screenState"
       :won-sector-id="wonSectorId"
       :entitlement="recoveredEntitlement"
-      :show-cookie-bar="pixels.showCookieBanner.value"
       :on-submit-spin="handleSubmitSpin"
       @spin-start="sendPublicEvent('wheel_spin')"
       @spin-complete="handleSpinComplete"
       @state-change="(st) => (screenState = st)"
-      @accept-cookies="handleAcceptCookies"
-      @decline-cookies="pixels.declineAnalyticsCookies()"
       @sqns-click="sendPublicEvent('sqns_booking_click')"
     />
     <div
@@ -418,7 +427,14 @@ function handleAcceptCookies() {
       data-surface="campaign"
       class="flex min-h-dvh items-center justify-center bg-canvas px-4 text-center text-ink"
     >
-      <p class="text-body text-ink-secondary">Загрузка акции Re’Me Clinic…</p>
+      <main v-if="loadError" class="max-w-sm space-y-4">
+        <h1 class="text-title font-semibold">Не удалось загрузить акцию</h1>
+        <p class="text-body text-ink-secondary">Попробуйте загрузить страницу ещё раз.</p>
+        <UiButton size="lg" :loading="loadStatus === 'pending'" @click="() => refresh()">
+          Повторить загрузку
+        </UiButton>
+      </main>
+      <p v-else role="status" class="text-body text-ink-secondary">Загрузка акции Re’Me Clinic…</p>
     </div>
   </div>
 </template>

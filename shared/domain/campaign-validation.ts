@@ -2,7 +2,8 @@ import { RESERVED_SLUGS } from '../constants/domain'
 import { evaluateContrast, hasLowAdjacentSeparation, pickAccessibleInk } from './wcag'
 import { mskDateEndInclusiveMs, mskDateStartMs, parseRuOrIsoDateToYmd } from './msk'
 import { isSafeHttpUrl } from './sqns'
-import type { CampaignEditorPayload } from '../schemas/campaign'
+import { maxPhoneLabelChars, measurePhoneWedgeLabel } from './wheel'
+import { campaignEditorPayloadSchema, type CampaignEditorPayload } from '../schemas/campaign'
 
 export type ValidationTab = 'campaign' | 'appearance' | 'sectors' | 'form' | 'result'
 
@@ -29,6 +30,16 @@ export function validateCampaignConfig(
 ): PublishReadinessResult {
   const issues: ValidationIssue[] = []
   const warnings: ValidationIssue[] = []
+
+  const name = campaignEditorPayloadSchema.shape.name.safeParse(payload.name)
+  if (!name.success) {
+    issues.push({
+      code: 'INVALID_CAMPAIGN_NAME',
+      tab: 'campaign',
+      severity: 'blocker',
+      message: name.error.issues[0]!.message,
+    })
+  }
 
   // 1. Slug validation & reserved prefixes
   const cleanSlug = payload.slug.trim().toLowerCase()
@@ -274,6 +285,33 @@ export function validateCampaignConfig(
     }
   }
 
+  // Prize names a 360px phone wheel can only show small or cut. One warning names them all.
+  if (activeSectors.length >= 2 && activeSectors.length <= 12) {
+    const pointerPosition = payload.appearance.rimStyle === 'sculpted' ? 'right' : 'top'
+    // Only names that shortening would help: a size set by the wheel itself is not the admin's.
+    const cramped = activeSectors.filter(
+      (sec) =>
+        measurePhoneWedgeLabel({
+          label: sec.shortLabel,
+          sliceCount: activeSectors.length,
+          pointerPosition,
+        }).cramped
+    )
+    if (cramped.length) {
+      const names = cramped.map((sec) => `«${sec.shortLabel}»`).join(', ')
+      const limit = maxPhoneLabelChars(activeSectors.length, pointerPosition)
+      warnings.push({
+        code: 'WHEEL_LABEL_CRAMPED',
+        tab: 'sectors',
+        severity: 'warning',
+        message:
+          cramped.length === 1
+            ? `Надпись ${names} на колесе в телефоне получится мелкой или обрезанной. При ${activeSectors.length} секторах помещается около ${limit} знаков в слове.`
+            : `Надписи ${names} на колесе в телефоне получатся мелкими или обрезанными. При ${activeSectors.length} секторах помещается около ${limit} знаков в слове.`,
+      })
+    }
+  }
+
   // Adjacent slice visual separation warning
   for (let i = 0; i < activeSectors.length; i++) {
     const a = activeSectors[i]!
@@ -320,18 +358,35 @@ export function validateCampaignConfig(
       message: 'Поле «Номер телефона» обязательно и не может быть отключено.',
     })
   }
+  const visitField = payload.form.fields.find((field) => field.key === 'visit_type')
+  if (visitField?.enabled) {
+    const options = visitField.options ?? []
+    if (
+      options.length === 0 ||
+      options.some((option) => !option.trim()) ||
+      new Set(options).size !== options.length
+    ) {
+      issues.push({
+        code: 'INVALID_VISIT_OPTIONS',
+        tab: 'form',
+        severity: 'blocker',
+        message: `Добавьте уникальные варианты для поля «${visitField.label}».`,
+      })
+    }
+  }
 
   // 6. Legal & Result URLs check (FR-FRM-03)
   if (
     !isSafeHttpUrl(payload.legal.pdnConsentUrl) ||
-    !isSafeHttpUrl(payload.legal.privacyPolicyUrl)
+    !isSafeHttpUrl(payload.legal.privacyPolicyUrl) ||
+    !isSafeHttpUrl(payload.legal.advertisingConsentUrl)
   ) {
     issues.push({
       code: 'MISSING_LEGAL_URLS',
       tab: 'form',
       severity: 'blocker',
       message:
-        'Укажите корректные ссылки (https://) на Согласие ПДн и Политику конфиденциальности.',
+        'Укажите корректные ссылки на согласие ПДн, политику конфиденциальности и рекламное согласие.',
     })
   }
   if (!payload.legal.medicalDisclaimerText.trim()) {
@@ -340,6 +395,14 @@ export function validateCampaignConfig(
       tab: 'form',
       severity: 'blocker',
       message: 'Обязательный текст 38-ФЗ о противопоказаниях не может быть пустым.',
+    })
+  }
+  if (payload.legal.rulesUrl && !isSafeHttpUrl(payload.legal.rulesUrl)) {
+    issues.push({
+      code: 'INVALID_RULES_URL',
+      tab: 'form',
+      severity: 'blocker',
+      message: 'Укажите корректную ссылку на полные правила акции.',
     })
   }
   if (payload.result.sqnsBookingUrl && !isSafeHttpUrl(payload.result.sqnsBookingUrl)) {

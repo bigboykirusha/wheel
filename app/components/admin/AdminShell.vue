@@ -37,6 +37,7 @@ const route = useRoute()
 const mobileMenuOpen = ref(false)
 const mobileMenuButton = ref<HTMLButtonElement | null>(null)
 const mobileMenuId = useId()
+const mainId = useId()
 
 function closeMobileMenu() {
   if (!mobileMenuOpen.value) return
@@ -119,6 +120,12 @@ watch(
 
 <template>
   <div data-surface="admin" class="flex min-h-dvh flex-col bg-canvas text-ink antialiased">
+    <a
+      :href="`#${mainId}`"
+      class="no-print sr-only z-40 rounded-control bg-surface px-4 py-3 font-medium focus:not-sr-only focus:absolute focus:top-2 focus:left-4"
+    >
+      К содержанию
+    </a>
     <!-- Unified Single-Row Clinic Portal Topbar -->
     <header class="no-print sticky top-0 z-30 border-b border-border bg-surface">
       <div
@@ -209,7 +216,7 @@ watch(
       <div
         v-show="mobileMenuOpen"
         :id="mobileMenuId"
-        class="border-t border-border bg-surface px-4 py-3 md:hidden"
+        class="max-h-[calc(100dvh-3.75rem)] overflow-y-auto overscroll-contain border-t border-border bg-surface px-4 py-3 md:hidden"
         @keydown.esc="closeMobileMenu"
       >
         <nav aria-label="Разделы портала клиники" class="space-y-1">
@@ -231,7 +238,7 @@ watch(
         </nav>
 
         <div class="mt-3 border-t border-border pt-3">
-          <p class="px-3 text-body font-medium text-ink">{{ currentUser.name }}</p>
+          <p class="px-3 text-body font-medium wrap-anywhere text-ink">{{ currentUser.name }}</p>
           <p class="px-3 text-caption text-ink-secondary">{{ currentUser.roleLabel }}</p>
           <div class="mt-2 space-y-1">
             <button
@@ -261,6 +268,8 @@ watch(
 
     <!-- One frame: the page title shares the logo's left edge; work pages cap the column. -->
     <main
+      :id="mainId"
+      tabindex="-1"
       class="mx-auto w-full flex-1 px-4 py-6 md:px-6 md:py-8"
       :class="fullWidth ? 'max-w-none' : 'max-w-frame'"
     >

@@ -74,19 +74,5 @@ useSeoMeta({
         </div>
       </div>
     </main>
-
-    <footer
-      class="border-t border-[var(--cmp-footer-border)] bg-[var(--cmp-footer-bg)] px-4 py-4 text-center sm:px-8"
-    >
-      <div class="mx-auto max-w-[1100px]">
-        <p class="text-caption font-medium text-[var(--cmp-ink)]">
-          Имеются противопоказания. Необходима консультация специалиста.
-        </p>
-        <p class="mt-1 text-legal text-[var(--cmp-ink-secondary)]">
-          ООО «РАЗВИТИЕ» · ИНН 7728309333 · Лицензия № Л041-01137-77/00654513 · Москва, пр-д
-          Берёзовой Рощи, д. 10 (м. ЦСКА)
-        </p>
-      </div>
-    </footer>
   </div>
 </template>

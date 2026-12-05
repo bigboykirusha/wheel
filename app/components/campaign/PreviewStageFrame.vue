@@ -18,7 +18,6 @@ const props = withDefaults(
     wonCode?: string
     isTestMode?: boolean
     simulateDepleted?: boolean
-    legalStressTest?: boolean
     interactiveWedges?: boolean
     directSelect?: boolean
     selectedSectorId?: string | null
@@ -32,7 +31,6 @@ const props = withDefaults(
     wonCode: 'REME-8K4P9M2N',
     isTestMode: false,
     simulateDepleted: false,
-    legalStressTest: false,
     interactiveWedges: false,
     directSelect: false,
     selectedSectorId: null,
@@ -45,7 +43,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   selectSector: [sectorId: string]
   focusZone: [zone: 'campaign' | 'appearance' | 'sectors' | 'form' | 'result']
-  spinComplete: [payload: { sectorId: string; code: string; isTest: boolean; phone: string }]
+  spinComplete: [payload: { sectorId: string }]
   resetResult: []
 }>()
 
@@ -85,21 +83,26 @@ const dimensions = computed(() => {
 
 const scale = computed(() => {
   const { width, height } = dimensions.value
-  return Math.min(
-    1,
-    Math.max(1, hostWidth.value - 2) / width,
-    Math.max(1, hostHeight.value - CHROME_HEIGHT - 2) / height
-  )
+  const widthScale = Math.min(1, Math.max(1, hostWidth.value - 2) / width)
+  // On narrow screens readable text matters more than fitting the whole mockup at once.
+  return props.viewport === 'desktop'
+    ? Math.min(widthScale, availableHeight.value / height)
+    : widthScale
 })
+
+const availableHeight = computed(() => Math.max(1, hostHeight.value - CHROME_HEIGHT - 2))
+const displayedHeight = computed(() =>
+  Math.min(dimensions.value.height * scale.value, availableHeight.value)
+)
 
 const shellStyle = computed(() => ({
   width: dimensions.value.width * scale.value + 2 + 'px',
-  height: dimensions.value.height * scale.value + CHROME_HEIGHT + 2 + 'px',
+  height: displayedHeight.value + CHROME_HEIGHT + 2 + 'px',
 }))
 
 const viewportStyle = computed(() => ({
   width: dimensions.value.width + 'px',
-  height: dimensions.value.height + 'px',
+  height: displayedHeight.value / scale.value + 'px',
   containerType: 'inline-size' as const,
   transform: 'scale(' + scale.value + ')',
   transformOrigin: 'top left',
@@ -115,7 +118,6 @@ watch(
 
 defineExpose({
   triggerTestSpin: (winIdx?: number) => campaignRef.value?.triggerTestSpin(winIdx),
-  resetPreview: () => campaignRef.value?.resetPreview(),
 })
 </script>
 
@@ -134,33 +136,36 @@ defineExpose({
         >
       </div>
       <div
-        ref="scrollRegion"
-        class="absolute top-7 left-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-[var(--reme-white)]"
+        class="absolute top-7 left-0 overflow-hidden bg-[var(--reme-white)]"
         :style="viewportStyle"
       >
-        <CampaignPage
-          ref="campaignRef"
-          :campaign="campaign"
-          mode="preview"
-          :screen-state="screenState"
-          :result-status="resultStatus"
-          :won-sector-id="wonSectorId"
-          :won-code="wonCode"
-          :is-test-mode="isTestMode"
-          :simulate-depleted="simulateDepleted"
-          :legal-stress-test="legalStressTest"
-          :show-cookie-bar="false"
-          :interactive-wedges="interactiveWedges"
-          :direct-select="directSelect"
-          :selected-sector-id="selectedSectorId"
-          :show-x-ray="showXRay"
-          :show-safe-area360="viewport !== 'desktop' && showSafeArea360"
-          :preview-step="previewStep"
-          @select-sector="emit('selectSector', $event)"
-          @focus-zone="emit('focusZone', $event)"
-          @spin-complete="emit('spinComplete', $event)"
-          @reset-result="emit('resetResult')"
-        />
+        <div
+          ref="scrollRegion"
+          class="size-full overflow-x-hidden overflow-y-auto overscroll-contain"
+        >
+          <CampaignPage
+            ref="campaignRef"
+            :style="{ minHeight: `${dimensions.height}px` }"
+            :campaign="campaign"
+            mode="preview"
+            :screen-state="screenState"
+            :result-status="resultStatus"
+            :won-sector-id="wonSectorId"
+            :won-code="wonCode"
+            :is-test-mode="isTestMode"
+            :simulate-depleted="simulateDepleted"
+            :interactive-wedges="interactiveWedges"
+            :direct-select="directSelect"
+            :selected-sector-id="selectedSectorId"
+            :show-x-ray="showXRay"
+            :show-safe-area360="viewport !== 'desktop' && showSafeArea360"
+            :preview-step="previewStep"
+            @select-sector="emit('selectSector', $event)"
+            @focus-zone="emit('focusZone', $event)"
+            @spin-complete="emit('spinComplete', $event)"
+            @reset-result="emit('resetResult')"
+          />
+        </div>
       </div>
     </div>
   </div>

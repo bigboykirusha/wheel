@@ -80,6 +80,8 @@ interface LeadDetailDTO {
   consentSnapshot: {
     pdnAccepted: boolean
     marketingAccepted: boolean
+    pdnConsentText: string
+    marketingConsentText: string
     pdnConsentUrl: string
     privacyPolicyUrl: string
     advertisingConsentUrl: string
@@ -418,7 +420,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <h1 class="text-title font-semibold text-ink">
+              <h1 class="min-w-0 text-title font-semibold wrap-anywhere text-ink">
                 {{ lead.customerName }}
               </h1>
               <UiBadge :tone="statusMeta(lead.status).tone" dot size="md">
@@ -426,7 +428,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               </UiBadge>
             </div>
 
-            <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body">
+            <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body wrap-anywhere">
               <a
                 v-if="!lead.isErased && lead.canonicalPhone"
                 :href="`tel:${lead.canonicalPhone}`"
@@ -459,7 +461,9 @@ function statusMeta(status: EntitlementEffectiveStatus) {
             </p>
           </div>
 
-          <div class="rounded-control border border-border bg-canvas px-3.5 py-2 text-right">
+          <div
+            class="max-w-full rounded-control border border-border bg-canvas px-3.5 py-2 text-right wrap-anywhere"
+          >
             <p class="text-caption text-ink-secondary">Код сертификата</p>
             <p class="font-mono text-body-lg font-semibold tracking-wider text-ink">
               {{ lead.code }}
@@ -475,7 +479,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       <section class="rounded-card border border-border bg-surface p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 class="text-body-lg font-semibold text-ink">
+            <h2 class="text-body-lg font-semibold wrap-anywhere text-ink">
               {{ formatPrizeHeading(lead.prizeNominal, lead.prizeTitle) }}
             </h2>
             <p class="mt-0.5 text-caption text-ink-secondary">
@@ -525,7 +529,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         </div>
 
         <dl
-          class="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 text-body sm:grid-cols-2"
+          class="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 text-body wrap-anywhere sm:grid-cols-2"
         >
           <div>
             <dt class="text-label text-ink-secondary">Доступные услуги</dt>
@@ -608,7 +612,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         </section>
 
         <!-- Telegram Deliveries + Attribution -->
-        <div class="space-y-5">
+        <div class="min-w-0 space-y-5">
           <section class="rounded-card border border-border bg-surface p-5">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-body-lg font-semibold text-ink">Доставка в Telegram</h2>
@@ -639,7 +643,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
                   Обновлено: {{ d.updatedAtMsk }} · попыток: {{ d.attemptCount }} из
                   {{ d.maxAttempts }}
                 </p>
-                <p v-if="d.lastError" class="mt-1 text-caption text-status-danger">
+                <p v-if="d.lastError" class="mt-1 text-caption wrap-anywhere text-status-danger">
                   {{ d.lastError }}
                 </p>
               </div>
@@ -648,7 +652,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
 
           <section class="rounded-card border border-border bg-surface p-5">
             <h2 class="text-body-lg font-semibold text-ink">Откуда пришёл участник</h2>
-            <dl class="mt-3 grid grid-cols-2 gap-2.5 text-body">
+            <dl class="mt-3 grid grid-cols-2 gap-2.5 text-body wrap-anywhere">
               <div>
                 <dt class="text-label text-ink-secondary">Источник</dt>
                 <dd class="font-medium text-ink">
@@ -805,7 +809,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       title="Доказательство согласия (152-ФЗ / 156-ФЗ)"
       size="md"
     >
-      <div v-if="lead" class="space-y-3 text-caption">
+      <div v-if="lead" class="consent-proof space-y-3 text-caption">
         <div class="rounded-control border border-border bg-canvas p-4 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-ink-secondary">Согласие на обработку ПДн (152-ФЗ)</span>
@@ -813,6 +817,9 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               {{ lead.consentSnapshot.pdnAccepted ? 'Получено' : 'Нет' }}
             </UiBadge>
           </div>
+          <p v-if="lead.consentSnapshot.pdnConsentText" class="text-ink-secondary">
+            {{ lead.consentSnapshot.pdnConsentText }}
+          </p>
           <div class="flex items-center justify-between gap-2">
             <span class="text-ink-secondary">Согласие на рекламные сообщения</span>
             <UiBadge
@@ -822,6 +829,9 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               {{ lead.consentSnapshot.marketingAccepted ? 'Получено' : 'Не дано' }}
             </UiBadge>
           </div>
+          <p v-if="lead.consentSnapshot.marketingConsentText" class="text-ink-secondary">
+            {{ lead.consentSnapshot.marketingConsentText }}
+          </p>
           <div class="border-t border-border pt-2 space-y-1">
             <p><strong>Дата фиксации (МСК):</strong> {{ lead.consentSnapshot.capturedAtMsk }}</p>
             <p>
@@ -835,7 +845,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               <strong>User-Agent:</strong> {{ lead.consentSnapshot.userAgent }}
             </p>
             <p class="break-all">
-              <strong>SHA-256 текста оферты:</strong>
+              <strong>SHA-256 реквизитов согласий и условий акции:</strong>
               <span class="font-mono">{{ lead.consentSnapshot.policySha256 }}</span>
             </p>
             <p class="break-all">
@@ -845,13 +855,18 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               <strong>Политика конфиденциальности:</strong>
               {{ lead.consentSnapshot.privacyPolicyUrl }}
             </p>
+            <p class="break-all">
+              <strong>Рекламное согласие:</strong> {{ lead.consentSnapshot.advertisingConsentUrl }}
+            </p>
           </div>
         </div>
       </div>
 
       <template #footer>
-        <UiButton variant="secondary" size="lg" @click="consentOpen = false">Закрыть</UiButton>
-        <UiButton variant="primary" size="lg" @click="printConsent">
+        <UiButton variant="secondary" size="lg" class="no-print" @click="consentOpen = false">
+          Закрыть
+        </UiButton>
+        <UiButton variant="primary" size="lg" class="no-print" @click="printConsent">
           <Printer class="size-4" />
           <span>Печать / PDF</span>
         </UiButton>
@@ -885,3 +900,35 @@ function statusMeta(status: EntitlementEffectiveStatus) {
     </UiDialog>
   </AdminShell>
 </template>
+
+<style>
+@media print {
+  body:has(.consent-proof) > :not(:has(.consent-proof)) {
+    display: none !important;
+  }
+
+  body:has(.consent-proof) {
+    overflow: visible !important;
+  }
+
+  [role='dialog']:has(.consent-proof) {
+    position: static;
+    display: block;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    translate: none;
+    border: 0;
+    box-shadow: none;
+  }
+
+  [role='dialog']:has(.consent-proof) :is([data-dialog-close], :has(> .no-print)) {
+    display: none;
+  }
+
+  [role='dialog'] :has(> .consent-proof) {
+    overflow: visible;
+  }
+}
+</style>

@@ -3,6 +3,10 @@ import {
   computeSliceLabelLayout,
   computeTargetRotationDeg,
   cubicBezierY,
+  fitWedgeLabel,
+  maxPhoneLabelChars,
+  measurePhoneWedgeLabel,
+  MIN_PHONE_LABEL_PX,
   resolveVisibleWheelSectors,
   wrapWedgeLabel,
   type WheelSectorInput,
@@ -108,6 +112,94 @@ describe('Wheel geometry & probability invariants (INV-1.3, INV-2.3, AC-WHL-02)'
     const mid = cubicBezierY(0.5, 0.12, 0.85, 0.18, 1)
     expect(mid).toBeGreaterThan(0.75)
     expect(mid).toBeLessThan(0.98)
+  })
+})
+
+describe('Wedge labels fit instead of breaking words', () => {
+  it('never splits a word: the font shrinks until the longest word fits', () => {
+    const fitted = fitWedgeLabel('Консультация', {
+      maxFont: 19,
+      corridor: 120,
+      minCharsPerLine: 8,
+      maxLines: 2,
+    })
+    expect(fitted.lines).toEqual(['Консультация'])
+    expect(fitted.fontSize).toBeLessThan(19)
+    expect(fitted.fontSize).toBeGreaterThanOrEqual(12)
+  })
+
+  it('keeps the largest size when the label fits, and wraps between words only', () => {
+    const short = fitWedgeLabel('6 000 ₽', {
+      maxFont: 22,
+      corridor: 200,
+      minCharsPerLine: 11,
+      maxLines: 2,
+    })
+    expect(short).toEqual({ lines: ['6 000 ₽'], fontSize: 22 })
+
+    const twoWords = fitWedgeLabel('Чистка лица', {
+      maxFont: 19,
+      corridor: 120,
+      minCharsPerLine: 6,
+      maxLines: 2,
+    })
+    expect(twoWords.lines).toEqual(['Чистка', 'лица'])
+  })
+
+  it('cuts with an ellipsis only below the readable floor', () => {
+    const cut = fitWedgeLabel('Биоревитализацияпрофессиональная', {
+      maxFont: 17,
+      corridor: 120,
+      minCharsPerLine: 12,
+      maxLines: 1,
+    })
+    expect(cut.fontSize).toBe(12)
+    expect(cut.lines[0]!.endsWith('…')).toBe(true)
+    expect(cut.lines[0]!.includes('-')).toBe(false)
+  })
+
+  it('reports how a prize name reads on a 360px phone wheel', () => {
+    const roomy = measurePhoneWedgeLabel({
+      label: '6 000 ₽',
+      sliceCount: 6,
+      pointerPosition: 'top',
+    })
+    expect(roomy.cut).toBe(false)
+    expect(roomy.px).toBeGreaterThanOrEqual(MIN_PHONE_LABEL_PX)
+
+    const cramped = measurePhoneWedgeLabel({
+      label: 'Биоревитализация',
+      sliceCount: 12,
+      pointerPosition: 'top',
+    })
+    expect(cramped.px).toBeLessThan(MIN_PHONE_LABEL_PX)
+    expect(cramped.cramped).toBe(true)
+
+    // A short service name on the sculpted rim is sized by the wheel, not by its length.
+    const sculpted = measurePhoneWedgeLabel({
+      label: 'Массаж',
+      sliceCount: 6,
+      pointerPosition: 'right',
+    })
+    expect(sculpted.cramped).toBe(false)
+    expect(sculpted.px).toBeGreaterThanOrEqual(MIN_PHONE_LABEL_PX)
+    const denseSculpted = measurePhoneWedgeLabel({
+      label: 'M22',
+      sliceCount: 12,
+      pointerPosition: 'right',
+    })
+    expect(denseSculpted.cramped).toBe(false)
+
+    // The hint never suggests a length that would itself be cramped.
+    const limit = maxPhoneLabelChars(12, 'top')
+    const atLimit = measurePhoneWedgeLabel({
+      label: 'о'.repeat(limit),
+      sliceCount: 12,
+      pointerPosition: 'top',
+    })
+    expect(atLimit.cramped).toBe(false)
+    expect(limit).toBeGreaterThanOrEqual(8)
+    expect(maxPhoneLabelChars(12, 'right')).toBeGreaterThanOrEqual(8)
   })
 })
 

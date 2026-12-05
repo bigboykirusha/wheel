@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  ArrowRight,
   ArrowUpRight,
   Ban,
   CalendarClock,
@@ -9,6 +8,7 @@ import {
   Copy,
   Download,
   Phone,
+  Receipt,
   RotateCcw,
 } from '@lucide/vue'
 import RemeMark from '~/components/brand/RemeMark.vue'
@@ -27,13 +27,12 @@ import type { EntitlementViewDTO } from '~~/shared/schemas/public'
 const props = withDefaults(
   defineProps<{
     campaign: CampaignViewModel
-    sector: CampaignSectorView
+    sector?: CampaignSectorView
     code: string
     entitlement?: EntitlementViewDTO | null
     entitlementOpaqueId?: string
     entitlementStatus?: EntitlementStatus
     redeemedAtLabel?: string
-    customerPhone?: string
     isTestMode?: boolean
     showCelebration?: boolean
     showDemoReset?: boolean
@@ -41,10 +40,10 @@ const props = withDefaults(
   }>(),
   {
     entitlement: null,
+    sector: undefined,
     entitlementOpaqueId: 'test_preview',
     entitlementStatus: 'ISSUED',
     redeemedAtLabel: '',
-    customerPhone: '',
     isTestMode: false,
     showCelebration: false,
     showDemoReset: false,
@@ -60,20 +59,19 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const copied = ref(false)
-const qrExpandedMobile = ref(false)
+const qrExpanded = ref(false)
+const qrId = useId()
+let copyResetTimer: number | undefined
+onBeforeUnmount(() => window.clearTimeout(copyResetTimer))
 
 const preset = computed(() => getPresetById(props.campaign.presetId))
 const isDarkPreset = computed(() => preset.value.tone === 'dark')
-const isPillCta = computed(
-  () =>
-    props.campaign.presetId === 'warm-travertine' || props.campaign.presetId === 'warm-terracotta'
-)
 
 const effectiveStatus = computed<EntitlementStatus>(
   () => props.entitlement?.status ?? props.entitlementStatus
 )
 const isActiveVoucher = computed(() => effectiveStatus.value === 'ISSUED')
-const effectiveCodeMode = computed(() => props.entitlement?.codeMode ?? props.sector.codeMode)
+const effectiveCodeMode = computed(() => props.entitlement?.codeMode ?? props.sector?.codeMode)
 const isStaticCode = computed(() => effectiveCodeMode.value === 'STATIC' && !props.isTestMode)
 
 const effectiveCode = computed(() => {
@@ -81,24 +79,29 @@ const effectiveCode = computed(() => {
   return props.entitlement?.code ?? props.code
 })
 
-const effectiveNominal = computed(() => props.entitlement?.shortLabel || props.sector.shortLabel)
+const effectiveNominal = computed(
+  () => props.entitlement?.shortLabel ?? props.sector?.shortLabel ?? ''
+)
 
 const serviceSubtitle = computed(() => {
-  if (props.entitlement?.serviceLine?.trim()) return props.entitlement.serviceLine
-  if (props.entitlement?.fullTitle?.trim()) return props.entitlement.fullTitle
-  if (props.sector.serviceLine?.trim()) return props.sector.serviceLine
-  return props.sector.fullTitle
+  const prize = props.entitlement ?? props.sector
+  return prize?.serviceLine?.trim() || prize?.fullTitle || ''
 })
 
 const effectiveHeadline = computed(
   () =>
     props.entitlement?.resultHeadline ||
-    props.sector.resultHeadlineOverride ||
+    props.sector?.resultHeadlineOverride ||
     props.campaign.resultHeadline
 )
 
 const effectiveDescription = computed(
-  () => props.entitlement?.resultDescription || props.campaign.resultDescription
+  () =>
+    props.entitlement?.resultDescription ??
+    (props.sector?.resultDescriptionOverride || props.campaign.resultDescription)
+)
+const effectiveResultImage = computed(() =>
+  props.entitlement ? props.entitlement.resultImagePath : props.sector?.resultImagePath
 )
 
 const effectiveExpiresDisplay = computed(
@@ -108,7 +111,7 @@ const effectiveExpiresDisplay = computed(
 const effectiveSqnsUrl = computed(
   () =>
     props.entitlement?.sqnsBookingUrl ||
-    props.sector.sqnsUrlOverride ||
+    props.sector?.sqnsUrlOverride ||
     props.campaign.sqnsBookingUrl
 )
 
@@ -120,22 +123,27 @@ const effectiveRedeemedLabel = computed(
   () => props.entitlement?.redeemedAtMskLabel || props.redeemedAtLabel || 'ранее'
 )
 
-const conditionsSummary = computed(() => {
+const effectiveTransferability = computed(
+  () => props.entitlement?.transferability ?? props.campaign.transferability
+)
+
+const minimumCheckText = computed(() => {
+  const amount = (props.entitlement ?? props.sector)?.minCheckRub
+  return amount ? `При чеке от ${formatRuNumber(amount)} ₽` : ''
+})
+
+const conditionTerms = computed(() => {
   const parts: string[] = []
-  const minCheck = props.entitlement ? props.entitlement.minCheckRub : props.sector.minCheckRub
   const minAge = props.entitlement?.minAge ?? props.campaign.minAge
   const singleUse = props.entitlement?.singleUse ?? props.campaign.singleUse
   const nonStackable = props.entitlement?.nonStackable ?? props.campaign.nonStackable
-  const transferability = props.entitlement?.transferability ?? props.campaign.transferability
-
-  if (minCheck) {
-    parts.push(`от ${formatRuNumber(minCheck)} ₽`)
-  }
   parts.push(`${minAge}+`)
   if (singleUse) parts.push('Однократно')
   if (nonStackable) parts.push('Не суммируется с акциями')
-  parts.push(transferability === 'TRANSFERABLE' ? 'Можно передать' : 'Привязан к номеру телефона')
-  return parts.join(' · ')
+  parts.push(
+    effectiveTransferability.value === 'TRANSFERABLE' ? 'Можно передать' : 'Привязан к телефону'
+  )
+  return parts
 })
 
 const statusBanner = computed(() => {
@@ -182,13 +190,15 @@ const confettiChips = Array.from({ length: 12 }, (_, i) => ({
 
 async function handleCopy() {
   const ok = await copyTextSafely(effectiveCode.value)
-  if (ok) {
-    copied.value = true
-    toast.success('Промокод скопирован', effectiveCode.value)
-    window.setTimeout(() => {
-      copied.value = false
-    }, 2200)
+  if (!ok) {
+    toast.error('Не удалось скопировать промокод', 'Выделите код и скопируйте его вручную.')
+    return
   }
+  copied.value = true
+  window.clearTimeout(copyResetTimer)
+  copyResetTimer = window.setTimeout(() => {
+    copied.value = false
+  }, 2200)
 }
 
 function handleSaveCard() {
@@ -197,7 +207,7 @@ function handleSaveCard() {
     serviceLine: serviceSubtitle.value,
     code: effectiveCode.value,
     expiresDisplay: effectiveExpiresDisplay.value,
-    conditionsLine: conditionsSummary.value,
+    conditionsLine: [minimumCheckText.value, ...conditionTerms.value].filter(Boolean).join(' · '),
     dark: isDarkPreset.value,
   })
   if (ok) {
@@ -211,7 +221,7 @@ function handleSaveCard() {
     class="@container mx-auto flex w-full max-w-[var(--cmp-certificate-width)] flex-1 flex-col justify-center"
   >
     <div
-      class="flex w-full flex-col justify-center px-[var(--cmp-gutter)] py-5 @3xl:py-10"
+      class="flex w-full flex-col px-[var(--cmp-gutter)] py-6 @3xl:py-12"
       :class="
         directSelect
           ? 'cursor-pointer [@media(hover:hover)]:hover:outline [@media(hover:hover)]:hover:outline-2 [@media(hover:hover)]:hover:outline-[var(--cmp-accent)]'
@@ -226,32 +236,16 @@ function handleSaveCard() {
         class="mb-4 flex items-start gap-3 rounded-card border px-4 py-3 text-body"
         :class="statusBanner.tone"
       >
-        <component :is="statusBanner.icon" class="mt-0.5 h-4 w-4 shrink-0" />
+        <component :is="statusBanner.icon" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <div>
           <p class="font-semibold">{{ statusBanner.title }}</p>
           <p class="mt-0.5 opacity-90">{{ statusBanner.detail }}</p>
         </div>
       </div>
 
-      <!-- A warm line before the ticket on wide screens; on a phone it would push «Записаться» out of view. -->
-      <p
-        v-if="!statusBanner && isActiveVoucher"
-        class="reme-display mb-6 hidden text-center text-title tracking-tight @3xl:block"
-        :style="{ color: 'var(--cmp-ink)' }"
-      >
-        {{ showCelebration ? 'Поздравляем! Подарок ваш' : 'Ваш подарок' }}
-      </p>
-
-      <!-- UNIFIED 2-PANEL BOUTIQUE GIFT TICKET -->
       <article
-        class="relative overflow-hidden rounded-card border"
+        class="relative overflow-hidden rounded-card border border-[var(--cmp-cert-face-border)] shadow-[var(--shadow-certificate)]"
         :class="{ 'certificate-reveal': showCelebration }"
-        :style="{
-          borderColor: isDarkPreset ? 'rgba(207, 184, 124, 0.24)' : 'var(--cmp-cert-face-border)',
-          boxShadow: isDarkPreset
-            ? '0 32px 72px -16px rgba(0, 0, 0, 0.55)'
-            : 'var(--shadow-certificate)',
-        }"
       >
         <!-- Subtle Matte Celebration Drift on Win -->
         <div
@@ -273,14 +267,9 @@ function handleSaveCard() {
           />
         </div>
 
-        <div class="grid grid-cols-1 @3xl:grid-cols-12">
-          <!-- LEFT FACE: Sculpted Reward Value + Single-Source Validity & Conditions -->
+        <div class="grid grid-cols-1 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <div
-            class="relative flex flex-col justify-between overflow-hidden p-5 @3xl:col-span-7 @3xl:p-9"
-            :style="{
-              background: 'var(--cmp-cert-face-bg)',
-              color: 'var(--cmp-cert-face-ink)',
-            }"
+            class="relative flex flex-col gap-4 overflow-hidden bg-[var(--cmp-cert-face-bg)] p-5 text-[var(--cmp-cert-face-ink)] @3xl:gap-6 @3xl:p-8"
           >
             <!-- Subtle Champagne Light-Sweep on Dark Preset -->
             <div
@@ -289,99 +278,75 @@ function handleSaveCard() {
               class="animate-reme-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[color-mix(in_srgb,var(--cmp-cert-face-accent)_28%,transparent)] to-transparent"
             />
 
-            <div>
-              <div
-                class="flex items-center justify-between gap-3 border-b pb-4"
-                :style="{ borderColor: 'var(--cmp-cert-face-rule)' }"
+            <div class="flex items-center justify-between gap-4">
+              <RemeMark variant="wordmark" crop="trimmed" class="h-5 w-auto" />
+              <span
+                class="text-right text-label font-medium wrap-anywhere text-[var(--cmp-cert-face-accent)]"
               >
-                <RemeMark variant="wordmark" crop="trimmed" class="h-[18px] w-auto" />
-                <span
-                  class="text-label font-medium"
-                  :style="{ color: 'var(--cmp-cert-face-accent)' }"
-                >
-                  {{ effectiveHeadline }}
-                </span>
-              </div>
+                {{ effectiveHeadline }}
+              </span>
+            </div>
 
-              <!-- Optional Custom Per-Sector Result Image -->
-              <img
-                v-if="entitlement?.resultImagePath"
-                :src="entitlement.resultImagePath"
-                :alt="effectiveNominal"
-                class="mt-4 max-h-28 w-full rounded-[12px] object-cover"
-              />
+            <img
+              v-if="effectiveResultImage"
+              :src="effectiveResultImage"
+              :alt="effectiveNominal"
+              class="max-h-28 w-full rounded-control object-cover"
+            />
 
-              <!-- Hero Prize Nominal + Clean Non-Redundant Service Line -->
-              <div class="mt-6 @3xl:mt-8">
-                <h1
-                  tabindex="-1"
-                  class="reme-display text-[clamp(2rem,9cqw,3.625rem)] break-words leading-none tracking-[-0.03em] tabular-nums"
-                  :class="effectiveStatus === 'VOIDED' ? 'line-through' : ''"
-                >
-                  {{ effectiveNominal }}
-                </h1>
-                <p class="mt-3 text-section font-medium">
-                  {{ serviceSubtitle }}
-                </p>
+            <div>
+              <h1
+                tabindex="-1"
+                class="reme-display text-[clamp(2rem,9cqw,3.5rem)] leading-[1.08] tracking-tight wrap-anywhere tabular-nums"
+                :class="effectiveStatus === 'VOIDED' ? 'line-through' : ''"
+              >
+                {{ effectiveNominal }}
+              </h1>
+              <p
+                v-if="serviceSubtitle && serviceSubtitle !== effectiveNominal"
+                class="mt-2 text-body-lg font-medium wrap-anywhere @3xl:text-section"
+              >
+                {{ serviceSubtitle }}
+              </p>
 
-                <!-- Certificate validity -->
-                <p
-                  class="mt-4 inline-flex items-center gap-2 text-body font-medium tabular-nums"
-                  :style="{
-                    color: 'var(--cmp-cert-face-muted)',
-                  }"
-                >
-                  <CalendarClock class="h-3.5 w-3.5 shrink-0" />
+              <!-- The two conditions a patient plans around: until when, and from what bill. -->
+              <ul class="mt-4 space-y-1 text-body font-medium tabular-nums">
+                <li class="flex items-start gap-2">
+                  <CalendarClock
+                    class="mt-0.5 h-4 w-4 shrink-0"
+                    :style="{ color: 'var(--cmp-cert-face-accent)' }"
+                    aria-hidden="true"
+                  />
                   <span>Действует {{ effectiveExpiresDisplay }}</span>
-                </p>
-              </div>
+                </li>
+                <li v-if="minimumCheckText" class="flex items-start gap-2">
+                  <Receipt
+                    class="mt-0.5 h-4 w-4 shrink-0"
+                    :style="{ color: 'var(--cmp-cert-face-accent)' }"
+                    aria-hidden="true"
+                  />
+                  <span>{{ minimumCheckText }}</span>
+                </li>
+              </ul>
             </div>
 
-            <!-- Concise Frozen Terms Snapshot -->
-            <div
-              class="mt-6 border-t pt-4 text-legal"
-              :style="{
-                borderColor: 'var(--cmp-cert-face-rule)',
-                color: 'var(--cmp-cert-face-muted)',
-              }"
+            <ul
+              class="certificate-terms flex flex-wrap gap-x-3 gap-y-1 text-label text-[var(--cmp-cert-face-muted)]"
+              aria-label="Условия сертификата"
             >
-              {{ conditionsSummary }}
-            </div>
+              <li v-for="term in conditionTerms" :key="term">{{ term }}</li>
+            </ul>
           </div>
 
-          <!-- RIGHT PERFORATED REDEMPTION STUB -->
           <div
-            class="relative flex flex-col gap-5 border-t border-dashed p-5 text-[var(--cmp-cert-stub-ink)] @3xl:col-span-5 @3xl:border-t-0 @3xl:border-l @3xl:p-7"
-            :style="{
-              backgroundColor: 'var(--cmp-cert-stub-bg)',
-              borderColor: 'var(--cmp-cert-stub-border)',
-            }"
+            class="flex flex-col gap-4 border-t border-[var(--cmp-cert-face-border)] bg-[var(--cmp-cert-stub-bg)] p-5 text-[var(--cmp-cert-stub-ink)] @3xl:border-t-0 @3xl:border-l @3xl:p-8"
           >
-            <!-- Semicircular Perforation Notches on Desktop -->
-            <span
-              aria-hidden="true"
-              class="hidden h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border @3xl:absolute @3xl:top-0 @3xl:left-0 @3xl:block"
-              :style="{
-                backgroundColor: 'var(--cmp-cert-notch-bg)',
-                borderColor: 'var(--cmp-cert-face-border)',
-              }"
-            />
-            <span
-              aria-hidden="true"
-              class="hidden h-5 w-5 -translate-x-1/2 translate-y-1/2 rounded-full border @3xl:absolute @3xl:bottom-0 @3xl:left-0 @3xl:block"
-              :style="{
-                backgroundColor: 'var(--cmp-cert-notch-bg)',
-                borderColor: 'var(--cmp-cert-face-border)',
-              }"
-            />
-
-            <!-- 1. Active promo code + one-tap copy (hidden when VOIDED) -->
             <div v-if="effectiveStatus !== 'VOIDED'" class="space-y-2">
               <span class="block text-label font-medium text-[var(--cmp-cert-stub-muted)]">
                 {{ isStaticCode ? 'Промокод акции (по номеру телефона)' : 'Персональный промокод' }}
               </span>
               <div
-                class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-control bg-[var(--reme-porcelain)] py-1 pr-1 pl-3"
+                class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-control border border-[var(--cmp-cert-stub-border)] bg-[var(--cmp-cert-code-bg)] py-1 pe-1 ps-3"
               >
                 <span
                   class="font-mono max-w-full min-w-0 [overflow-wrap:anywhere] select-all text-body-lg font-semibold tabular-nums"
@@ -392,60 +357,54 @@ function handleSaveCard() {
                 <button
                   v-if="isActiveVoucher"
                   type="button"
-                  class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-3 text-body font-medium transition-colors duration-[var(--duration-fast)]"
-                  :class="
-                    copied
-                      ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-ink)]'
-                      : 'border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] [@media(hover:hover)]:hover:bg-[var(--reme-porcelain)]'
-                  "
+                  class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-1.5 text-body font-medium transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-[var(--reme-porcelain)]"
                   @click.stop="handleCopy"
                 >
-                  <Check v-if="copied" class="h-4 w-4" />
-                  <Copy v-else class="h-4 w-4" />
-                  <span>{{ copied ? 'Скопировано' : 'Копировать' }}</span>
+                  <Check v-if="copied" class="size-4" aria-hidden="true" />
+                  <Copy v-else class="size-4" aria-hidden="true" />
+                  <span class="grid">
+                    <span class="col-start-1 row-start-1" :class="{ invisible: copied }"
+                      >Копировать</span
+                    >
+                    <span class="col-start-1 row-start-1" :class="{ invisible: !copied }"
+                      >Скопировано</span
+                    >
+                  </span>
                 </button>
               </div>
+              <p class="sr-only" aria-live="polite">{{ copied ? 'Промокод скопирован' : '' }}</p>
               <p
-                v-if="customerPhone && isActiveVoucher"
-                class="text-body text-[var(--cmp-cert-stub-muted)]"
+                v-if="isActiveVoucher && (isStaticCode || effectiveDescription)"
+                class="text-body wrap-anywhere text-[var(--cmp-cert-stub-muted)]"
               >
-                Закреплён за номером
-                <span class="whitespace-nowrap tabular-nums">{{ customerPhone }}</span>
+                {{
+                  isStaticCode
+                    ? 'Назовите промокод и номер телефона администратору при визите.'
+                    : effectiveDescription
+                }}
               </p>
             </div>
 
-            <!-- 2. Next step: booking (primary), then keeping a copy -->
             <div class="no-print space-y-2">
               <a
                 :href="effectiveSqnsUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="flex min-h-12 w-full items-center gap-2 text-body-lg font-medium text-[var(--cmp-accent-ink)] transition-opacity duration-[var(--duration-fast)] [@media(hover:hover)]:hover:opacity-92"
-                :class="isPillCta ? 'justify-between py-1.5 pr-2 pl-5' : 'justify-center px-5'"
-                :style="{
-                  backgroundColor: 'var(--cmp-accent)',
-                  borderRadius: 'var(--cmp-radius-cta)',
-                }"
+                class="flex min-h-12 w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-4 text-center text-body-lg font-semibold text-[var(--cmp-cert-cta-ink)] transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-[var(--cmp-cert-cta-bg-hover)]"
                 @click.stop="emit('sqnsClick')"
               >
                 <span>Записаться в Re’Me Clinic</span>
-                <span
-                  v-if="isPillCta"
-                  class="flex h-9 w-9 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--cmp-accent-ink)_18%,transparent)]"
-                >
-                  <ArrowRight class="h-4 w-4" />
-                </span>
-                <ArrowUpRight v-else class="h-4 w-4" />
+                <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
               </a>
 
               <button
                 v-if="campaign.showSaveCertificate && isActiveVoucher"
                 type="button"
-                class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-control border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] px-4 text-body font-medium transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-[var(--reme-porcelain)]"
+                class="mx-auto flex min-h-11 items-center justify-center gap-1.5 rounded-control px-3 text-body font-medium [@media(hover:hover)]:hover:underline"
                 @click.stop="handleSaveCard"
               >
-                <Download class="h-4 w-4" :style="{ color: 'var(--cmp-accent)' }" />
-                <span>Сохранить сертификат (PNG)</span>
+                <Download class="h-4 w-4" aria-hidden="true" />
+                <span>Сохранить сертификат</span>
               </button>
 
               <a
@@ -454,69 +413,41 @@ function handleSaveCard() {
                 class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-control border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] px-4 text-body font-medium"
                 @click.stop
               >
-                <Phone class="h-4 w-4" :style="{ color: 'var(--cmp-accent)' }" />
+                <Phone class="h-4 w-4" aria-hidden="true" />
                 <span>Позвонить в клинику</span>
               </a>
             </div>
-
-            <!-- 3. How to use it at the clinic -->
-            <p class="text-body text-[var(--cmp-cert-stub-muted)]">
-              <template v-if="isStaticCode">
-                Назовите этот промокод и ваш номер телефона администратору при визите в клинику —
-                предложение подтверждается по номеру.
-              </template>
-              <template v-else-if="isActiveVoucher">
-                {{ effectiveDescription }}
-              </template>
-              <template v-else>
-                Если у вас есть вопросы по сертификату, позвоните администратору Re’Me Clinic по
-                номеру
-                <strong class="font-medium text-[var(--cmp-cert-stub-ink)]">+7 499 372 27 97</strong
-                >.
-              </template>
-            </p>
 
             <!-- Real Scannable Reception Verification QR (Opaque lookup token only) -->
             <div
               v-if="campaign.showResultQr && isActiveVoucher && !isStaticCode && !isTestMode"
               class="mt-auto border-t border-[var(--cmp-cert-face-border)] pt-2"
             >
-              <div class="hidden items-center gap-3 @3xl:flex">
+              <button
+                type="button"
+                class="flex min-h-11 w-full items-center justify-between gap-2 text-left text-body font-medium @3xl:hidden"
+                :aria-expanded="qrExpanded"
+                :aria-controls="qrId"
+                @click.stop="qrExpanded = !qrExpanded"
+              >
+                <span>QR для проверки в клинике</span>
+                <span class="text-label text-[var(--cmp-cert-stub-muted)]">
+                  {{ qrExpanded ? 'Скрыть' : 'Показать' }}
+                </span>
+              </button>
+              <div
+                :id="qrId"
+                class="items-center gap-3 pb-1 @3xl:flex @3xl:pb-0"
+                :class="qrExpanded ? 'flex' : 'hidden'"
+              >
                 <div
-                  class="h-16 w-16 shrink-0 rounded-sm border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] p-1"
+                  class="size-20 shrink-0 rounded-sm border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] p-1"
                 >
-                  <QrCodeSvg :seed="`v1:ent_${effectiveLookupToken}`" fg-color="#1F1D1A" />
+                  <QrCodeSvg :seed="`v1:ent_${effectiveLookupToken}`" label="QR-код сертификата" />
                 </div>
-                <div class="text-caption text-[var(--cmp-cert-stub-muted)]">
-                  <p class="font-medium text-[var(--cmp-cert-stub-ink)]">
-                    QR для проверки в клинике
-                  </p>
-                  <p class="mt-0.5">Ускоряет проверку сертификата на ресепшн при оплате.</p>
-                </div>
-              </div>
-
-              <div class="@3xl:hidden">
-                <button
-                  type="button"
-                  class="flex min-h-11 w-full items-center justify-between text-body font-medium"
-                  :aria-expanded="qrExpandedMobile"
-                  @click.stop="qrExpandedMobile = !qrExpandedMobile"
-                >
-                  <span>QR для проверки в клинике</span>
-                  <span class="text-label font-medium" :style="{ color: 'var(--cmp-accent)' }">
-                    {{ qrExpandedMobile ? 'Скрыть' : 'Показать' }}
-                  </span>
-                </button>
-                <div v-if="qrExpandedMobile" class="mt-2 flex items-center gap-3 pb-1">
-                  <div
-                    class="h-20 w-20 shrink-0 rounded-sm border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] p-1"
-                  >
-                    <QrCodeSvg :seed="`v1:ent_${effectiveLookupToken}`" fg-color="#1F1D1A" />
-                  </div>
-                  <p class="text-caption text-[var(--cmp-cert-stub-muted)]">
-                    Покажите экран администратору на ресепшн для быстрого сканирования.
-                  </p>
-                </div>
+                <p class="hidden text-caption text-[var(--cmp-cert-stub-muted)] @3xl:block">
+                  QR для проверки в клинике
+                </p>
               </div>
             </div>
           </div>
@@ -551,5 +482,21 @@ function handleSaveCard() {
 
 .certificate-reveal {
   animation: certificate-arrive var(--duration-base) var(--ease-out-standard) both;
+}
+
+/* A dot before every term instead of separators between them. */
+.certificate-terms li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.certificate-terms li::before {
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 9999px;
+  background: currentColor;
+  content: '';
+  opacity: 0.6;
 }
 </style>

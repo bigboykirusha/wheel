@@ -1,4 +1,4 @@
-import type { WheelSectorInput } from '../domain/wheel'
+import type { WheelSectorDisplay, WheelSectorInput } from '../domain/wheel'
 
 export type PresetId =
   'brandbook-olive' | 'warm-travertine' | 'mineral-fig' | 'botanical-sage' | 'warm-terracotta'
@@ -31,19 +31,17 @@ export interface CuratedPreset {
   wedgePalette: string[]
 }
 
-export interface CampaignSectorView extends WheelSectorInput {
+export type CampaignSectorView = (WheelSectorInput | WheelSectorDisplay) & {
   fullTitle: string
   serviceLine: string
-  prizeType: PrizeType
-  prizeValue: string
-  codeMode: 'AUTO_GENERATED' | 'STATIC'
-  codePrefix: string
+  codeMode?: 'AUTO_GENERATED' | 'STATIC'
   staticCode?: string
   minCheckRub?: number | null
   eligibleServices: string
   resultHeadlineOverride?: string
+  resultDescriptionOverride?: string
+  resultImagePath?: string | null
   sqnsUrlOverride?: string
-  lowStockThreshold: number
 }
 
 export interface CampaignFormFieldView {
@@ -96,6 +94,8 @@ export interface CampaignViewModel {
   pdnConsentUrl?: string
   privacyPolicyUrl?: string
   advertisingConsentUrl?: string
+  rulesUrl?: string
+  rulesSummaryText?: string
   medicalDisclaimerText?: string
   organizerLegalLine?: string
   customEndedHeadline?: string

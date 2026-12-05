@@ -38,6 +38,21 @@ export const CAMPAIGN_EVENT_TYPES = [
 ] as const
 export type CampaignEventType = (typeof CAMPAIGN_EVENT_TYPES)[number]
 
+// Keep the visible label, its links and the stored consent proof in sync.
+export const PDN_CONSENT = {
+  beforeLink: 'Даю',
+  consentLink: 'согласие на обработку ПДн',
+  betweenLinks: 'в соответствии с',
+  policyLink: 'Политикой конфиденциальности',
+  afterLink: 'ООО «РАЗВИТИЕ».',
+} as const
+
+export const MARKETING_CONSENT = {
+  beforeLink: 'Получать персональные предложения Re’Me Clinic (',
+  consentLink: 'рекламное согласие',
+  afterLink: ', по желанию).',
+} as const
+
 export const AUDIT_CATEGORIES = ['CONFIG', 'ENTITLEMENT', 'ACCESS', 'AUTH'] as const
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number]
 

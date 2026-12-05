@@ -3,24 +3,20 @@ import RemeMark from '~/components/brand/RemeMark.vue'
 import WheelSvg from '~/components/wheel/WheelSvg.vue'
 import { useWheelSpin } from '~/composables/useWheelSpin'
 import type { WheelRimStyle } from '~~/shared/constants/presets'
-import { resolveVisibleWheelSectors, type WheelSectorInput } from '~~/shared/domain/wheel'
+import type { WheelSectorDisplay } from '~~/shared/domain/wheel'
 
 const props = withDefaults(
   defineProps<{
-    sectors: WheelSectorInput[]
-    exhaustedMode?: 'MARK_DEPLETED' | 'AUTO_HIDE'
+    sectors: WheelSectorDisplay[]
     rimStyle?: WheelRimStyle
     selectedSectorId?: string | null
-    winningSectorId?: string | null
     interactiveWedges?: boolean
     showXRay?: boolean
     sizeClass?: string
   }>(),
   {
-    exhaustedMode: 'MARK_DEPLETED',
     rimStyle: 'architectural',
     selectedSectorId: null,
-    winningSectorId: null,
     interactiveWedges: false,
     showXRay: false,
     sizeClass: 'w-full max-w-[min(73cqw,20.5rem)] @3xl:max-w-[31rem]',
@@ -43,43 +39,21 @@ const pointerPosition = computed<'top' | 'right'>(() =>
 )
 const pointerDeg = computed(() => (pointerPosition.value === 'right' ? 90 : 0))
 
-const visibleSectors = computed(() =>
-  resolveVisibleWheelSectors(props.sectors, props.exhaustedMode)
+const sliceCount = computed(() => Math.max(1, props.sectors.length))
+const selectedIndex = computed(() =>
+  props.sectors.findIndex((sector) => sector.id === props.selectedSectorId)
 )
 
-const medallionBeads = Array.from({ length: 6 }, (_, idx) => {
-  const rad = ((idx * 60 - 90) * Math.PI) / 180
-  return {
-    cx: (250 + 229 * Math.cos(rad)).toFixed(2),
-    cy: (250 + 229 * Math.sin(rad)).toFixed(2),
-  }
-})
-
-const restingDeg = computed(() => {
-  const count = Math.max(1, visibleSectors.value.length)
-  // Center wedge #1 squarely under the active pointer so a seam divider never sits behind the finial
-  return (((pointerDeg.value - 360 / count / 2) % 360) + 360) % 360
-})
-
-const { isSpinning, currentDeg, spinTo, focusSector, applyStaticDeg } = useWheelSpin({
+const { currentDeg, spinTo, focusSector } = useWheelSpin({
   rotorRef,
   pointerRef,
-  durationMs: 3900,
-  easing: [0.12, 0.85, 0.18, 1],
   pointerDeg: () => pointerDeg.value,
-  initialDeg: restingDeg.value,
-  fullTurns: 5,
-  enableHaptics: true,
+  initialDeg:
+    pointerDeg.value - ((Math.max(0, selectedIndex.value) + 0.5) * 360) / sliceCount.value,
 })
 
-onMounted(() => {
-  applyStaticDeg(restingDeg.value)
-})
-
-watch([() => props.rimStyle, () => visibleSectors.value.length], () => {
-  if (!isSpinning.value && !props.selectedSectorId && !props.winningSectorId) {
-    applyStaticDeg(restingDeg.value)
-  }
+watch([selectedIndex, sliceCount, pointerDeg], ([index, count]) => {
+  focusSector(Math.max(0, index), count)
 })
 
 const wheelProps = computed(() => {
@@ -91,11 +65,11 @@ const wheelProps = computed(() => {
       retainingRingColor: '#CBBFA3',
       retainingRingWidth: 1.6,
       retainingRingOpacity: 0.95,
-      winningStrokeColor: '#362D24',
+      highlightStrokeColor: '#362D24',
       depletedFill: '#EAE3D6',
       depletedInk: '#5F5447',
       depletedHatchColor: '#B9AE9A',
-      shadow: '0 24px 52px -12px rgba(59, 49, 39, 0.18)',
+      shadow: '0 14px 28px -12px rgba(59, 49, 39, 0.18)',
     }
   }
   if (props.rimStyle === 'medallion') {
@@ -106,7 +80,7 @@ const wheelProps = computed(() => {
       retainingRingColor: '#CFB87C',
       retainingRingWidth: 1.4,
       retainingRingOpacity: 0.55,
-      winningStrokeColor: '#CFB87C',
+      highlightStrokeColor: '#CFB87C',
       depletedFill: '#463F36',
       depletedInk: '#D6CEBF',
       depletedHatchColor: '#786F62',
@@ -120,39 +94,22 @@ const wheelProps = computed(() => {
     retainingRingColor: '#2B2823',
     retainingRingWidth: 1.2,
     retainingRingOpacity: 0.44,
-    winningStrokeColor: '#5A5037',
+    highlightStrokeColor: '#5A5037',
     depletedFill: '#F2EFE8',
     depletedInk: '#59554C',
     depletedHatchColor: '#C2B9A9',
-    shadow: '0 16px 32px -18px rgba(31, 29, 26, 0.18)',
+    shadow: '0 12px 24px -16px rgba(31, 29, 26, 0.2)',
   }
 })
 
-watch(
-  () => props.selectedSectorId,
-  (id) => {
-    if (!id || !props.interactiveWedges) return
-    const idx = visibleSectors.value.findIndex((s) => s.id === id)
-    if (idx >= 0) focusSector(idx, visibleSectors.value.length)
-  }
-)
-
 defineExpose({
-  isSpinning,
-  spinTo: (winIndex: number, onFinish: () => void, landingOffsetRatio?: number) =>
+  spinTo: (winIndex: number, onFinish: () => void, landingOffsetRatio: number) =>
     spinTo({
       winIndex,
-      sliceCount: visibleSectors.value.length,
+      sliceCount: props.sectors.length,
       landingOffsetRatio,
       onFinish,
     }),
-  alignSector: (sectorId: string) => {
-    const idx = visibleSectors.value.findIndex((s) => s.id === sectorId)
-    if (idx >= 0) {
-      const sliceDeg = 360 / Math.max(1, visibleSectors.value.length)
-      applyStaticDeg((((pointerDeg.value - (idx + 0.5) * sliceDeg) % 360) + 360) % 360)
-    }
-  },
 })
 </script>
 
@@ -230,24 +187,21 @@ defineExpose({
       >
         <WheelSvg
           :sectors="sectors"
-          :exhausted-mode="exhaustedMode"
           :pointer-position="pointerPosition"
-          :is-dark-rim="rimStyle === 'medallion'"
           :divider-color="wheelProps.dividerColor"
           :divider-width="wheelProps.dividerWidth"
           :divider-opacity="wheelProps.dividerOpacity"
           :retaining-ring-color="wheelProps.retainingRingColor"
           :retaining-ring-width="wheelProps.retainingRingWidth"
           :retaining-ring-opacity="wheelProps.retainingRingOpacity"
-          :winning-stroke-color="wheelProps.winningStrokeColor"
+          :highlight-stroke-color="wheelProps.highlightStrokeColor"
           :depleted-fill="wheelProps.depletedFill"
           :depleted-ink="wheelProps.depletedInk"
           :depleted-hatch-color="wheelProps.depletedHatchColor"
           :selected-sector-id="selectedSectorId"
-          :winning-sector-id="winningSectorId"
           :interactive-wedges="interactiveWedges"
           :show-x-ray="showXRay"
-          :base-rotation-deg="isSpinning ? 0 : currentDeg"
+          :base-rotation-deg="currentDeg"
           @select-sector="(id) => emit('selectSector', id)"
         >
           <template #rim>
@@ -296,14 +250,6 @@ defineExpose({
                 stroke-width="1"
                 stroke-opacity="0.55"
               />
-              <circle
-                v-for="(bead, bIdx) in medallionBeads"
-                :key="bIdx"
-                :cx="bead.cx"
-                :cy="bead.cy"
-                r="2.3"
-                fill="#CFB87C"
-              />
             </template>
 
             <template v-else>
@@ -314,15 +260,6 @@ defineExpose({
                 fill="#FAF9F6"
                 stroke="#CFC7B8"
                 stroke-width="1.4"
-              />
-              <circle
-                cx="250"
-                cy="250"
-                r="230"
-                fill="none"
-                stroke="#7B6F4B"
-                stroke-width="1.3"
-                stroke-opacity="0.68"
               />
               <circle cx="250" cy="250" r="218" fill="#FFFFFF" />
             </template>
@@ -363,8 +300,7 @@ defineExpose({
       <div
         v-else
         aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-[#2B2823] bg-[#FFFFFF]"
-        style="box-shadow: 0 4px 12px rgba(31, 29, 26, 0.1)"
+        class="pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#7B6F4B] bg-[#FFFFFF]"
       >
         <RemeMark
           variant="monogram"

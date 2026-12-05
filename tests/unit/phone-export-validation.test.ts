@@ -14,6 +14,7 @@ import {
 } from '../../shared/domain/export-safety'
 import {
   computeEntitlementExpiryMs,
+  formatCampaignCountdownMsk,
   formatMskDateRu,
   formatMskDateTimeRu,
   mskDateEndInclusiveMs,
@@ -118,11 +119,33 @@ describe('MSK helpers & SQNS post-hash UTM preservation', () => {
   })
 })
 
+describe('Campaign countdown in the page header', () => {
+  it('names the end date in words and says it is the campaign that ends', () => {
+    const endsAt = mskDateEndInclusiveMs('2027-03-05')
+    expect(formatCampaignCountdownMsk(endsAt, endsAt - 10 * 86_400_000)).toBe('Акция до 5 марта')
+    expect(formatCampaignCountdownMsk(endsAt, endsAt - 2 * 3_600_000)).toBe('Осталось 2 ч 0 мин')
+  })
+})
+
 describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.3)', () => {
   it('passes on a valid ReMe starter campaign', () => {
     const res = validateCampaignConfig(buildValidCampaignPayload())
     expect(res.ready).toBe(true)
     expect(res.issues).toHaveLength(0)
+  })
+
+  it('warns once about prize names a phone wheel can only show small or cut', () => {
+    const starter = validateCampaignConfig(buildValidCampaignPayload())
+    expect(starter.warnings.some((w) => w.code === 'WHEEL_LABEL_CRAMPED')).toBe(false)
+
+    const payload = buildValidCampaignPayload()
+    payload.sectors[0]!.shortLabel = 'Биоревитализация лица'
+    payload.sectors[1]!.shortLabel = 'Профессиональная чистка'
+    const res = validateCampaignConfig(payload)
+    const cramped = res.warnings.filter((w) => w.code === 'WHEEL_LABEL_CRAMPED')
+    expect(cramped).toHaveLength(1)
+    expect(cramped[0]!.message).toContain('«Профессиональная чистка»')
+    expect(res.ready).toBe(true)
   })
 
   it('blocks zero-weight active sectors (AT-03) and missing unlimited fallback (AT-09)', () => {

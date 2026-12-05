@@ -17,8 +17,10 @@ import StaffMfaSettings from '~/components/admin/StaffMfaSettings.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
+import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
+import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import UiSwitch from '~/components/ui/UiSwitch.vue'
 import UiTabs from '~/components/ui/UiTabs.vue'
 import UiTextarea from '~/components/ui/UiTextarea.vue'
@@ -316,7 +318,7 @@ async function handleCreateStaff() {
 }
 
 async function patchStaff(member: StaffItemDTO, body: Record<string, unknown>, successMsg: string) {
-  if (staffBusy.value) return
+  if (staffBusy.value) return false
   staffBusy.value = true
   try {
     await $fetch(`/api/admin/staff/${member.id}`, {
@@ -325,8 +327,10 @@ async function patchStaff(member: StaffItemDTO, body: Record<string, unknown>, s
     })
     toast.success(successMsg)
     await refreshStaff()
+    return true
   } catch (err) {
     toast.error('Операция не выполнена', extractApiErrorMessage(err))
+    return false
   } finally {
     staffBusy.value = false
   }
@@ -334,11 +338,12 @@ async function patchStaff(member: StaffItemDTO, body: Record<string, unknown>, s
 
 async function handleResetPassword() {
   if (!resetPwdTarget.value || staffBusy.value) return
-  await patchStaff(
+  const saved = await patchStaff(
     resetPwdTarget.value,
     { newPassword: resetPwdValue.value },
     'Пароль обновлён, активные сессии сотрудника завершены'
   )
+  if (!saved) return
   resetPwdTarget.value = null
   resetPwdValue.value = ''
 }
@@ -360,14 +365,16 @@ const auditQuery = computed(() => ({
   limit: 80,
 }))
 
-const { data: auditRes, refresh: refreshAudit } = await useFetch<{ entries: AuditEntryDTO[] }>(
-  '/api/admin/audit-logs',
-  {
-    query: auditQuery,
-    headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
-    watch: [auditQuery],
-  }
-)
+const {
+  data: auditRes,
+  pending: auditLoading,
+  error: auditError,
+  refresh: refreshAudit,
+} = await useFetch<{ entries: AuditEntryDTO[] }>('/api/admin/audit-logs', {
+  query: auditQuery,
+  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+  watch: [auditQuery],
+})
 const auditEntries = computed(() => auditRes.value?.entries ?? [])
 
 // 4. Privacy & Erasure by Phone
@@ -454,15 +461,12 @@ const showTildaMockup = import.meta.dev
 </script>
 
 <template>
-  <AdminShell
-    active-section="settings"
-    page-title="Настройки клиники"
-    page-subtitle="Telegram-уведомления, сайт и онлайн-запись, сотрудники, журнал действий и персональные данные"
-  >
+  <AdminShell active-section="settings" page-title="Настройки клиники">
     <UiTabs
       v-model="activeTab"
       :items="settingsTabs"
       variant="underline"
+      wrap
       aria-label="Разделы настроек"
     />
 
@@ -558,6 +562,7 @@ const showTildaMockup = import.meta.dev
             <NuxtLink
               v-if="showTildaMockup"
               to="/admin/tilda-playground"
+              external
               class="inline-flex min-h-11 items-center gap-1 rounded-control text-label font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
             >
               <span>Проверка интеграции с Tilda</span>
@@ -661,101 +666,116 @@ const showTildaMockup = import.meta.dev
       </div>
 
       <div class="overflow-hidden rounded-card border border-border bg-surface">
-        <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-left">
-            <thead>
-              <tr
-                class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
-              >
-                <th class="py-2.5 pr-3 pl-5 font-medium">Сотрудник</th>
-                <th class="px-3 py-2.5 font-medium">Роль</th>
-                <th class="px-3 py-2.5 font-medium">Статус</th>
-                <th class="px-3 py-2.5 font-medium">Последний вход</th>
-                <th class="py-2.5 pr-5 pl-3 text-right font-medium">Действия</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-surface-subtle text-label">
-              <tr v-for="m in staffList" :key="m.id">
-                <td class="py-3 pr-3 pl-5">
-                  <p class="font-medium text-ink">{{ m.name }}</p>
-                  <p class="text-caption text-ink-secondary">{{ m.email }}</p>
-                </td>
-                <td class="px-3 py-3 text-caption">
-                  <UiBadge :tone="m.role === 'admin_marketer' ? 'brand' : 'neutral'" size="sm">
-                    {{ m.role === 'admin_marketer' ? 'Администратор' : 'Ресепшн' }}
+        <table class="block w-full border-collapse text-left lg:table" role="table">
+          <thead class="sr-only lg:not-sr-only lg:table-header-group" role="rowgroup">
+            <tr
+              role="row"
+              class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
+            >
+              <th scope="col" role="columnheader" class="py-2.5 pr-3 pl-5 font-medium">
+                Сотрудник
+              </th>
+              <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">Роль</th>
+              <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">Статус</th>
+              <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">
+                Последний вход
+              </th>
+              <th scope="col" role="columnheader" class="py-2.5 pr-5 pl-3 text-right font-medium">
+                Действия
+              </th>
+            </tr>
+          </thead>
+          <tbody
+            class="block divide-y divide-surface-subtle text-label lg:table-row-group"
+            role="rowgroup"
+          >
+            <tr
+              v-for="m in staffList"
+              :key="m.id"
+              class="grid grid-cols-2 items-start gap-3 p-4 lg:table-row lg:p-0"
+              role="row"
+            >
+              <td role="cell" class="col-span-2 min-w-0 wrap-anywhere lg:py-3 lg:pr-3 lg:pl-5">
+                <p class="font-medium text-ink">{{ m.name }}</p>
+                <p class="text-caption text-ink-secondary">{{ m.email }}</p>
+              </td>
+              <td role="cell" class="text-caption lg:px-3 lg:py-3">
+                <UiBadge :tone="m.role === 'admin_marketer' ? 'brand' : 'neutral'" size="sm">
+                  {{ m.role === 'admin_marketer' ? 'Администратор' : 'Ресепшн' }}
+                </UiBadge>
+              </td>
+              <td role="cell" class="lg:px-3 lg:py-3">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <UiBadge :tone="m.isActive ? 'success' : 'danger'" dot size="sm">
+                    {{ m.isActive ? 'Активен' : 'Отключён' }}
                   </UiBadge>
-                </td>
-                <td class="px-3 py-3">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <UiBadge :tone="m.isActive ? 'success' : 'danger'" dot size="sm">
-                      {{ m.isActive ? 'Активен' : 'Отключён' }}
-                    </UiBadge>
-                    <UiBadge v-if="m.twoFactorEnabled" tone="neutral" size="sm">
-                      <ShieldCheck class="mr-0.5 h-3 w-3 text-status-success" />
-                      2FA вкл.
-                    </UiBadge>
-                  </div>
-                </td>
-                <td class="px-3 py-3 text-caption text-ink-secondary tabular-nums">
-                  {{ m.lastLoginMsk }}
-                </td>
-                <td class="py-3 pr-5 pl-3 text-right">
-                  <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
-                    <UiButton
-                      variant="secondary"
-                      size="sm"
-                      :disabled="staffBusy"
-                      @click="
-                        () => {
-                          resetPwdTarget = m
-                          resetPwdValue = ''
-                        }
-                      "
-                    >
-                      <KeyRound class="h-3 w-3" />
-                      <span>Сменить пароль</span>
-                    </UiButton>
-                    <UiButton
-                      v-if="m.twoFactorEnabled"
-                      variant="secondary"
-                      size="sm"
-                      :disabled="staffBusy"
-                      @click="
-                        patchStaff(m, { resetTwoFactor: true }, 'Двухфакторная защита сброшена')
-                      "
-                    >
-                      Сбросить 2FA
-                    </UiButton>
-                    <UiButton
-                      :variant="m.isActive ? 'danger' : 'secondary'"
-                      size="sm"
-                      :disabled="staffBusy"
-                      @click="
-                        patchStaff(
-                          m,
-                          { isActive: !m.isActive },
-                          m.isActive ? 'Доступ сотрудника отключён' : 'Доступ восстановлен'
-                        )
-                      "
-                    >
-                      {{ m.isActive ? 'Отключить' : 'Включить' }}
-                    </UiButton>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                  <UiBadge v-if="m.twoFactorEnabled" tone="neutral" size="sm">
+                    <ShieldCheck class="mr-0.5 h-3 w-3 text-status-success" />
+                    2FA вкл.
+                  </UiBadge>
+                </div>
+              </td>
+              <td
+                role="cell"
+                class="col-span-2 text-caption text-ink-secondary tabular-nums lg:px-3 lg:py-3"
+              >
+                <span aria-hidden="true" class="lg:hidden">Последний вход · </span>
+                {{ m.lastLoginMsk }}
+              </td>
+              <td role="cell" class="col-span-2 lg:py-3 lg:pr-5 lg:pl-3 lg:text-right">
+                <div class="flex flex-wrap items-center gap-2 lg:inline-flex lg:justify-end">
+                  <UiButton
+                    variant="secondary"
+                    size="sm"
+                    :disabled="staffBusy"
+                    @click="
+                      () => {
+                        resetPwdTarget = m
+                        resetPwdValue = ''
+                      }
+                    "
+                  >
+                    <KeyRound class="h-3 w-3" />
+                    <span>Сменить пароль</span>
+                  </UiButton>
+                  <UiButton
+                    v-if="m.twoFactorEnabled"
+                    variant="secondary"
+                    size="sm"
+                    :disabled="staffBusy"
+                    @click="
+                      patchStaff(m, { resetTwoFactor: true }, 'Двухфакторная защита сброшена')
+                    "
+                  >
+                    Сбросить 2FA
+                  </UiButton>
+                  <UiButton
+                    :variant="m.isActive ? 'danger' : 'secondary'"
+                    size="sm"
+                    :disabled="staffBusy"
+                    @click="
+                      patchStaff(
+                        m,
+                        { isActive: !m.isActive },
+                        m.isActive ? 'Доступ сотрудника отключён' : 'Доступ восстановлен'
+                      )
+                    "
+                  >
+                    {{ m.isActive ? 'Отключить' : 'Включить' }}
+                  </UiButton>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       <!-- Optional Self-Service 2FA Card -->
       <div class="rounded-card border border-border bg-surface p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="flex items-center gap-2">
-              <h3 class="text-body font-semibold text-ink">
-                Двухфакторная защита моей учётной записи (по желанию)
-              </h3>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-body-lg font-semibold text-ink">Двухфакторная защита</h3>
               <UiBadge :tone="currentUser?.twoFactorEnabled ? 'success' : 'neutral'" size="sm">
                 {{ currentUser?.twoFactorEnabled ? 'Включена' : 'Не включена' }}
               </UiBadge>
@@ -779,6 +799,7 @@ const showTildaMockup = import.meta.dev
           :items="auditCategoryTabs"
           variant="segmented"
           size="sm"
+          wrap
           aria-label="Категория событий"
         />
         <UiInput
@@ -790,45 +811,89 @@ const showTildaMockup = import.meta.dev
         />
       </div>
 
-      <div class="overflow-hidden rounded-card border border-border bg-surface">
-        <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-left">
-            <thead>
-              <tr
-                class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
+      <div
+        v-if="auditLoading"
+        class="space-y-2 rounded-card border border-border bg-surface p-4"
+        role="status"
+        aria-label="Загрузка журнала"
+      >
+        <UiSkeleton v-for="n in 4" :key="n" height-class="h-9" />
+      </div>
+      <UiEmptyState v-else-if="auditError" title="Не удалось загрузить журнал действий">
+        <template #action>
+          <UiButton variant="secondary" @click="refreshAudit()">Повторить</UiButton>
+        </template>
+      </UiEmptyState>
+      <UiEmptyState
+        v-else-if="auditEntries.length === 0"
+        title="Записей по выбранному фильтру нет"
+      />
+      <div v-else class="overflow-hidden rounded-card border border-border bg-surface">
+        <table class="block w-full border-collapse text-left lg:table" role="table">
+          <thead class="sr-only lg:not-sr-only lg:table-header-group" role="rowgroup">
+            <tr
+              role="row"
+              class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
+            >
+              <th scope="col" role="columnheader" class="py-2.5 pr-3 pl-5 font-medium">
+                Время (МСК)
+              </th>
+              <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">Событие</th>
+              <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">Сотрудник</th>
+              <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">Раздел</th>
+              <th scope="col" role="columnheader" class="py-2.5 pr-5 pl-3 font-medium">
+                Комментарий
+              </th>
+            </tr>
+          </thead>
+          <tbody
+            class="block divide-y divide-surface-subtle text-label lg:table-row-group"
+            role="rowgroup"
+          >
+            <tr
+              v-for="e in auditEntries"
+              :key="e.id"
+              class="grid grid-cols-2 gap-x-3 gap-y-2 p-4 lg:table-row lg:p-0"
+              role="row"
+            >
+              <td
+                role="cell"
+                class="col-span-2 text-caption text-ink-secondary tabular-nums lg:py-3 lg:pr-3 lg:pl-5 lg:whitespace-nowrap"
               >
-                <th class="py-2.5 pr-3 pl-5 font-medium">Время (МСК)</th>
-                <th class="px-3 py-2.5 font-medium">Событие</th>
-                <th class="px-3 py-2.5 font-medium">Сотрудник</th>
-                <th class="px-3 py-2.5 font-medium">Раздел</th>
-                <th class="py-2.5 pr-5 pl-3 font-medium">Комментарий</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-surface-subtle text-label">
-              <tr v-if="auditEntries.length === 0">
-                <td colspan="5" class="px-5 py-8 text-center text-ink-secondary">
-                  Записей по выбранному фильтру пока нет.
-                </td>
-              </tr>
-              <tr v-for="e in auditEntries" :key="e.id">
-                <td class="py-2.5 pr-3 pl-5 whitespace-nowrap text-ink-secondary tabular-nums">
-                  {{ e.timestampMsk }}
-                </td>
-                <td class="px-3 py-2.5">
+                {{ e.timestampMsk }}
+              </td>
+              <td role="cell" class="col-span-2 min-w-0 lg:px-3 lg:py-3">
+                <div class="flex flex-wrap items-center gap-1.5">
                   <UiBadge tone="neutral" size="sm">{{
                     formatAuditCategoryRu(e.category)
                   }}</UiBadge>
-                  <span class="ml-2 font-medium text-ink">{{ formatAuditActionRu(e.action) }}</span>
-                </td>
-                <td class="px-3 py-2.5 text-ink">{{ e.actorName }}</td>
-                <td class="px-3 py-2.5 text-ink-secondary">
-                  {{ formatAuditEntityRu(e.entityType) }}
-                </td>
-                <td class="py-2.5 pr-5 pl-3 text-ink-secondary">{{ e.reason || '—' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                  <span class="font-medium text-ink">{{ formatAuditActionRu(e.action) }}</span>
+                </div>
+              </td>
+              <td role="cell" class="min-w-0 wrap-anywhere text-ink lg:px-3 lg:py-3">
+                <span aria-hidden="true" class="block text-caption text-ink-secondary lg:hidden"
+                  >Сотрудник</span
+                >
+                {{ e.actorName }}
+              </td>
+              <td role="cell" class="min-w-0 wrap-anywhere text-ink-secondary lg:px-3 lg:py-3">
+                <span aria-hidden="true" class="block text-caption lg:hidden">Раздел</span>
+                {{ formatAuditEntityRu(e.entityType) }}
+              </td>
+              <td
+                role="cell"
+                class="col-span-2 min-w-0 wrap-anywhere text-ink-secondary lg:py-3 lg:pr-5 lg:pl-3"
+                :class="{ 'max-lg:sr-only': !e.reason }"
+              >
+                <span v-if="e.reason" aria-hidden="true" class="block text-caption lg:hidden"
+                  >Комментарий</span
+                >
+                <span v-if="e.reason">{{ e.reason }}</span>
+                <span v-else>—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
 

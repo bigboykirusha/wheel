@@ -515,7 +515,9 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                   class="-my-2.5 block py-2.5 text-body-lg font-semibold text-ink [@media(hover:hover)]:hover:text-accent"
                   :title="cmp.live.name"
                 >
-                  <span class="line-clamp-2 break-words">{{ cmp.live.name }}</span>
+                  <span class="line-clamp-2 break-words max-sm:line-clamp-3">{{
+                    cmp.live.name
+                  }}</span>
                 </NuxtLink>
                 <div class="mt-1 flex flex-wrap items-center gap-1.5">
                   <UiBadge :tone="statusMeta(cmp.status).tone" dot size="sm">
@@ -556,8 +558,11 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                 class="mt-0.5 flex items-center gap-1.5 text-label font-medium text-status-warning"
               >
                 <AlertTriangle aria-hidden="true" class="size-3.5 shrink-0" />
-                <span>
-                  {{ lowStock(cmp)!.label }}: осталось {{ lowStock(cmp)!.remaining }} из
+                <span v-if="lowStock(cmp)!.remaining === 0">
+                  Приз «{{ lowStock(cmp)!.label }}» разобран
+                </span>
+                <span v-else>
+                  «{{ lowStock(cmp)!.label }}»: осталось {{ lowStock(cmp)!.remaining }} из
                   {{ lowStock(cmp)!.cap }}
                 </span>
               </p>
@@ -578,8 +583,9 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
               <div class="max-sm:absolute max-sm:top-3 max-sm:right-3">
                 <UiMenu label="Ещё" :items="rowMenu(cmp)" @select="(id) => onRowMenu(cmp, id)">
                   <template #trigger>
+                    <!-- Borderless: two framed actions per row are enough. -->
                     <UiButton
-                      variant="secondary"
+                      variant="ghost"
                       size="sm"
                       class="max-sm:w-11 max-sm:px-0"
                       :aria-label="`Ещё действия: ${cmp.live.name}`"

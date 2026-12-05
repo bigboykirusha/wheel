@@ -13,11 +13,17 @@ const props = withDefaults(
     variant?: 'underline' | 'segmented'
     size?: 'sm' | 'md'
     ariaLabel?: string
+    /**
+     * Wrap onto more rows instead of scrolling, for a short fixed set that must stay in view.
+     * Tabs grow to fill each row, and every row keeps its own baseline.
+     */
+    wrap?: boolean
   }>(),
   {
     variant: 'underline',
     size: 'md',
     ariaLabel: 'Вкладки',
+    wrap: false,
   }
 )
 
@@ -123,11 +129,14 @@ function handleKeyboard(event: KeyboardEvent) {
     role="tablist"
     :aria-label="ariaLabel"
     class="relative flex max-w-full min-w-0 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    :class="
+    :class="[
       variant === 'segmented'
         ? 'w-fit gap-0.5 rounded-control bg-surface-elevated p-0.5'
-        : 'gap-1 border-b border-border'
-    "
+        : wrap
+          ? ''
+          : 'gap-1 border-b border-border',
+      wrap ? 'flex-wrap' : '',
+    ]"
     :style="fadeStyle"
     @keydown="handleKeyboard"
     @scroll.passive="measure"
@@ -142,6 +151,8 @@ function handleKeyboard(event: KeyboardEvent) {
       :disabled="item.disabled"
       class="relative inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 text-label font-medium whitespace-nowrap transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-45"
       :class="[
+        wrap ? 'grow' : '',
+        wrap && variant === 'underline' ? 'border-b border-border' : '',
         variant === 'segmented'
           ? [
               size === 'sm' ? 'px-2.5' : 'px-3',

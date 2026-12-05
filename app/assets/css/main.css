@@ -20,6 +20,7 @@
      does not shift the layout sideways when a page starts or stops scrolling. */
   html:has([data-surface='admin']) {
     scrollbar-gutter: stable;
+    scroll-padding-block-start: 4rem;
   }
 
   :focus-visible {
@@ -62,7 +63,7 @@
 }
 
 .animate-reme-sheen {
-  animation: reme-sheen 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: reme-sheen 900ms var(--ease-out-standard) forwards;
 }
 
 @keyframes reme-confetti-drift {
@@ -122,7 +123,7 @@
     display: none !important;
   }
   body {
-    background: #ffffff !important;
-    color: #18181b !important;
+    background: var(--reme-white) !important;
+    color: var(--zinc-900) !important;
   }
 }

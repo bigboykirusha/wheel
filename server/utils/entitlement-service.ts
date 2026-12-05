@@ -469,13 +469,15 @@ export function eraseLeadsPiiAtomic(
         )
         .run(leadId)
 
-      // 2. Scrub attribution (retain strictly non-identifying aggregate utmSource, utmCampaign, deviceType)
+      // 2. UTM values are free text and can contain identifiers. Retain only the device category.
       const oldAttr = safeJsonParse<Record<string, unknown>>(lead.attribution_json, {})
       const safeAttr = {
-        utmSource: typeof oldAttr.utmSource === 'string' ? oldAttr.utmSource : null,
-        utmMedium: typeof oldAttr.utmMedium === 'string' ? oldAttr.utmMedium : null,
-        utmCampaign: typeof oldAttr.utmCampaign === 'string' ? oldAttr.utmCampaign : null,
-        deviceType: typeof oldAttr.deviceType === 'string' ? oldAttr.deviceType : null,
+        deviceType:
+          oldAttr.deviceType === 'mobile' ||
+          oldAttr.deviceType === 'tablet' ||
+          oldAttr.deviceType === 'desktop'
+            ? oldAttr.deviceType
+            : null,
         erasedAtMs: nowMs,
       }
 

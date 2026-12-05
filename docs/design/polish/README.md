@@ -4,7 +4,7 @@ The campaign page and the clinic workspace share three measures: a frame, a type
 
 ## Frame
 
-- **Campaign.** Header, content, loading skeleton, end states and footer share `--cmp-content-width` (73rem) and `--cmp-gutter`. Focus objects are centred inside the frame at their own width: `--cmp-certificate-width` (57.5rem) and `--cmp-message-width` (38.75rem).
+- **Campaign.** Header, content and loading skeleton share `--cmp-content-width` (73rem) and 20–32px side gutters. On standalone phones the composition sits slightly above the viewport centre. Below 25rem the offer uses 16px block padding and 12px gaps. From 48rem the wheel and the offer sit in two columns. The certificate and lifecycle messages have their own maximum widths.
 - **Workspace.** `max-w-frame` (75rem) with 16px gutters, 24px from 768px. The page title and page actions sit on the frame edges. Work pages (redemption, lead detail) cap the column at `max-w-work` (57.5rem) and align it to the frame's left edge, not the centre.
 - **Constructor.** A full-width editor with its own 16/24px gutters.
 
@@ -29,12 +29,31 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 
 - Controls are 44px. The `dense:` variant (`(min-width: 64rem) and (hover: hover) and (pointer: fine)`) lowers `sm` and `md` controls to 36px. A tablet or touch laptop keeps 44px.
 - `lg` buttons, every dialog footer button and the main action of a work screen stay 44px everywhere.
-- The campaign page is the one exception: the patient's main actions (spin, booking, certificate actions) are 48px at every width. Its other controls follow the 44px scale.
+- The campaign page is the one exception and has its own patient scale: the main action («Участвовать в акции», submit) is 56px, form fields and certificate actions are 48px, and the consent checkbox shows an error outline. Its other controls follow the 44px scale.
 - Measure a field by its bordered box, not by the inner `<input>`: `UiInput` draws a 44/36px box, and a press anywhere in it focuses the field. A segmented item is 32px inside a 36px track with a mouse.
 - Inputs, selects and textareas use 16px text at every width.
 - A switch keeps its 22px track; its hit area extends to 44px. A switch without a visible label (a table row) takes `ariaLabel`.
 - Toggle groups (preview width, prize type, stock limit, code mode) follow the segmented `UiTabs` scale: 44px on touch, 32px items in a 36px track with a mouse, `aria-pressed` on each button.
 - In a dense list a whole row can be one target (the constructor's prize rows). Only an inline field, such as the weight, sits above it.
+
+## Campaign page and wheel
+
+- **One main action for every preset.** `--cmp-cta-bg`, `--cmp-cta-bg-hover` and `--cmp-cta-ink` colour the main action and booking from the lifecycle screens. They default to the preset accent; mineral-fig uses champagne with obsidian ink, because fig on the dark stage is 1.9:1. No preset has its own button shape.
+- **The offer comes before the form.** The value line shows «Подарок каждому» for guaranteed campaigns and uses available sector labels with a standalone ruble amount for the certificate ceiling. The first screen shows one participation button and the certificate validity. A subtitle can be added in the constructor.
+- **The header says when the campaign ends.** It shows «Акция до 5 марта» more than 24 hours before the end, and «Осталось 2 ч 0 мин» in the last day.
+- **The wheel rim defines its silhouette.** Rim artwork and the pointer belong to the wheel component. The disc takes up to 84% of the available campaign width on phones and caps at 30rem on wide screens.
+- **Wheel labels fit and do not break words.** `fitWedgeLabel` keeps whole words and lowers the size down to a floor. Only below the floor does it cut with an ellipsis. On a phone, labels render at 10–12px with 6, 8 and 12 sectors. A depleted prize keeps the normal size, struck through and hatched. With six or fewer sectors it also says «разобран».
+- **The constructor warns before publishing.** `WHEEL_LABEL_CRAMPED` is a warning on the «Призы» tab. It fires when a label would render under 10px, or would be cut, on a phone wheel. It names the label and says about how many characters fit at the current sector count (`maxPhoneLabelChars`). It does not block publishing.
+- **Certificate.** One card groups the prize and redemption information with a single divider. Validity and the minimum check keep their own lines. Usage instructions sit next to the promo code. Booking is the filled action, and the QR opens on demand on phones.
+- **Focus.** Campaign fields draw a 3px `--cmp-focus-halo` ring.
+- **Constructor tabs.** `UiTabs` takes `wrap`. Underline tabs then wrap to two rows on a narrow pane, and each tab keeps its own line, so the indicator never floats. The mobile «Настройки / Предпросмотр» switch is segmented.
+- **Workspace lists.** Settings, journal filters and sharing tabs wrap on narrow screens. The staff roster and journal use stacked rows below 1024px. Leads use one column of cards on phones and two on tablets, with the full table from 1024px.
+
+Contrast, measured by hand where axe cannot evaluate (gradient stage, SVG wedges), 360×640:
+- Text on the mineral-fig stage, against the gradient's lightest point (#383126): 6.84:1 and up.
+- Wedge labels: 7.62:1 and up.
+- Depleted labels: 5.78–6.64:1 on the fill, 4.53–5.08:1 on a hatch stripe.
+- Every other campaign text: 6.7:1 and up on all five presets.
 
 ## Actions and menus
 
@@ -43,7 +62,7 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 - On phones a campaign card's «Ещё» sits in the card's top-right corner as an icon button, so «Настроить» and «Ссылка и Tilda» share one line. Below 1024px the constructor header folds «Ссылка и Tilda» and «Отменить правки» into its own «Ещё».
 - The staff menu (name, two-factor protection, sign-out) replaces 2FA buttons on work screens; the drawer offers the same items on phones. Settings keeps its account card, and its staff table follows a change made from the menu.
 - The constructor preview has one «Вид» menu (screen as radio items, «Выбирать области кликом» and «Шансы %» as checkbox items). An active mode shows as a chip next to the menu, and the chip turns it off.
-- `UiMenu` stays modal on purpose: a tap outside an open menu only closes it and never reaches the control underneath. In the constructor that control can be «Опубликовать», which publishes a draft without a confirm. The cost is a known axe finding (`aria-hidden-focus`) while a Reka menu is open.
+- `UiMenu` uses a transparent pointer layer outside the menu. An outside tap closes the menu without activating controls such as «Опубликовать». Keyboard users can use the arrow keys in the menu and Escape to return to its trigger.
 - Focus returns to the opener after every dialog and menu. A dialog opened from a menu item returns focus to the menu button. `UiDialog` accepts `returnFocus` for cases where the result replaces the opener.
 - Dialogs, menus and toasts portal to `<body>`. `app.vue` sets `data-surface="admin"` on the body for staff routes so these overlays use workspace tokens.
 
@@ -54,12 +73,19 @@ Components use semantic tokens only. Status dots, neutral and brand badges, swit
 ## Forms
 
 - **Patient form.** One submit reports every invalid field. Each message is tied to its control with `aria-invalid` and `aria-describedby`, and one polite summary («Проверьте 3 поля») announces the count. Focus moves to the first invalid control and keeps its label in view. Inside a Tilda frame the field is focused at once, as before, and the label check runs against the host page. Measured with a cross-origin host page at 360×640: Chromium centres the field for both the inline block and the popup; Playwright WebKit centres it in the popup, but in the inline block the host page only scrolls the field to the viewport edge (−12…32px, under a 56px sticky host header).
-- **Wheel page in two steps.** The wheel screen shows the headline, the wheel and one button. The button swaps the wheel for the form in the same place («К колесу» goes back), and a valid submit brings the wheel back to spin with focus on the locked button. On a phone the whole participation fits 360×640 without scrolling between the wheel and the form (default config: form button at 613px). On a touch screen the form step focuses its title, not the phone field, so no on-screen keyboard covers the consents and the button before the visitor has seen them; a mouse gets the phone field. A campaign with all five fields scrolls a little in the form step. On ≥48rem the wheel stays on the left through both steps. The constructor preview shows the form step on the «Форма» tab. Inside a Tilda frame each step change focuses natively and then checks the new step against the host viewport. If the step is still out of view, for example in WebKit with a cross-origin inline block, the frame posts `reme-wheel:reveal` with the step's offset, and the inline T123 snippet scrolls the host page to it. Blocks pasted before this message existed simply ignore it.
+- **Contact dialog.** The standalone phone page opens the form in a bottom sheet. The footer follows the visible viewport when the on-screen keyboard changes its height. Wide and embedded screens use a centred dialog. The submit action stays in view while the form scrolls. Dismissal returns focus to «Участвовать в акции». On touch screens the dialog focuses its close button, and on desktop it focuses the phone field. The constructor opens an interactive preview of the dialog on the «Форма» tab. A successful submission closes the modal before spinning.
+- **Offer terms.** The form shows the contraindications warning and «Условия акции» before submission. The expanded terms show eligible services, certificate validity, redemption conditions, organiser and the full-rules link when configured.
 - **Kit fields.** `UiInput` and `UiTextarea` keep `role="alert"` on their messages, because workspace forms do not move focus to the first invalid field.
 
 ## Motion
 
-Only `transform` and `opacity` animate. The spin (3.6–4.2 s, landing inside 12–88% of the wedge) is unchanged. Under reduced motion there is no spin, sheen or confetti, and the result appears in place. Loading buttons keep their width and their focus: a loading `UiButton` is `aria-disabled` and ignores presses instead of becoming `disabled`, which would drop focus to `<body>`.
+Motion changes only `transform` and `opacity`. Hover and focus transitions may change colours. The spin (3.6–4.2 s, landing inside 12–88% of the wedge) is unchanged. Under reduced motion there is no spin, sheen or confetti, and the result appears in place. Switching on reduced motion during a spin reveals the awarded certificate at once. Loading buttons keep their width and their focus: a loading `UiButton` is `aria-disabled` and ignores presses instead of becoming `disabled`, which would drop focus to `<body>`.
+
+## Campaign and staff interactions
+
+- The public wheel page shows the offer and participation action. The clinic site owns the footer and cookie notice. External campaign pixels require previously granted consent.
+- If the published wheel changes while someone fills in the form, the page shows the awarded certificate immediately when the displayed sector no longer matches. The downloadable certificate wraps the prize and conditions to fit.
+- On phones, the constructor wraps its tabs and puts prize metrics below each name. Its phone preview fits the width and scrolls vertically. The redemption dialog keeps its actions visible when the note expands.
 
 ## Before and after
 

@@ -35,9 +35,9 @@ const copiedKey = ref<string | null>(null)
 const qrSource = computed(() => utmSource.value.trim() || 'qr_clinic')
 
 const shareTabs = [
-  { id: 'link', label: 'Ссылка и кнопка Tilda' },
-  { id: 'qr', label: 'QR-код для клиники' },
-  { id: 'tilda', label: 'Код для блока T123' },
+  { id: 'link', label: 'Ссылка' },
+  { id: 'qr', label: 'QR-код' },
+  { id: 'tilda', label: 'Код T123' },
 ]
 
 const directUrl = computed(() =>
@@ -106,6 +106,7 @@ const showTildaMockup = import.meta.dev
         :items="shareTabs"
         variant="segmented"
         size="sm"
+        wrap
         aria-label="Способ размещения акции"
       />
 
@@ -295,6 +296,7 @@ const showTildaMockup = import.meta.dev
           <NuxtLink
             v-if="showTildaMockup"
             :to="`/admin/tilda-playground?slug=${encodeURIComponent(slug)}`"
+            external
             class="inline-flex min-h-11 items-center gap-1.5 rounded-control text-label font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
             @click="emit('update:open', false)"
           >

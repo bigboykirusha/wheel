@@ -45,13 +45,9 @@ export type CampaignFormField = z.infer<typeof campaignFormFieldSchema>
 
 export const appearanceConfigSchema = z.object({
   rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
-  eyebrow: z.string().trim().max(100).default('Специальное предложение Re’Me Clinic'),
-  headline: z.string().trim().min(1).max(160).default('Крутите колесо и получите подарок клиники'),
-  subtitle: z
-    .string()
-    .trim()
-    .max(320)
-    .default('Оставьте телефон, запустите колесо и сразу получите персональный сертификат.'),
+  eyebrow: z.string().trim().max(100).default(''),
+  headline: z.string().trim().min(1).max(160).default('Подарки к вашему визиту'),
+  subtitle: z.string().trim().max(320).default(''),
   ctaLabel: z.string().trim().min(1).max(60).default('Крутить колесо'),
   showLogo: z.boolean().default(true),
   showCelebration: z.boolean().default(true),
@@ -109,9 +105,7 @@ export const resultConfigSchema = z.object({
     .string()
     .trim()
     .max(500)
-    .default(
-      'Покажите промокод или назовите ваш номер телефона администратору Re’Me Clinic при визите. Сертификат сохранится в этом браузере на время действия.'
-    ),
+    .default('Покажите промокод администратору при визите в клинику.'),
   sqnsBookingUrl: z.string().trim().max(500).default(DEFAULT_SQNS_BOOKING_URL),
   showResultQr: z.boolean().default(true),
   showSaveCertificate: z.boolean().default(true),
@@ -180,7 +174,11 @@ export const sectorInputSchema = z.object({
 export type SectorEditorInput = z.infer<typeof sectorInputSchema>
 
 export const campaignEditorPayloadSchema = z.object({
-  name: z.string().trim().min(2, 'Название кампании слишком короткое').max(120),
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Введите название акции (от 2 символов).')
+    .max(120, 'Сократите название акции до 120 символов.'),
   slug: z
     .string()
     .trim()

@@ -87,6 +87,7 @@ const periodTabs = [
   { id: 'all', label: 'Всё время' },
   { id: 'custom', label: 'По датам' },
 ]
+const periodOptions = periodTabs.map(({ id, label }) => ({ value: id, label }))
 
 watch(period, (val) => {
   if (val !== 'custom') {
@@ -135,7 +136,10 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
           <div class="w-full sm:w-64">
             <UiSelect v-model="campaignId" label="Акция" :options="campaignOptions" />
           </div>
-          <div class="max-w-full min-w-0">
+          <div class="w-full sm:hidden">
+            <UiSelect v-model="period" label="Период" :options="periodOptions" />
+          </div>
+          <div class="hidden max-w-full min-w-0 sm:block">
             <p class="mb-1.5 text-label font-medium text-ink-secondary">Период</p>
             <UiTabs
               v-model="period"
@@ -158,12 +162,15 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
       </div>
     </section>
 
-    <div v-if="loading" class="mt-6 space-y-4">
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <div v-for="n in 6" :key="n" class="rounded-card border border-border bg-surface p-4">
-          <UiSkeleton height-class="h-3" width-class="w-20" />
-          <UiSkeleton class="mt-2" height-class="h-7" width-class="w-16" />
-        </div>
+    <div
+      v-if="loading"
+      role="status"
+      aria-label="Загрузка аналитики"
+      class="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:grid-cols-3 lg:grid-cols-6"
+    >
+      <div v-for="n in 6" :key="n" class="space-y-1.5 bg-surface p-4">
+        <UiSkeleton height-class="h-(--text-label--line-height)" width-class="w-20" />
+        <UiSkeleton height-class="h-(--text-title--line-height)" width-class="w-16" />
       </div>
     </div>
 
@@ -184,41 +191,41 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
       <!-- 6-Cell KPI Strip -->
       <section
         aria-label="Ключевые показатели"
-        class="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:grid-cols-3 lg:grid-cols-6"
+        class="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:grid-cols-3 lg:grid-cols-6 [&>div]:flex [&>div]:flex-col [&>div]:justify-between [&>div]:gap-1.5"
       >
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Открытия страницы</p>
-          <p class="mt-1.5 text-title font-semibold text-ink tabular-nums">
+          <p class="text-title font-semibold text-ink tabular-nums">
             {{ formatRuNumber(analytics.kpis.views) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Выдано подарков</p>
-          <p class="mt-1.5 text-title font-semibold text-ink tabular-nums">
+          <p class="text-title font-semibold text-ink tabular-nums">
             {{ formatRuNumber(analytics.kpis.leadSubmits) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Переходы к записи</p>
-          <p class="mt-1.5 text-title font-semibold text-ink tabular-nums">
+          <p class="text-title font-semibold text-ink tabular-nums">
             {{ formatRuNumber(analytics.kpis.sqnsClicks) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Погашено в клинике</p>
-          <p class="mt-1.5 text-title font-semibold text-ink tabular-nums">
+          <p class="text-title font-semibold text-ink tabular-nums">
             {{ formatRuNumber(analytics.kpis.redeemed) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Конверсия в участие</p>
-          <p class="mt-1.5 text-title font-semibold text-accent tabular-nums">
+          <p class="text-title font-semibold text-accent tabular-nums">
             {{ analytics.kpis.spinRatePct }}%
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Доля погашений</p>
-          <p class="mt-1.5 text-title font-semibold text-status-success tabular-nums">
+          <p class="text-title font-semibold text-status-success tabular-nums">
             {{ analytics.kpis.redeemRatePct }}%
           </p>
         </div>
@@ -271,8 +278,8 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 class="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 tabular-nums"
               >
                 <span v-if="u.source === 'direct'" class="text-ink">Прямой переход</span>
-                <span v-else class="min-w-0 truncate font-mono text-ink">{{ u.source }}</span>
-                <span class="text-ink-secondary">
+                <span v-else class="min-w-0 font-mono wrap-anywhere text-ink">{{ u.source }}</span>
+                <span class="shrink-0 text-right text-ink-secondary">
                   <strong class="text-ink">{{ u.spins }}</strong> выд. ({{ u.sharePct }}%) ·
                   {{ u.redeemed }} погаш.
                 </span>
@@ -307,7 +314,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
         class="mt-6 overflow-hidden rounded-card border border-border bg-surface"
       >
         <div class="border-b border-border px-5 py-4">
-          <h2 class="text-body-lg font-semibold text-ink">
+          <h2 class="text-body-lg font-semibold wrap-anywhere text-ink">
             Выдача по секторам — {{ analytics.prizeScopeCampaignName }}
           </h2>
           <p class="mt-0.5 text-caption text-ink-secondary">

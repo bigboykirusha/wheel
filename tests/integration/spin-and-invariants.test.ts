@@ -561,9 +561,11 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         marketingConsent: true,
         attribution: {
           utmSource: 'telegram_channel',
+          utmCampaign: 'svetlana@example.ru',
           yclid: 'secret-yclid-123',
           ymUid: 'secret-ym-999',
           entryUrl: 'https://wheel.reme-clinic.ru/c/erasure-test?yclid=secret-yclid-123',
+          deviceType: 'mobile',
         },
         clientIp: '198.51.100.10',
         userAgent: 'iPhone Safari',
@@ -594,8 +596,10 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       expect(leadAfter.display_name).toBeNull()
       expect(leadAfter.email).toBeNull()
       expect(leadAfter.erased_at_ms).not.toBeNull()
-      expect(String(leadAfter.attribution_json)).not.toContain('yclid')
-      expect(String(leadAfter.attribution_json)).toContain('telegram_channel')
+      expect(JSON.parse(String(leadAfter.attribution_json))).toEqual({
+        deviceType: 'mobile',
+        erasedAtMs: leadAfter.erased_at_ms,
+      })
       expect(String(leadAfter.consent_snapshot_json)).not.toContain('198.51.100.10')
       expect(String(leadAfter.consent_snapshot_json)).not.toContain('iPhone Safari')
       expect(String(leadAfter.consent_snapshot_json)).toContain('policySha256')

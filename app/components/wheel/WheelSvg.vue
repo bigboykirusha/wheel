@@ -3,17 +3,14 @@ import {
   buildSlicePath,
   computeSliceLabelLayout,
   polarToXY,
-  resolveVisibleWheelSectors,
-  type VisibleWheelSector,
-  type WheelSectorInput,
+  type WheelSectorDisplay,
   type WheelTextMode,
 } from '~~/shared/domain/wheel'
 import { pickAccessibleInk } from '~~/shared/domain/wcag'
 
 const props = withDefaults(
   defineProps<{
-    sectors: WheelSectorInput[]
-    exhaustedMode?: 'MARK_DEPLETED' | 'AUTO_HIDE'
+    sectors: WheelSectorDisplay[]
     textMode?: WheelTextMode
     pointerPosition?: 'top' | 'right'
     dividerColor?: string
@@ -22,15 +19,13 @@ const props = withDefaults(
     retainingRingColor?: string
     retainingRingWidth?: number
     retainingRingOpacity?: number
-    winningStrokeColor?: string
+    highlightStrokeColor?: string
     hubRadius?: number
     outerRadius?: number
     depletedFill?: string
     depletedInk?: string
     depletedHatchColor?: string
-    isDarkRim?: boolean
     selectedSectorId?: string | null
-    winningSectorId?: string | null
     interactiveWedges?: boolean
     showXRay?: boolean
     baseRotationDeg?: number
@@ -38,7 +33,6 @@ const props = withDefaults(
     sublabelFontFamily?: string
   }>(),
   {
-    exhaustedMode: 'MARK_DEPLETED',
     textMode: 'auto',
     pointerPosition: 'top',
     dividerColor: '#2B2823',
@@ -47,15 +41,13 @@ const props = withDefaults(
     retainingRingColor: '#2B2823',
     retainingRingWidth: 1.2,
     retainingRingOpacity: 0.42,
-    winningStrokeColor: '#5A5037',
+    highlightStrokeColor: '#5A5037',
     hubRadius: 47,
     outerRadius: 215,
     depletedFill: '#F0EDE6',
     depletedInk: '#59554C',
     depletedHatchColor: '#C5BCB0',
-    isDarkRim: false,
     selectedSectorId: null,
-    winningSectorId: null,
     interactiveWedges: false,
     showXRay: false,
     baseRotationDeg: 0,
@@ -72,19 +64,18 @@ const uid = useId()
 const hatchId = `wheel-hatch-${uid}`
 const rimShadeId = `wheel-rim-shade-${uid}`
 const hubShadowId = `wheel-hub-shade-${uid}`
-const winClipId = `wheel-win-clip-${uid}`
+const highlightClipId = `wheel-highlight-clip-${uid}`
 
 const cx = 250
 const cy = 250
 
-const visibleSectors = computed<VisibleWheelSector[]>(() =>
-  resolveVisibleWheelSectors(props.sectors, props.exhaustedMode)
-)
+const MANAGED_ICON_PATH = /^\/uploads\/[a-f0-9]{32,64}\.(webp|png|jpg)$/
+const WEDGE_ICON_SIZE = 14 // SVG viewBox units, in the gap between the label and rim.
 
-const sliceDeg = computed(() => 360 / Math.max(1, visibleSectors.value.length))
+const sliceDeg = computed(() => 360 / Math.max(1, props.sectors.length))
 
 const computedSlices = computed(() => {
-  const list = visibleSectors.value
+  const list = props.sectors
   const step = sliceDeg.value
   return list.map((sector, index) => {
     const startDeg = index * step
@@ -97,12 +88,13 @@ const computedSlices = computed(() => {
       : sector.textColorHex || pickAccessibleInk(sector.colorHex, '#1F1D1A', '#FAF8F4')
 
     const labelOuterR = props.showXRay ? props.outerRadius * 0.84 : props.outerRadius
-    const showSub = !sector.isDepleted && list.length <= 6
+    // A depleted prize says so in the descriptor line; dense wheels rely on the hatch and strike.
+    const sublabel = sector.isDepleted ? 'разобран' : sector.shortSublabel
     const labelLayout = computeSliceLabelLayout({
       midDeg,
       sliceCount: list.length,
       label: sector.shortLabel,
-      sublabel: showSub ? sector.shortSublabel : undefined,
+      sublabel: list.length <= 6 ? sublabel : undefined,
       baseRotationDeg: props.baseRotationDeg,
       textMode: props.textMode,
       pointerPosition: props.pointerPosition,
@@ -129,26 +121,26 @@ const computedSlices = computed(() => {
       : null
 
     const xrayPos = polarToXY(cx, cy, props.outerRadius - 20, midDeg)
+    const iconPos =
+      !props.showXRay && sector.iconPath && MANAGED_ICON_PATH.test(sector.iconPath)
+        ? polarToXY(cx, cy, props.outerRadius - WEDGE_ICON_SIZE / 2 - 3, midDeg)
+        : null
 
     return {
       sector,
-      index,
-      startDeg,
-      endDeg,
-      midDeg,
       path,
       fill,
       ink,
       labelLayout,
       compactLayout,
       xrayPos,
-      isCompactSlice: list.length >= 8,
+      iconPos,
     }
   })
 })
 
 const highlightedItem = computed(() => {
-  const targetId = props.winningSectorId || props.selectedSectorId
+  const targetId = props.selectedSectorId
   if (!targetId) return null
   return computedSlices.value.find((item) => item.sector.id === targetId) ?? null
 })
@@ -188,17 +180,17 @@ function handleWedgeClick(sectorId: string) {
       <radialGradient :id="rimShadeId" cx="50%" cy="50%" r="50%">
         <stop offset="0%" stop-color="#1E1914" stop-opacity="0" />
         <stop offset="76%" stop-color="#1E1914" stop-opacity="0" />
-        <stop offset="93%" stop-color="#1E1914" stop-opacity="0.06" />
-        <stop offset="100%" stop-color="#1E1914" stop-opacity="0.16" />
+        <stop offset="93%" stop-color="#1E1914" stop-opacity="0.025" />
+        <stop offset="100%" stop-color="#1E1914" stop-opacity="0.07" />
       </radialGradient>
 
       <radialGradient :id="hubShadowId" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="#1A1510" stop-opacity="0.22" />
-        <stop offset="68%" stop-color="#1A1510" stop-opacity="0.14" />
+        <stop offset="0%" stop-color="#1A1510" stop-opacity="0.11" />
+        <stop offset="68%" stop-color="#1A1510" stop-opacity="0.07" />
         <stop offset="100%" stop-color="#1A1510" stop-opacity="0" />
       </radialGradient>
 
-      <clipPath v-if="highlightedItem" :id="winClipId">
+      <clipPath v-if="highlightedItem" :id="highlightClipId">
         <path :d="highlightedItem.path" />
       </clipPath>
     </defs>
@@ -209,7 +201,7 @@ function handleWedgeClick(sectorId: string) {
       :cx="cx"
       :cy="cy"
       :outer-r="outerRadius"
-      :slice-count="visibleSectors.length"
+      :slice-count="sectors.length"
       :slices="computedSlices"
     />
 
@@ -221,13 +213,12 @@ function handleWedgeClick(sectorId: string) {
         :role="interactiveWedges ? 'button' : undefined"
         :tabindex="interactiveWedges ? 0 : undefined"
         :aria-label="interactiveWedges ? 'Настроить сектор ' + item.sector.shortLabel : undefined"
-        class="transition-opacity duration-300"
-        :class="[
+        class="transition-opacity duration-[var(--duration-fast)]"
+        :class="
           interactiveWedges
             ? 'cursor-pointer focus-visible:opacity-80 [@media(hover:hover)]:hover:opacity-92'
-            : '',
-          winningSectorId && item.sector.id !== winningSectorId ? 'opacity-40' : '',
-        ]"
+            : ''
+        "
         @click="handleWedgeClick(item.sector.id)"
         @keydown.enter.prevent="handleWedgeClick(item.sector.id)"
         @keydown.space.prevent="handleWedgeClick(item.sector.id)"
@@ -247,6 +238,17 @@ function handleWedgeClick(sectorId: string) {
           :fill="`url(#${hatchId})`"
           pointer-events="none"
         />
+        <image
+          v-if="item.iconPos && item.sector.iconPath"
+          :href="item.sector.iconPath"
+          :x="item.iconPos.x - WEDGE_ICON_SIZE / 2"
+          :y="item.iconPos.y - WEDGE_ICON_SIZE / 2"
+          :width="WEDGE_ICON_SIZE"
+          :height="WEDGE_ICON_SIZE"
+          :opacity="item.sector.isDepleted ? 0.45 : 1"
+          pointer-events="none"
+          aria-hidden="true"
+        />
 
         <!-- 2-Tier Active Label OR Non-Overlapping Depleted Treatment -->
         <g
@@ -262,8 +264,9 @@ function handleWedgeClick(sectorId: string) {
             :text-anchor="item.compactLayout.textAnchor"
             :font-size="item.compactLayout.fontSize"
             :font-family="labelFontFamily"
-            font-weight="600"
+            :font-weight="item.sector.isDepleted ? 500 : 600"
             :letter-spacing="item.compactLayout.fontSize >= 18 ? '-0.02em' : '0em'"
+            :text-decoration="item.sector.isDepleted ? 'line-through' : undefined"
             style="font-variant-numeric: tabular-nums"
           >
             <tspan
@@ -293,11 +296,7 @@ function handleWedgeClick(sectorId: string) {
             :fill="item.ink"
             fill-opacity="1"
             :text-anchor="item.labelLayout.textAnchor"
-            :font-size="
-              item.sector.isDepleted
-                ? Math.max(12, item.labelLayout.fontSize - 3)
-                : item.labelLayout.fontSize
-            "
+            :font-size="item.labelLayout.fontSize"
             :font-family="labelFontFamily"
             :font-weight="item.sector.isDepleted ? 500 : 600"
             :letter-spacing="item.labelLayout.fontSize >= 18 ? '-0.02em' : '0em'"
@@ -311,20 +310,18 @@ function handleWedgeClick(sectorId: string) {
               :y="
                 item.labelLayout.y +
                 (lineIdx - (item.labelLayout.lines.length - 1) / 2) * item.labelLayout.lineHeight +
-                (item.sector.isDepleted
-                  ? -item.labelLayout.fontSize * 0.16
-                  : item.labelLayout.sublabel
-                    ? -item.labelLayout.fontSize * 0.08
-                    : item.labelLayout.fontSize * 0.34)
+                (item.labelLayout.sublabel
+                  ? -item.labelLayout.fontSize * 0.08
+                  : item.labelLayout.fontSize * 0.34)
               "
             >
               {{ line }}
             </tspan>
           </text>
 
-          <!-- Tier 2 Descriptor (active <=6 slices only, opaque WCAG AA ink) -->
+          <!-- Tier 2 descriptor (<=6 slices): the service, or «разобран» on a depleted prize -->
           <text
-            v-if="item.labelLayout.sublabel && !item.sector.isDepleted"
+            v-if="item.labelLayout.sublabel"
             :x="item.labelLayout.x"
             :y="item.labelLayout.y + item.labelLayout.fontSize * 0.78"
             :fill="item.ink"
@@ -337,37 +334,10 @@ function handleWedgeClick(sectorId: string) {
           >
             {{ item.labelLayout.sublabel }}
           </text>
-
-          <!-- Crisp Non-Overlapping Depleted Pill (polarity-aware, WCAG AA >= 4.5:1) -->
-          <g v-if="item.sector.isDepleted">
-            <rect
-              :x="item.labelLayout.x - (item.isCompactSlice ? 26 : 36)"
-              :y="item.labelLayout.y + item.labelLayout.fontSize * 0.24"
-              :width="item.isCompactSlice ? 52 : 72"
-              height="18"
-              rx="9"
-              :fill="isDarkRim ? '#241F1A' : '#FFFFFF'"
-              fill-opacity="0.96"
-              :stroke="isDarkRim ? '#CFB87C' : '#B9B0A2'"
-              stroke-width="1"
-            />
-            <text
-              :x="item.labelLayout.x"
-              :y="item.labelLayout.y + item.labelLayout.fontSize * 0.24 + 12.2"
-              :fill="isDarkRim ? '#F5EFE4' : '#3E3A33'"
-              text-anchor="middle"
-              :font-size="item.isCompactSlice ? '8' : '9.5'"
-              :font-family="sublabelFontFamily"
-              font-weight="700"
-              letter-spacing="0.05em"
-            >
-              {{ item.isCompactSlice ? 'НЕТ' : 'РАЗОБРАН' }}
-            </text>
-          </g>
         </g>
 
         <!-- Admin-Only X-Ray % Badge (strictly clear of sector copy) -->
-        <g v-if="showXRay" pointer-events="none">
+        <g v-if="showXRay && item.sector.probabilityPct !== undefined" pointer-events="none">
           <rect
             :x="item.xrayPos.x - 19"
             :y="item.xrayPos.y - 10"
@@ -424,9 +394,9 @@ function handleWedgeClick(sectorId: string) {
     <path
       v-if="highlightedItem"
       :d="highlightedItem.path"
-      :clip-path="`url(#${winClipId})`"
+      :clip-path="`url(#${highlightClipId})`"
       fill="none"
-      :stroke="winningStrokeColor"
+      :stroke="highlightStrokeColor"
       stroke-width="6"
       pointer-events="none"
     />

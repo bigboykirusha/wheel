@@ -25,13 +25,6 @@ function readConsentCookie(): 'granted' | 'denied' | null {
   return null
 }
 
-function writeConsentCookie(state: 'granted' | 'denied') {
-  if (typeof document === 'undefined') return
-  const maxAge = 180 * 24 * 60 * 60
-  const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : ''
-  document.cookie = `${CONSENT_COOKIE_NAME}=${state}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`
-}
-
 let metricaLoadedId = ''
 let vkLoadedId = ''
 
@@ -96,17 +89,6 @@ export function useConsentPixels(config: {
     }
   }
 
-  function acceptAnalyticsCookies() {
-    consentState.value = 'granted'
-    writeConsentCookie('granted')
-    injectPixelsIfGranted()
-  }
-
-  function declineAnalyticsCookies() {
-    consentState.value = 'denied'
-    writeConsentCookie('denied')
-  }
-
   function trackGoal(
     goalName: 'wheel_open' | 'wheel_lead_submit' | 'wheel_spin' | 'sqns_booking_click'
   ) {
@@ -123,11 +105,7 @@ export function useConsentPixels(config: {
   }
 
   return {
-    consentState: readonly(consentState),
-    showCookieBanner: computed(() => consentState.value === 'unknown'),
     hydrateConsent,
-    acceptAnalyticsCookies,
-    declineAnalyticsCookies,
     trackGoal,
   }
 }

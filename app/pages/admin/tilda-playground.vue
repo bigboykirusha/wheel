@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
     <!-- Simulated reme-clinic.ru Tilda Canvas -->
     <div
       v-if="selectedCampaign"
-      class="mx-auto mt-6 overflow-hidden rounded-card border border-border-strong bg-[#FAF7F2] text-[#333333] shadow-[var(--shadow-card)] transition-[max-width]"
+      class="mx-auto mt-6 overflow-hidden rounded-card border border-border-strong bg-[#FAF7F2] text-[#333333] shadow-[var(--shadow-card)]"
       :class="previewDevice === 'mobile' ? 'max-w-[392px]' : 'max-w-none'"
     >
       <!-- Simulated Tilda Topbar -->
