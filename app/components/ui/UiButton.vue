@@ -11,7 +11,6 @@ const props = withDefaults(
     disabled?: boolean
     loading?: boolean
     block?: boolean
-    pill?: boolean
     iconOnly?: boolean
   }>(),
   {
@@ -21,7 +20,6 @@ const props = withDefaults(
     disabled: false,
     loading: false,
     block: false,
-    pill: false,
     iconOnly: false,
   }
 )
@@ -67,11 +65,11 @@ function blockWhileLoading(event: MouseEvent) {
     :disabled="disabled"
     :aria-disabled="loading || undefined"
     :aria-busy="loading || undefined"
-    class="relative inline-flex shrink-0 items-center justify-center font-medium transition-[background-color,border-color,color,opacity,transform] duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:scale-[0.99] disabled:cursor-not-allowed aria-busy:cursor-wait"
+    class="relative inline-flex shrink-0 items-center justify-center font-medium transition-[background-color,border-color,color,opacity,transform] duration-[var(--duration-instant)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus enabled:not-aria-busy:active:scale-[0.97] disabled:cursor-not-allowed aria-busy:cursor-wait"
     :class="[
       variantClasses,
       sizeClasses,
-      pill ? 'rounded-full' : 'rounded-control',
+      'rounded-control',
       block ? 'w-full' : '',
       disabled && !loading ? 'opacity-50' : '',
     ]"
@@ -79,7 +77,7 @@ function blockWhileLoading(event: MouseEvent) {
   >
     <!-- The label stays in the layout (and in the accessible name) while loading, so the width holds. -->
     <span
-      class="inline-flex min-w-0 items-center justify-center"
+      class="inline-flex min-w-0 items-center justify-center transition-opacity duration-[var(--duration-fast)]"
       :class="[gapClass, loading ? 'opacity-0' : '']"
     >
       <slot />
@@ -87,7 +85,11 @@ function blockWhileLoading(event: MouseEvent) {
     <span
       v-if="loading"
       aria-hidden="true"
-      class="absolute inset-0 m-auto size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-    />
+      class="absolute inset-0 m-auto size-4 animate-reme-mark"
+    >
+      <span
+        class="block size-full animate-spin rounded-full border-2 border-current border-t-transparent"
+      />
+    </span>
   </button>
 </template>

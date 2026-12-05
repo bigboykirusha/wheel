@@ -3,13 +3,15 @@ import RemeMark from '~/components/brand/RemeMark.vue'
 import WheelSvg from '~/components/wheel/WheelSvg.vue'
 import { useWheelSpin } from '~/composables/useWheelSpin'
 import type { WheelRimStyle } from '~~/shared/constants/presets'
-import type { WheelSectorDisplay } from '~~/shared/domain/wheel'
+import { polarToXY, type WheelSectorDisplay } from '~~/shared/domain/wheel'
 
 const props = withDefaults(
   defineProps<{
     sectors: WheelSectorDisplay[]
     rimStyle?: WheelRimStyle
     selectedSectorId?: string | null
+    /** Lights the wedge a finished spin landed on; never re-aims the wheel. */
+    landedSectorId?: string | null
     interactiveWedges?: boolean
     showXRay?: boolean
     sizeClass?: string
@@ -17,6 +19,7 @@ const props = withDefaults(
   {
     rimStyle: 'architectural',
     selectedSectorId: null,
+    landedSectorId: null,
     interactiveWedges: false,
     showXRay: false,
     sizeClass: 'w-full max-w-[min(73cqw,20.5rem)] @3xl:max-w-[31rem]',
@@ -30,6 +33,14 @@ const emit = defineEmits<{
 const uid = useId()
 const espressoBezelId = `ws-espresso-${uid}`
 const bronzeBezelId = `ws-bronze-${uid}`
+const porcelainRimId = `ws-porcelain-${uid}`
+
+/** Brass pegs on the porcelain rim, one per divider: what the pointer ticks against. */
+const rimPegs = computed(() =>
+  Array.from({ length: sliceCount.value }, (_, index) =>
+    polarToXY(250, 250, 231.5, (index * 360) / sliceCount.value)
+  )
+)
 
 const rotorRef = ref<HTMLElement | null>(null)
 const pointerRef = ref<HTMLElement | null>(null)
@@ -88,17 +99,17 @@ const wheelProps = computed(() => {
     }
   }
   return {
-    dividerColor: '#2B2823',
-    dividerWidth: 1.1,
-    dividerOpacity: 0.34,
-    retainingRingColor: '#2B2823',
-    retainingRingWidth: 1.2,
-    retainingRingOpacity: 0.44,
+    dividerColor: '#9C8E70',
+    dividerWidth: 1.2,
+    dividerOpacity: 0.55,
+    retainingRingColor: '#8C7F60',
+    retainingRingWidth: 1.4,
+    retainingRingOpacity: 0.6,
     highlightStrokeColor: '#5A5037',
     depletedFill: '#F2EFE8',
     depletedInk: '#59554C',
     depletedHatchColor: '#C2B9A9',
-    shadow: '0 12px 24px -16px rgba(31, 29, 26, 0.2)',
+    shadow: '0 30px 56px -30px rgba(59, 49, 39, 0.5), 0 10px 22px -14px rgba(59, 49, 39, 0.24)',
   }
 })
 
@@ -119,16 +130,20 @@ defineExpose({
     class="relative mx-auto"
     :class="[sizeClass, rimStyle === 'sculpted' ? 'px-4 @3xl:px-5' : '']"
   >
-    <div
-      class="relative aspect-square w-full rounded-full"
-      :style="{ boxShadow: wheelProps.shadow }"
-    >
+    <div class="relative isolate aspect-square w-full rounded-full">
+      <!-- Warm light behind the wheel: it stands in the page instead of floating on it. -->
+      <div aria-hidden="true" class="wheel-halo pointer-events-none absolute -inset-[14%] -z-10" />
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 rounded-full"
+        :style="{ boxShadow: wheelProps.shadow }"
+      />
       <!-- POINTER 1: 12-o'clock Faceted Breguet Finial (Architectural) -->
       <div
         v-if="rimStyle === 'architectural'"
         ref="pointerRef"
-        class="pointer-events-none absolute -top-0.5 left-1/2 z-20 w-[min(6%,26px)] -translate-x-1/2"
-        style="transform-origin: 50% 8px; filter: drop-shadow(0 3px 5px rgba(31, 29, 26, 0.22))"
+        class="pointer-events-none absolute -top-1 left-1/2 z-20 w-[min(7%,30px)] -translate-x-1/2"
+        style="transform-origin: 50% 8px; filter: drop-shadow(0 4px 6px rgba(31, 29, 26, 0.28))"
       >
         <svg class="h-auto w-full" viewBox="0 0 26 46" aria-hidden="true">
           <polygon points="13,44 3,13 13,4" fill="#22201D" />
@@ -199,6 +214,7 @@ defineExpose({
           :depleted-ink="wheelProps.depletedInk"
           :depleted-hatch-color="wheelProps.depletedHatchColor"
           :selected-sector-id="selectedSectorId"
+          :landed-sector-id="landedSectorId"
           :interactive-wedges="interactiveWedges"
           :show-x-ray="showXRay"
           :base-rotation-deg="currentDeg"
@@ -253,15 +269,36 @@ defineExpose({
             </template>
 
             <template v-else>
+              <!-- Porcelain torus: a symmetric radial shade reads the same at any rotation. -->
+              <defs>
+                <radialGradient :id="porcelainRimId" cx="50%" cy="50%" r="50%">
+                  <stop offset="87%" stop-color="#E9E1D1" />
+                  <stop offset="92%" stop-color="#FFFFFF" />
+                  <stop offset="96.5%" stop-color="#F4EFE5" />
+                  <stop offset="100%" stop-color="#DDD3BF" />
+                </radialGradient>
+              </defs>
               <circle
                 cx="250"
                 cy="250"
                 r="245"
-                fill="#FAF9F6"
-                stroke="#CFC7B8"
-                stroke-width="1.4"
+                :fill="`url(#${porcelainRimId})`"
+                stroke="#C3B699"
+                stroke-width="1.2"
               />
-              <circle cx="250" cy="250" r="218" fill="#FFFFFF" />
+              <circle cx="250" cy="250" r="218.5" fill="#FFFFFF" />
+              <g aria-hidden="true">
+                <circle
+                  v-for="(peg, index) in rimPegs"
+                  :key="index"
+                  :cx="peg.x"
+                  :cy="peg.y"
+                  r="3.4"
+                  fill="#8C7F60"
+                  stroke="#FFFFFF"
+                  stroke-width="1"
+                />
+              </g>
             </template>
           </template>
         </WheelSvg>
@@ -300,7 +337,13 @@ defineExpose({
       <div
         v-else
         aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#7B6F4B] bg-[#FFFFFF]"
+        class="pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#9C8E70]"
+        style="
+          background: radial-gradient(circle at 36% 30%, #ffffff 0%, #f6f2ea 62%, #e9e1d1 100%);
+          box-shadow:
+            inset 0 0 0 3px rgba(255, 255, 255, 0.9),
+            0 8px 18px -8px rgba(59, 49, 39, 0.4);
+        "
       >
         <RemeMark
           variant="monogram"
@@ -311,3 +354,15 @@ defineExpose({
     </div>
   </div>
 </template>
+
+<style scoped>
+.wheel-halo {
+  border-radius: 9999px;
+  background: radial-gradient(
+    closest-side,
+    rgba(207, 184, 124, 0.2),
+    rgba(207, 184, 124, 0.08) 58%,
+    transparent
+  );
+}
+</style>

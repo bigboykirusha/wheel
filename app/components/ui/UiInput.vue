@@ -18,7 +18,6 @@ const props = withDefaults(
     spellcheck?: boolean
     disabled?: boolean
     required?: boolean
-    readonly?: boolean
     min?: number | string
     max?: number | string
     maxlength?: number | string
@@ -26,7 +25,6 @@ const props = withDefaults(
     size?: 'sm' | 'md'
     mono?: boolean
     id?: string
-    clearLabel?: string
   }>(),
   {
     modelValue: '',
@@ -43,14 +41,12 @@ const props = withDefaults(
     spellcheck: undefined,
     disabled: false,
     required: false,
-    readonly: false,
     min: undefined,
     max: undefined,
     maxlength: undefined,
     size: 'sm',
     mono: false,
     id: undefined,
-    clearLabel: 'Очистить поиск',
   }
 )
 
@@ -133,7 +129,6 @@ function onBoxClick(event: MouseEvent) {
         :enterkeyhint="enterkeyhint"
         :spellcheck="spellcheck"
         :disabled="disabled"
-        :readonly="readonly"
         :required="required"
         :min="min"
         :max="max"
@@ -152,9 +147,9 @@ function onBoxClick(event: MouseEvent) {
       />
 
       <button
-        v-if="isSearch && hasValue && !disabled && !readonly"
+        v-if="isSearch && hasValue && !disabled"
         type="button"
-        :aria-label="clearLabel"
+        aria-label="Очистить поиск"
         class="inline-flex shrink-0 items-center justify-center self-stretch text-ink-muted transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus [@media(hover:hover)]:hover:text-ink"
         :class="size === 'md' ? 'w-11' : 'w-11 dense:w-9'"
         @click="clear"
@@ -175,7 +170,7 @@ function onBoxClick(event: MouseEvent) {
       v-if="error"
       :id="errId"
       role="alert"
-      class="mt-1.5 text-label font-medium text-status-danger"
+      class="animate-reme-message mt-1.5 text-label font-medium text-status-danger"
     >
       {{ error }}
     </p>

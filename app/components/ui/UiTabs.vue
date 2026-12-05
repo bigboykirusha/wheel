@@ -177,8 +177,22 @@ function handleKeyboard(event: KeyboardEvent) {
       <span
         v-if="variant === 'underline' && modelValue === item.id"
         aria-hidden="true"
-        class="absolute inset-x-1.5 bottom-0 h-[2px] rounded-t-full bg-accent"
+        class="tab-indicator absolute inset-x-1.5 bottom-0 h-[2px] rounded-t-full bg-accent"
       />
     </button>
   </div>
 </template>
+
+<style scoped>
+/* The underline grows out of the chosen tab: a quick cue for where the view switched. */
+@keyframes tab-indicator-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.4);
+  }
+}
+
+.tab-indicator {
+  animation: tab-indicator-in var(--duration-fast) var(--ease-out-standard) both;
+}
+</style>

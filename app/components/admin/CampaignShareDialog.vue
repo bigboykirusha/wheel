@@ -277,7 +277,7 @@ const showTildaMockup = import.meta.dev
         </p>
 
         <pre
-          class="font-mono max-h-48 overflow-auto rounded-control border border-border bg-canvas p-3 text-caption text-ink"
+          class="font-mono max-h-48 overflow-auto rounded-control bg-surface-subtle p-3 text-caption text-ink"
           >{{ activeSnippet }}</pre>
 
         <div class="flex flex-wrap items-center justify-between gap-2">

@@ -106,6 +106,11 @@ const showHistorical = ref(false)
 const showShiftLog = ref(false)
 
 const redeemModalItem = ref<LookupMatchItem | null>(null)
+/** What the confirmation shows: it keeps the last certificate while the dialog animates out. */
+const shownRedeemItem = ref<LookupMatchItem | null>(null)
+watch(redeemModalItem, (item) => {
+  if (item) shownRedeemItem.value = item
+})
 const redeemNote = ref('')
 const redeemNoteOpen = ref(false)
 // Certificates whose confirmation is in flight; another certificate's dialog stays usable meanwhile.
@@ -459,7 +464,12 @@ onBeforeUnmount(cancelLookup)
         <article
           v-for="item in activeMatches"
           :key="item.entitlementId"
-          class="rounded-card border border-border bg-surface p-4 sm:p-5"
+          class="redeem-card rounded-card border bg-surface p-4 sm:p-5"
+          :class="
+            item.status === 'REDEEMED'
+              ? 'redeem-card-done border-status-success-border'
+              : 'border-border'
+          "
         >
           <div class="flex items-center justify-between gap-3">
             <UiBadge :tone="statusMeta(item.status).tone" dot>
@@ -534,8 +544,8 @@ onBeforeUnmount(cancelLookup)
             "
           >
             <template v-if="item.status === 'REDEEMED'">
-              <CheckCircle2 aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
-              <span class="tabular-nums">
+              <CheckCircle2 aria-hidden="true" class="animate-reme-mark mt-0.5 size-4 shrink-0" />
+              <span class="animate-reme-rise tabular-nums">
                 Погашен {{ item.redeemedAtMsk ?? 'только что' }}
                 <template v-if="item.redeemedBy"> ({{ item.redeemedBy }})</template>
               </span>
@@ -743,8 +753,10 @@ onBeforeUnmount(cancelLookup)
         <span class="flex items-center gap-2">
           <History aria-hidden="true" class="size-4 text-accent" />
           <span class="text-body font-semibold text-ink">Мои погашения за смену</span>
+          <!-- Keyed by the count: a new redemption pops the number in. -->
           <span
-            class="rounded-full bg-surface-elevated px-2 py-0.5 text-caption font-medium text-ink-secondary tabular-nums"
+            :key="shiftItems.length"
+            class="animate-reme-mark rounded-full bg-surface-elevated px-2 py-0.5 text-caption font-medium text-ink-secondary tabular-nums"
           >
             {{ shiftItems.length }}
           </span>
@@ -797,26 +809,26 @@ onBeforeUnmount(cancelLookup)
         }
       "
     >
-      <div v-if="redeemModalItem" class="space-y-4">
-        <div class="rounded-control border border-border bg-canvas p-3.5 text-body">
+      <div v-if="shownRedeemItem" class="space-y-4">
+        <div class="rounded-control bg-surface-subtle p-3.5 text-body">
           <p class="font-mono text-body-lg font-semibold text-ink tabular-nums">
-            {{ redeemModalItem.code }}
+            {{ shownRedeemItem.code }}
           </p>
           <p class="mt-1 font-medium text-ink">
-            {{ formatPrizeHeading(redeemModalItem.prizeNominal, redeemModalItem.prizeTitle) }}
+            {{ formatPrizeHeading(shownRedeemItem.prizeNominal, shownRedeemItem.prizeTitle) }}
           </p>
           <!-- Checked once more right before the irreversible step. -->
           <p class="mt-1 flex flex-wrap gap-x-3 font-medium text-ink tabular-nums">
-            <span v-if="redeemModalItem.minCheckRub">
-              Чек от {{ formatRuNumber(redeemModalItem.minCheckRub) }} ₽
+            <span v-if="shownRedeemItem.minCheckRub">
+              Чек от {{ formatRuNumber(shownRedeemItem.minCheckRub) }} ₽
             </span>
-            <span>До {{ redeemModalItem.expiresAtMsk }}</span>
+            <span>До {{ shownRedeemItem.expiresAtMsk }}</span>
           </p>
           <p class="mt-1 flex flex-wrap gap-x-2 text-ink-secondary tabular-nums">
-            <span>{{ redeemModalItem.customerName }}</span>
-            <span class="whitespace-nowrap">{{ redeemModalItem.phoneFormatted }}</span>
+            <span>{{ shownRedeemItem.customerName }}</span>
+            <span class="whitespace-nowrap">{{ shownRedeemItem.phoneFormatted }}</span>
           </p>
-          <p class="mt-1 text-caption text-ink-secondary">{{ redeemModalItem.eligibleServices }}</p>
+          <p class="mt-1 text-caption text-ink-secondary">{{ shownRedeemItem.eligibleServices }}</p>
         </div>
 
         <div>
@@ -860,3 +872,35 @@ onBeforeUnmount(cancelLookup)
     </UiDialog>
   </AdminShell>
 </template>
+
+<style scoped>
+.redeem-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition: border-color var(--duration-reveal) var(--ease-out-standard);
+}
+
+/* A redemption confirmed here washes the card once in the success tone, then settles. */
+@keyframes redeem-done-wash {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.redeem-card-done::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--surface-status-success-bg);
+  animation: redeem-done-wash 1200ms var(--ease-out-standard) both;
+  content: '';
+  pointer-events: none;
+}
+</style>

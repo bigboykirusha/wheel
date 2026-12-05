@@ -106,6 +106,9 @@ watch(
     const active = document.activeElement
     const candidate =
       active instanceof HTMLElement && active !== document.body ? active : getLastPressed()
+    // Reopened while the previous dialog is still animating out: focus is inside the closing
+    // panel, which is about to disappear. Keep the opener from the first opening.
+    if (candidate?.closest('[role="dialog"][data-state="closed"]') && opener?.isConnected) return
     opener = candidate ? resolveOpener(candidate) : null
   },
   { flush: 'sync', immediate: true }
@@ -141,14 +144,16 @@ const maxWidthClass = computed(() => {
   <DialogRoot v-model:open="open" :modal="modal">
     <slot name="trigger" />
     <DialogPortal :to="portalTo">
-      <DialogOverlay v-if="modal" class="fixed inset-0 z-40 bg-scrim/45" />
-      <div
-        v-else-if="open"
-        aria-hidden="true"
-        class="pointer-events-none fixed inset-0 z-40 bg-scrim/45"
-      />
+      <DialogOverlay v-if="modal" class="reme-overlay fixed inset-0 z-40 bg-scrim/45" />
+      <Transition v-else name="reme-fade">
+        <div
+          v-if="open"
+          aria-hidden="true"
+          class="pointer-events-none fixed inset-0 z-40 bg-scrim/45"
+        />
+      </Transition>
       <DialogContent
-        class="fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none sm:p-6"
+        class="dialog-panel fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none sm:p-6"
         :class="[
           maxWidthClass,
           modal ? 'max-h-[88dvh]' : 'max-h-[88%]',
@@ -161,10 +166,7 @@ const maxWidthClass = computed(() => {
         @interact-outside="(event) => (!modal ? event.preventDefault() : guardDismiss(event))"
         @close-auto-focus="restoreFocus"
       >
-        <div
-          class="flex shrink-0 items-start justify-between gap-4"
-          :class="{ 'border-b border-border pb-3.5': $slots.default }"
-        >
+        <div class="flex shrink-0 items-start justify-between gap-4">
           <div class="min-w-0 wrap-anywhere">
             <DialogTitle class="text-section font-semibold text-ink">
               {{ title }}
@@ -204,7 +206,24 @@ const maxWidthClass = computed(() => {
 </template>
 
 <style scoped>
+.dialog-panel[data-state='open'] {
+  animation: reme-pop-in var(--duration-base) var(--ease-out-standard);
+}
+
+.dialog-panel[data-state='closed'] {
+  animation: reme-pop-out var(--duration-fast) var(--ease-out-standard) both;
+}
+
 @container (width < 40rem) {
+  /* The sheet travels further than a dialog grows, so it gets the reveal time. */
+  .dialog-sheet[data-state='open'] {
+    animation: reme-sheet-in var(--duration-reveal) var(--ease-out-standard);
+  }
+
+  .dialog-sheet[data-state='closed'] {
+    animation: reme-sheet-out var(--duration-base) var(--ease-out-standard) both;
+  }
+
   .dialog-sheet {
     inset: auto 0 0;
     width: 100%;

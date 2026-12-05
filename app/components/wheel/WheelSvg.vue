@@ -11,7 +11,6 @@ import { pickAccessibleInk } from '~~/shared/domain/wcag'
 const props = withDefaults(
   defineProps<{
     sectors: WheelSectorDisplay[]
-    textMode?: WheelTextMode
     pointerPosition?: 'top' | 'right'
     dividerColor?: string
     dividerWidth?: number
@@ -20,20 +19,17 @@ const props = withDefaults(
     retainingRingWidth?: number
     retainingRingOpacity?: number
     highlightStrokeColor?: string
-    hubRadius?: number
-    outerRadius?: number
     depletedFill?: string
     depletedInk?: string
     depletedHatchColor?: string
     selectedSectorId?: string | null
+    /** The wedge the spin landed on: it stays lit while the others step back. */
+    landedSectorId?: string | null
     interactiveWedges?: boolean
     showXRay?: boolean
     baseRotationDeg?: number
-    labelFontFamily?: string
-    sublabelFontFamily?: string
   }>(),
   {
-    textMode: 'auto',
     pointerPosition: 'top',
     dividerColor: '#2B2823',
     dividerWidth: 1.2,
@@ -42,17 +38,14 @@ const props = withDefaults(
     retainingRingWidth: 1.2,
     retainingRingOpacity: 0.42,
     highlightStrokeColor: '#5A5037',
-    hubRadius: 47,
-    outerRadius: 215,
     depletedFill: '#F0EDE6',
     depletedInk: '#59554C',
     depletedHatchColor: '#C5BCB0',
     selectedSectorId: null,
+    landedSectorId: null,
     interactiveWedges: false,
     showXRay: false,
     baseRotationDeg: 0,
-    labelFontFamily: "var(--font-family-display, 'Geologica Variable', sans-serif)",
-    sublabelFontFamily: "var(--font-family-ui, 'Golos Text Variable', sans-serif)",
   }
 )
 
@@ -68,6 +61,11 @@ const highlightClipId = `wheel-highlight-clip-${uid}`
 
 const cx = 250
 const cy = 250
+const outerRadius = 215
+const hubRadius = 47
+const textMode: WheelTextMode = 'auto'
+const labelFontFamily = "var(--font-family-display, 'Geologica Variable', sans-serif)"
+const sublabelFontFamily = "var(--font-family-ui, 'Golos Text Variable', sans-serif)"
 
 const MANAGED_ICON_PATH = /^\/uploads\/[a-f0-9]{32,64}\.(webp|png|jpg)$/
 const WEDGE_ICON_SIZE = 14 // SVG viewBox units, in the gap between the label and rim.
@@ -81,13 +79,13 @@ const computedSlices = computed(() => {
     const startDeg = index * step
     const endDeg = (index + 1) * step
     const midDeg = startDeg + step / 2
-    const path = buildSlicePath(cx, cy, props.outerRadius, startDeg, endDeg)
+    const path = buildSlicePath(cx, cy, outerRadius, startDeg, endDeg)
     const fill = sector.isDepleted ? props.depletedFill : sector.colorHex
     const ink = sector.isDepleted
       ? props.depletedInk
       : sector.textColorHex || pickAccessibleInk(sector.colorHex, '#1F1D1A', '#FAF8F4')
 
-    const labelOuterR = props.showXRay ? props.outerRadius * 0.84 : props.outerRadius
+    const labelOuterR = props.showXRay ? outerRadius * 0.84 : outerRadius
     // A depleted prize says so in the descriptor line; dense wheels rely on the hatch and strike.
     const sublabel = sector.isDepleted ? 'разобран' : sector.shortSublabel
     const labelLayout = computeSliceLabelLayout({
@@ -96,12 +94,12 @@ const computedSlices = computed(() => {
       label: sector.shortLabel,
       sublabel: list.length <= 6 ? sublabel : undefined,
       baseRotationDeg: props.baseRotationDeg,
-      textMode: props.textMode,
+      textMode,
       pointerPosition: props.pointerPosition,
       cx,
       cy,
       outerRadius: labelOuterR,
-      hubRadius: props.hubRadius,
+      hubRadius,
     })
 
     // Small wheels hide the descriptor (it would render under ~9px) and centre the nominal instead.
@@ -111,19 +109,19 @@ const computedSlices = computed(() => {
           sliceCount: list.length,
           label: sector.shortLabel,
           baseRotationDeg: props.baseRotationDeg,
-          textMode: props.textMode,
+          textMode,
           pointerPosition: props.pointerPosition,
           cx,
           cy,
           outerRadius: labelOuterR,
-          hubRadius: props.hubRadius,
+          hubRadius,
         })
       : null
 
-    const xrayPos = polarToXY(cx, cy, props.outerRadius - 20, midDeg)
+    const xrayPos = polarToXY(cx, cy, outerRadius - 20, midDeg)
     const iconPos =
       !props.showXRay && sector.iconPath && MANAGED_ICON_PATH.test(sector.iconPath)
-        ? polarToXY(cx, cy, props.outerRadius - WEDGE_ICON_SIZE / 2 - 3, midDeg)
+        ? polarToXY(cx, cy, outerRadius - WEDGE_ICON_SIZE / 2 - 3, midDeg)
         : null
 
     return {
@@ -140,7 +138,7 @@ const computedSlices = computed(() => {
 })
 
 const highlightedItem = computed(() => {
-  const targetId = props.selectedSectorId
+  const targetId = props.landedSectorId || props.selectedSectorId
   if (!targetId) return null
   return computedSlices.value.find((item) => item.sector.id === targetId) ?? null
 })
@@ -178,10 +176,10 @@ function handleWedgeClick(sectorId: string) {
       </pattern>
 
       <radialGradient :id="rimShadeId" cx="50%" cy="50%" r="50%">
+        <!-- A lip under the rim, kept outside the label area (labels reach 95% of the radius). -->
         <stop offset="0%" stop-color="#1E1914" stop-opacity="0" />
-        <stop offset="76%" stop-color="#1E1914" stop-opacity="0" />
-        <stop offset="93%" stop-color="#1E1914" stop-opacity="0.025" />
-        <stop offset="100%" stop-color="#1E1914" stop-opacity="0.07" />
+        <stop offset="95.5%" stop-color="#1E1914" stop-opacity="0" />
+        <stop offset="100%" stop-color="#1E1914" stop-opacity="0.16" />
       </radialGradient>
 
       <radialGradient :id="hubShadowId" cx="50%" cy="50%" r="50%">
@@ -196,14 +194,7 @@ function handleWedgeClick(sectorId: string) {
     </defs>
 
     <!-- Sculpted Bezel / Rim Slot -->
-    <slot
-      name="rim"
-      :cx="cx"
-      :cy="cy"
-      :outer-r="outerRadius"
-      :slice-count="sectors.length"
-      :slices="computedSlices"
-    />
+    <slot name="rim" />
 
     <!-- Rotating Wedges -->
     <g>
@@ -214,11 +205,12 @@ function handleWedgeClick(sectorId: string) {
         :tabindex="interactiveWedges ? 0 : undefined"
         :aria-label="interactiveWedges ? 'Настроить сектор ' + item.sector.shortLabel : undefined"
         class="transition-opacity duration-[var(--duration-fast)]"
-        :class="
+        :class="[
           interactiveWedges
             ? 'cursor-pointer focus-visible:opacity-80 [@media(hover:hover)]:hover:opacity-92'
-            : ''
-        "
+            : '',
+          landedSectorId && item.sector.id !== landedSectorId ? 'wheel-wedge-rest' : '',
+        ]"
         @click="handleWedgeClick(item.sector.id)"
         @keydown.enter.prevent="handleWedgeClick(item.sector.id)"
         @keydown.space.prevent="handleWedgeClick(item.sector.id)"
@@ -393,26 +385,34 @@ function handleWedgeClick(sectorId: string) {
     <!-- Clean Inner-Clipped Highlight for Selected / Winning Sector -->
     <path
       v-if="highlightedItem"
+      :key="landedSectorId ? 'landed' : 'selected'"
       :d="highlightedItem.path"
       :clip-path="`url(#${highlightClipId})`"
       fill="none"
       :stroke="highlightStrokeColor"
       stroke-width="6"
       pointer-events="none"
-    />
-
-    <slot
-      name="overlay"
-      :cx="cx"
-      :cy="cy"
-      :outer-r="outerRadius"
-      :hub-r="hubRadius"
-      :slices="computedSlices"
+      :class="{ 'wheel-win-outline': landedSectorId }"
     />
   </svg>
 </template>
 
 <style scoped>
+/* After the spin the other wedges step back, so the eye lands on the prize under the pointer. */
+@keyframes wheel-wedge-rest {
+  to {
+    opacity: 0.42;
+  }
+}
+
+.wheel-wedge-rest {
+  animation: wheel-wedge-rest var(--duration-reveal) var(--ease-out-standard) both;
+}
+
+.wheel-win-outline {
+  animation: reme-fade-in var(--duration-reveal) var(--ease-out-standard) both;
+}
+
 /* The full two-tier label is the default; a host layout may switch narrow wheels to the compact one. */
 .wheel-label-compact {
   display: none;

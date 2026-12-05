@@ -280,6 +280,11 @@ const newStaffPassword = ref('')
 const staffBusy = ref(false)
 
 const resetPwdTarget = ref<StaffItemDTO | null>(null)
+/** Who the password dialog names, kept while it animates out. */
+const resetPwdLabel = ref('')
+watch(resetPwdTarget, (target) => {
+  if (target) resetPwdLabel.value = `${target.name} (${target.email})`
+})
 const resetPwdValue = ref('')
 
 const roleOptions = [
@@ -538,7 +543,7 @@ const showTildaMockup = import.meta.dev
 
             <div
               v-if="telegramTestOutput || settingsRes?.settings.lastTelegramTestAtMsk"
-              class="rounded-control border border-border bg-canvas px-3 py-2 text-caption text-ink-secondary"
+              class="rounded-control bg-surface-subtle px-3 py-2 text-caption text-ink-secondary"
             >
               <p v-if="telegramTestOutput" class="font-medium text-ink">{{ telegramTestOutput }}</p>
               <p v-if="settingsRes?.settings.lastTelegramTestAtMsk" class="tabular-nums">
@@ -640,7 +645,7 @@ const showTildaMockup = import.meta.dev
             </UiBadge>
           </div>
           <pre
-            class="mt-3 whitespace-pre-wrap rounded-control border border-border bg-canvas p-4 font-sans text-caption leading-relaxed text-ink"
+            class="mt-3 whitespace-pre-wrap rounded-control bg-surface-subtle p-4 font-sans text-caption leading-relaxed text-ink"
             >{{ telegramPreviewText }}</pre>
           <p class="mt-3 text-caption text-ink-secondary">
             По ссылке из сообщения сотрудник сразу попадает в карточку заявки, где видны телефон для
@@ -940,10 +945,7 @@ const showTildaMockup = import.meta.dev
           </UiButton>
         </form>
 
-        <div
-          v-if="dsarPreview"
-          class="mt-4 rounded-control border border-border bg-canvas p-4 text-caption"
-        >
+        <div v-if="dsarPreview" class="mt-4 rounded-control bg-surface-subtle p-4 text-caption">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <p class="font-semibold text-ink tabular-nums">
               Номер: {{ dsarPreview.phoneFormatted }} — найдено заявок:
@@ -1053,7 +1055,7 @@ const showTildaMockup = import.meta.dev
     <UiDialog
       :open="Boolean(resetPwdTarget)"
       title="Сменить пароль сотрудника"
-      :description="resetPwdTarget ? `${resetPwdTarget.name} (${resetPwdTarget.email})` : ''"
+      :description="resetPwdLabel"
       size="sm"
       @update:open="(v) => !v && (resetPwdTarget = null)"
     >

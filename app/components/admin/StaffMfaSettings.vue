@@ -167,10 +167,7 @@ async function copyMfaBackupCodes() {
           </p>
         </div>
 
-        <div
-          v-if="mfaBackupCodes.length > 0"
-          class="rounded-control border border-border bg-canvas p-3"
-        >
+        <div v-if="mfaBackupCodes.length > 0" class="rounded-control bg-surface-subtle p-3">
           <div class="flex items-center justify-between">
             <span class="text-label font-semibold text-ink">Резервные коды</span>
             <button

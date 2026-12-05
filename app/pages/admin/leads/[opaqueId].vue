@@ -462,7 +462,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
           </div>
 
           <div
-            class="max-w-full rounded-control border border-border bg-canvas px-3.5 py-2 text-right wrap-anywhere"
+            class="max-w-full rounded-control bg-surface-subtle px-3.5 py-2 text-right wrap-anywhere"
           >
             <p class="text-caption text-ink-secondary">Код сертификата</p>
             <p class="font-mono text-body-lg font-semibold tracking-wider text-ink">
@@ -810,7 +810,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       size="md"
     >
       <div v-if="lead" class="consent-proof space-y-3 text-caption">
-        <div class="rounded-control border border-border bg-canvas p-4 space-y-2">
+        <div class="rounded-control bg-surface-subtle p-4 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-ink-secondary">Согласие на обработку ПДн (152-ФЗ)</span>
             <UiBadge :tone="lead.consentSnapshot.pdnAccepted ? 'success' : 'danger'" size="sm">

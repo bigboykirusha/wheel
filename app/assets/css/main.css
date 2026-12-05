@@ -85,19 +85,132 @@
   animation: reme-confetti-drift 1350ms cubic-bezier(0.16, 0.84, 0.24, 1) both;
 }
 
-@keyframes reme-fade-up {
-  0% {
+/*
+ * Shared motion. Every effect is a CSS animation on transform and opacity, so the reduced-motion
+ * rule below collapses it to its end state. Enter uses --ease-out-standard; exit is shorter.
+ */
+@keyframes reme-fade-in {
+  from {
     opacity: 0;
-    transform: translateY(8px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
-.animate-reme-fade-up {
-  animation: reme-fade-up var(--duration-reveal) var(--ease-out-standard) both;
+@keyframes reme-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Content arriving: a short rise into place. */
+@keyframes reme-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--reme-rise-distance, 8px));
+  }
+}
+
+/* A centred dialog or a popover: grows from slightly smaller. */
+@keyframes reme-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+
+@keyframes reme-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+/* A phone bottom sheet. */
+@keyframes reme-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes reme-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+/* A small confirmation mark (copied, redeemed): scales up without overshoot. */
+@keyframes reme-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+.animate-reme-rise {
+  animation: reme-rise var(--duration-reveal) var(--ease-out-standard) both;
+}
+
+.animate-reme-mark {
+  animation: reme-mark-in var(--duration-base) var(--ease-out-standard) both;
+}
+
+/* A field or form message: appears where it is, nudged from above. */
+.animate-reme-message {
+  --reme-rise-distance: -4px;
+  animation: reme-rise var(--duration-fast) var(--ease-out-standard) both;
+}
+
+/* Vue <Transition name="reme-fade"> */
+.reme-fade-enter-active {
+  animation: reme-fade-in var(--duration-base) var(--ease-out-standard) both;
+}
+
+.reme-fade-leave-active {
+  animation: reme-fade-out var(--duration-fast) var(--ease-out-standard) both;
+}
+
+/* Vue <TransitionGroup name="reme-toast">: toasts rise in and fade out; the rest close the gap. */
+.reme-toast-enter-active {
+  animation: reme-rise var(--duration-base) var(--ease-out-standard) both;
+}
+
+.reme-toast-leave-active {
+  position: absolute;
+  inset-inline: 0;
+  animation: reme-pop-out var(--duration-fast) var(--ease-out-standard) both;
+}
+
+.reme-toast-move {
+  transition: transform var(--duration-base) var(--ease-out-standard);
+}
+
+/* Reka overlays expose data-state; Presence waits for the exit animation before unmounting. */
+.reme-overlay[data-state='open'] {
+  animation: reme-fade-in var(--duration-base) var(--ease-out-standard);
+}
+
+.reme-overlay[data-state='closed'] {
+  animation: reme-fade-out var(--duration-fast) var(--ease-out-standard) both;
+}
+
+.reme-popover {
+  transform-origin: var(
+    --reka-dropdown-menu-content-transform-origin,
+    var(--reka-popover-content-transform-origin, top)
+  );
+}
+
+.reme-popover[data-state='open'] {
+  animation: reme-pop-in var(--duration-fast) var(--ease-out-standard);
+}
+
+.reme-popover[data-state='closed'] {
+  animation: reme-pop-out var(--duration-instant) var(--ease-out-standard) both;
+}
+
+/* Workspace pages: each route mounts its own shell; the content settles in, the header stays. */
+.reme-page-enter {
+  --reme-rise-distance: 4px;
+  animation: reme-rise var(--duration-base) var(--ease-out-standard) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -105,6 +218,8 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* A staggered element must not wait invisible for its turn. */
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
@@ -114,6 +229,11 @@
   .animate-reme-confetti,
   .animate-reme-sheen {
     display: none;
+  }
+
+  /* Rows that close a toast's gap move at once. */
+  .reme-toast-move {
+    transition: none;
   }
 }
 

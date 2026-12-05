@@ -129,8 +129,8 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
     page-title="Аналитика"
     page-subtitle="Участие пациентов, источники переходов и погашение сертификатов (время московское)"
   >
-    <!-- Clean Filter Bar -->
-    <section class="border-y border-border py-3">
+    <!-- Filter Bar -->
+    <section>
       <div class="flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
         <div class="flex flex-wrap items-end gap-3">
           <div class="w-full sm:w-64">
@@ -195,37 +195,55 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
       >
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Открытия страницы</p>
-          <p class="text-title font-semibold text-ink tabular-nums">
+          <p
+            :key="analytics.kpis.views"
+            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
+          >
             {{ formatRuNumber(analytics.kpis.views) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Выдано подарков</p>
-          <p class="text-title font-semibold text-ink tabular-nums">
+          <p
+            :key="analytics.kpis.leadSubmits"
+            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
+          >
             {{ formatRuNumber(analytics.kpis.leadSubmits) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Переходы к записи</p>
-          <p class="text-title font-semibold text-ink tabular-nums">
+          <p
+            :key="analytics.kpis.sqnsClicks"
+            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
+          >
             {{ formatRuNumber(analytics.kpis.sqnsClicks) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Погашено в клинике</p>
-          <p class="text-title font-semibold text-ink tabular-nums">
+          <p
+            :key="analytics.kpis.redeemed"
+            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
+          >
             {{ formatRuNumber(analytics.kpis.redeemed) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Конверсия в участие</p>
-          <p class="text-title font-semibold text-accent tabular-nums">
+          <p
+            :key="analytics.kpis.spinRatePct"
+            class="animate-reme-rise text-title font-semibold text-accent tabular-nums"
+          >
             {{ analytics.kpis.spinRatePct }}%
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Доля погашений</p>
-          <p class="text-title font-semibold text-status-success tabular-nums">
+          <p
+            :key="analytics.kpis.redeemRatePct"
+            class="animate-reme-rise text-title font-semibold text-status-success tabular-nums"
+          >
             {{ analytics.kpis.redeemRatePct }}%
           </p>
         </div>
@@ -252,8 +270,10 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 </span>
               </div>
               <div class="h-2.5 overflow-hidden rounded-full bg-surface-elevated">
+                <!-- Bars grow from the left when the data arrives or the filter changes. -->
                 <div
-                  class="h-full rounded-full bg-accent"
+                  :key="`${period}-${campaignId}-${step.count}`"
+                  class="analytics-bar h-full rounded-full bg-accent"
                   :style="{ width: `${Math.min(100, (step.count / funnelTop) * 100)}%` }"
                 />
               </div>
@@ -405,3 +425,16 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
     </template>
   </AdminShell>
 </template>
+
+<style scoped>
+@keyframes analytics-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.analytics-bar {
+  transform-origin: left;
+  animation: analytics-bar-grow var(--duration-reveal) var(--ease-out-standard) both;
+}
+</style>

@@ -97,7 +97,7 @@ const itemClass =
         :align="align"
         :side-offset="4"
         :collision-padding="8"
-        class="z-50 max-h-[var(--reka-dropdown-menu-content-available-height)] min-w-48 max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto rounded-card border border-border bg-surface p-1 text-ink shadow-[var(--shadow-popover)]"
+        class="reme-popover z-50 max-h-[var(--reka-dropdown-menu-content-available-height)] min-w-48 max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto rounded-card border border-border bg-surface p-1 text-ink shadow-[var(--shadow-popover)]"
         @pointer-down-outside.prevent
       >
         <DropdownMenuLabel v-if="$slots.header" class="px-2.5 pt-2 pb-2.5">

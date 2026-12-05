@@ -21,7 +21,6 @@
   --reme-stone-600: #6b6456;
   --reme-stone-700: #59554c;
   --reme-ink-900: #1f1d1a;
-  --reme-ink-800: #2b2823;
   --reme-obsidian: #221d18;
   --reme-obsidian-deep: #1b1713;
 
@@ -122,17 +121,20 @@
   --radius-sm-token: 0.375rem; /* 6px */
   --radius-control-token: 0.5rem; /* 8px */
   --radius-card-token: 0.75rem; /* 12px */
-  --radius-xl-token: 1.25rem; /* 20px */
 
   --shadow-control: 0 1px 2px rgba(24, 24, 27, 0.05);
   --shadow-card: 0 1px 3px rgba(24, 24, 27, 0.04), 0 1px 2px rgba(24, 24, 27, 0.02);
   --shadow-popover: 0 12px 32px -8px rgba(24, 24, 27, 0.16);
   --shadow-certificate: 0 12px 32px -16px rgba(31, 29, 26, 0.16);
 
+  /* Motion rhythm: a press answers at once (instant), menus and exits are fast, dialogs open at
+     base, content arrives at reveal, and an important result (the won certificate, a confirmed
+     redemption) takes emphasis. */
   --duration-instant: 100ms;
   --duration-fast: 150ms;
   --duration-base: 220ms;
   --duration-reveal: 320ms;
+  --duration-emphasis: 560ms;
   --ease-out-standard: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -367,7 +369,6 @@
   --container-frame: 75rem;
   --container-work: 57.5rem;
   --font-display: var(--font-family-display);
-  --font-ui: var(--font-family-ui);
   --font-mono: var(--font-family-mono);
   /* Shared type scale (size / line height). Nothing below 12px outside the wheel SVG. */
   --text-caption: 0.75rem;
@@ -389,5 +390,4 @@
   --radius-sm: var(--radius-sm-token);
   --radius-control: var(--radius-control-token);
   --radius-card: var(--radius-card-token);
-  --radius-xl: var(--radius-xl-token);
 }

@@ -72,7 +72,6 @@ const props = withDefaults(
     onSubmitSpin?: (payload: SpinSubmitPayload) => Promise<SpinSubmitResult>
     isTestMode?: boolean
     simulateDepleted?: boolean
-    showSafeArea360?: boolean
     interactiveWedges?: boolean
     directSelect?: boolean
     selectedSectorId?: string | null
@@ -91,7 +90,6 @@ const props = withDefaults(
     onSubmitSpin: undefined,
     isTestMode: false,
     simulateDepleted: false,
-    showSafeArea360: false,
     interactiveWedges: false,
     directSelect: false,
     selectedSectorId: null,
@@ -142,6 +140,41 @@ const announcement = ref('')
 const showCelebration = ref(false)
 const localSubmitting = ref(false)
 const localSpinning = ref(false)
+/** The wedge the wheel stopped on, lit for a beat before the certificate takes the stage. */
+const landedSectorId = ref<string | null>(null)
+const stageLeaving = ref(false)
+/** The certificate arrives from a spin in this visit (not recovered on load): it gets an entrance. */
+const certificateArriving = ref(false)
+let landingTimer: number | undefined
+onBeforeUnmount(() => window.clearTimeout(landingTimer))
+
+/** How long the landed wedge stays lit, and the last part of it in which the wheel steps back. */
+const LANDING_HOLD_MS = 900
+const STAGE_EXIT_MS = 220
+
+/**
+ * The end of the draw: the wheel has stopped, the winning wedge stays lit while the others step
+ * back, then the wheel fades and `reveal` shows the result. The page stays locked throughout, so
+ * no second submit can start. Reduced motion, or a prize no longer on this wheel, reveals at once.
+ */
+function landThenReveal(sectorId: string | null, reveal: () => void) {
+  window.clearTimeout(landingTimer)
+  const done = () => {
+    landedSectorId.value = null
+    stageLeaving.value = false
+    certificateArriving.value = true
+    reveal()
+  }
+  if (!sectorId || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    done()
+    return
+  }
+  landedSectorId.value = sectorId
+  landingTimer = window.setTimeout(() => {
+    stageLeaving.value = true
+    landingTimer = window.setTimeout(done, STAGE_EXIT_MS)
+  }, LANDING_HOLD_MS - STAGE_EXIT_MS)
+}
 
 const preset = computed(() => getPresetById(props.campaign.presetId))
 const isDarkPreset = computed(() => preset.value.tone === 'dark')
@@ -398,6 +431,7 @@ function focusFirstInvalid(errors: Record<string, string>) {
 watch(
   () => props.screenState,
   (state, previous) => {
+    if (state === 'wheel') certificateArriving.value = false
     if (
       props.mode === 'standalone' &&
       previous === 'wheel' &&
@@ -431,10 +465,12 @@ function runPreviewTestSpin(forcedIndex?: number) {
   wheel.spinTo(
     winIdx,
     () => {
-      localSpinning.value = false
-      showCelebration.value = Boolean(props.campaign.showCelebration)
       announcement.value = `Тестовый результат: ${chosen.shortLabel} — ${chosen.fullTitle}`
-      emit('spinComplete', { sectorId: chosen.id })
+      landThenReveal(chosen.id, () => {
+        localSpinning.value = false
+        showCelebration.value = Boolean(props.campaign.showCelebration)
+        emit('spinComplete', { sectorId: chosen.id })
+      })
     },
     0.5
   )
@@ -503,6 +539,11 @@ async function handleFormSubmit() {
         entitlement: res.entitlement,
       })
     }
+    const land = () => {
+      // Said when the wheel stops, not after the visual beat.
+      announcement.value = `Вы выиграли: ${res.entitlement.shortLabel} — ${res.entitlement.fullTitle}`
+      landThenReveal(res.winningSectorId, finish)
+    }
     const winIdx = visibleSectors.value.findIndex(
       (sector) =>
         sector.id === res.winningSectorId &&
@@ -537,7 +578,7 @@ async function handleFormSubmit() {
     }
 
     const wheel = wheelStageRef.value
-    if (wheel) wheel.spinTo(winIdx, finish, res.landingOffsetRatio)
+    if (wheel) wheel.spinTo(winIdx, land, res.landingOffsetRatio)
     else finish()
   } catch {
     localSubmitting.value = false
@@ -602,12 +643,13 @@ defineExpose({
     <!-- Unified Brand Header (omitted in compact Tilda iframe embed where parent page owns chrome) -->
     <header
       v-if="!embedded && !isResultActive"
-      class="border-b border-[var(--cmp-header-border)] bg-[var(--cmp-header-bg)]"
-      :class="
+      class="bg-[var(--cmp-header-bg)]"
+      :class="[
         directSelect
           ? 'cursor-pointer [@media(hover:hover)]:hover:outline [@media(hover:hover)]:hover:outline-2 [@media(hover:hover)]:hover:outline-[var(--cmp-accent)]'
-          : ''
-      "
+          : '',
+        { 'campaign-leaving': stageLeaving },
+      ]"
       @click="directSelect && emit('focusZone', 'appearance')"
     >
       <div
@@ -786,6 +828,7 @@ defineExpose({
         :entitlement-status="entitlement?.status ?? resultStatus"
         :is-test-mode="isTestMode"
         :show-celebration="showCelebration"
+        :arriving="certificateArriving"
         :show-demo-reset="mode === 'preview' || isTestMode"
         :direct-select="directSelect"
         @reset-demo="emit('resetResult')"
@@ -799,7 +842,7 @@ defineExpose({
 
     <!-- STATE: ACTIVE WHEEL -->
     <component :is="contentTag" v-else class="campaign-stage">
-      <div class="campaign-participation">
+      <div class="campaign-participation" :class="{ 'campaign-leaving': stageLeaving }">
         <div
           class="campaign-offer"
           :class="{ 'preview-editable': directSelect }"
@@ -817,6 +860,7 @@ defineExpose({
             :sectors="visibleSectors"
             :rim-style="campaign.rimStyle"
             :selected-sector-id="selectedSectorId"
+            :landed-sector-id="landedSectorId"
             :interactive-wedges="interactiveWedges"
             :show-x-ray="showXRay"
             @select-sector="(id) => emit('selectSector', id)"
@@ -952,7 +996,11 @@ defineExpose({
               :aria-describedby="fieldErrors[field.key] ? fieldErrorId(field.key) : undefined"
               @input="clearFieldError(field.key)"
             />
-            <p v-if="fieldErrors[field.key]" :id="fieldErrorId(field.key)" class="campaign-error">
+            <p
+              v-if="fieldErrors[field.key]"
+              :id="fieldErrorId(field.key)"
+              class="campaign-error animate-reme-message"
+            >
               {{ fieldErrors[field.key] }}
             </p>
           </div>
@@ -999,7 +1047,7 @@ defineExpose({
             <p
               v-if="fieldErrors.pdn"
               :id="fieldErrorId('pdn')"
-              class="campaign-error campaign-error-consent"
+              class="campaign-error campaign-error-consent animate-reme-message"
             >
               {{ fieldErrors.pdn }}
             </p>
@@ -1026,9 +1074,7 @@ defineExpose({
           </label>
         </div>
 
-        <div
-          class="space-y-2 border-t border-border pt-3 text-legal text-ink-secondary wrap-anywhere"
-        >
+        <div class="space-y-2 text-legal text-ink-secondary wrap-anywhere">
           <p v-if="campaign.medicalDisclaimerText">{{ campaign.medicalDisclaimerText }}</p>
           <details>
             <summary
@@ -1066,7 +1112,7 @@ defineExpose({
           </details>
         </div>
 
-        <p v-if="formError" role="alert" class="campaign-error">
+        <p v-if="formError" role="alert" class="campaign-error animate-reme-message">
           {{ formError }}
         </p>
       </form>
@@ -1088,18 +1134,23 @@ defineExpose({
         </button>
       </template>
     </UiDialog>
-
-    <!-- Mobile 360 Soft-Keyboard Safe-Area Guide (Constructor Preview Only) -->
-    <div
-      v-if="mode === 'preview' && showSafeArea360"
-      class="pointer-events-none sticky bottom-0 z-30 flex h-[170px] items-center justify-center border-t-2 border-dashed border-[var(--status-warning-ink)] bg-[color-mix(in_srgb,var(--status-warning-bg)_92%,transparent)] px-4 text-center text-caption font-medium text-[var(--status-warning-ink)]"
-    >
-      Зона экранной клавиатуры (iOS / Android) · ориентир видимой области 360×640
-    </div>
   </div>
 </template>
 
 <style scoped>
+/* The wheel steps back at the end of the landing beat, just before the certificate. */
+@keyframes campaign-leave {
+  to {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+
+.campaign-leaving {
+  animation: campaign-leave var(--duration-base) var(--ease-out-standard) both;
+  pointer-events: none;
+}
+
 .campaign-stage {
   display: flex;
   flex: 1;
@@ -1225,10 +1276,16 @@ defineExpose({
   color: var(--cmp-cta-ink);
   background: var(--cmp-cta-bg);
   border-radius: var(--radius-control-token);
+  /* A lit top edge and a soft shadow of its own colour: the action sits on the page. */
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 12px 24px -14px color-mix(in srgb, var(--cmp-cta-bg) 80%, transparent);
   font-size: var(--text-body-lg);
   font-weight: 600;
   line-height: var(--text-body-lg--line-height);
-  transition: background-color var(--duration-fast) var(--ease-out-standard);
+  transition:
+    background-color var(--duration-fast) var(--ease-out-standard),
+    transform var(--duration-instant) var(--ease-out-standard);
 }
 
 .campaign-start-action,
@@ -1243,6 +1300,7 @@ defineExpose({
 
 .campaign-cta:active:not(:disabled, [aria-disabled='true']) {
   background: var(--cmp-cta-bg-hover);
+  transform: scale(0.98);
 }
 
 .campaign-cta:disabled,

@@ -6,11 +6,9 @@ const props = withDefaults(
     seed: string
     label?: string
     fgColor?: string
-    bgColor?: string
   }>(),
   {
     fgColor: '#1F1D1A',
-    bgColor: '#FFFFFF',
     label: 'QR-код',
   }
 )
@@ -51,7 +49,7 @@ const qrGeometry = computed(() => {
     :aria-label="label"
     class="block h-full w-full"
   >
-    <rect :width="qrGeometry.viewSize" :height="qrGeometry.viewSize" :fill="bgColor" />
+    <rect :width="qrGeometry.viewSize" :height="qrGeometry.viewSize" fill="#FFFFFF" />
     <path :d="qrGeometry.pathD" :fill="fgColor" />
   </svg>
 </template>

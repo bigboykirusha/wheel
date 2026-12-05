@@ -32,9 +32,10 @@ const props = withDefaults(
     entitlement?: EntitlementViewDTO | null
     entitlementOpaqueId?: string
     entitlementStatus?: EntitlementStatus
-    redeemedAtLabel?: string
     isTestMode?: boolean
     showCelebration?: boolean
+    /** Arrived from a spin just now: the card rises in and its parts follow in turn. */
+    arriving?: boolean
     showDemoReset?: boolean
     directSelect?: boolean
   }>(),
@@ -43,9 +44,9 @@ const props = withDefaults(
     sector: undefined,
     entitlementOpaqueId: 'test_preview',
     entitlementStatus: 'ISSUED',
-    redeemedAtLabel: '',
     isTestMode: false,
     showCelebration: false,
+    arriving: false,
     showDemoReset: false,
     directSelect: false,
   }
@@ -59,6 +60,8 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const copied = ref(false)
+/** Bumped on every copy, so the code flashes again on a repeated press. */
+const copyFlash = ref(0)
 const qrExpanded = ref(false)
 const qrId = useId()
 let copyResetTimer: number | undefined
@@ -119,9 +122,7 @@ const effectiveLookupToken = computed(
   () => props.entitlement?.opaqueLookupToken || props.entitlementOpaqueId
 )
 
-const effectiveRedeemedLabel = computed(
-  () => props.entitlement?.redeemedAtMskLabel || props.redeemedAtLabel || 'ранее'
-)
+const effectiveRedeemedLabel = computed(() => props.entitlement?.redeemedAtMskLabel || 'ранее')
 
 const effectiveTransferability = computed(
   () => props.entitlement?.transferability ?? props.campaign.transferability
@@ -195,6 +196,7 @@ async function handleCopy() {
     return
   }
   copied.value = true
+  copyFlash.value += 1
   window.clearTimeout(copyResetTimer)
   copyResetTimer = window.setTimeout(() => {
     copied.value = false
@@ -245,7 +247,7 @@ function handleSaveCard() {
 
       <article
         class="relative overflow-hidden rounded-card border border-[var(--cmp-cert-face-border)] shadow-[var(--shadow-certificate)]"
-        :class="{ 'certificate-reveal': showCelebration }"
+        :class="{ 'certificate-arrive': arriving }"
       >
         <!-- Subtle Matte Celebration Drift on Win -->
         <div
@@ -269,13 +271,21 @@ function handleSaveCard() {
 
         <div class="grid grid-cols-1 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <div
-            class="relative flex flex-col gap-4 overflow-hidden bg-[var(--cmp-cert-face-bg)] p-5 text-[var(--cmp-cert-face-ink)] @3xl:gap-6 @3xl:p-8"
+            class="relative isolate flex flex-col gap-4 overflow-hidden bg-[var(--cmp-cert-face-bg)] p-5 text-[var(--cmp-cert-face-ink)] @3xl:gap-6 @3xl:p-8"
           >
             <!-- Subtle Champagne Light-Sweep on Dark Preset -->
             <div
               v-if="showCelebration && isActiveVoucher && isDarkPreset"
               aria-hidden="true"
               class="animate-reme-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[color-mix(in_srgb,var(--cmp-cert-face-accent)_28%,transparent)] to-transparent"
+            />
+
+            <!-- The clinic monogram pressed into the paper. -->
+            <RemeMark
+              variant="monogram"
+              crop="trimmed"
+              aria-hidden="true"
+              class="pointer-events-none absolute -right-[4%] -bottom-[6%] -z-10 hidden h-[44%] max-h-44 w-auto opacity-[0.045] @3xl:block"
             />
 
             <div class="flex items-center justify-between gap-4">
@@ -294,7 +304,7 @@ function handleSaveCard() {
               class="max-h-28 w-full rounded-control object-cover"
             />
 
-            <div>
+            <div class="certificate-part" style="--part: 1">
               <h1
                 tabindex="-1"
                 class="reme-display text-[clamp(2rem,9cqw,3.5rem)] leading-[1.08] tracking-tight wrap-anywhere tabular-nums"
@@ -338,18 +348,30 @@ function handleSaveCard() {
             </ul>
           </div>
 
+          <!-- The stub tears off along a perforation: the one divider on the card. -->
           <div
-            class="flex flex-col gap-4 border-t border-[var(--cmp-cert-face-border)] bg-[var(--cmp-cert-stub-bg)] p-5 text-[var(--cmp-cert-stub-ink)] @3xl:border-t-0 @3xl:border-l @3xl:p-8"
+            class="flex flex-col gap-4 border-t border-dashed border-[var(--cmp-cert-stub-border)] bg-[var(--cmp-cert-stub-bg)] p-5 text-[var(--cmp-cert-stub-ink)] @3xl:border-t-0 @3xl:border-l @3xl:p-8"
           >
-            <div v-if="effectiveStatus !== 'VOIDED'" class="space-y-2">
+            <div
+              v-if="effectiveStatus !== 'VOIDED'"
+              class="certificate-part space-y-2"
+              style="--part: 2"
+            >
               <span class="block text-label font-medium text-[var(--cmp-cert-stub-muted)]">
                 {{ isStaticCode ? 'Промокод акции (по номеру телефона)' : 'Персональный промокод' }}
               </span>
               <div
-                class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-control border border-[var(--cmp-cert-stub-border)] bg-[var(--cmp-cert-code-bg)] py-1 pe-1 ps-3"
+                class="relative isolate flex flex-wrap items-center justify-between gap-x-2 gap-y-1 overflow-hidden rounded-control bg-[var(--cmp-cert-code-bg)] py-1 pe-1 ps-3"
               >
+                <!-- A brief light over the code confirms what was copied. -->
                 <span
-                  class="font-mono max-w-full min-w-0 [overflow-wrap:anywhere] select-all text-body-lg font-semibold tabular-nums"
+                  v-if="copyFlash"
+                  :key="copyFlash"
+                  aria-hidden="true"
+                  class="certificate-code-flash pointer-events-none absolute inset-0 -z-10"
+                />
+                <span
+                  class="font-mono max-w-full min-w-0 [overflow-wrap:anywhere] select-all text-body-lg font-semibold tracking-wide tabular-nums"
                   :class="!isActiveVoucher ? 'line-through' : ''"
                 >
                   {{ effectiveCode }}
@@ -360,13 +382,20 @@ function handleSaveCard() {
                   class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-1.5 text-body font-medium transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-[var(--reme-porcelain)]"
                   @click.stop="handleCopy"
                 >
-                  <Check v-if="copied" class="size-4" aria-hidden="true" />
+                  <Check v-if="copied" class="animate-reme-mark size-4" aria-hidden="true" />
                   <Copy v-else class="size-4" aria-hidden="true" />
+                  <!-- Both words keep the button's width; only the current one is read out. -->
                   <span class="grid">
-                    <span class="col-start-1 row-start-1" :class="{ invisible: copied }"
+                    <span
+                      class="certificate-copy-label col-start-1 row-start-1"
+                      :class="{ 'opacity-0': copied }"
+                      :aria-hidden="copied || undefined"
                       >Копировать</span
                     >
-                    <span class="col-start-1 row-start-1" :class="{ invisible: !copied }"
+                    <span
+                      class="certificate-copy-label col-start-1 row-start-1"
+                      :class="{ 'opacity-0': !copied }"
+                      :aria-hidden="!copied || undefined"
                       >Скопировано</span
                     >
                   </span>
@@ -385,12 +414,12 @@ function handleSaveCard() {
               </p>
             </div>
 
-            <div class="no-print space-y-2">
+            <div class="certificate-part no-print space-y-2" style="--part: 3">
               <a
                 :href="effectiveSqnsUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="flex min-h-12 w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-4 text-center text-body-lg font-semibold text-[var(--cmp-cert-cta-ink)] transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-[var(--cmp-cert-cta-bg-hover)]"
+                class="flex min-h-12 w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-4 text-center text-body-lg font-semibold text-[var(--cmp-cert-cta-ink)] shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] transition-[background-color,transform] duration-[var(--duration-instant)] active:scale-[0.98] [@media(hover:hover)]:hover:bg-[var(--cmp-cert-cta-bg-hover)]"
                 @click.stop="emit('sqnsClick')"
               >
                 <span>Записаться в Re’Me Clinic</span>
@@ -421,7 +450,7 @@ function handleSaveCard() {
             <!-- Real Scannable Reception Verification QR (Opaque lookup token only) -->
             <div
               v-if="campaign.showResultQr && isActiveVoucher && !isStaticCode && !isTestMode"
-              class="mt-auto border-t border-[var(--cmp-cert-face-border)] pt-2"
+              class="mt-auto"
             >
               <button
                 type="button"
@@ -438,11 +467,9 @@ function handleSaveCard() {
               <div
                 :id="qrId"
                 class="items-center gap-3 pb-1 @3xl:flex @3xl:pb-0"
-                :class="qrExpanded ? 'flex' : 'hidden'"
+                :class="qrExpanded ? 'flex animate-reme-rise' : 'hidden'"
               >
-                <div
-                  class="size-20 shrink-0 rounded-sm border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] p-1"
-                >
+                <div class="size-20 shrink-0 rounded-sm bg-[var(--reme-white)] p-1">
                   <QrCodeSvg :seed="`v1:ent_${effectiveLookupToken}`" label="QR-код сертификата" />
                 </div>
                 <p class="hidden text-caption text-[var(--cmp-cert-stub-muted)] @3xl:block">
@@ -471,17 +498,44 @@ function handleSaveCard() {
 </template>
 
 <style scoped>
+/* The won certificate takes the stage: it rises and settles, then its parts follow in reading
+   order (prize, code, booking). The important result gets the longest entrance in the product. */
 @keyframes certificate-arrive {
   from {
-    transform: translateY(6px);
-  }
-  to {
-    transform: translateY(0);
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
   }
 }
 
-.certificate-reveal {
-  animation: certificate-arrive var(--duration-base) var(--ease-out-standard) both;
+.certificate-arrive {
+  animation: certificate-arrive var(--duration-emphasis) var(--ease-out-standard) both;
+}
+
+.certificate-arrive .certificate-part {
+  --reme-rise-distance: 10px;
+  animation: reme-rise var(--duration-reveal) var(--ease-out-standard) both;
+  animation-delay: calc(120ms + var(--part) * 80ms);
+}
+
+@keyframes certificate-code-flash {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.certificate-code-flash {
+  background: color-mix(in srgb, var(--cmp-accent) 18%, transparent);
+  animation: certificate-code-flash var(--duration-emphasis) var(--ease-out-standard) both;
+}
+
+.certificate-copy-label {
+  transition: opacity var(--duration-fast) var(--ease-out-standard);
 }
 
 /* A dot before every term instead of separators between them. */

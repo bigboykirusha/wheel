@@ -35,7 +35,9 @@ function toneStyle(tone: ToastTone) {
 </script>
 
 <template>
-  <div
+  <TransitionGroup
+    tag="div"
+    name="reme-toast"
     aria-live="polite"
     aria-atomic="false"
     class="no-print pointer-events-none fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
@@ -44,7 +46,7 @@ function toneStyle(tone: ToastTone) {
       v-for="item in toasts"
       :key="item.id"
       role="status"
-      class="animate-reme-fade-up pointer-events-auto flex items-start gap-2.5 rounded-card border p-3.5 shadow-[var(--shadow-popover)]"
+      class="pointer-events-auto flex items-start gap-2.5 rounded-card border p-3.5 shadow-[var(--shadow-popover)]"
       :class="toneStyle(item.tone).wrap"
     >
       <component
@@ -68,5 +70,5 @@ function toneStyle(tone: ToastTone) {
         <X aria-hidden="true" class="h-3.5 w-3.5" />
       </button>
     </div>
-  </div>
+  </TransitionGroup>
 </template>

@@ -21,13 +21,11 @@ const props = withDefaults(
     activeSection: 'campaigns' | 'redeem' | 'leads' | 'analytics' | 'settings'
     pageTitle?: string
     pageSubtitle?: string
-    fullWidth?: boolean
     narrow?: boolean
   }>(),
   {
     pageTitle: undefined,
     pageSubtitle: undefined,
-    fullWidth: false,
     narrow: false,
   }
 )
@@ -128,10 +126,7 @@ watch(
     </a>
     <!-- Unified Single-Row Clinic Portal Topbar -->
     <header class="no-print sticky top-0 z-30 border-b border-border bg-surface">
-      <div
-        class="mx-auto flex h-15 items-center justify-between gap-4 px-4 md:px-6"
-        :class="fullWidth ? 'max-w-none' : 'max-w-frame'"
-      >
+      <div class="mx-auto flex h-15 max-w-frame items-center justify-between gap-4 px-4 md:px-6">
         <div class="flex min-w-0 items-center gap-6">
           <NuxtLink
             :to="isReception ? '/admin/redeem' : '/admin/campaigns'"
@@ -270,8 +265,7 @@ watch(
     <main
       :id="mainId"
       tabindex="-1"
-      class="mx-auto w-full flex-1 px-4 py-6 md:px-6 md:py-8"
-      :class="fullWidth ? 'max-w-none' : 'max-w-frame'"
+      class="mx-auto w-full max-w-frame flex-1 px-4 py-6 md:px-6 md:py-8"
     >
       <div
         v-if="isReceptionBlocked"
@@ -289,7 +283,7 @@ watch(
         </NuxtLink>
       </div>
 
-      <div v-else :class="narrow ? 'max-w-work' : undefined">
+      <div v-else class="reme-page-enter" :class="narrow ? 'max-w-work' : undefined">
         <div
           v-if="pageTitle || $slots.actions"
           class="mb-6 flex flex-wrap items-end justify-between gap-3"

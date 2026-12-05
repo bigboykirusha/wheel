@@ -67,7 +67,7 @@ function onInput(e: Event) {
       v-if="error"
       :id="areaId + '-message'"
       role="alert"
-      class="mt-1.5 text-label font-medium text-status-danger"
+      class="animate-reme-message mt-1.5 text-label font-medium text-status-danger"
     >
       {{ error }}
     </p>

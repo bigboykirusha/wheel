@@ -124,6 +124,11 @@ const creatingCampaign = ref(false)
 // Share / Tilda / QR dialog state
 const shareCampaign = ref<AdminCampaignItem | null>(null)
 const endConfirmCampaign = ref<AdminCampaignItem | null>(null)
+/** The name the confirmation shows, kept while the dialog animates out. */
+const endConfirmName = ref('')
+watch(endConfirmCampaign, (item) => {
+  if (item) endConfirmName.value = item.live.name
+})
 const busyId = ref<string | null>(null)
 
 const nonArchived = computed(() => campaigns.value.filter((c) => !c.isArchived))
@@ -709,7 +714,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
     <!-- End Campaign Safety Confirmation -->
     <UiDialog
       :open="Boolean(endConfirmCampaign)"
-      :title="`Завершить акцию «${endConfirmCampaign?.live.name ?? ''}»?`"
+      :title="`Завершить акцию «${endConfirmName}»?`"
       size="sm"
       @update:open="(v) => !v && (endConfirmCampaign = null)"
     >

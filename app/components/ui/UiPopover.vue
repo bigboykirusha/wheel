@@ -4,15 +4,11 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka
 withDefaults(
   defineProps<{
     align?: 'start' | 'center' | 'end'
-    sideOffset?: number
     widthClass?: string
-    portalTo?: string | HTMLElement
   }>(),
   {
     align: 'end',
-    sideOffset: 8,
     widthClass: 'w-80',
-    portalTo: 'body',
   }
 )
 
@@ -24,11 +20,11 @@ const open = defineModel<boolean>('open', { default: false })
     <PopoverTrigger as-child>
       <slot name="trigger" />
     </PopoverTrigger>
-    <PopoverPortal :to="portalTo">
+    <PopoverPortal>
       <PopoverContent
         :align="align"
-        :side-offset="sideOffset"
-        class="z-50 rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none"
+        :side-offset="8"
+        class="reme-popover z-50 rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none"
         :class="widthClass"
       >
         <slot />
