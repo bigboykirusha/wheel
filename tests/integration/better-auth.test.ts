@@ -23,7 +23,7 @@ afterEach(() => {
 })
 
 describe('Better Auth + Drizzle SQLite compatibility & security config (ADR-003)', () => {
-  it('blocks public sign-up, authenticates provisioned staff, supports TOTP 2FA, and revokes sessions immediately', async () => {
+  it('blocks sign-up, signs in a previously enrolled staff account with its password, and revokes sessions immediately', async () => {
     const dbPath = join(tempDir, 'auth.db')
     const handle = createDatabaseHandle(dbPath)
     try {
@@ -65,7 +65,7 @@ describe('Better Auth + Drizzle SQLite compatibility & security config (ADR-003)
           emailVerified: true,
           role: 'admin_marketer',
           isActive: true,
-          twoFactorEnabled: false,
+          twoFactorEnabled: true,
           createdAt: now,
           updatedAt: now,
         })
@@ -109,15 +109,15 @@ describe('Better Auth + Drizzle SQLite compatibility & security config (ADR-003)
       expect(sessionData).not.toBeNull()
       expect((sessionData!.user as { role?: string }).role).toBe('admin_marketer')
 
-      // 4. Enable TOTP 2FA + backup codes cleanly against SQLite
-      const enable2faRes = await auth.api.enableTwoFactor({
-        body: { password },
-        headers: new Headers({ cookie: cookiePair, origin: 'http://localhost:3000' }),
-      })
-      expect(enable2faRes.totpURI).toContain('otpauth://totp/')
-      expect(enable2faRes.backupCodes.length).toBe(8)
+      const legacyEndpoint = await auth.handler(
+        new Request('http://localhost:3000/api/auth/two-factor/enable', {
+          method: 'POST',
+          headers: { cookie: cookiePair, origin: 'http://localhost:3000' },
+        })
+      )
+      expect(legacyEndpoint.status).toBe(404)
 
-      // 5. Immediate session revocation in SQLite invalidates cookie (cookieCache disabled)
+      // Immediate session revocation in SQLite invalidates the cookie (cookieCache disabled).
       handle.db.delete(schema.session).where(eq(schema.session.userId, userId)).run()
       const afterRevoke = await auth.api.getSession({
         headers: new Headers({ cookie: cookiePair }),

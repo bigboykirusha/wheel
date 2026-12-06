@@ -6,7 +6,6 @@ import {
   Archive,
   Copy,
   ExternalLink,
-  KeyRound,
   LogOut,
   MoreHorizontal,
   Pause,
@@ -80,26 +79,11 @@ const rowMenu: MenuItem[] = [
   { id: 'end', label: 'Завершить…', icon: Square, tone: 'danger', separatorBefore: true },
 ]
 
-const staffMenu: MenuItem[] = [
-  {
-    id: 'mfa',
-    label: 'Двухфакторная защита',
-    description: 'Не включена',
-    icon: KeyRound,
-  },
-  { id: 'signout', label: 'Выйти', icon: LogOut, separatorBefore: true },
-]
+const staffMenu: MenuItem[] = [{ id: 'signout', label: 'Выйти', icon: LogOut }]
 
 const viewMenu: MenuItem[] = [
   { id: 'wheel', label: 'Колесо', checked: true, radio: true, heading: 'Экран пациента' },
   { id: 'result', label: 'Сертификат', checked: false, radio: true },
-  {
-    id: 'xray',
-    label: 'Шансы на колесе',
-    description: 'Вероятность выпадения каждого приза',
-    checked: false,
-    separatorBefore: true,
-  },
 ]
 
 function onRowMenu(id: string) {
@@ -138,14 +122,10 @@ const campaign = computed<CampaignViewModel>(() => {
     slug: 'example',
     name: 'Пример акции',
     status: 'ACTIVE',
-    isArchived: false,
     isGuaranteedPrize: true,
     startsAtLabel: '01.12.2026',
-    endsAtLabel: '31.12.2026',
     countdownLabel: 'Акция до 31 декабря',
     expiresDisplay: '21 день',
-    validityMode: 'RELATIVE_DAYS',
-    validityRelativeDays: 21,
     showCountdown: true,
     exhaustedMode: 'MARK_DEPLETED',
     transferability: 'PHONE_BOUND',
@@ -165,9 +145,6 @@ const campaign = computed<CampaignViewModel>(() => {
     showCelebration: false,
     showResultQr: false,
     showSaveCertificate: true,
-    accentColor: preset.accentColor,
-    metaTitle: '',
-    metaDescription: '',
     sectors: examplePrizes.slice(0, Number(sectorCount.value)).map((amount, index) => ({
       id: String(amount),
       shortLabel:
@@ -195,9 +172,6 @@ const campaign = computed<CampaignViewModel>(() => {
         required: true,
       },
     ],
-    spinsCount: 0,
-    redeemedCount: 0,
-    updatedAtLabel: '',
   }
 })
 </script>
@@ -210,11 +184,11 @@ const campaign = computed<CampaignViewModel>(() => {
         <p class="mt-2 max-w-2xl text-body text-ink-secondary">
           Одна линейка для страницы акции и кабинета: рамка, шкала текста и шкала контролов.
           Контролы 44 px; 36 px только при точном указателе от 1024 px. Пациент на странице акции
-          получает свою шкалу: поля 48 px, главная кнопка 56 px, у чекбокса согласия есть состояние
+          получает свою шкалу: поля 44 px, главная кнопка 56 px, у чекбокса согласия есть состояние
           ошибки. На этом экране:
-          <strong class="font-semibold text-ink" data-testid="density">{{
-            dense ? 'плотная шкала, 36 px' : 'сенсорная шкала, 44 px'
-          }}</strong>.
+          <strong class="font-semibold text-ink" data-testid="density"
+            >{{ dense ? 'плотная шкала, 36 px' : 'сенсорная шкала, 44 px' }}.</strong
+          >
         </p>
       </header>
 
@@ -292,6 +266,18 @@ const campaign = computed<CampaignViewModel>(() => {
               { value: 'month', label: 'Месяц' },
             ]"
           />
+          <UiSelect
+            model-value=""
+            label="Акция (ошибка)"
+            error="Выберите акцию из списка."
+            :options="[{ value: '', label: 'Не выбрана' }]"
+          />
+          <UiSelect
+            model-value="week"
+            label="Период (недоступно)"
+            disabled
+            :options="[{ value: 'week', label: 'Неделя' }]"
+          />
           <UiTextarea
             v-model="note"
             label="Заметка администратора"
@@ -319,7 +305,7 @@ const campaign = computed<CampaignViewModel>(() => {
             <UiBadge dot tone="danger">Аннулирован</UiBadge>
             <UiBadge dot tone="brand">Тестовый</UiBadge>
             <UiBadge dot>Черновик</UiBadge>
-            <UiBadge size="sm">sm</UiBadge>
+            <UiBadge size="sm">Архив</UiBadge>
           </div>
           <div class="flex flex-wrap gap-6">
             <UiStockGauge label="Осталось" :remaining="9" :cap="12" />
@@ -415,7 +401,7 @@ const campaign = computed<CampaignViewModel>(() => {
               <UiMenu :items="staffMenu" label="Анна Петрова" variant="ghost" @select="() => {}">
                 <template #header>
                   <span class="block text-body font-semibold text-ink">Анна Петрова</span>
-                  <span class="block text-caption text-ink-secondary">Ресепшен</span>
+                  <span class="block text-caption text-ink-secondary">Ресепшн</span>
                 </template>
               </UiMenu>
             </div>

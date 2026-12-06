@@ -19,9 +19,9 @@ globs:
 
 ## Better Auth, RBAC & Sessions
 
-- Use `better-auth` (`>= 1.7.16`) with email+password + `twoFactor` ONLY; keep `disableSignUp: true`, `session.cookieCache` disabled, and all OAuth/magic-link/org/API-key plugins off.
+- Use `better-auth` (`>= 1.7.16`) with email+password only; keep `disableSignUp: true`, `session.cookieCache` disabled, and all OAuth/magic-link/org/API-key plugins off.
 - Every `/api/admin/*` route MUST explicitly call `requireStaff(event, { roles })` (default-deny).
-- Enforce both idle TTL (`lastActivityAt`) and absolute TTL (`expiresAt`), revoking all sessions on password/role/active-flag/2FA-reset change (`A14`). Administrator 2FA is optional (never block sign-in with mandatory TOTP enrollment; verify TOTP on sign-in when enabled on an account).
+- Enforce both idle TTL (`lastActivityAt`) and absolute TTL (`expiresAt`), revoking all sessions on password, role, or active-status changes (`A14`).
 - Use per-(account + IP) progressive backoff — never a global account lock that can DoS the sole administrator (`A13`).
 - Verify strict `Origin` header on all mutating endpoints.
 

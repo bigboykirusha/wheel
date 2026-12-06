@@ -10,7 +10,7 @@ Local checks used synthetic fixtures and the Nitro production build on Node 24.2
 | --- | --- |
 | Public campaign | Chromium at 360 × 640 and 1440 × 900 and WebKit at 390 × 844. Checked the active-campaign redirect with UTM, legal dialog, form validation, consent-gated pixels, normal and reduced-motion draw, certificate recovery, and duplicate participation. |
 | Public and staff isolation | Chromium against `wheel.localhost` and `admin-wheel.localhost`. Checked root routing, staff/auth 404s on the public and unknown hosts, host-only HttpOnly session cookies, rejection of cross-surface mutations, and surface-specific CSP. |
-| Staff account | Checked password-only sign-in, reception RBAC and access to self-service 2FA, optional TOTP setup, prior-session revocation, the TOTP challenge on the next sign-in, and disabling TOTP. |
+| Staff account | Checked email + password sign-in (`>= 12` chars), reception RBAC, and immediate session revocation on password reset or account deactivation. |
 | Campaign management | Checked creation from a preset, constructor advanced settings, publishing, pause, resume, cancel and confirm ending, public campaign states, archive, restore, and duplication. Constructor previews ran at 390, 768, and 1440 pixels. The test spin produced no lead. |
 | Reception and clinic workspace | Checked `TEST-*` rejection, disappearance of stale lookup results during input changes, real certificate redemption, lead detail, CSV and XLSX download, analytics, staff directory, Russian audit labels, and the patient-data settings screen. |
 | Tilda and QR | Checked copying the direct link, QR preview and both downloads, the staff playground at desktop and mobile widths, and the generated T123 code on a local Tilda fixture. The browser checked UTM forwarding, lazy popup, keyboard focus restoration, inline resizing, framing allow and deny, and prize issuance with iframe storage disabled. |
@@ -20,7 +20,7 @@ Local checks used synthetic fixtures and the Nitro production build on Node 24.2
 
 | Check | Local verification |
 | --- | --- |
-| Type, lint, format and regression suite | `pnpm check` with 30 unit and integration tests. Tests cover SQLite concurrency and draw invariants, session handling, prize lifecycle, erasure, uploads, exports, and the outbox. All 40 staff API routes use an explicit staff guard. |
+| Type, lint, format and regression suite | `pnpm check` with 38 unit and integration tests. Tests cover SQLite concurrency and draw invariants, session handling, prize lifecycle, erasure, uploads, exports, and the outbox. All staff API routes use an explicit staff guard. |
 | Dependency audit | `pnpm audit --prod` found no known vulnerabilities after the scoped `tar`, `minimatch`, and `esbuild` overrides for the build and migration toolchain. `drizzle-kit check` accepted the migration metadata. |
 | Production build | `pnpm build` and browser verification against the resulting `node-server` output. Nuxt emitted `NUXT_B7028` about optional Vue package metadata. |
 | Two-host reverse proxy | `caddy validate` and a local Caddy 2.11.9 smoke test covered both hosts, the edge 404, the planned maintenance switch, and the upstream-outage page. |

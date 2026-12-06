@@ -1,3 +1,5 @@
+import type { CampaignStatus } from '../constants/domain'
+
 const CYR_TO_LAT: Record<string, string> = {
   а: 'a',
   б: 'b',
@@ -152,6 +154,22 @@ export function formatTelegramDeliveryStatusRu(status: string): {
       return { label: 'Отменено', tone: 'neutral' }
     default:
       return { label: '—', tone: 'neutral' }
+  }
+}
+
+export function formatCampaignStatusRu(status: CampaignStatus): {
+  label: string
+  tone: 'success' | 'warning' | 'neutral'
+} {
+  switch (status) {
+    case 'ACTIVE':
+      return { label: 'Активна', tone: 'success' }
+    case 'PAUSED':
+      return { label: 'На паузе', tone: 'warning' }
+    case 'ENDED':
+      return { label: 'Завершена', tone: 'neutral' }
+    default:
+      return { label: 'Черновик', tone: 'neutral' }
   }
 }
 

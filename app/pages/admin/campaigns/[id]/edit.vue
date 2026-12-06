@@ -9,9 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  Crosshair,
-  Download,
-  Eye,
   Monitor,
   MoreHorizontal,
   Play,
@@ -22,13 +19,11 @@ import {
   Smartphone,
   Trash2,
   Upload,
-  X,
 } from '@lucide/vue'
 import CampaignShareDialog from '~/components/admin/CampaignShareDialog.vue'
 import PreviewStageFrame, {
   type PreviewViewport,
 } from '~/components/campaign/PreviewStageFrame.vue'
-import QrCodeSvg from '~/components/ui/QrCodeSvg.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiCheckbox from '~/components/ui/UiCheckbox.vue'
@@ -54,6 +49,7 @@ import {
   type PublicScreenState,
   type WheelRimStyle,
 } from '~~/shared/constants/presets'
+import { formatCampaignStatusRu } from '~~/shared/domain/audit-labels'
 import { validateCampaignConfig } from '~~/shared/domain/campaign-validation'
 import {
   formatCampaignCountdownMsk,
@@ -106,7 +102,7 @@ if (!detailRes.value) {
   const missing = loadError.value?.statusCode === 404
   throw createError({
     statusCode: missing ? 404 : 503,
-    statusMessage: missing ? 'Акция не найдена' : 'Не удалось загрузить акцию',
+    message: missing ? 'Акция не найдена' : 'Не удалось загрузить акцию',
     fatal: true,
   })
 }
@@ -129,8 +125,6 @@ const previewRef = ref<InstanceType<typeof PreviewStageFrame> | null>(null)
 const viewport = ref<PreviewViewport>('desktop')
 const screenState = ref<PublicScreenState>('wheel')
 const previewResultStatus = ref<EntitlementStatus>('ISSUED')
-const showXRay = ref(false)
-const inspectPreview = ref(false)
 const simulateDepleted = ref(false)
 const testSpinWonId = ref<string | null>(null)
 const isTestMode = ref(false)
@@ -158,6 +152,7 @@ const publishing = ref(false)
 const uploadingMedia = ref(false)
 const uploadError = ref<string | null>(null)
 const copiedUrl = ref(false)
+let copyUrlTimer: number | undefined
 
 /**
  * Saving and publishing rename new prizes (`sec-new-*` → `sec_*`): with `keepOpenPrize` the open
@@ -200,6 +195,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.clearTimeout(copyUrlTimer)
   window.removeEventListener('beforeunload', handleBeforeUnload)
 })
 
@@ -229,10 +225,8 @@ const campaignNameIssue = computed(() =>
 
 const activeSectors = computed(() => draft.value.sectors.filter((s) => s.status !== 'ARCHIVED'))
 
-/** Names the phone wheel can only show small or cut; said next to the list where they are fixed. */
-const crampedLabelWarning = computed(
-  () => readiness.value.warnings.find((w) => w.code === 'WHEEL_LABEL_CRAMPED')?.message ?? ''
-)
+/** Sector-level advisory warnings shown calmly above the prize list. */
+const sectorWarnings = computed(() => readiness.value.warnings.filter((w) => w.tab === 'sectors'))
 
 const visibleSectors = computed(() =>
   resolveVisibleWheelSectors(
@@ -292,17 +286,13 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     slug: d.slug,
     name: d.name,
     status: serverMeta.value?.status ?? 'DRAFT',
-    isArchived: serverMeta.value?.isArchived ?? false,
     isGuaranteedPrize: d.isGuaranteedPrize,
     startsAtLabel: d.startsAtDate ? formatMskDateYmdToRu(d.startsAtDate) : 'Открыта',
-    endsAtLabel: d.endsAtDate ? formatMskDateYmdToRu(d.endsAtDate) : 'Бессрочно',
     // The same words the public page puts in its header.
     countdownLabel: d.endsAtDate
       ? formatCampaignCountdownMsk(mskDateEndInclusiveMs(d.endsAtDate))
       : 'Акция открыта',
     expiresDisplay,
-    validityMode: d.validityMode,
-    validityRelativeDays: d.validityRelativeDays ?? 14,
     showCountdown: d.showCountdown,
     exhaustedMode: d.exhaustedSectorMode,
     transferability: d.legal.transferability,
@@ -311,6 +301,7 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     nonStackable: d.legal.nonStackable,
     presetId: d.themePreset,
     rimStyle: d.appearance.rimStyle,
+    textMode: d.appearance.textMode,
     eyebrow: d.appearance.eyebrow,
     headline: d.appearance.headline,
     subtitle: d.appearance.subtitle,
@@ -322,7 +313,6 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     showCelebration: d.appearance.showCelebration,
     showResultQr: d.result.showResultQr,
     showSaveCertificate: d.result.showSaveCertificate,
-    accentColor: d.appearance.accentColor,
     backgroundImagePath: d.appearance.backgroundImagePath ?? null,
     logoImagePath: d.appearance.logoImagePath ?? null,
     pdnConsentUrl: d.legal.pdnConsentUrl,
@@ -331,11 +321,8 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     rulesUrl: d.legal.rulesUrl,
     rulesSummaryText: d.legal.rulesSummaryText,
     medicalDisclaimerText: d.legal.medicalDisclaimerText,
-    organizerLegalLine: d.legal.organizerLegalLine,
     customEndedHeadline: d.result.customEndedHeadline,
     customEndedDescription: d.result.customEndedDescription,
-    metaTitle: d.appearance.metaTitle,
-    metaDescription: d.appearance.metaDescription,
     sectors: activeSectors.value.map((s) => ({
       id: s.id || s.shortLabel,
       shortLabel: s.shortLabel,
@@ -358,9 +345,6 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
       sqnsUrlOverride: s.sqnsUrlOverride || undefined,
     })),
     formFields: d.form.fields,
-    spinsCount: serverMeta.value?.spinsCount ?? 0,
-    redeemedCount: serverMeta.value?.redeemedCount ?? 0,
-    updatedAtLabel: serverMeta.value?.updatedAtLabel ?? '',
   }
 })
 
@@ -374,20 +358,6 @@ function stepSector(delta: number) {
   if (editingSectorIndex.value < 0 || list.length === 0) return
   const next = (editingSectorIndex.value + delta + list.length) % list.length
   editingSectorId.value = list[next]!.id || list[next]!.shortLabel
-}
-
-function handleDirectWedge(id: string) {
-  mobilePane.value = 'settings'
-  activeTab.value = 'sectors'
-  editingSectorId.value = id
-  sectorAdvancedOpen.value = false
-}
-
-function handleDirectZone(zone: 'campaign' | 'appearance' | 'sectors' | 'form' | 'result') {
-  mobilePane.value = 'settings'
-  activeTab.value = zone
-  if (zone !== 'sectors') editingSectorId.value = null
-  if (zone === 'result') screenState.value = 'result'
 }
 
 function onTabChange(val: string) {
@@ -581,7 +551,6 @@ async function handleMediaUpload(
 
 function runTestSpin() {
   screenState.value = 'wheel'
-  showXRay.value = false
   isTestMode.value = true
   testSpinWonId.value = null
   nextTick(() => previewRef.value?.triggerTestSpin())
@@ -774,13 +743,29 @@ function jumpToIssue(tab: 'campaign' | 'appearance' | 'sectors' | 'form' | 'resu
   publishPopoverOpen.value = false
 }
 
+function updateIntField(raw: string, min: number, max: number, apply: (val: number) => void) {
+  if (raw.trim() === '') return
+  const parsed = Math.round(Number(raw))
+  if (Number.isFinite(parsed)) {
+    apply(Math.max(min, Math.min(max, parsed)))
+  }
+}
+
+function restoreEmptyIntInput(e: FocusEvent, fallback: number) {
+  const input = e.target as HTMLInputElement | null
+  if (input && input.value.trim() === '') {
+    input.value = String(fallback)
+  }
+}
+
 async function copyCanonicalUrl() {
   const full = `${publicOrigin.value}/c/${draft.value.slug}`
   const ok = await copyTextSafely(full)
   if (ok) {
     copiedUrl.value = true
     toast.success('Ссылка скопирована', full)
-    window.setTimeout(() => {
+    window.clearTimeout(copyUrlTimer)
+    copyUrlTimer = window.setTimeout(() => {
       copiedUrl.value = false
     }, 1800)
   }
@@ -806,37 +791,20 @@ const screenLabel = computed(
   () => lifecycleOptions.find((o) => o.id === screenState.value)?.label ?? ''
 )
 
-const previewViewItems = computed<MenuItem[]>(() => [
-  ...lifecycleOptions.map((o, i) => ({
-    id: `screen:${o.id}`,
-    label: o.label,
-    checked: screenState.value === o.id,
+const previewViewItems = computed<MenuItem[]>(() =>
+  lifecycleOptions.map((option, index) => ({
+    id: option.id,
+    label: option.label,
+    checked: screenState.value === option.id,
     radio: true,
-    heading: i === 0 ? 'Экран пациента' : undefined,
-  })),
-  {
-    id: 'inspect',
-    label: 'Выбирать области кликом',
-    description: 'Нажмите на часть превью, чтобы её настроить',
-    checked: inspectPreview.value,
-    separatorBefore: true,
-  },
-  {
-    id: 'xray',
-    label: 'Шансы на колесе',
-    description: 'Вероятность выпадения каждого приза',
-    checked: showXRay.value,
-  },
-])
+    heading: index === 0 ? 'Экран пациента' : undefined,
+  }))
+)
 
 function onPreviewView(id: string) {
-  if (id.startsWith('screen:')) screenState.value = id.slice('screen:'.length) as PublicScreenState
-  else if (id === 'inspect') inspectPreview.value = !inspectPreview.value
-  else if (id === 'xray') showXRay.value = !showXRay.value
+  const option = lifecycleOptions.find((item) => item.id === id)
+  if (option) screenState.value = option.id
 }
-
-const previewChip =
-  'inline-flex min-h-11 items-center gap-1.5 rounded-control border border-status-warning-border bg-status-warning-bg px-2.5 text-label font-medium text-status-warning transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9'
 
 const rimStyleOptions: Array<{ value: WheelRimStyle; label: string }> = [
   { value: 'architectural', label: 'Архитектурный (стрелка сверху)' },
@@ -856,20 +824,14 @@ const resultStatusPreviewOptions: Array<{ id: EntitlementStatus; label: string }
   { id: 'EXPIRED', label: 'Истёк' },
   { id: 'VOIDED', label: 'Аннулирован' },
 ]
-
-const statusBadgeInfo = computed(() => {
-  const st = serverMeta.value?.status
-  if (st === 'ACTIVE') return { label: 'Активна', tone: 'success' as const }
-  if (st === 'PAUSED') return { label: 'На паузе', tone: 'warning' as const }
-  if (st === 'ENDED') return { label: 'Завершена', tone: 'neutral' as const }
-  return { label: 'Черновик', tone: 'neutral' as const }
-})
+const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.status ?? 'DRAFT'))
 </script>
 
 <template>
   <div
+    data-campaign-editor
     data-surface="admin"
-    class="flex min-h-dvh flex-col bg-surface text-ink antialiased lg:h-dvh lg:overflow-hidden"
+    class="relative flex h-dvh flex-col overflow-clip bg-surface text-ink antialiased"
   >
     <a
       :href="`#${editorMainId}`"
@@ -1032,7 +994,7 @@ const statusBadgeInfo = computed(() => {
     </header>
 
     <!-- A view switch, not navigation: segmented, so it does not read as one more tab row. -->
-    <div class="border-b border-border px-4 py-2 lg:hidden">
+    <div class="shrink-0 border-b border-border px-4 py-2 lg:hidden">
       <UiTabs
         v-model="mobilePane"
         variant="segmented"
@@ -1047,11 +1009,11 @@ const statusBadgeInfo = computed(() => {
     <main :id="editorMainId" tabindex="-1" class="flex min-h-0 flex-1 flex-col lg:flex-row">
       <!-- LEFT PANE: LIVE SHARED PREVIEW + ZERO-DB TEST SPIN -->
       <section
-        class="min-h-0 min-w-0 flex-col border-b border-border lg:w-[53%] lg:border-r lg:border-b-0 xl:w-[56%]"
+        class="min-h-0 min-w-0 flex-1 flex-col border-b border-border lg:w-[53%] lg:flex-none lg:border-r lg:border-b-0 xl:w-[56%]"
         :class="mobilePane === 'preview' ? 'flex' : 'hidden lg:flex'"
       >
         <div
-          class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-3 py-2"
+          class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-3 py-2"
         >
           <div class="flex w-full flex-wrap items-center justify-between gap-2 lg:w-auto">
             <div :class="[segTrack, 'inline-flex']" role="group" aria-label="Ширина предпросмотра">
@@ -1100,42 +1062,15 @@ const statusBadgeInfo = computed(() => {
             </div>
           </div>
 
-          <!-- Rare preview settings live in one menu; an active mode stays visible as a chip. -->
-          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-            <button
-              v-if="inspectPreview"
-              type="button"
-              :class="previewChip"
-              aria-label="Выбор областей, выключить"
-              @click="inspectPreview = false"
-            >
-              <Crosshair class="size-4" aria-hidden="true" />
-              <span>Выбор областей</span>
-              <X class="size-3.5" aria-hidden="true" />
-            </button>
-            <button
-              v-if="showXRay"
-              type="button"
-              :class="previewChip"
-              aria-label="Шансы %, скрыть на колесе"
-              @click="showXRay = false"
-            >
-              <Eye class="size-4" aria-hidden="true" />
-              <span>Шансы %</span>
-              <X class="size-3.5" aria-hidden="true" />
-            </button>
-            <UiMenu
-              :label="screenState === 'wheel' ? 'Вид' : `Вид: ${screenLabel}`"
-              :icon="SlidersHorizontal"
-              :items="previewViewItems"
-              @select="onPreviewView"
-            />
-          </div>
+          <UiMenu
+            :label="screenState === 'wheel' ? 'Вид' : `Вид: ${screenLabel}`"
+            :icon="SlidersHorizontal"
+            :items="previewViewItems"
+            @select="onPreviewView"
+          />
         </div>
 
-        <div
-          class="h-[min(68dvh,37rem)] min-h-0 overflow-hidden bg-surface-elevated p-2 sm:p-4 lg:h-auto lg:flex-1"
-        >
+        <div class="min-h-0 flex-1 overflow-hidden bg-surface-elevated p-2 sm:p-4">
           <PreviewStageFrame
             ref="previewRef"
             :campaign="previewCampaignModel"
@@ -1146,27 +1081,19 @@ const statusBadgeInfo = computed(() => {
             won-code="TEST-0000"
             :is-test-mode="isTestMode"
             :simulate-depleted="simulateDepleted"
-            :interactive-wedges="inspectPreview"
-            :direct-select="inspectPreview"
             :selected-sector-id="editingSectorId"
-            :show-x-ray="showXRay"
             :preview-step="activeTab === 'form' ? 'form' : 'intro'"
-            @select-sector="handleDirectWedge"
-            @focus-zone="handleDirectZone"
             @spin-complete="handleSpinComplete"
             @reset-result="handleResetResult"
           />
         </div>
 
         <div
-          v-if="!minSectorContrast.passesAA || inspectPreview"
+          v-if="!minSectorContrast.passesAA"
           class="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-1.5 text-caption"
         >
-          <span v-if="!minSectorContrast.passesAA" class="text-status-danger">
+          <span class="text-status-danger">
             Проверьте цвет секторов: низкая читаемость текста ({{ minSectorContrast.ratio }}:1).
-          </span>
-          <span v-else class="text-ink-secondary">
-            Нажмите на сектор колеса, заголовок или анкету для быстрого перехода к настройке.
           </span>
         </div>
       </section>
@@ -1187,7 +1114,11 @@ const statusBadgeInfo = computed(() => {
           />
         </div>
 
-        <div class="flex-1 px-4 py-5 lg:overflow-y-auto xl:px-6">
+        <div
+          role="region"
+          aria-label="Настройки кампании"
+          class="me-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 [scrollbar-gutter:stable] xl:px-6"
+        >
           <!-- TAB 1: BASICS, DATES & CERTIFICATE VALIDITY -->
           <div v-if="activeTab === 'campaign'" class="space-y-5">
             <UiInput
@@ -1235,12 +1166,14 @@ const statusBadgeInfo = computed(() => {
                 v-else
                 :model-value="String(draft.validityRelativeDays ?? 14)"
                 type="number"
+                inputmode="numeric"
                 min="1"
                 max="365"
                 label="Сколько дней действует"
                 @update:model-value="
-                  (v) => (draft.validityRelativeDays = Math.max(1, Number(v) || 14))
+                  (v) => updateIntField(v, 1, 365, (n) => (draft.validityRelativeDays = n))
                 "
+                @blur="(e) => restoreEmptyIntInput(e, draft.validityRelativeDays ?? 14)"
               />
             </div>
 
@@ -1267,6 +1200,7 @@ const statusBadgeInfo = computed(() => {
                 type="button"
                 class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                 :aria-expanded="campaignAdvancedOpen"
+                aria-controls="campaign-advanced-panel"
                 @click="campaignAdvancedOpen = !campaignAdvancedOpen"
               >
                 <span class="inline-flex items-center gap-1.5">
@@ -1282,12 +1216,15 @@ const statusBadgeInfo = computed(() => {
 
               <div
                 v-if="campaignAdvancedOpen"
-                class="mt-3 space-y-3.5 rounded-card border border-border bg-canvas p-4"
+                id="campaign-advanced-panel"
+                class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5"
               >
                 <UiInput
                   v-model="draft.slug"
                   label="Короткий адрес страницы"
                   mono
+                  autocomplete="off"
+                  :spellcheck="false"
                   hint="Латинские буквы, цифры и дефис. Менять адрес уже запущенной акции не рекомендуется."
                 >
                   <template #prefix>/c/</template>
@@ -1318,10 +1255,14 @@ const statusBadgeInfo = computed(() => {
                     v-if="draft.cooldownMode === 'CLINIC_COOLDOWN_DAYS'"
                     :model-value="String(draft.cooldownDays ?? 30)"
                     type="number"
+                    inputmode="numeric"
                     min="1"
                     max="365"
                     label="Пауза между акциями (дней)"
-                    @update:model-value="(v) => (draft.cooldownDays = Math.max(1, Number(v) || 30))"
+                    @update:model-value="
+                      (v) => updateIntField(v, 1, 365, (n) => (draft.cooldownDays = n))
+                    "
+                    @blur="(e) => restoreEmptyIntInput(e, draft.cooldownDays ?? 30)"
                   />
                 </div>
 
@@ -1504,10 +1445,14 @@ const statusBadgeInfo = computed(() => {
                 <UiInput
                   :model-value="editingSector.weight"
                   type="number"
+                  inputmode="numeric"
                   min="1"
                   max="9999"
                   label="Частота (вес)"
-                  @update:model-value="(v) => (editingSector!.weight = Math.max(1, Number(v) || 1))"
+                  @update:model-value="
+                    (v) => updateIntField(v, 1, 9999, (n) => (editingSector!.weight = n))
+                  "
+                  @blur="(e) => restoreEmptyIntInput(e, editingSector?.weight ?? 1)"
                 >
                   <template #suffix>
                     <span class="font-mono font-medium tabular-nums">
@@ -1556,7 +1501,14 @@ const statusBadgeInfo = computed(() => {
                       inputmode="numeric"
                       :min="Math.max(1, editingSector.issuedCount ?? 0)"
                       aria-label="Максимум выдач"
-                      class="min-h-11 w-20 min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-2.5 text-base text-ink tabular-nums focus:border-focus focus:outline-none dense:min-h-9"
+                      class="h-11 w-20 min-w-0 flex-1 rounded-control border border-control-border bg-surface px-2.5 text-body-lg text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/15 dense:h-9 dense:text-body [@media(hover:hover)]:hover:border-ink-muted"
+                      @blur="
+                        editingSector.stockCap = Math.max(
+                          1,
+                          editingSector.issuedCount ?? 0,
+                          Math.round(Number(editingSector.stockCap) || 1)
+                        )
+                      "
                     />
                   </div>
                 </div>
@@ -1605,6 +1557,7 @@ const statusBadgeInfo = computed(() => {
                   type="button"
                   class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                   :aria-expanded="sectorAdvancedOpen"
+                  aria-controls="sector-advanced-panel"
                   @click="sectorAdvancedOpen = !sectorAdvancedOpen"
                 >
                   <span class="inline-flex items-center gap-1.5">
@@ -1619,7 +1572,8 @@ const statusBadgeInfo = computed(() => {
                 </button>
                 <div
                   v-if="sectorAdvancedOpen"
-                  class="mt-3 space-y-3 rounded-card border border-border bg-canvas p-3.5"
+                  id="sector-advanced-panel"
+                  class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5"
                 >
                   <UiInput
                     v-model="editingSector.shortSublabel"
@@ -1671,6 +1625,8 @@ const statusBadgeInfo = computed(() => {
                       v-model="editingSector.codePrefix"
                       label="Префикс кода"
                       mono
+                      autocomplete="off"
+                      :spellcheck="false"
                       :error="
                         editingSector.codePrefix.toUpperCase().startsWith('TEST')
                           ? 'Префикс TEST- зарезервирован для тестового режима'
@@ -1682,6 +1638,8 @@ const statusBadgeInfo = computed(() => {
                       :model-value="editingSector.staticCode ?? ''"
                       label="Общий промокод"
                       mono
+                      autocomplete="off"
+                      :spellcheck="false"
                       placeholder="WELCOME15"
                       hint="При проверке на ресепшн понадобится уточнить телефон пациента."
                       @update:model-value="
@@ -1706,7 +1664,7 @@ const statusBadgeInfo = computed(() => {
                       <p class="text-label font-medium text-ink">{{ media.label }}</p>
                       <div class="flex flex-wrap items-center gap-2">
                         <label
-                          class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
+                          class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated"
                         >
                           <Upload class="size-4" aria-hidden="true" />
                           <span>{{ media.upload }}</span>
@@ -1743,6 +1701,10 @@ const statusBadgeInfo = computed(() => {
                   </div>
                   <UiInput
                     v-model="editingSector.sqnsUrlOverride"
+                    type="url"
+                    inputmode="url"
+                    autocomplete="off"
+                    :spellcheck="false"
                     label="Отдельная ссылка онлайн-записи SQNS для этого приза"
                     optional-label="необяз."
                     mono
@@ -1751,11 +1713,14 @@ const statusBadgeInfo = computed(() => {
                     v-if="editingSector.stockCap !== null"
                     :model-value="editingSector.lowStockThreshold"
                     type="number"
+                    inputmode="numeric"
                     min="1"
                     label="Предупреждать об остатке при количестве ≤ (шт.)"
                     @update:model-value="
-                      (v) => (editingSector!.lowStockThreshold = Math.max(1, Number(v) || 1))
+                      (v) =>
+                        updateIntField(v, 1, 9999, (n) => (editingSector!.lowStockThreshold = n))
                     "
+                    @blur="(e) => restoreEmptyIntInput(e, editingSector?.lowStockThreshold ?? 5)"
                   />
                 </div>
               </div>
@@ -1763,36 +1728,37 @@ const statusBadgeInfo = computed(() => {
 
             <!-- MASTER SECTOR LIST -->
             <div v-else class="space-y-4">
-              <div>
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    class="text-label font-medium"
-                    :class="
-                      unlimitedCount >= 1 || !draft.isGuaranteedPrize
-                        ? 'text-ink-secondary'
-                        : 'text-status-danger'
-                    "
-                  >
-                    {{
-                      draft.isGuaranteedPrize && unlimitedCount < 1
-                        ? 'Укажите хотя бы один приз без лимита'
-                        : 'Призы на колесе'
-                    }}
-                  </span>
-                  <UiButton variant="secondary" size="sm" @click="addSector">
-                    <Plus class="size-4" aria-hidden="true" />
-                    <span>Добавить приз</span>
-                  </UiButton>
-                </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  class="text-label font-medium"
+                  :class="
+                    unlimitedCount >= 1 || !draft.isGuaranteedPrize
+                      ? 'text-ink-secondary'
+                      : 'text-status-danger'
+                  "
+                >
+                  {{
+                    draft.isGuaranteedPrize && unlimitedCount < 1
+                      ? 'Укажите хотя бы один приз без лимита'
+                      : 'Призы на колесе'
+                  }}
+                </span>
+                <UiButton variant="secondary" size="sm" @click="addSector">
+                  <Plus class="size-4" aria-hidden="true" />
+                  <span>Добавить приз</span>
+                </UiButton>
               </div>
 
-              <p
-                v-if="crampedLabelWarning"
-                class="flex items-start gap-2 rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-label text-status-warning"
-              >
-                <AlertTriangle aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
-                <span>{{ crampedLabelWarning }}</span>
-              </p>
+              <div v-if="sectorWarnings.length > 0" class="space-y-1.5">
+                <p
+                  v-for="warn in sectorWarnings"
+                  :key="warn.code + warn.message"
+                  class="flex items-start gap-2 rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-label text-status-warning"
+                >
+                  <AlertTriangle aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
+                  <span>{{ warn.message }}</span>
+                </p>
+              </div>
 
               <div class="overflow-hidden rounded-card border border-border">
                 <div
@@ -1845,7 +1811,13 @@ const statusBadgeInfo = computed(() => {
                         min="1"
                         max="9999"
                         :aria-label="`Вес сектора ${sec.shortLabel}`"
-                        class="min-h-11 w-full rounded-sm border border-border-strong bg-surface px-1.5 text-right text-base font-medium text-ink tabular-nums focus:border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/40 dense:min-h-9"
+                        class="h-11 w-full rounded-control border border-control-border bg-surface px-2 text-right text-body-lg font-medium text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/15 dense:h-9 dense:text-body [@media(hover:hover)]:hover:border-ink-muted"
+                        @blur="
+                          sec.weight = Math.max(
+                            1,
+                            Math.min(9999, Math.round(Number(sec.weight) || 1))
+                          )
+                        "
                       />
                     </label>
 
@@ -1948,6 +1920,37 @@ const statusBadgeInfo = computed(() => {
             </div>
 
             <div class="space-y-3 border-t border-border pt-4">
+              <div>
+                <p class="mb-1.5 text-label font-medium text-ink-secondary">
+                  Расположение подписей на колесе
+                </p>
+                <div
+                  role="group"
+                  aria-label="Расположение подписей на колесе"
+                  class="grid h-11 grid-cols-3 gap-0.5 rounded-control border border-border bg-surface-elevated p-0.5 dense:h-9"
+                >
+                  <button
+                    v-for="opt in [
+                      { value: 'auto', label: 'Авто' },
+                      { value: 'tangential', label: 'По дуге' },
+                      { value: 'radial', label: 'Вдоль сектора' },
+                    ] as const"
+                    :key="opt.value"
+                    type="button"
+                    class="flex h-full items-center justify-center rounded-[6px] px-2 text-label font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+                    :class="
+                      (draft.appearance.textMode ?? 'auto') === opt.value
+                        ? 'bg-surface text-ink shadow-[var(--shadow-control)]'
+                        : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink'
+                    "
+                    :aria-pressed="(draft.appearance.textMode ?? 'auto') === opt.value"
+                    @click="draft.appearance.textMode = opt.value"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+              </div>
+
               <UiTextarea
                 v-model="draft.appearance.headline"
                 label="Заголовок страницы"
@@ -1967,6 +1970,7 @@ const statusBadgeInfo = computed(() => {
                 type="button"
                 class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                 :aria-expanded="appearanceAdvancedOpen"
+                aria-controls="appearance-advanced-panel"
                 @click="appearanceAdvancedOpen = !appearanceAdvancedOpen"
               >
                 <span class="inline-flex items-center gap-1.5">
@@ -1982,7 +1986,8 @@ const statusBadgeInfo = computed(() => {
 
               <div
                 v-if="appearanceAdvancedOpen"
-                class="mt-3 space-y-3.5 rounded-card border border-border bg-canvas p-4 text-label"
+                id="appearance-advanced-panel"
+                class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5 text-label"
               >
                 <UiInput
                   v-model="draft.appearance.eyebrow"
@@ -2009,7 +2014,7 @@ const statusBadgeInfo = computed(() => {
                   <p class="text-caption text-ink-secondary">PNG, JPG или WebP размером до 5 МБ.</p>
                   <div class="flex flex-wrap items-center gap-2">
                     <label
-                      class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink transition-colors duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
+                      class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated"
                     >
                       <Upload class="size-4" aria-hidden="true" />
                       <span>{{ uploadingMedia ? 'Загрузка…' : 'Загрузить фон' }}</span>
@@ -2031,7 +2036,7 @@ const statusBadgeInfo = computed(() => {
                     </UiButton>
 
                     <label
-                      class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink transition-colors duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
+                      class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated"
                     >
                       <Upload class="size-4" aria-hidden="true" />
                       <span>Свой логотип</span>
@@ -2185,6 +2190,7 @@ const statusBadgeInfo = computed(() => {
                 type="button"
                 class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                 :aria-expanded="legalAdvancedOpen"
+                aria-controls="legal-advanced-panel"
                 @click="legalAdvancedOpen = !legalAdvancedOpen"
               >
                 <span class="inline-flex items-center gap-1.5">
@@ -2200,25 +2206,42 @@ const statusBadgeInfo = computed(() => {
 
               <div
                 v-if="legalAdvancedOpen"
-                class="mt-3 space-y-3 rounded-card border border-border bg-canvas p-4"
+                id="legal-advanced-panel"
+                class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5"
               >
                 <UiInput
                   v-model="draft.legal.pdnConsentUrl"
+                  type="url"
+                  inputmode="url"
+                  autocomplete="off"
+                  :spellcheck="false"
                   label="Ссылка на согласие об обработке персональных данных"
                   mono
                 />
                 <UiInput
                   v-model="draft.legal.privacyPolicyUrl"
+                  type="url"
+                  inputmode="url"
+                  autocomplete="off"
+                  :spellcheck="false"
                   label="Ссылка на политику конфиденциальности"
                   mono
                 />
                 <UiInput
                   v-model="draft.legal.advertisingConsentUrl"
+                  type="url"
+                  inputmode="url"
+                  autocomplete="off"
+                  :spellcheck="false"
                   label="Ссылка на согласие на рекламные рассылки"
                   mono
                 />
                 <UiInput
                   v-model="draft.legal.rulesUrl"
+                  type="url"
+                  inputmode="url"
+                  autocomplete="off"
+                  :spellcheck="false"
                   label="Ссылка на полные правила акции"
                   mono
                 />
@@ -2234,7 +2257,7 @@ const statusBadgeInfo = computed(() => {
                 />
                 <UiTextarea
                   v-model="draft.legal.organizerLegalLine"
-                  label="Реквизиты клиники в подвале"
+                  label="Реквизиты оператора ПДн (для фиксации согласия)"
                   :rows="2"
                 />
               </div>
@@ -2251,6 +2274,10 @@ const statusBadgeInfo = computed(() => {
             />
             <UiInput
               v-model="draft.result.sqnsBookingUrl"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              :spellcheck="false"
               label="Ссылка на онлайн-запись SQNS"
               mono
               hint="Метка акции добавится автоматически при переходе пациента на запись."
@@ -2302,50 +2329,24 @@ const statusBadgeInfo = computed(() => {
               </div>
             </div>
 
-            <!-- Canonical URL, QR & Tilda Integration Card -->
-            <div class="space-y-3 rounded-card border border-border bg-canvas p-4">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-body font-semibold text-ink">Ссылка, QR-код и вставка в Tilda</p>
-                <div class="flex items-center gap-1.5">
-                  <a
-                    :href="`/api/admin/campaigns/${campaignId}/qr.svg`"
-                    class="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
-                  >
-                    <Download class="size-4" aria-hidden="true" />
-                    SVG
-                  </a>
-                  <a
-                    :href="`/api/admin/campaigns/${campaignId}/qr.png`"
-                    class="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
-                  >
-                    <Download class="size-4" aria-hidden="true" />
-                    PNG
-                  </a>
-                </div>
+            <!-- Compact Canonical URL & Share Dialog Trigger -->
+            <div class="space-y-2.5 border-t border-border pt-4">
+              <div class="min-w-0">
+                <p class="text-body font-semibold text-ink">Размещение на сайте Tilda и QR-код</p>
+                <p class="mt-0.5 truncate font-mono text-caption text-ink-secondary">
+                  {{ publicOrigin }}/c/{{ draft.slug }}
+                </p>
               </div>
-              <div class="flex items-center gap-3">
-                <div class="size-16 shrink-0 rounded-control border border-border bg-surface p-1">
-                  <QrCodeSvg :seed="`${publicOrigin}/c/${draft.slug}`" fg-color="#18181B" />
-                </div>
-                <div class="min-w-0 flex-1 space-y-2">
-                  <p class="truncate font-mono text-caption text-ink">
-                    {{ publicOrigin }}/c/{{ draft.slug }}
-                  </p>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <UiButton variant="secondary" size="sm" @click="copyCanonicalUrl">
-                      <Check
-                        v-if="copiedUrl"
-                        class="size-4 text-status-success"
-                        aria-hidden="true"
-                      />
-                      <Copy v-else class="size-4" aria-hidden="true" />
-                      <span>{{ copiedUrl ? 'Скопировано' : 'Копировать ссылку' }}</span>
-                    </UiButton>
-                    <UiButton variant="secondary" size="sm" @click="shareDialogOpen = true">
-                      <span>Инструкция и код для Tilda</span>
-                    </UiButton>
-                  </div>
-                </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <UiButton variant="secondary" size="sm" @click="copyCanonicalUrl">
+                  <Check v-if="copiedUrl" class="size-4 text-status-success" aria-hidden="true" />
+                  <Copy v-else class="size-4" aria-hidden="true" />
+                  <span>{{ copiedUrl ? 'Скопировано' : 'Копировать ссылку' }}</span>
+                </UiButton>
+                <UiButton variant="secondary" size="sm" @click="shareDialogOpen = true">
+                  <QrCode class="size-4 text-accent" aria-hidden="true" />
+                  <span>QR-код и вставка в Tilda</span>
+                </UiButton>
               </div>
             </div>
           </div>

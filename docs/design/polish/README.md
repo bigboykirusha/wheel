@@ -19,19 +19,19 @@ Tailwind tokens in `tokens.css` (`@theme inline`). Weights are 400, 500 and 600.
 | `text-label` | 13 / 18 | Field labels, tabs, column heads |
 | `text-body` | 14 / 20 | Workspace text, buttons |
 | `text-body-lg` | 16 / 24 | Campaign text, every input, workspace card titles |
-| `text-section` | 18 / 26 | Dialog titles and single subheads (second login step, certificate line, wide campaign descriptor); not workspace cards |
+| `text-section` | 18 / 26 | Dialog titles and single subheads (certificate line, wide campaign descriptor); not workspace cards |
 | `text-title` | 24 / 30 | Page titles |
 | `text-title-lg` | 30 / 36 | Page titles from 768px |
 
-Campaign display headlines stay fluid. No text outside the wheel SVG is smaller than 12px; the one exception is `/admin/tilda-playground`, which imitates a third-party host page. When the campaign page's container is narrower than 64rem, the wheel shows the centred nominal without the descriptor.
+Campaign display headlines stay fluid. No text outside the wheel SVG is smaller than 12px. When the campaign page's container is narrower than 64rem, the wheel shows the centred nominal without the descriptor.
 
 ## Control scale
 
-- Controls are 44px. The `dense:` variant (`(min-width: 64rem) and (hover: hover) and (pointer: fine)`) lowers `sm` and `md` controls to 36px. A tablet or touch laptop keeps 44px.
+- Controls are 44px on touch and narrow screens, dropping to 36px on desktop (`dense:` — `(min-width: 64rem) and (hover: hover) and (pointer: fine)`). Inputs, selects, textareas, buttons and segmented tab tracks share one height (44px / 36px), one subtle border (`--surface-control-border`), and one desktop text size (14px; 16px on touch to prevent iOS zoom).
 - `lg` buttons, every dialog footer button and the main action of a work screen stay 44px everywhere.
-- The campaign page is the one exception and has its own patient scale: the main action («Участвовать в акции», submit) is 56px, form fields and certificate actions are 48px, and the consent checkbox shows an error outline. Its other controls follow the 44px scale.
-- Measure a field by its bordered box, not by the inner `<input>`: `UiInput` draws a 44/36px box, and a press anywhere in it focuses the field. A segmented item is 32px inside a 36px track with a mouse.
-- Inputs, selects and textareas use 16px text at every width.
+- The campaign page uses one unified patient scale: primary actions («Участвовать в акции», «Крутить колесо», «Записаться в Re’Me Clinic») are 52px flat fills, form inputs and selects are 48px with 16px text and a unified custom chevron, and the consent checkbox shows an error outline and tint. Its other controls follow the 44px scale.
+- Measure a field by its bordered box, not by the inner `<input>`: `UiInput` draws a 44/36px box, and a press anywhere in it focuses the field. A segmented track matches the same 44/36px height.
+- Touch/mobile inputs, selects and textareas stay at 16px text (no iOS Safari zoom); desktop `dense:` workspace fields use 14px to match adjacent buttons and tables.
 - A switch keeps its 22px track; its hit area extends to 44px. A switch without a visible label (a table row) takes `ariaLabel`.
 - Toggle groups (preview width, prize type, stock limit, code mode) follow the segmented `UiTabs` scale: 44px on touch, 32px items in a 36px track with a mouse, `aria-pressed` on each button.
 - In a dense list a whole row can be one target (the constructor's prize rows). Only an inline field, such as the weight, sits above it.
@@ -47,7 +47,7 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 - **Certificate.** One card groups the prize and redemption information with a single divider. Validity and the minimum check keep their own lines. Usage instructions sit next to the promo code. Booking is the filled action, and the QR opens on demand on phones.
 - **Focus.** Campaign fields draw a 3px `--cmp-focus-halo` ring.
 - **Constructor tabs.** `UiTabs` takes `wrap`. Underline tabs then wrap to two rows on a narrow pane, and each tab keeps its own line, so the indicator never floats. The mobile «Настройки / Предпросмотр» switch is segmented.
-- **Workspace lists.** Settings, journal filters and sharing tabs wrap on narrow screens. The staff roster and journal use stacked rows below 1024px. Leads use one column of cards on phones and two on tablets, with the full table from 1024px.
+- **Workspace lists.** Settings, journal filters and sharing tabs wrap on narrow screens. The staff roster uses stacked rows below 768px and the journal below 1024px. Leads use one column of cards on phones and two on tablets, with the full table from 1024px.
 
 Contrast, measured by hand where axe cannot evaluate (gradient stage, SVG wedges), 360×640:
 - Text on the mineral-fig stage, against the gradient's lightest point (#383126): 6.84:1 and up.
@@ -60,8 +60,8 @@ Contrast, measured by hand where axe cannot evaluate (gradient stage, SVG wedges
 - One primary (olive) action per screen. The one exception is redemption: the search button and each found certificate's «Погасить подарок» are consecutive steps of one task, so both stay primary.
 - Frequent actions stay visible as text buttons next to their object. Rare ones move to an «Ещё» menu (`UiMenu`) with text items. Destructive items confirm in a dialog that names the object.
 - On phones a campaign card's «Ещё» sits in the card's top-right corner as an icon button, so «Настроить» and «Ссылка и Tilda» share one line. Below 1024px the constructor header folds «Ссылка и Tilda» and «Отменить правки» into its own «Ещё».
-- The staff menu (name, two-factor protection, sign-out) replaces 2FA buttons on work screens; the drawer offers the same items on phones. Settings keeps its account card, and its staff table follows a change made from the menu.
-- The constructor preview has one «Вид» menu (screen as radio items, «Выбирать области кликом» and «Шансы %» as checkbox items). An active mode shows as a chip next to the menu, and the chip turns it off.
+- The staff menu shows the employee's name, role and sign-out action. The mobile drawer offers the same account details and action.
+- The «Вид» menu switches the preview between campaign screen states. Staff select a prize in the settings panel to edit it.
 - `UiMenu` uses a transparent pointer layer outside the menu. An outside tap closes the menu without activating controls such as «Опубликовать». Keyboard users can use the arrow keys in the menu and Escape to return to its trigger.
 - Focus returns to the opener after every dialog and menu. A dialog opened from a menu item returns focus to the menu button. `UiDialog` accepts `returnFocus` for cases where the result replaces the opener.
 - Dialogs, menus and toasts portal to `<body>`. `app.vue` sets `data-surface="admin"` on the body for staff routes so these overlays use workspace tokens.
@@ -73,13 +73,13 @@ Components use semantic tokens only. Status dots, neutral and brand badges, swit
 ## Forms
 
 - **Patient form.** One submit reports every invalid field. Each message is tied to its control with `aria-invalid` and `aria-describedby`, and one polite summary («Проверьте 3 поля») announces the count. Focus moves to the first invalid control and keeps its label in view. Inside a Tilda frame the field is focused at once, as before, and the label check runs against the host page. Measured with a cross-origin host page at 360×640: Chromium centres the field for both the inline block and the popup; Playwright WebKit centres it in the popup, but in the inline block the host page only scrolls the field to the viewport edge (−12…32px, under a 56px sticky host header).
-- **Contact dialog.** The standalone phone page opens the form in a bottom sheet. The footer follows the visible viewport when the on-screen keyboard changes its height. Wide and embedded screens use a centred dialog. The submit action stays in view while the form scrolls. Dismissal returns focus to «Участвовать в акции». On touch screens the dialog focuses its close button, and on desktop it focuses the phone field. The constructor opens an interactive preview of the dialog on the «Форма» tab. A successful submission closes the modal before spinning.
-- **Offer terms.** The form shows the contraindications warning and «Условия акции» before submission. The expanded terms show eligible services, certificate validity, redemption conditions, organiser and the full-rules link when configured.
+- **Contact step.** Clicking «Участвовать в акции» transitions to an in-flow contact step (`[data-contact-form]`) with zero `position: fixed` overlays, scroll-locks, or `visualViewport` workarounds so mobile Safari and Telegram/VK/MAX WebViews scroll focused inputs above the keyboard natively. Below 48rem (phones and narrow embeds) the form card replaces the wheel stage; from 48rem the wheel stays visible on the left while the right column switches to the form card. A quiet `×` button in the card header or Escape returns to the offer and restores focus to «Участвовать в акции». On touch screens focus lands on the form heading, and on desktop it lands on the phone field. Only the mandatory 152-FZ PDn consent checkbox is shown. The constructor previews the same in-flow form on the «Форма» tab. A successful submission returns to the wheel stage before spinning.
+- **Offer terms.** The form keeps only the mandatory 152-FZ PDn consent and, when configured, the custom rules summary or full-rules link.
 - **Kit fields.** `UiInput` and `UiTextarea` keep `role="alert"` on their messages, because workspace forms do not move focus to the first invalid field.
 
 ## Motion
 
-Motion changes only `transform` and `opacity`. Hover and focus transitions may change colours. The spin (3.6–4.2 s, landing inside 12–88% of the wedge) is unchanged. Under reduced motion there is no spin, sheen or confetti, and the result appears in place. Switching on reduced motion during a spin reveals the awarded certificate at once. Loading buttons keep their width and their focus: a loading `UiButton` is `aria-disabled` and ignores presses instead of becoming `disabled`, which would drop focus to `<body>`.
+Motion changes only `transform` and `opacity`. Hover and focus transitions may change colours. The spin (3.6–4.2 s, landing inside 12–88% of the wedge) is unchanged. The awarded certificate enters with a calm fade-in (no confetti, light-sweep sheen, or staggered bounce). Under reduced motion there is no spin, and the result appears in place. Switching on reduced motion during a spin reveals the awarded certificate at once. Loading buttons keep their width and their focus: a loading `UiButton` is `aria-disabled` and ignores presses instead of becoming `disabled`, which would drop focus to `<body>`.
 
 ## Campaign and staff interactions
 

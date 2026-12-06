@@ -30,13 +30,16 @@ function onChange(e: Event) {
 <template>
   <label
     :for="boxId"
-    class="flex items-start gap-2.5 text-body"
+    class="flex gap-2.5 text-body"
     :class="[
-      disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
-      compact ? 'min-h-11 items-center dense:min-h-9' : 'min-h-11 py-1',
+      disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+      compact ? 'min-h-11 items-center dense:min-h-9' : 'min-h-11 items-start py-1',
     ]"
   >
-    <span class="relative mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+    <span
+      class="relative flex size-[18px] shrink-0 items-center justify-center"
+      :class="compact ? '' : 'mt-0.5'"
+    >
       <input
         :id="boxId"
         :checked="modelValue"
@@ -46,10 +49,11 @@ function onChange(e: Event) {
         @change="onChange"
       />
       <span
-        class="flex h-[18px] w-[18px] items-center justify-center rounded-[0.25rem] border border-control-border bg-surface text-accent-ink transition-colors duration-[var(--duration-fast)] peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-focus/40 peer-focus-visible:ring-offset-1"
+        class="flex size-[18px] items-center justify-center rounded-sm border border-control-border bg-surface text-accent-ink transition-colors duration-[var(--duration-fast)] peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
       >
         <Check
-          class="h-3 w-3 transition-opacity duration-[var(--duration-instant)]"
+          aria-hidden="true"
+          class="size-3 transition-opacity duration-[var(--duration-instant)]"
           :class="modelValue ? 'opacity-100' : 'opacity-0'"
         />
       </span>

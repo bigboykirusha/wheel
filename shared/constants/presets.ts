@@ -1,13 +1,24 @@
+import type {
+  CampaignStatus,
+  EntitlementEffectiveStatus as EntitlementStatus,
+  PrizeType,
+} from './domain'
 import type { WheelSectorDisplay, WheelSectorInput } from '../domain/wheel'
 
-export type PresetId =
-  'brandbook-olive' | 'warm-travertine' | 'mineral-fig' | 'botanical-sage' | 'warm-terracotta'
+export type { CampaignStatus, EntitlementStatus, PrizeType }
 
-export type WheelRimStyle = 'architectural' | 'sculpted' | 'medallion'
-export type PrizeType = 'FIXED_DISCOUNT' | 'PERCENT_DISCOUNT' | 'FREE_SERVICE_OR_GIFT'
-export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ENDED'
-export type EntitlementStatus = 'ISSUED' | 'REDEEMED' | 'EXPIRED' | 'VOIDED'
-export type LeadFollowUpStatus = 'NEW' | 'CONTACTED' | 'BOOKED' | 'WON' | 'LOST'
+export const PRESET_IDS = [
+  'brandbook-olive',
+  'warm-travertine',
+  'mineral-fig',
+  'botanical-sage',
+  'warm-terracotta',
+] as const
+export type PresetId = (typeof PRESET_IDS)[number]
+
+export const WHEEL_RIM_STYLES = ['architectural', 'sculpted', 'medallion'] as const
+export type WheelRimStyle = (typeof WHEEL_RIM_STYLES)[number]
+
 export type PublicScreenState =
   | 'wheel'
   | 'result'
@@ -61,14 +72,10 @@ export interface CampaignViewModel {
   slug: string
   name: string
   status: CampaignStatus
-  isArchived: boolean
   isGuaranteedPrize: boolean
   startsAtLabel: string
-  endsAtLabel: string
   countdownLabel: string
   expiresDisplay: string
-  validityMode: 'FIXED_DATE' | 'RELATIVE_DAYS'
-  validityRelativeDays: number
   showCountdown: boolean
   exhaustedMode: 'MARK_DEPLETED' | 'AUTO_HIDE'
   transferability: 'PHONE_BOUND' | 'TRANSFERABLE'
@@ -77,6 +84,7 @@ export interface CampaignViewModel {
   nonStackable: boolean
   presetId: PresetId
   rimStyle: WheelRimStyle
+  textMode?: 'auto' | 'tangential' | 'radial'
   eyebrow: string
   headline: string
   subtitle: string
@@ -88,7 +96,6 @@ export interface CampaignViewModel {
   showCelebration: boolean
   showResultQr: boolean
   showSaveCertificate: boolean
-  accentColor: string
   backgroundImagePath?: string | null
   logoImagePath?: string | null
   pdnConsentUrl?: string
@@ -97,18 +104,10 @@ export interface CampaignViewModel {
   rulesUrl?: string
   rulesSummaryText?: string
   medicalDisclaimerText?: string
-  organizerLegalLine?: string
   customEndedHeadline?: string
   customEndedDescription?: string
-  metaTitle: string
-  metaDescription: string
   sectors: CampaignSectorView[]
   formFields: CampaignFormFieldView[]
-  spinsCount: number
-  redeemedCount: number
-  lowStockWarning?: string
-  telegramFailures?: number
-  updatedAtLabel: string
 }
 
 export const CURATED_PRESETS: CuratedPreset[] = [
@@ -190,6 +189,11 @@ export function getPresetById(id: string): CuratedPreset {
 
 export function formatRuNumber(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+}
+
+export function formatPrizeHeading(nominal: string, title: string): string {
+  if (!title) return nominal
+  return title.toLowerCase().includes(nominal.toLowerCase()) ? title : `${nominal} — ${title}`
 }
 
 export function formatDateRangeCompact(start: string, end: string): string {

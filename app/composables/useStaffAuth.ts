@@ -6,7 +6,6 @@ export interface StaffUserState {
   email: string
   role: StaffRole
   isActive: boolean
-  twoFactorEnabled: boolean
 }
 
 export function extractApiErrorMessage(

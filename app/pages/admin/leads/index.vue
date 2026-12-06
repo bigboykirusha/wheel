@@ -3,11 +3,14 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Download, FileSpreadsheet } f
 import AdminShell from '~/components/admin/AdminShell.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
+import UiCheckbox from '~/components/ui/UiCheckbox.vue'
 import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import type { EntitlementEffectiveStatus, FollowUpStatus } from '~~/shared/constants/domain'
+import { formatTelegramDeliveryStatusRu } from '~~/shared/domain/audit-labels'
+import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
 
 interface LeadListItem {
   leadId: string
@@ -82,6 +85,21 @@ watch(search, (val) => {
     page.value = 1
   }, 260)
 })
+
+watch(
+  () => route.query,
+  (q) => {
+    const nextSearch = typeof q.search === 'string' ? q.search : ''
+    if (nextSearch !== search.value) {
+      search.value = nextSearch
+      debouncedSearch.value = nextSearch.trim()
+    }
+    campaignId.value = typeof q.campaignId === 'string' ? q.campaignId : 'ALL'
+    statusFilter.value = typeof q.status === 'string' ? q.status : 'ALL'
+    followUpFilter.value = typeof q.followUpStatus === 'string' ? q.followUpStatus : 'ALL'
+    onlyTgFailed.value = q.tg === 'failed' || q.tgFailed === '1'
+  }
+)
 
 watch([campaignId, statusFilter, followUpFilter, onlyTgFailed], () => {
   page.value = 1
@@ -166,19 +184,6 @@ function resetFilters() {
   page.value = 1
 }
 
-function statusMeta(status: EntitlementEffectiveStatus) {
-  switch (status) {
-    case 'ISSUED':
-      return { label: 'Действует', tone: 'success' as const }
-    case 'REDEEMED':
-      return { label: 'Погашен', tone: 'neutral' as const }
-    case 'EXPIRED':
-      return { label: 'Истёк', tone: 'warning' as const }
-    default:
-      return { label: 'Аннулирован', tone: 'danger' as const }
-  }
-}
-
 function followUpLabel(s: FollowUpStatus) {
   const map: Record<FollowUpStatus, string> = {
     NEW: 'Новая',
@@ -190,21 +195,6 @@ function followUpLabel(s: FollowUpStatus) {
   return map[s]
 }
 
-function tgBadgeMeta(status: LeadListItem['telegramStatus']) {
-  switch (status) {
-    case 'SENT':
-      return { label: 'Отправлено', tone: 'success' as const }
-    case 'FAILED':
-      return { label: 'Ошибка', tone: 'danger' as const }
-    case 'PENDING':
-      return { label: 'В очереди', tone: 'warning' as const }
-    case 'CANCELLED':
-      return { label: 'Отменено', tone: 'neutral' as const }
-    default:
-      return { label: '—', tone: 'neutral' as const }
-  }
-}
-
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
 })
@@ -213,20 +203,14 @@ onBeforeUnmount(() => {
 <template>
   <AdminShell active-section="leads" page-title="Заявки и сертификаты">
     <template #actions>
-      <a
-        :href="buildExportUrl('csv')"
-        class="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
-      >
-        <Download class="size-4" />
+      <UiButton variant="secondary" size="sm" :href="buildExportUrl('csv')" external>
+        <Download aria-hidden="true" class="size-4" />
         <span>Экспорт CSV</span>
-      </a>
-      <a
-        :href="buildExportUrl('xlsx')"
-        class="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
-      >
-        <FileSpreadsheet class="size-4 text-accent" />
+      </UiButton>
+      <UiButton variant="secondary" size="sm" :href="buildExportUrl('xlsx')" external>
+        <FileSpreadsheet aria-hidden="true" class="size-4 text-accent" />
         <span>Экспорт XLSX</span>
-      </a>
+      </UiButton>
     </template>
 
     <!-- Telegram Failure Banner -->
@@ -235,7 +219,7 @@ onBeforeUnmount(() => {
       class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger-border bg-status-danger-bg px-4 py-3 text-body"
     >
       <div class="flex items-center gap-2 text-status-danger">
-        <AlertTriangle class="size-4 shrink-0" />
+        <AlertTriangle aria-hidden="true" class="size-4 shrink-0" />
         <span class="font-medium">
           Не доставлены Telegram-уведомления по {{ failedTelegramCount }} заявкам. Откройте карточку
           для ручного повтора.
@@ -307,16 +291,7 @@ onBeforeUnmount(() => {
       >
         <span class="tabular-nums">Найдено заявок: {{ total }}</span>
         <div class="flex items-center gap-3">
-          <label
-            class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 select-none dense:min-h-9"
-          >
-            <input
-              v-model="onlyTgFailed"
-              type="checkbox"
-              class="size-4 rounded border-border-strong accent-accent"
-            />
-            <span>Только сбои Telegram</span>
-          </label>
+          <UiCheckbox v-model="onlyTgFailed" compact>Только сбои Telegram</UiCheckbox>
           <button
             v-if="
               search ||
@@ -412,8 +387,8 @@ onBeforeUnmount(() => {
                   </p>
                 </td>
                 <td class="px-3 py-3">
-                  <UiBadge :tone="statusMeta(lead.status).tone" dot size="sm">
-                    {{ statusMeta(lead.status).label }}
+                  <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="sm">
+                    {{ formatEntitlementStatusRu(lead.status).label }}
                   </UiBadge>
                   <p class="mt-0.5 text-caption text-ink-secondary tabular-nums">
                     до {{ lead.expiresAtMsk.slice(0, 10) }}
@@ -428,10 +403,10 @@ onBeforeUnmount(() => {
                     </span>
                     <UiBadge
                       v-if="lead.telegramStatus !== 'NONE'"
-                      :tone="tgBadgeMeta(lead.telegramStatus).tone"
+                      :tone="formatTelegramDeliveryStatusRu(lead.telegramStatus).tone"
                       size="sm"
                     >
-                      TG: {{ tgBadgeMeta(lead.telegramStatus).label }}
+                      TG: {{ formatTelegramDeliveryStatusRu(lead.telegramStatus).label }}
                     </UiBadge>
                   </div>
                 </td>
@@ -461,8 +436,8 @@ onBeforeUnmount(() => {
                 {{ lead.phoneFormatted }}
               </p>
             </div>
-            <UiBadge :tone="statusMeta(lead.status).tone" dot size="sm">
-              {{ statusMeta(lead.status).label }}
+            <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="sm">
+              {{ formatEntitlementStatusRu(lead.status).label }}
             </UiBadge>
           </div>
           <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-caption">
@@ -487,7 +462,7 @@ onBeforeUnmount(() => {
       <!-- Pagination -->
       <div
         v-if="totalPages > 1"
-        class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3 text-label"
+        class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-label"
       >
         <span class="text-ink-secondary tabular-nums">
           Страница {{ page }} из {{ totalPages }} (всего {{ total }})
@@ -499,7 +474,7 @@ onBeforeUnmount(() => {
             :disabled="page <= 1"
             @click="page = Math.max(1, page - 1)"
           >
-            <ChevronLeft class="size-4" />
+            <ChevronLeft aria-hidden="true" class="size-4" />
             <span>Назад</span>
           </UiButton>
           <UiButton
@@ -509,7 +484,7 @@ onBeforeUnmount(() => {
             @click="page = Math.min(totalPages, page + 1)"
           >
             <span>Вперёд</span>
-            <ChevronRight class="size-4" />
+            <ChevronRight aria-hidden="true" class="size-4" />
           </UiButton>
         </div>
       </div>

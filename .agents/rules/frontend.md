@@ -10,7 +10,7 @@ globs:
 ## Architecture & Component Craft
 
 - Use Vue 3 `<script setup lang="ts">` with strict prop/emit typing.
-- Keep **two clean surfaces** via layouts: `[data-surface="campaign"]` (quiet medical luxury on `/c/:slug`) and `[data-surface="admin"]` (crisp operational workspace on `/admin/*`).
+- Keep **two clean surfaces** via surface roots: `[data-surface="campaign"]` (quiet medical luxury on `/c/:slug`) and `[data-surface="admin"]` (crisp operational workspace on `/admin/*`, mirrored onto `<body>` for portaled overlays).
 - Route-split strictly: never import admin/editor/export/table modules into `/c/:slug`.
 - Prefer copy-owned **Reka UI** primitives styled with project semantic tokens (`app/assets/css/tokens.css`). Use **Nuxt UI** selectively where beneficial — never adopt default Nuxt UI aesthetics blindly.
 - Never inject raw `<style>` strings or `v-html` from campaign configs; apply validated overrides strictly as whitelisted CSS custom properties via `:style`.

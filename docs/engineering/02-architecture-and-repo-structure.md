@@ -50,13 +50,16 @@ wheel/
 │   └── skills/                     # Curated text-only skills (multi-step workflows)
 ├── docs/                           # Phase 0 (research), Phase 1 (product), Phase 2 (engineering)
 ├── app/                            # Nuxt 4 client/SSR source directory
-│   ├── app.vue                     # Root shell
-│   ├── assets/css/                 # main.css, tokens.css (@theme inline), surfaces.css
+│   ├── app.vue                     # Root shell + overlay surface sync
+│   ├── error.vue                   # Branded Russian error / 404 screen
+│   ├── assets/css/                 # main.css, fonts.css, tokens.css (@theme inline)
 │   ├── components/
-│   │   ├── ui/                     # Copy-owned Reka UI primitives + selective Nuxt UI wrappers
-│   │   └── wheel/                  # Shared <WheelSvg /> + HTML-wrapper WAAPI + <CampaignExperience />
-│   ├── composables/                # Consent-gated pixels, copy fallback, phone mask, API helpers
-│   ├── layouts/                    # campaign.vue ([data-surface="campaign"]), admin.vue ([data-surface="admin"])
+│   │   ├── admin/                  # AdminShell, CampaignShareDialog
+│   │   ├── brand/                  # Inline RemeMark wordmark & monogram vectors
+│   │   ├── campaign/               # CampaignPage, CertificateCard, PreviewStageFrame
+│   │   ├── ui/                     # Copy-owned Reka UI primitives + shared controls
+│   │   └── wheel/                  # Shared <WheelStage /> + <WheelSvg /> + <MiniWheelIcon />
+│   ├── composables/                # Consent-gated pixels, staff auth, WAAPI spin, toast
 │   ├── middleware/                 # Auth and role route guards
 │   └── pages/
 │       ├── index.vue               # Redirect / branded fallback
@@ -71,7 +74,7 @@ wheel/
 │   ├── db/                         # SQLite WAL singleton, Drizzle schema, pragmas, migration runner
 │   ├── middleware/                 # Security headers, split CSP, rate limits, Origin/CSRF check
 │   ├── plugins/                    # Graceful startup/shutdown for in-process Telegram outbox poller
-│   └── utils/                      # Auth/RBAC/MFA guards, atomic spin engine, outbox, logger (Pino), audit
+│   └── utils/                      # Auth/RBAC guards, atomic spin engine, outbox, logger (Pino), audit
 ├── shared/                         # Auto-shared TS code (client + server, zero DOM/Node-only imports)
 │   ├── constants/                  # Enums, unambiguous 32-char code alphabet, reserved slugs, error codes
 │   ├── domain/                     # Pure functions: wheel geometry, WCAG luminance, MSK expiry, phone E.164, CSV escape

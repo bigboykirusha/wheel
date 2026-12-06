@@ -12,14 +12,13 @@ export default defineEventHandler(async (event) => {
   const sqlite = getSqlite()
 
   const target = sqlite
-    .prepare('SELECT id, name, role, is_active, two_factor_enabled FROM user WHERE id = ?')
+    .prepare('SELECT id, name, role, is_active FROM user WHERE id = ?')
     .get(targetId) as
     | {
         id: string
         name: string
         role: 'admin_marketer' | 'reception'
         is_active: number
-        two_factor_enabled: number
       }
     | undefined
 
@@ -53,32 +52,17 @@ export default defineEventHandler(async (event) => {
   const newPasswordHash = body.newPassword ? await hashPassword(body.newPassword) : null
   const nowMs = Date.now()
   const securityChanged =
-    nextRole !== target.role ||
-    nextActive !== Boolean(target.is_active) ||
-    Boolean(body.resetTwoFactor) ||
-    Boolean(newPasswordHash)
+    nextRole !== target.role || nextActive !== Boolean(target.is_active) || Boolean(newPasswordHash)
 
   const tx = sqlite.transaction(() => {
     sqlite
       .prepare(
         `UPDATE user
          SET name = ?, role = ?, is_active = ?,
-             two_factor_enabled = CASE WHEN ? = 1 THEN 0 ELSE two_factor_enabled END,
              updated_at = ?
          WHERE id = ?`
       )
-      .run(
-        body.name?.trim() || target.name,
-        nextRole,
-        nextActive ? 1 : 0,
-        body.resetTwoFactor ? 1 : 0,
-        nowMs,
-        target.id
-      )
-
-    if (body.resetTwoFactor) {
-      sqlite.prepare('DELETE FROM two_factor WHERE user_id = ?').run(target.id)
-    }
+      .run(body.name?.trim() || target.name, nextRole, nextActive ? 1 : 0, nowMs, target.id)
 
     if (newPasswordHash) {
       sqlite
@@ -90,11 +74,7 @@ export default defineEventHandler(async (event) => {
 
     writeAuditLog(sqlite, {
       category: 'AUTH',
-      action: body.resetTwoFactor
-        ? 'STAFF_2FA_RESET'
-        : !nextActive && target.is_active
-          ? 'STAFF_DISABLE'
-          : 'STAFF_UPDATE',
+      action: !nextActive && target.is_active ? 'STAFF_DISABLE' : 'STAFF_UPDATE',
       actorUserId: user.id,
       actorRole: user.role,
       entityType: 'user',
@@ -104,7 +84,6 @@ export default defineEventHandler(async (event) => {
         nextRole,
         prevActive: Boolean(target.is_active),
         nextActive,
-        resetTwoFactor: Boolean(body.resetTwoFactor),
         passwordReset: Boolean(newPasswordHash),
       },
       ipAddress: clientIp,
@@ -114,7 +93,7 @@ export default defineEventHandler(async (event) => {
 
   tx.immediate()
 
-  // A14: Immediately revoke all sessions on password, role, active-flag, or 2FA reset
+  // A14: Immediately revoke all sessions on password, role or active-flag change
   if (securityChanged) {
     await revokeAllUserSessions(getDb(), target.id)
   }

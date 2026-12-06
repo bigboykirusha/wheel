@@ -35,6 +35,9 @@ export default defineNuxtConfig({
 
   vite: {
     plugins: [tailwindcss()],
+    optimizeDeps: {
+      include: ['altcha-lib/v1'],
+    },
   },
 
   nitro: {

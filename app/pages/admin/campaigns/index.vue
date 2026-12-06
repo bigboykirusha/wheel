@@ -47,7 +47,6 @@ interface AdminCampaignItem {
   spinsCount: number
   redeemedCount: number
   failedTelegramCount: number
-  hasPendingDraft: boolean
   editor: CampaignEditorPayload
   live: CampaignEditorPayload
 }
@@ -158,8 +157,9 @@ const groupedSections = computed(() => {
   const sections = [
     {
       title: 'Сейчас работают',
-      list: list.filter((c) => c.status === 'ACTIVE' || c.status === 'PAUSED'),
+      list: list.filter((c) => c.status === 'ACTIVE'),
     },
+    { title: 'На паузе', list: list.filter((c) => c.status === 'PAUSED') },
     { title: 'Черновики', list: list.filter((c) => c.status === 'DRAFT') },
     { title: 'Завершённые', list: list.filter((c) => c.status === 'ENDED') },
   ]
@@ -218,19 +218,6 @@ const hiddenLowStock = computed(() => {
   const shown = new Set(filteredCampaigns.value.map((c) => c.id))
   return (recentFeed.value?.lowStock ?? []).filter((l) => !shown.has(l.campaignId))
 })
-
-function statusMeta(status: CampaignStatus) {
-  switch (status) {
-    case 'ACTIVE':
-      return { label: 'Активна', tone: 'success' as const }
-    case 'PAUSED':
-      return { label: 'На паузе', tone: 'warning' as const }
-    case 'DRAFT':
-      return { label: 'Черновик', tone: 'neutral' as const }
-    default:
-      return { label: 'Завершена', tone: 'neutral' as const }
-  }
-}
 
 function toMiniSectors(cmp: AdminCampaignItem) {
   return cmp.live.sectors
@@ -505,45 +492,35 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
             v-for="cmp in group.list"
             :key="cmp.id"
             :data-campaign-row="cmp.id"
-            class="relative grid grid-cols-1 items-center gap-4 px-5 py-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(14rem,1fr)_20.5rem] transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-canvas"
+            class="relative grid grid-cols-1 items-center gap-3 px-4 py-3.5 transition-colors duration-[var(--duration-fast)] lg:grid-cols-[minmax(0,1.4fr)_minmax(12rem,1fr)_auto] [@media(hover:hover)]:hover:bg-canvas"
           >
-            <div class="flex min-w-0 items-start gap-3.5 max-sm:pr-12">
+            <div class="flex min-w-0 items-center gap-3 max-sm:pr-12">
               <div
                 class="flex size-10 shrink-0 items-center justify-center rounded-control border border-border bg-canvas p-1"
               >
-                <MiniWheelIcon :sectors="toMiniSectors(cmp)" rim-color="#52525B" />
+                <MiniWheelIcon :sectors="toMiniSectors(cmp)" />
               </div>
               <div class="min-w-0 flex-1">
                 <!-- Padding with a matching negative margin gives the name a 44px target without moving it. -->
                 <NuxtLink
                   :to="`/admin/campaigns/${cmp.id}/edit`"
-                  class="-my-2.5 block py-2.5 text-body-lg font-semibold text-ink [@media(hover:hover)]:hover:text-accent"
+                  class="-my-2 block py-2 text-body font-semibold text-ink [@media(hover:hover)]:hover:text-accent"
                   :title="cmp.live.name"
                 >
-                  <span class="line-clamp-2 break-words max-sm:line-clamp-3">{{
-                    cmp.live.name
-                  }}</span>
+                  <span class="line-clamp-2 break-words">{{ cmp.live.name }}</span>
                 </NuxtLink>
-                <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                  <UiBadge :tone="statusMeta(cmp.status).tone" dot size="sm">
-                    {{ statusMeta(cmp.status).label }}
-                  </UiBadge>
-                  <UiBadge v-if="cmp.hasPendingDraft" tone="warning" size="sm">
-                    Неопубликованные правки
-                  </UiBadge>
+                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-caption">
+                  <p class="text-ink-secondary tabular-nums">
+                    {{ formatDateRangeCompact(cmp.startsAtLabel, cmp.endsAtLabel) }}
+                  </p>
                   <NuxtLink
                     v-if="cmp.failedTelegramCount > 0"
                     to="/admin/leads?tg=failed"
-                    class="rounded-full"
+                    class="inline-flex min-h-11 items-center text-status-danger underline underline-offset-2 dense:min-h-9"
                   >
-                    <UiBadge tone="danger" size="sm">
-                      Telegram: {{ cmp.failedTelegramCount }}
-                    </UiBadge>
+                    Telegram: {{ cmp.failedTelegramCount }}
                   </NuxtLink>
                 </div>
-                <p class="mt-1 text-label text-ink-secondary tabular-nums">
-                  {{ formatDateRangeCompact(cmp.startsAtLabel, cmp.endsAtLabel) }}
-                </p>
               </div>
             </div>
 
@@ -573,30 +550,25 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
               </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 lg:justify-end">
-              <NuxtLink
-                :to="`/admin/campaigns/${cmp.id}/edit`"
-                class="inline-flex min-h-11 items-center rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink transition-colors duration-[var(--duration-fast)] dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
-              >
+            <div class="flex flex-nowrap items-center gap-1.5 lg:justify-end">
+              <UiButton variant="secondary" size="sm" :to="`/admin/campaigns/${cmp.id}/edit`">
                 Настроить
-              </NuxtLink>
+              </UiButton>
               <UiButton variant="secondary" size="sm" @click="shareCampaign = cmp">
                 <QrCode aria-hidden="true" class="size-4 text-accent" />
                 <span>Ссылка и Tilda</span>
               </UiButton>
-              <!-- On phones «Ещё» moves to the card's corner so the two frequent actions share a line. -->
+              <!-- Compact inline menu trigger on desktop, top-right corner on phones. -->
               <div class="max-sm:absolute max-sm:top-3 max-sm:right-3">
                 <UiMenu label="Ещё" :items="rowMenu(cmp)" @select="(id) => onRowMenu(cmp, id)">
                   <template #trigger>
-                    <!-- Borderless: two framed actions per row are enough. -->
                     <UiButton
                       variant="ghost"
                       size="sm"
-                      class="max-sm:w-11 max-sm:px-0"
+                      icon-only
                       :aria-label="`Ещё действия: ${cmp.live.name}`"
                     >
                       <MoreHorizontal aria-hidden="true" class="size-4" />
-                      <span class="max-sm:sr-only">Ещё</span>
                     </UiButton>
                   </template>
                 </UiMenu>
@@ -627,7 +599,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
           :key="w.opaqueId"
           class="flex min-h-11 flex-wrap items-center justify-between gap-2 py-1.5"
         >
-          <div class="min-w-0">
+          <div class="min-w-0 wrap-anywhere">
             <NuxtLink
               :to="`/admin/leads/${w.opaqueId}`"
               class="py-3.5 font-medium text-ink [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline"
@@ -667,7 +639,8 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
               v-for="preset in CURATED_PRESETS"
               :key="preset.id"
               type="button"
-              class="flex items-start justify-between gap-3 rounded-card border p-3.5 text-left transition-colors"
+              :aria-pressed="selectedPresetId === preset.id"
+              class="flex items-start justify-between gap-3 rounded-card border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               :class="
                 selectedPresetId === preset.id
                   ? 'border-accent bg-accent/8 ring-1 ring-accent'
@@ -683,7 +656,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                   </UiBadge>
                 </div>
                 <p class="mt-0.5 text-label text-ink-secondary">{{ preset.subtitle }}</p>
-                <div class="mt-2.5 flex items-center gap-1.5">
+                <div class="mt-2.5 flex items-center gap-1.5" aria-hidden="true">
                   <span
                     v-for="sw in preset.swatches"
                     :key="sw"

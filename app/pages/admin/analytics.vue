@@ -15,12 +15,10 @@ interface AnalyticsResponse {
   kpis: {
     views: number
     leadSubmits: number
-    wheelSpins: number
     sqnsClicks: number
     redeemed: number
     spinRatePct: number
     redeemRatePct: number
-    medianReadyMs: number | null
   }
   funnel: Array<{ id: string; label: string; count: number }>
   utmBreakdown: Array<{
@@ -254,7 +252,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
         <!-- 5-Stage Funnel -->
         <section class="rounded-card border border-border bg-surface p-5 lg:col-span-7">
           <div class="flex items-center gap-2">
-            <BarChart3 class="size-4 text-accent" />
+            <BarChart3 aria-hidden="true" class="size-4 text-accent" />
             <h2 class="text-body-lg font-semibold text-ink">Воронка участия</h2>
           </div>
 
@@ -316,7 +314,11 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 class="flex items-center justify-between gap-3"
               >
                 <span class="inline-flex items-center gap-2 text-ink">
-                  <component :is="deviceIcon(d.key)" class="size-4 text-ink-secondary" />
+                  <component
+                    :is="deviceIcon(d.key)"
+                    aria-hidden="true"
+                    class="size-4 text-ink-secondary"
+                  />
                   <span>{{ d.label }}</span>
                 </span>
                 <span class="font-medium text-ink tabular-nums">
@@ -375,6 +377,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 <td role="cell" class="col-span-2 min-w-0 sm:py-3 sm:pr-3 sm:pl-5">
                   <div class="flex items-center gap-2.5">
                     <span
+                      aria-hidden="true"
                       class="size-3.5 shrink-0 rounded-full border border-border-strong"
                       :style="{ backgroundColor: p.colorHex }"
                     />

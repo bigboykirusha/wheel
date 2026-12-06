@@ -53,7 +53,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   blur: [e: FocusEvent]
-  clear: []
 }>()
 
 const uid = useId()
@@ -69,7 +68,6 @@ function onInput(e: Event) {
 
 function clear() {
   emit('update:modelValue', '')
-  emit('clear')
   input.value?.focus()
 }
 
@@ -77,7 +75,7 @@ defineExpose({ focus: () => input.value?.focus() })
 
 // The bordered box is the 44px target: a press on its border, padding or icon focuses the field.
 function onBoxClick(event: MouseEvent) {
-  if (props.disabled || (event.target as HTMLElement).closest('input, button')) return
+  if (props.disabled || (event.target as HTMLElement).closest('input, button, a')) return
   input.value?.focus()
 }
 </script>
@@ -100,10 +98,12 @@ function onBoxClick(event: MouseEvent) {
     </label>
 
     <div
-      class="flex cursor-text items-center overflow-hidden rounded-control bg-surface -outline-offset-1 outline-1 transition-[outline-color,box-shadow] duration-[var(--duration-fast)] focus-within:outline-focus focus-within:ring-2 focus-within:ring-focus/15"
+      class="flex cursor-text items-center overflow-hidden rounded-control border bg-surface shadow-[var(--shadow-control)] transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-within:border-focus focus-within:ring-2 focus-within:ring-focus/15"
       :class="[
-        error ? 'outline-status-danger' : 'outline-control-border',
-        disabled ? 'bg-surface-elevated opacity-65' : '',
+        error
+          ? 'border-status-danger'
+          : 'border-control-border [@media(hover:hover)]:hover:border-ink-muted',
+        disabled ? 'bg-surface-elevated opacity-60' : '',
         // A fixed box: the clear button appearing with the first character must not grow it.
         size === 'md' ? 'h-11' : 'h-11 dense:h-9',
       ]"
@@ -136,11 +136,12 @@ function onBoxClick(event: MouseEvent) {
         :aria-label="label ? undefined : ariaLabel"
         :aria-invalid="error ? 'true' : undefined"
         :aria-describedby="error ? errId : hint ? inputId + '-hint' : undefined"
-        class="min-w-0 flex-1 self-stretch bg-transparent px-3 text-base text-ink placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+        class="min-w-0 flex-1 self-stretch bg-transparent text-body-lg text-ink placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed dense:text-body [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
         :class="[
           mono || type === 'number' || type === 'tel' ? 'tabular-nums' : '',
           mono ? 'font-mono' : '',
-          $slots.prefix || isSearch ? 'pl-2' : '',
+          $slots.prefix || isSearch ? 'pl-2' : 'pl-3',
+          (isSearch && hasValue && !disabled) || $slots.trailing ? 'pr-1' : 'pr-3',
         ]"
         @input="onInput"
         @blur="(e) => emit('blur', e)"
@@ -151,11 +152,15 @@ function onBoxClick(event: MouseEvent) {
         type="button"
         aria-label="Очистить поиск"
         class="inline-flex shrink-0 items-center justify-center self-stretch text-ink-muted transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus [@media(hover:hover)]:hover:text-ink"
-        :class="size === 'md' ? 'w-11' : 'w-11 dense:w-9'"
+        :class="size === 'md' ? 'w-10' : 'w-10 dense:w-9'"
         @click="clear"
       >
         <X aria-hidden="true" class="size-4" />
       </button>
+
+      <div v-if="$slots.trailing" class="flex h-full shrink-0 items-center">
+        <slot name="trailing" />
+      </div>
 
       <div
         v-if="$slots.suffix"

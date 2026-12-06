@@ -37,7 +37,6 @@ const props = withDefaults(
     /** Arrived from a spin just now: the card rises in and its parts follow in turn. */
     arriving?: boolean
     showDemoReset?: boolean
-    directSelect?: boolean
   }>(),
   {
     entitlement: null,
@@ -48,13 +47,11 @@ const props = withDefaults(
     showCelebration: false,
     arriving: false,
     showDemoReset: false,
-    directSelect: false,
   }
 )
 
 const emit = defineEmits<{
   resetDemo: []
-  focusResult: []
   sqnsClick: []
 }>()
 
@@ -175,20 +172,6 @@ const statusBanner = computed(() => {
   return null
 })
 
-// Subtle matte paper confetti chips (disabled under prefers-reduced-motion via CSS)
-const confettiChips = Array.from({ length: 12 }, (_, i) => ({
-  left: `${9 + ((i * 7.4) % 82)}%`,
-  delay: `${(i % 4) * 95}ms`,
-  color: [
-    'var(--reme-stone-300)',
-    'var(--reme-olive-400)',
-    'var(--reme-fig)',
-    'var(--reme-champagne)',
-  ][i % 4]!,
-  w: i % 2 === 0 ? 7 : 5,
-  h: i % 3 === 0 ? 10 : 7,
-}))
-
 async function handleCopy() {
   const ok = await copyTextSafely(effectiveCode.value)
   if (!ok) {
@@ -222,15 +205,7 @@ function handleSaveCard() {
   <div
     class="@container mx-auto flex w-full max-w-[var(--cmp-certificate-width)] flex-1 flex-col justify-center"
   >
-    <div
-      class="flex w-full flex-col px-[var(--cmp-gutter)] py-6 @3xl:py-12"
-      :class="
-        directSelect
-          ? 'cursor-pointer [@media(hover:hover)]:hover:outline [@media(hover:hover)]:hover:outline-2 [@media(hover:hover)]:hover:outline-[var(--cmp-accent)]'
-          : ''
-      "
-      @click="directSelect && emit('focusResult')"
-    >
+    <div class="flex w-full flex-col px-[var(--cmp-gutter)] py-6 @3xl:py-12">
       <!-- Non-Active Entitlement Banner (REDEEMED / EXPIRED / VOIDED) -->
       <div
         v-if="statusBanner"
@@ -249,43 +224,16 @@ function handleSaveCard() {
         class="relative overflow-hidden rounded-card border border-[var(--cmp-cert-face-border)] shadow-[var(--shadow-certificate)]"
         :class="{ 'certificate-arrive': arriving }"
       >
-        <!-- Subtle Matte Celebration Drift on Win -->
-        <div
-          v-if="showCelebration && isActiveVoucher && !isDarkPreset"
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-x-0 top-0 z-20 h-28 overflow-hidden"
-        >
-          <span
-            v-for="(chip, idx) in confettiChips"
-            :key="idx"
-            class="animate-reme-confetti absolute top-0 rounded-[2px]"
-            :style="{
-              left: chip.left,
-              width: `${chip.w}px`,
-              height: `${chip.h}px`,
-              backgroundColor: chip.color,
-              animationDelay: chip.delay,
-            }"
-          />
-        </div>
-
         <div class="grid grid-cols-1 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <div
             class="relative isolate flex flex-col gap-4 overflow-hidden bg-[var(--cmp-cert-face-bg)] p-5 text-[var(--cmp-cert-face-ink)] @3xl:gap-6 @3xl:p-8"
           >
-            <!-- Subtle Champagne Light-Sweep on Dark Preset -->
-            <div
-              v-if="showCelebration && isActiveVoucher && isDarkPreset"
-              aria-hidden="true"
-              class="animate-reme-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[color-mix(in_srgb,var(--cmp-cert-face-accent)_28%,transparent)] to-transparent"
-            />
-
             <!-- The clinic monogram pressed into the paper. -->
             <RemeMark
               variant="monogram"
               crop="trimmed"
               aria-hidden="true"
-              class="pointer-events-none absolute -right-[4%] -bottom-[6%] -z-10 hidden h-[44%] max-h-44 w-auto opacity-[0.045] @3xl:block"
+              class="pointer-events-none absolute -right-2 -bottom-3 -z-10 hidden h-28 w-auto opacity-[0.035] @3xl:block"
             />
 
             <div class="flex items-center justify-between gap-4">
@@ -300,11 +248,11 @@ function handleSaveCard() {
             <img
               v-if="effectiveResultImage"
               :src="effectiveResultImage"
-              :alt="effectiveNominal"
+              alt=""
               class="max-h-28 w-full rounded-control object-cover"
             />
 
-            <div class="certificate-part" style="--part: 1">
+            <div>
               <h1
                 tabindex="-1"
                 class="reme-display text-[clamp(2rem,9cqw,3.5rem)] leading-[1.08] tracking-tight wrap-anywhere tabular-nums"
@@ -323,7 +271,7 @@ function handleSaveCard() {
               <ul class="mt-4 space-y-1 text-body font-medium tabular-nums">
                 <li class="flex items-start gap-2">
                   <CalendarClock
-                    class="mt-0.5 h-4 w-4 shrink-0"
+                    class="mt-0.5 size-4 shrink-0"
                     :style="{ color: 'var(--cmp-cert-face-accent)' }"
                     aria-hidden="true"
                   />
@@ -331,7 +279,7 @@ function handleSaveCard() {
                 </li>
                 <li v-if="minimumCheckText" class="flex items-start gap-2">
                   <Receipt
-                    class="mt-0.5 h-4 w-4 shrink-0"
+                    class="mt-0.5 size-4 shrink-0"
                     :style="{ color: 'var(--cmp-cert-face-accent)' }"
                     aria-hidden="true"
                   />
@@ -352,11 +300,7 @@ function handleSaveCard() {
           <div
             class="flex flex-col gap-4 border-t border-dashed border-[var(--cmp-cert-stub-border)] bg-[var(--cmp-cert-stub-bg)] p-5 text-[var(--cmp-cert-stub-ink)] @3xl:border-t-0 @3xl:border-l @3xl:p-8"
           >
-            <div
-              v-if="effectiveStatus !== 'VOIDED'"
-              class="certificate-part space-y-2"
-              style="--part: 2"
-            >
+            <div v-if="effectiveStatus !== 'VOIDED'" class="space-y-2">
               <span class="block text-label font-medium text-[var(--cmp-cert-stub-muted)]">
                 {{ isStaticCode ? 'Промокод акции (по номеру телефона)' : 'Персональный промокод' }}
               </span>
@@ -414,12 +358,12 @@ function handleSaveCard() {
               </p>
             </div>
 
-            <div class="certificate-part no-print space-y-2" style="--part: 3">
+            <div class="no-print space-y-2">
               <a
                 :href="effectiveSqnsUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="flex min-h-12 w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-4 text-center text-body-lg font-semibold text-[var(--cmp-cert-cta-ink)] shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] transition-[background-color,transform] duration-[var(--duration-instant)] active:scale-[0.98] [@media(hover:hover)]:hover:bg-[var(--cmp-cert-cta-bg-hover)]"
+                class="flex min-h-[3.25rem] w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-5 text-center text-body-lg font-medium text-[var(--cmp-cert-cta-ink)] transition-[background-color,transform] duration-[var(--duration-instant)] active:scale-[0.98] [@media(hover:hover)]:hover:bg-[var(--cmp-cert-cta-bg-hover)]"
                 @click.stop="emit('sqnsClick')"
               >
                 <span>Записаться в Re’Me Clinic</span>
@@ -432,7 +376,7 @@ function handleSaveCard() {
                 class="mx-auto flex min-h-11 items-center justify-center gap-1.5 rounded-control px-3 text-body font-medium [@media(hover:hover)]:hover:underline"
                 @click.stop="handleSaveCard"
               >
-                <Download class="h-4 w-4" aria-hidden="true" />
+                <Download class="size-4" aria-hidden="true" />
                 <span>Сохранить сертификат</span>
               </button>
 
@@ -442,7 +386,7 @@ function handleSaveCard() {
                 class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-control border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] px-4 text-body font-medium"
                 @click.stop
               >
-                <Phone class="h-4 w-4" aria-hidden="true" />
+                <Phone class="size-4" aria-hidden="true" />
                 <span>Позвонить в клинику</span>
               </a>
             </div>
@@ -489,7 +433,7 @@ function handleSaveCard() {
           :style="{ color: 'var(--cmp-ink-muted)' }"
           @click.stop="emit('resetDemo')"
         >
-          <RotateCcw class="h-3.5 w-3.5" />
+          <RotateCcw class="size-3.5" aria-hidden="true" />
           <span>Вернуться к колесу (тест)</span>
         </button>
       </div>
@@ -498,23 +442,9 @@ function handleSaveCard() {
 </template>
 
 <style scoped>
-/* The won certificate takes the stage: it rises and settles, then its parts follow in reading
-   order (prize, code, booking). The important result gets the longest entrance in the product. */
-@keyframes certificate-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(24px) scale(0.97);
-  }
-}
-
+/* Calm fade-in without bounce or staggered cascade. */
 .certificate-arrive {
-  animation: certificate-arrive var(--duration-emphasis) var(--ease-out-standard) both;
-}
-
-.certificate-arrive .certificate-part {
-  --reme-rise-distance: 10px;
-  animation: reme-rise var(--duration-reveal) var(--ease-out-standard) both;
-  animation-delay: calc(120ms + var(--part) * 80ms);
+  animation: reme-fade-in var(--duration-base) var(--ease-out-standard) both;
 }
 
 @keyframes certificate-code-flash {

@@ -27,16 +27,14 @@ withDefaults(
     "
   >
     <div
-      class="flex h-11 w-11 items-center justify-center rounded-full"
+      class="flex size-11 items-center justify-center rounded-full"
       :class="
         tone === 'danger'
           ? 'bg-status-danger-bg text-status-danger'
           : 'bg-surface-elevated text-ink-secondary'
       "
     >
-      <slot name="icon">
-        <component :is="icon || Inbox" class="h-5 w-5" />
-      </slot>
+      <component :is="icon || Inbox" aria-hidden="true" class="size-5" />
     </div>
     <h3 class="mt-3.5 text-body-lg font-semibold text-ink">{{ title }}</h3>
     <p v-if="description" class="mt-1 max-w-md text-body text-ink-secondary">

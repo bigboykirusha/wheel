@@ -4,16 +4,16 @@
 
 ---
 
-## 1. Authentication, MFA, Sessions & RBAC (`Better Auth` — `A13`, `A14`)
+## 1. Authentication, Sessions & RBAC (`Better Auth` — `A13`, `A14`)
 
 | Control | Verified Configuration & Project Guard |
 | :--- | :--- |
-| **Library & Version** | **`better-auth@1.7.29` (MIT)** — past the Nov 2026 `1.7.16` security batch & `1.6.22` / `CVE-2026-67337` 2FA fixes. Enabled plugins: **email+password + `twoFactor` ONLY**. Disabled: public sign-up (`disableSignUp: true`), OAuth, magic link, email OTP, passkeys, organizations, API keys, and `session.cookieCache` (so revocations/2FA are always authoritative in SQLite). |
+| **Library & Version** | **`better-auth@1.7.29` (MIT)** — past the Nov 2026 `1.7.16` security batch & `1.6.22` / `CVE-2026-67337` 2FA fixes. Staff authenticate with **email and password**. Disabled: public sign-up (`disableSignUp: true`), OAuth, magic link, email OTP, passkeys, organizations, API keys, and `session.cookieCache` (so session revocations are authoritative in SQLite). |
 | **Password Hashing & Policy** | Better Auth's built-in `scrypt` (N=16384, r=16, p=1, salted, timing-safe — verified compatible on Node 22/24 without extra native bindings). Policy: all staff roles ≥12 chars, max 128 chars; paste allowed; no forced rotation. |
 | **Staff Provisioning** | Public registration disabled (`403`). Initial `admin_marketer` provisioned via `pnpm db:provision-admin` (zero synthetic fixtures); subsequent staff created/disabled by `admin_marketer` via `/api/admin/staff` (logged to `audit_logs`). |
-| **Optional Staff 2FA & Recovery** | Mandatory TOTP enrollment is disabled (Phase 5 simplification). `twoFactor` plugin remains available for optional self-service TOTP + backup codes in `/admin/settings`, and previously enrolled accounts verify TOTP/backup code cleanly on sign-in or can be reset by an admin. |
+| **Staff account recovery** | A clinic administrator resets a staff password in settings. Previously enrolled accounts also sign in with their existing email and password. |
 | **Session Lifetime & Revocation (`A14`)** | Cookie `__Host-better-auth.session_token` (prod HTTPS; `HttpOnly`, `Secure`, `SameSite=Lax`). Enforce **both** idle TTL (`admin_marketer` 60m, `reception` 4h via `session.lastActivityAt`) and absolute TTL (`12h` via `session.expiresAt`). Changing password, changing role, or setting `isActive = false` immediately deletes all `session` rows for that user in SQLite. |
-| **Brute-Force Protection (`A13`)** | Per-(account + IP) **progressive backoff** (never a 30-min global account lock that lets an attacker DoS the sole clinic admin!). Better Auth built-in rate limiter enabled on `/api/auth/sign-in/*` and `/api/auth/two-factor/*`, backed by in-memory IP+email backoff + `AUTH` audit events. |
+| **Brute-Force Protection (`A13`)** | Per-(account + IP) **progressive backoff** (never a 30-min global account lock that lets an attacker DoS the sole clinic admin!). Better Auth built-in rate limiter enabled on `/api/auth/sign-in/*`, backed by in-memory IP+email backoff + `AUTH` audit events. |
 | **CSRF & Origin Guard** | Better Auth validates `Origin` / `Referer` + `SameSite=Lax`; custom Nitro middleware (`server/middleware/csrf.ts`) enforces strict `Origin` matching against `APP_ORIGIN` on all mutating `/api/admin/*` and `/api/public/*` requests. |
 | **RBAC & IDOR** | Every `/api/admin/*` handler explicitly invokes `requireStaff(event, ['admin_marketer'])` or `requireStaff(event, ['admin_marketer', 'reception'])` (default-deny). Lead URLs (`/admin/leads/:opaqueId`) and voucher QRs (`opaque_lookup_token`) use ≥128-bit random tokens. |
 

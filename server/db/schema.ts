@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 /* -------------------------------------------------------------------------- */
-/* Better Auth Managed Tables (email+password + twoFactor ONLY)               */
+/* Better Auth Managed Tables (email+password)               */
 /* -------------------------------------------------------------------------- */
 
 export const user = sqliteTable('user', {
@@ -13,6 +13,7 @@ export const user = sqliteTable('user', {
   image: text('image'),
   role: text('role').notNull().default('reception'),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  // Legacy enrollment flag. Password sign-in ignores it.
   twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
@@ -71,6 +72,7 @@ export const verification = sqliteTable(
   (table) => [index('idx_verification_identifier').on(table.identifier)]
 )
 
+// Legacy enrollment records for databases provisioned with the former plugin.
 export const twoFactor = sqliteTable(
   'two_factor',
   {

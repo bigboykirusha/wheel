@@ -28,8 +28,8 @@ export default defineEventHandler(async (event) => {
   const tx = sqlite.transaction(() => {
     sqlite
       .prepare(
-        `INSERT INTO user (id, name, email, email_verified, role, is_active, two_factor_enabled, created_at, updated_at)
-         VALUES (?, ?, ?, 1, ?, 1, 0, ?, ?)`
+        `INSERT INTO user (id, name, email, email_verified, role, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, 1, ?, 1, ?, ?)`
       )
       .run(userId, body.name.trim(), cleanEmail, body.role, nowMs, nowMs)
 
@@ -63,8 +63,7 @@ export default defineEventHandler(async (event) => {
       email: cleanEmail,
       role: body.role,
       isActive: true,
-      twoFactorEnabled: false,
-      lastLoginMsk: 'Не входил',
+      lastLoginMsk: 'Входов не было',
     },
   }
 })

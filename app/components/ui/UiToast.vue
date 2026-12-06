@@ -52,7 +52,7 @@ function toneStyle(tone: ToastTone) {
       <component
         :is="toneStyle(item.tone).icon"
         aria-hidden="true"
-        class="mt-0.5 h-4 w-4 shrink-0"
+        class="mt-0.5 size-4 shrink-0"
         :class="toneStyle(item.tone).iconClass"
       />
       <div class="min-w-0 flex-1 text-label wrap-anywhere">
@@ -64,10 +64,10 @@ function toneStyle(tone: ToastTone) {
       <button
         type="button"
         aria-label="Скрыть уведомление"
-        class="-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink-muted dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
+        class="-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
         @click="dismiss(item.id)"
       >
-        <X aria-hidden="true" class="h-3.5 w-3.5" />
+        <X aria-hidden="true" class="size-4" />
       </button>
     </div>
   </TransitionGroup>

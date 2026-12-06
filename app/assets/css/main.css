@@ -18,7 +18,7 @@
 
   /* Workspace pages differ in length: keep the scrollbar's lane reserved so switching tabs
      does not shift the layout sideways when a page starts or stops scrolling. */
-  html:has([data-surface='admin']) {
+  html:has([data-surface='admin']):not(:has([data-campaign-editor])) {
     scrollbar-gutter: stable;
     scroll-padding-block-start: 4rem;
   }
@@ -38,6 +38,22 @@
   }
 }
 
+/* Native select indicator suppression for custom Lucide chevron */
+select.ui-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: none;
+}
+
+select.ui-select::-ms-expand {
+  display: none;
+}
+
+select.ui-select::picker-icon {
+  display: none;
+}
+
 /* Signature Geologica architectural display setting (faithful to Re'Me sans-serif brandbook) */
 .reme-display {
   font-family: var(--font-family-display);
@@ -45,44 +61,6 @@
     'wght' 380,
     'CRSV' 0,
     'SHRP' 0;
-}
-
-/* Purposeful brand reveal animations (compositor-only, disabled under prefers-reduced-motion) */
-@keyframes reme-sheen {
-  0% {
-    transform: translateX(-115%);
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.45;
-  }
-  100% {
-    transform: translateX(135%);
-    opacity: 0;
-  }
-}
-
-.animate-reme-sheen {
-  animation: reme-sheen 900ms var(--ease-out-standard) forwards;
-}
-
-@keyframes reme-confetti-drift {
-  0% {
-    transform: translateY(-6px) rotate(0deg);
-    opacity: 0;
-  }
-  18% {
-    opacity: 0.9;
-  }
-  100% {
-    transform: translateY(72px) rotate(135deg);
-    opacity: 0;
-  }
-}
-
-/* `both`: chips stay invisible during their stagger delay instead of sitting still at the top. */
-.animate-reme-confetti {
-  animation: reme-confetti-drift 1350ms cubic-bezier(0.16, 0.84, 0.24, 1) both;
 }
 
 /*
@@ -121,19 +99,6 @@
   to {
     opacity: 0;
     transform: scale(0.98);
-  }
-}
-
-/* A phone bottom sheet. */
-@keyframes reme-sheet-in {
-  from {
-    transform: translateY(100%);
-  }
-}
-
-@keyframes reme-sheet-out {
-  to {
-    transform: translateY(100%);
   }
 }
 
@@ -223,12 +188,6 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-
-  /* Decorative celebration only: the result itself carries the message. */
-  .animate-reme-confetti,
-  .animate-reme-sheen {
-    display: none;
   }
 
   /* Rows that close a toast's gap move at once. */

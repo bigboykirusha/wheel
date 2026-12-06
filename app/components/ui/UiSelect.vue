@@ -13,7 +13,10 @@ const props = withDefaults(
     options: SelectOption[]
     label?: string
     ariaLabel?: string
+    optionalLabel?: string
     hint?: string
+    error?: string | null
+    required?: boolean
     disabled?: boolean
     size?: 'sm' | 'md'
     id?: string
@@ -21,7 +24,10 @@ const props = withDefaults(
   {
     label: undefined,
     ariaLabel: undefined,
+    optionalLabel: undefined,
     hint: undefined,
+    error: null,
+    required: false,
     disabled: false,
     size: 'sm',
     id: undefined,
@@ -34,6 +40,7 @@ const emit = defineEmits<{
 
 const uid = useId()
 const selectId = computed(() => props.id || `ui-sel-${uid}`)
+const msgId = computed(() => `${selectId.value}-msg`)
 
 function onChange(e: Event) {
   emit('update:modelValue', (e.target as HTMLSelectElement).value)
@@ -45,18 +52,32 @@ function onChange(e: Event) {
     <label
       v-if="label"
       :for="selectId"
-      class="mb-1.5 block text-label font-medium text-ink-secondary"
+      class="mb-1.5 flex items-baseline justify-between gap-2 text-label font-medium text-ink-secondary"
     >
-      {{ label }}
+      <span>
+        {{ label }}
+        <span v-if="required" class="text-accent">*</span>
+      </span>
+      <span v-if="optionalLabel" class="text-caption font-normal text-ink-muted">
+        {{ optionalLabel }}
+      </span>
     </label>
     <div class="relative">
       <select
         :id="selectId"
         :value="modelValue"
         :disabled="disabled"
-        :aria-label="ariaLabel"
-        class="w-full appearance-none rounded-control border border-control-border bg-surface pr-8 pl-3 text-ink transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus:border-focus focus:ring-2 focus:ring-focus/15 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-        :class="size === 'md' ? 'min-h-11 text-base' : 'min-h-11 text-base dense:min-h-9'"
+        :required="required"
+        :aria-label="label ? undefined : ariaLabel"
+        :aria-invalid="error ? 'true' : undefined"
+        :aria-describedby="error || hint ? msgId : undefined"
+        class="ui-select block w-full appearance-none rounded-control border bg-surface pr-9 pl-3 text-body-lg text-ink shadow-[var(--shadow-control)] transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/15 disabled:cursor-not-allowed disabled:bg-surface-elevated disabled:opacity-60 dense:text-body"
+        :class="[
+          error
+            ? 'border-status-danger'
+            : 'border-control-border [@media(hover:hover)]:hover:border-ink-muted',
+          size === 'md' ? 'h-11' : 'h-11 dense:h-9',
+        ]"
         @change="onChange"
       >
         <option v-for="opt in options" :key="opt.value" :value="opt.value" :disabled="opt.disabled">
@@ -65,9 +86,17 @@ function onChange(e: Event) {
       </select>
       <ChevronDown
         aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
+        class="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-muted"
       />
     </div>
-    <p v-if="hint" class="mt-1.5 text-caption text-ink-muted">{{ hint }}</p>
+    <p
+      v-if="error"
+      :id="msgId"
+      role="alert"
+      class="animate-reme-message mt-1.5 text-label font-medium text-status-danger"
+    >
+      {{ error }}
+    </p>
+    <p v-else-if="hint" :id="msgId" class="mt-1.5 text-caption text-ink-muted">{{ hint }}</p>
   </div>
 </template>

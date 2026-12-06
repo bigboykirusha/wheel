@@ -19,7 +19,6 @@ export default defineEventHandler(async (event) => {
       email: user.email,
       role: user.role,
       isActive: user.isActive,
-      twoFactorEnabled: user.twoFactorEnabled,
     },
     publicAppOrigin: resolveEffectivePublicOrigin({
       publicOrigin: env.PUBLIC_APP_ORIGIN,

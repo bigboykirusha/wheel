@@ -8,12 +8,10 @@ import {
   Plus,
   Send,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
   UserPlus,
 } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
-import StaffMfaSettings from '~/components/admin/StaffMfaSettings.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
@@ -32,6 +30,7 @@ import {
   formatAuditCategoryRu,
   formatAuditEntityRu,
 } from '~~/shared/domain/audit-labels'
+import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
 
 interface ClinicSettingsDTO {
   telegramEnabled: boolean
@@ -54,7 +53,6 @@ interface StaffItemDTO {
   email: string
   role: StaffRole
   isActive: boolean
-  twoFactorEnabled: boolean
   lastLoginMsk: string
 }
 
@@ -94,7 +92,7 @@ useSeoMeta({
 })
 
 const toast = useToast()
-const { user: currentUser, adminOrigin } = useStaffAuth()
+const { adminOrigin } = useStaffAuth()
 const activeTab = ref<'integrations' | 'staff' | 'audit' | 'privacy'>('integrations')
 const securityAdvancedOpen = ref(false)
 
@@ -128,6 +126,7 @@ const initialTelegramPii = ref(false)
 const piiConfirmDialogOpen = ref(false)
 const piiConfirmedInSession = ref(false)
 const savingSettings = ref(false)
+const savingRetention = ref(false)
 const testingTelegram = ref(false)
 const telegramTestOutput = ref<string | null>(null)
 
@@ -211,7 +210,6 @@ async function saveSettings() {
         vkPixelId: form.vkPixelId.trim(),
         defaultSqnsBookingUrl: form.defaultSqnsBookingUrl.trim(),
         clinicIpAllowlist: form.clinicIpAllowlist.trim(),
-        dataRetentionDays: Number(form.dataRetentionDays) || 365,
       },
     })
     toast.success('Настройки сохранены')
@@ -220,6 +218,25 @@ async function saveSettings() {
     toast.error('Не удалось сохранить настройки', extractApiErrorMessage(err))
   } finally {
     savingSettings.value = false
+  }
+}
+
+async function saveRetentionOnly() {
+  if (savingRetention.value) return
+  savingRetention.value = true
+  try {
+    await $fetch('/api/admin/settings', {
+      method: 'PATCH',
+      body: {
+        dataRetentionDays: Number(form.dataRetentionDays) || 365,
+      },
+    })
+    toast.success('Срок хранения сохранён')
+    await refreshAudit()
+  } catch (err) {
+    toast.error('Не удалось сохранить срок хранения', extractApiErrorMessage(err))
+  } finally {
+    savingRetention.value = false
   }
 }
 
@@ -254,7 +271,7 @@ async function runTelegramTest() {
   }
 }
 
-// 2. Staff Management + Optional Self-Service 2FA
+// 2. Staff Management
 const { data: staffRes, refresh: refreshStaff } = await useFetch<{ staff: StaffItemDTO[] }>(
   '/api/admin/staff',
   {
@@ -262,15 +279,6 @@ const { data: staffRes, refresh: refreshStaff } = await useFetch<{ staff: StaffI
   }
 )
 const staffList = computed(() => staffRes.value?.staff ?? [])
-
-// 2FA also changes from the staff menu in the header: keep the staff table's 2FA column in step.
-watch(
-  () => currentUser.value?.twoFactorEnabled,
-  (next, prev) => {
-    // Sign-out clears the user first; only a real on/off change re-reads the table.
-    if (prev !== undefined && next !== undefined && next !== prev) void refreshStaff()
-  }
-)
 
 const createStaffOpen = ref(false)
 const newStaffName = ref('')
@@ -403,21 +411,6 @@ const retentionSelectValue = computed({
   },
 })
 
-function statusLabelRu(status: string): string {
-  switch (status) {
-    case 'ISSUED':
-      return 'Действует'
-    case 'REDEEMED':
-      return 'Погашен'
-    case 'EXPIRED':
-      return 'Истёк'
-    case 'VOIDED':
-      return 'Аннулирован'
-    default:
-      return status
-  }
-}
-
 async function previewDsarPhone() {
   if (!dsarPhone.value.trim() || dsarLoading.value) return
   dsarLoading.value = true
@@ -513,6 +506,7 @@ const showTildaMockup = import.meta.dev
               label="ID рабочих чатов или групп (по одному в строке)"
               placeholder="-1001234567890"
               :rows="2"
+              :spellcheck="false"
               hint="Можно указать до 10 чатов клиники."
             />
 
@@ -578,6 +572,11 @@ const showTildaMockup = import.meta.dev
           <div class="mt-4 space-y-3">
             <UiInput
               v-model="form.defaultSqnsBookingUrl"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              :spellcheck="false"
+              mono
               label="Основная ссылка онлайн-записи SQNS"
               placeholder="https://app3.sqns.ru/booking/booking?orgid=15452"
               size="sm"
@@ -586,12 +585,20 @@ const showTildaMockup = import.meta.dev
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <UiInput
                 v-model="form.yandexMetricaId"
+                inputmode="numeric"
+                autocomplete="off"
+                :spellcheck="false"
+                mono
                 label="Номер счётчика Яндекс.Метрики"
                 placeholder="94949330"
                 size="sm"
               />
               <UiInput
                 v-model="form.vkPixelId"
+                inputmode="numeric"
+                autocomplete="off"
+                :spellcheck="false"
+                mono
                 label="ID пикселя VK Рекламы"
                 placeholder="3386239"
                 size="sm"
@@ -603,6 +610,7 @@ const showTildaMockup = import.meta.dev
                 type="button"
                 class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
                 :aria-expanded="securityAdvancedOpen"
+                aria-controls="security-advanced-panel"
                 @click="securityAdvancedOpen = !securityAdvancedOpen"
               >
                 <span class="inline-flex items-center gap-1.5">
@@ -616,12 +624,18 @@ const showTildaMockup = import.meta.dev
                 </span>
               </button>
 
-              <div v-if="securityAdvancedOpen" class="mt-3">
+              <div
+                v-if="securityAdvancedOpen"
+                id="security-advanced-panel"
+                class="mt-3 border-l-2 border-border pl-3.5"
+              >
                 <UiTextarea
                   v-model="form.clinicIpAllowlist"
-                  label="Разрешённые IP-адреса для входа сотрудников (необязательно)"
+                  label="Разрешённые IP-адреса для входа сотрудников"
+                  optional-label="необязательно"
                   placeholder="Оставьте пустым для входа из любой сети"
                   :rows="2"
+                  :spellcheck="false"
                   hint="Указывайте только если у клиники фиксированный внешний IP-адрес."
                 />
               </div>
@@ -655,7 +669,7 @@ const showTildaMockup = import.meta.dev
       </aside>
     </section>
 
-    <!-- TAB 2: STAFF & OPTIONAL 2FA -->
+    <!-- TAB 2: STAFF -->
     <section v-else-if="activeTab === 'staff'" class="mt-6 space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -665,14 +679,14 @@ const showTildaMockup = import.meta.dev
           </p>
         </div>
         <UiButton variant="primary" size="sm" @click="createStaffOpen = true">
-          <UserPlus class="size-4" />
+          <UserPlus aria-hidden="true" class="size-4" />
           <span>Добавить сотрудника</span>
         </UiButton>
       </div>
 
       <div class="overflow-hidden rounded-card border border-border bg-surface">
-        <table class="block w-full border-collapse text-left lg:table" role="table">
-          <thead class="sr-only lg:not-sr-only lg:table-header-group" role="rowgroup">
+        <table class="block w-full border-collapse text-left md:table" role="table">
+          <thead class="sr-only md:not-sr-only md:table-header-group" role="rowgroup">
             <tr
               role="row"
               class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
@@ -691,44 +705,38 @@ const showTildaMockup = import.meta.dev
             </tr>
           </thead>
           <tbody
-            class="block divide-y divide-surface-subtle text-label lg:table-row-group"
+            class="block divide-y divide-surface-subtle text-label md:table-row-group"
             role="rowgroup"
           >
             <tr
               v-for="m in staffList"
               :key="m.id"
-              class="grid grid-cols-2 items-start gap-3 p-4 lg:table-row lg:p-0"
+              class="grid grid-cols-2 items-start gap-3 p-4 md:table-row md:p-0"
               role="row"
             >
-              <td role="cell" class="col-span-2 min-w-0 wrap-anywhere lg:py-3 lg:pr-3 lg:pl-5">
+              <td role="cell" class="col-span-2 min-w-0 wrap-anywhere md:py-3 md:pr-3 md:pl-5">
                 <p class="font-medium text-ink">{{ m.name }}</p>
                 <p class="text-caption text-ink-secondary">{{ m.email }}</p>
               </td>
-              <td role="cell" class="text-caption lg:px-3 lg:py-3">
+              <td role="cell" class="text-caption md:px-3 md:py-3">
                 <UiBadge :tone="m.role === 'admin_marketer' ? 'brand' : 'neutral'" size="sm">
                   {{ m.role === 'admin_marketer' ? 'Администратор' : 'Ресепшн' }}
                 </UiBadge>
               </td>
-              <td role="cell" class="lg:px-3 lg:py-3">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <UiBadge :tone="m.isActive ? 'success' : 'danger'" dot size="sm">
-                    {{ m.isActive ? 'Активен' : 'Отключён' }}
-                  </UiBadge>
-                  <UiBadge v-if="m.twoFactorEnabled" tone="neutral" size="sm">
-                    <ShieldCheck class="mr-0.5 h-3 w-3 text-status-success" />
-                    2FA вкл.
-                  </UiBadge>
-                </div>
+              <td role="cell" class="md:px-3 md:py-3">
+                <UiBadge :tone="m.isActive ? 'success' : 'danger'" dot size="sm">
+                  {{ m.isActive ? 'Активен' : 'Отключён' }}
+                </UiBadge>
               </td>
               <td
                 role="cell"
-                class="col-span-2 text-caption text-ink-secondary tabular-nums lg:px-3 lg:py-3"
+                class="col-span-2 text-caption text-ink-secondary tabular-nums md:px-3 md:py-3"
               >
-                <span aria-hidden="true" class="lg:hidden">Последний вход · </span>
+                <span aria-hidden="true" class="md:hidden">Последний вход · </span>
                 {{ m.lastLoginMsk }}
               </td>
-              <td role="cell" class="col-span-2 lg:py-3 lg:pr-5 lg:pl-3 lg:text-right">
-                <div class="flex flex-wrap items-center gap-2 lg:inline-flex lg:justify-end">
+              <td role="cell" class="col-span-2 md:py-3 md:pr-5 md:pl-3 md:text-right">
+                <div class="flex flex-wrap items-center gap-2 md:inline-flex md:justify-end">
                   <UiButton
                     variant="secondary"
                     size="sm"
@@ -740,19 +748,8 @@ const showTildaMockup = import.meta.dev
                       }
                     "
                   >
-                    <KeyRound class="h-3 w-3" />
+                    <KeyRound aria-hidden="true" class="size-4" />
                     <span>Сменить пароль</span>
-                  </UiButton>
-                  <UiButton
-                    v-if="m.twoFactorEnabled"
-                    variant="secondary"
-                    size="sm"
-                    :disabled="staffBusy"
-                    @click="
-                      patchStaff(m, { resetTwoFactor: true }, 'Двухфакторная защита сброшена')
-                    "
-                  >
-                    Сбросить 2FA
                   </UiButton>
                   <UiButton
                     :variant="m.isActive ? 'danger' : 'secondary'"
@@ -773,26 +770,6 @@ const showTildaMockup = import.meta.dev
             </tr>
           </tbody>
         </table>
-      </div>
-
-      <!-- Optional Self-Service 2FA Card -->
-      <div class="rounded-card border border-border bg-surface p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <h3 class="text-body-lg font-semibold text-ink">Двухфакторная защита</h3>
-              <UiBadge :tone="currentUser?.twoFactorEnabled ? 'success' : 'neutral'" size="sm">
-                {{ currentUser?.twoFactorEnabled ? 'Включена' : 'Не включена' }}
-              </UiBadge>
-            </div>
-            <p class="mt-0.5 text-caption text-ink-secondary">
-              По умолчанию достаточно пароля. При желании вы можете дополнительно подключить вход по
-              одноразовому коду из приложения-аутентификатора.
-            </p>
-          </div>
-
-          <StaffMfaSettings />
-        </div>
       </div>
     </section>
 
@@ -917,7 +894,12 @@ const showTildaMockup = import.meta.dev
             label="Срок хранения заявок"
             :options="retentionOptions"
           />
-          <UiButton variant="primary" size="sm" :loading="savingSettings" @click="saveSettings">
+          <UiButton
+            variant="secondary"
+            size="sm"
+            :loading="savingRetention"
+            @click="saveRetentionOnly"
+          >
             Сохранить срок хранения
           </UiButton>
         </div>
@@ -935,6 +917,7 @@ const showTildaMockup = import.meta.dev
             <UiInput
               v-model="dsarPhone"
               type="tel"
+              autocomplete="off"
               placeholder="+7 (926) 123-45-67"
               size="md"
               aria-label="Телефон пациента для поиска записей"
@@ -967,17 +950,19 @@ const showTildaMockup = import.meta.dev
                 :key="m.leadId"
                 class="flex items-center justify-between gap-2 py-1.5"
               >
-                <span>
+                <span class="min-w-0 wrap-anywhere">
                   <strong>{{ m.customerName }}</strong> · {{ m.campaignName }} ·
                   <span class="font-mono">{{ m.code }}</span>
                 </span>
-                <UiBadge tone="neutral" size="sm">{{ statusLabelRu(m.status) }}</UiBadge>
+                <UiBadge :tone="formatEntitlementStatusRu(m.status).tone" size="sm">
+                  {{ formatEntitlementStatusRu(m.status).label }}
+                </UiBadge>
               </li>
             </ul>
 
             <div class="mt-4 flex justify-end">
               <UiButton variant="danger" size="sm" @click="dsarConfirmOpen = true">
-                <Trash2 class="size-4" />
+                <Trash2 aria-hidden="true" class="size-4" />
                 <span>Удалить данные по номеру</span>
               </UiButton>
             </div>
@@ -997,7 +982,7 @@ const showTildaMockup = import.meta.dev
         class="rounded-control border border-status-warning-border bg-status-warning-bg p-3 text-caption text-ink"
       >
         <div class="flex items-start gap-2">
-          <AlertTriangle class="mt-0.5 size-4 shrink-0 text-status-warning" />
+          <AlertTriangle aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-status-warning" />
           <span>
             Включайте передачу контактов в Telegram только если доступ к чату есть исключительно у
             уполномоченных сотрудников клиники Re’Me.
@@ -1016,17 +1001,21 @@ const showTildaMockup = import.meta.dev
 
     <!-- Create Staff Dialog -->
     <UiDialog v-model:open="createStaffOpen" title="Новый сотрудник клиники" size="sm">
-      <form class="space-y-3" @submit.prevent="handleCreateStaff">
+      <form id="create-staff-form" class="space-y-3" @submit.prevent="handleCreateStaff">
         <UiInput
           v-model="newStaffName"
           label="Имя и фамилия"
           placeholder="Мария Иванова"
+          autocomplete="off"
           size="md"
           required
         />
         <UiInput
           v-model="newStaffEmail"
           type="email"
+          inputmode="email"
+          autocomplete="off"
+          :spellcheck="false"
           label="Рабочая почта"
           placeholder="maria@reme-clinic.ru"
           size="md"
@@ -1036,6 +1025,7 @@ const showTildaMockup = import.meta.dev
         <UiInput
           v-model="newStaffPassword"
           type="password"
+          autocomplete="new-password"
           label="Пароль для входа"
           hint="Не менее 12 символов."
           size="md"
@@ -1044,8 +1034,14 @@ const showTildaMockup = import.meta.dev
       </form>
       <template #footer>
         <UiButton variant="secondary" size="lg" @click="createStaffOpen = false">Отмена</UiButton>
-        <UiButton variant="primary" size="lg" :loading="staffBusy" @click="handleCreateStaff">
-          <Plus class="size-4" />
+        <UiButton
+          form="create-staff-form"
+          type="submit"
+          variant="primary"
+          size="lg"
+          :loading="staffBusy"
+        >
+          <Plus aria-hidden="true" class="size-4" />
           <span>Добавить</span>
         </UiButton>
       </template>
@@ -1059,16 +1055,26 @@ const showTildaMockup = import.meta.dev
       size="sm"
       @update:open="(v) => !v && (resetPwdTarget = null)"
     >
-      <UiInput
-        v-model="resetPwdValue"
-        type="password"
-        label="Новый пароль"
-        hint="Не менее 12 символов. Открытые сессии сотрудника будут завершены."
-        size="md"
-      />
+      <form id="reset-staff-pwd-form" @submit.prevent="handleResetPassword">
+        <UiInput
+          v-model="resetPwdValue"
+          type="password"
+          autocomplete="new-password"
+          label="Новый пароль"
+          hint="Не менее 12 символов. Открытые сессии сотрудника будут завершены."
+          size="md"
+          required
+        />
+      </form>
       <template #footer>
         <UiButton variant="secondary" size="lg" @click="resetPwdTarget = null">Отмена</UiButton>
-        <UiButton variant="primary" size="lg" :loading="staffBusy" @click="handleResetPassword">
+        <UiButton
+          form="reset-staff-pwd-form"
+          type="submit"
+          variant="primary"
+          size="lg"
+          :loading="staffBusy"
+        >
           Сохранить пароль
         </UiButton>
       </template>
@@ -1086,7 +1092,7 @@ const showTildaMockup = import.meta.dev
         class="rounded-control border border-status-danger-border bg-status-danger-bg p-3 text-caption text-status-danger"
       >
         <div class="flex items-start gap-2">
-          <ShieldAlert class="mt-0.5 size-4 shrink-0" />
+          <ShieldAlert aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
           <span>
             Телефон <strong>{{ dsarPreview.phoneFormatted }}</strong> · заявок:
             {{ dsarPreview.matches.length }} · действующих сертификатов к аннулированию:

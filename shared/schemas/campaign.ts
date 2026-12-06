@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import {
-  CAMPAIGN_STATUSES,
   CODE_MODES,
   COOLDOWN_MODES,
   EXHAUSTED_SECTOR_MODES,
@@ -8,29 +7,25 @@ import {
   RESERVED_SLUGS,
   VALIDITY_MODES,
 } from '../constants/domain'
-import { CURATED_PRESETS, type PresetId, type WheelRimStyle } from '../constants/presets'
+import {
+  CURATED_PRESETS,
+  PRESET_IDS,
+  WHEEL_RIM_STYLES,
+  type PresetId,
+  type WheelRimStyle,
+} from '../constants/presets'
 import { DEFAULT_SQNS_BOOKING_URL } from '../domain/sqns'
 
-export const HEX_COLOR_RE = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/
-export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/
-export const DATE_YMD_RE = /^\d{4}-\d{2}-\d{2}$/
+const HEX_COLOR_RE = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/
+const DATE_YMD_RE = /^\d{4}-\d{2}-\d{2}$/
 
-export const PRESET_IDS = [
-  'brandbook-olive',
-  'warm-travertine',
-  'mineral-fig',
-  'botanical-sage',
-  'warm-terracotta',
-] as const
+const TRANSFERABILITY_VALUES = ['PHONE_BOUND', 'TRANSFERABLE'] as const
+const PATIENT_ELIGIBILITY_VALUES = ['ALL', 'NEW_ONLY', 'EXISTING_ONLY'] as const
 
-export const WHEEL_RIM_STYLES = ['architectural', 'sculpted', 'medallion'] as const
+const formFieldKeySchema = z.enum(['phone', 'name', 'messenger', 'email', 'visit_type'])
 
-export const TRANSFERABILITY_VALUES = ['PHONE_BOUND', 'TRANSFERABLE'] as const
-export const PATIENT_ELIGIBILITY_VALUES = ['ALL', 'NEW_ONLY', 'EXISTING_ONLY'] as const
-
-export const formFieldKeySchema = z.enum(['phone', 'name', 'messenger', 'email', 'visit_type'])
-
-export const campaignFormFieldSchema = z.object({
+const campaignFormFieldSchema = z.object({
   id: z.string().min(1).max(64),
   key: formFieldKeySchema,
   label: z.string().trim().min(1).max(80),
@@ -45,6 +40,7 @@ export type CampaignFormField = z.infer<typeof campaignFormFieldSchema>
 
 export const appearanceConfigSchema = z.object({
   rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
+  textMode: z.enum(['auto', 'tangential', 'radial']).default('auto'),
   eyebrow: z.string().trim().max(100).default(''),
   headline: z.string().trim().min(1).max(160).default('Подарки к вашему визиту'),
   subtitle: z.string().trim().max(320).default(''),
@@ -433,5 +429,3 @@ export function buildStarterSectors(presetId: PresetId): SectorEditorInput[] {
     },
   ]
 }
-
-export const campaignStatusSchema = z.enum(CAMPAIGN_STATUSES)

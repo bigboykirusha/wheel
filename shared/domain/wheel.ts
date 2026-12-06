@@ -301,7 +301,7 @@ export function computeSliceLabelLayout(params: {
       maxFont,
       corridor: halfRoom * 2,
       minCharsPerLine: 11,
-      maxLines: 1,
+      maxLines: 3,
     })
     return {
       x: pos.x,
@@ -364,11 +364,13 @@ export function measurePhoneWedgeLabel(params: {
   label: string
   sliceCount: number
   pointerPosition: 'top' | 'right'
+  textMode?: WheelTextMode
 }): { px: number; cut: boolean; cramped: boolean } {
   const layout = computeSliceLabelLayout({
     midDeg: 0,
     sliceCount: params.sliceCount,
     label: params.label,
+    textMode: params.textMode,
     pointerPosition: params.pointerPosition,
     outerRadius: 215,
     hubRadius: 47,

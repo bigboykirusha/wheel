@@ -3,43 +3,25 @@ import RemeMark from '~/components/brand/RemeMark.vue'
 import WheelSvg from '~/components/wheel/WheelSvg.vue'
 import { useWheelSpin } from '~/composables/useWheelSpin'
 import type { WheelRimStyle } from '~~/shared/constants/presets'
-import { polarToXY, type WheelSectorDisplay } from '~~/shared/domain/wheel'
+import type { WheelSectorDisplay, WheelTextMode } from '~~/shared/domain/wheel'
 
 const props = withDefaults(
   defineProps<{
     sectors: WheelSectorDisplay[]
     rimStyle?: WheelRimStyle
+    textMode?: WheelTextMode
     selectedSectorId?: string | null
     /** Lights the wedge a finished spin landed on; never re-aims the wheel. */
     landedSectorId?: string | null
-    interactiveWedges?: boolean
-    showXRay?: boolean
     sizeClass?: string
   }>(),
   {
     rimStyle: 'architectural',
+    textMode: 'auto',
     selectedSectorId: null,
     landedSectorId: null,
-    interactiveWedges: false,
-    showXRay: false,
     sizeClass: 'w-full max-w-[min(73cqw,20.5rem)] @3xl:max-w-[31rem]',
   }
-)
-
-const emit = defineEmits<{
-  selectSector: [sectorId: string]
-}>()
-
-const uid = useId()
-const espressoBezelId = `ws-espresso-${uid}`
-const bronzeBezelId = `ws-bronze-${uid}`
-const porcelainRimId = `ws-porcelain-${uid}`
-
-/** Brass pegs on the porcelain rim, one per divider: what the pointer ticks against. */
-const rimPegs = computed(() =>
-  Array.from({ length: sliceCount.value }, (_, index) =>
-    polarToXY(250, 250, 231.5, (index * 360) / sliceCount.value)
-  )
 )
 
 const rotorRef = ref<HTMLElement | null>(null)
@@ -125,11 +107,7 @@ defineExpose({
 </script>
 
 <template>
-  <!-- Symmetrically padded wrapper guarantees 3-o'clock dart never overflows 360px -->
-  <div
-    class="relative mx-auto"
-    :class="[sizeClass, rimStyle === 'sculpted' ? 'px-4 @3xl:px-5' : '']"
-  >
+  <div class="relative mx-auto" :class="sizeClass">
     <div class="relative isolate aspect-square w-full rounded-full">
       <!-- Warm light behind the wheel: it stands in the page instead of floating on it. -->
       <div aria-hidden="true" class="wheel-halo pointer-events-none absolute -inset-[14%] -z-10" />
@@ -142,8 +120,7 @@ defineExpose({
       <div
         v-if="rimStyle === 'architectural'"
         ref="pointerRef"
-        class="pointer-events-none absolute -top-1 left-1/2 z-20 w-[min(7%,30px)] -translate-x-1/2"
-        style="transform-origin: 50% 8px; filter: drop-shadow(0 4px 6px rgba(31, 29, 26, 0.28))"
+        class="wheel-pointer-arch pointer-events-none absolute -top-1 left-1/2 z-20 w-[min(7%,30px)] -translate-x-1/2"
       >
         <svg class="h-auto w-full" viewBox="0 0 26 46" aria-hidden="true">
           <polygon points="13,44 3,13 13,4" fill="#22201D" />
@@ -157,10 +134,9 @@ defineExpose({
       <div
         v-else-if="rimStyle === 'sculpted'"
         ref="pointerRef"
-        class="pointer-events-none absolute top-1/2 -right-3.5 z-20 -translate-y-1/2 @3xl:-right-4"
-        style="transform-origin: 82% 50%; filter: drop-shadow(0 4px 8px rgba(47, 39, 32, 0.24))"
+        class="wheel-pointer-sculpted pointer-events-none absolute top-1/2 -right-2.5 z-20 w-[min(10%,40px)] -translate-y-1/2 @3xl:-right-3.5"
       >
-        <svg width="44" height="28" viewBox="0 0 44 28" aria-hidden="true">
+        <svg class="h-auto w-full" viewBox="0 0 44 28" aria-hidden="true">
           <path
             d="M3 14 C13 11 22 4 31 4 C36.5 4 41 8.5 41 14 C41 19.5 36.5 24 31 24 C22 24 13 17 3 14 Z"
             fill="#362D24"
@@ -184,8 +160,7 @@ defineExpose({
       <div
         v-else
         ref="pointerRef"
-        class="pointer-events-none absolute -top-0.5 left-1/2 z-20 w-[min(6%,26px)] -translate-x-1/2"
-        style="transform-origin: 50% 8px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45))"
+        class="wheel-pointer-medallion pointer-events-none absolute -top-0.5 left-1/2 z-20 w-[min(6%,26px)] -translate-x-1/2"
       >
         <svg class="h-auto w-full" viewBox="0 0 26 46" aria-hidden="true">
           <polygon points="13,44 3,14 13,3" fill="#F5EFE4" />
@@ -202,6 +177,8 @@ defineExpose({
       >
         <WheelSvg
           :sectors="sectors"
+          :rim-style="rimStyle"
+          :text-mode="textMode"
           :pointer-position="pointerPosition"
           :divider-color="wheelProps.dividerColor"
           :divider-width="wheelProps.dividerWidth"
@@ -215,104 +192,15 @@ defineExpose({
           :depleted-hatch-color="wheelProps.depletedHatchColor"
           :selected-sector-id="selectedSectorId"
           :landed-sector-id="landedSectorId"
-          :interactive-wedges="interactiveWedges"
-          :show-x-ray="showXRay"
           :base-rotation-deg="currentDeg"
-          @select-sector="(id) => emit('selectSector', id)"
-        >
-          <template #rim>
-            <template v-if="rimStyle === 'sculpted'">
-              <defs>
-                <linearGradient :id="espressoBezelId" x1="12%" y1="8%" x2="88%" y2="92%">
-                  <stop offset="0%" stop-color="#52463A" />
-                  <stop offset="100%" stop-color="#2F2720" />
-                </linearGradient>
-              </defs>
-              <circle cx="250" cy="250" r="245" :fill="`url(#${espressoBezelId})`" />
-              <circle cx="250" cy="250" r="230" fill="none" stroke="#D4C7A6" stroke-width="1.5" />
-              <circle cx="250" cy="250" r="220" fill="#FAF7F2" />
-            </template>
-
-            <template v-else-if="rimStyle === 'medallion'">
-              <defs>
-                <linearGradient :id="bronzeBezelId" x1="12%" y1="8%" x2="88%" y2="92%">
-                  <stop offset="0%" stop-color="#544A3E" />
-                  <stop offset="100%" stop-color="#28221C" />
-                </linearGradient>
-              </defs>
-              <circle
-                cx="250"
-                cy="250"
-                r="245"
-                :fill="`url(#${bronzeBezelId})`"
-                stroke="#6E6252"
-                stroke-width="1.2"
-              />
-              <circle
-                cx="250"
-                cy="250"
-                r="235"
-                fill="none"
-                stroke="#CFB87C"
-                stroke-width="1"
-                stroke-opacity="0.7"
-              />
-              <circle
-                cx="250"
-                cy="250"
-                r="223"
-                fill="#241F1A"
-                stroke="#CFB87C"
-                stroke-width="1"
-                stroke-opacity="0.55"
-              />
-            </template>
-
-            <template v-else>
-              <!-- Porcelain torus: a symmetric radial shade reads the same at any rotation. -->
-              <defs>
-                <radialGradient :id="porcelainRimId" cx="50%" cy="50%" r="50%">
-                  <stop offset="87%" stop-color="#E9E1D1" />
-                  <stop offset="92%" stop-color="#FFFFFF" />
-                  <stop offset="96.5%" stop-color="#F4EFE5" />
-                  <stop offset="100%" stop-color="#DDD3BF" />
-                </radialGradient>
-              </defs>
-              <circle
-                cx="250"
-                cy="250"
-                r="245"
-                :fill="`url(#${porcelainRimId})`"
-                stroke="#C3B699"
-                stroke-width="1.2"
-              />
-              <circle cx="250" cy="250" r="218.5" fill="#FFFFFF" />
-              <g aria-hidden="true">
-                <circle
-                  v-for="(peg, index) in rimPegs"
-                  :key="index"
-                  :cx="peg.x"
-                  :cy="peg.y"
-                  r="3.4"
-                  fill="#8C7F60"
-                  stroke="#FFFFFF"
-                  stroke-width="1"
-                />
-              </g>
-            </template>
-          </template>
-        </WheelSvg>
+        />
       </div>
 
       <!-- Stationary Upright RE' Center Hub -->
       <div
         v-if="rimStyle === 'medallion'"
         aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-[#CFB87C]"
-        style="
-          background: radial-gradient(circle at 35% 30%, #3e362c, #211c17);
-          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
-        "
+        class="wheel-hub-medallion pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-[#CFB87C]"
       >
         <RemeMark
           variant="monogram"
@@ -324,8 +212,7 @@ defineExpose({
       <div
         v-else-if="rimStyle === 'sculpted'"
         aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[22%] w-[22%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-[#D4C7A6] bg-[#FAF7F2]"
-        style="box-shadow: 0 8px 22px rgba(59, 49, 39, 0.2)"
+        class="wheel-hub-sculpted pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[22%] w-[22%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-[#D4C7A6] bg-[#FAF7F2]"
       >
         <RemeMark
           variant="monogram"
@@ -337,13 +224,7 @@ defineExpose({
       <div
         v-else
         aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#9C8E70]"
-        style="
-          background: radial-gradient(circle at 36% 30%, #ffffff 0%, #f6f2ea 62%, #e9e1d1 100%);
-          box-shadow:
-            inset 0 0 0 3px rgba(255, 255, 255, 0.9),
-            0 8px 18px -8px rgba(59, 49, 39, 0.4);
-        "
+        class="wheel-hub-arch pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#9C8E70]"
       >
         <RemeMark
           variant="monogram"
@@ -364,5 +245,36 @@ defineExpose({
     rgba(207, 184, 124, 0.08) 58%,
     transparent
   );
+}
+
+.wheel-pointer-arch {
+  transform-origin: 50% 8px;
+  filter: drop-shadow(0 4px 6px rgba(31, 29, 26, 0.28));
+}
+
+.wheel-pointer-sculpted {
+  transform-origin: 82% 50%;
+  filter: drop-shadow(0 4px 8px rgba(47, 39, 32, 0.24));
+}
+
+.wheel-pointer-medallion {
+  transform-origin: 50% 8px;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+}
+
+.wheel-hub-medallion {
+  background: radial-gradient(circle at 35% 30%, #3e362c, #211c17);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+}
+
+.wheel-hub-sculpted {
+  box-shadow: 0 8px 22px rgba(59, 49, 39, 0.2);
+}
+
+.wheel-hub-arch {
+  background: radial-gradient(circle at 36% 30%, #ffffff 0%, #f6f2ea 62%, #e9e1d1 100%);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 255, 255, 0.9),
+    0 8px 18px -8px rgba(59, 49, 39, 0.4);
 }
 </style>

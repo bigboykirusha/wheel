@@ -18,10 +18,7 @@ const props = withDefaults(
     wonCode?: string
     isTestMode?: boolean
     simulateDepleted?: boolean
-    interactiveWedges?: boolean
-    directSelect?: boolean
     selectedSectorId?: string | null
-    showXRay?: boolean
     previewStep?: 'intro' | 'form'
   }>(),
   {
@@ -30,17 +27,12 @@ const props = withDefaults(
     wonCode: 'REME-8K4P9M2N',
     isTestMode: false,
     simulateDepleted: false,
-    interactiveWedges: false,
-    directSelect: false,
     selectedSectorId: null,
-    showXRay: false,
     previewStep: undefined,
   }
 )
 
 const emit = defineEmits<{
-  selectSector: [sectorId: string]
-  focusZone: [zone: 'campaign' | 'appearance' | 'sectors' | 'form' | 'result']
   spinComplete: [payload: { sectorId: string }]
   resetResult: []
 }>()
@@ -152,13 +144,8 @@ defineExpose({
             :won-code="wonCode"
             :is-test-mode="isTestMode"
             :simulate-depleted="simulateDepleted"
-            :interactive-wedges="interactiveWedges"
-            :direct-select="directSelect"
             :selected-sector-id="selectedSectorId"
-            :show-x-ray="showXRay"
             :preview-step="previewStep"
-            @select-sector="emit('selectSector', $event)"
-            @focus-zone="emit('focusZone', $event)"
             @spin-complete="emit('spinComplete', $event)"
             @reset-result="emit('resetResult')"
           />

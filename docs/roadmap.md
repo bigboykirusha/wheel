@@ -18,7 +18,7 @@
 ## Phase 5 — Product Simplification, Integration & Functional Stabilization
 
 - **Public & Admin Surface Separation:** `wheel.reme-clinic.ru` serves public campaigns and certificates only (`/admin*` and `/api/auth*` return `404`; `/` redirects to the active campaign without admin links); `admin-wheel.reme-clinic.ru` serves the authenticated staff workspace with host-only cookies and surface-scoped CSRF/CSP.
-- **Simplified Authentication:** Mandatory administrator TOTP enrollment removed; staff sign in directly with email + password (`>= 12` chars), with optional self-service 2FA and seamless compatibility for previously enrolled accounts.
+- **Simplified Authentication:** Staff sign in directly with email + password (`>= 12` chars); optional 2FA/TOTP enrollment was removed in favor of immediate session revocation on password reset or account deactivation.
 - **Tilda Integration & Ops:** Ready-to-copy Tilda links, UTM pass-through, QR exports, optional `?embed=1` popup/inline `T123` snippets, local `/admin/tilda-playground`, production-safe `pnpm db:provision-admin`, dual-host Caddyfile, `systemd` units, and [`operations/deployment-and-tilda-runbook.md`](./operations/deployment-and-tilda-runbook.md).
 - **Local verification:** [Phase 5 coverage matrix](./operations/phase-5-verification.md).
 - **Previous visual craft evidence:** [`design/phase-5/README.md`](./design/phase-5/README.md).

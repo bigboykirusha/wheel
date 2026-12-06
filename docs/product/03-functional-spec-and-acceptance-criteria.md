@@ -55,14 +55,14 @@
 - **`FR-FRM-01` Pre-Spin Configurable Form:** Contact capture runs strictly **before spinning**. **`Телефон` is always enabled, required, and non-removable.** Operators toggle curated fields (`Имя`, `Email`, up to 2 short-text fields e.g. `ваш @ник в MAX или Telegram`, 1 select dropdown ≤10 options), customize labels/placeholders/required flags, and reorder via accessible up/down buttons.
 - **`FR-FRM-02` Paste-Safe Russian Phone Normalization:** Accepts typed, pasted, or iOS QuickType-autofilled `+7`, `8`, `7`, `9xx`, and formatted inputs, normalizing cleanly to canonical E.164 (`+7XXXXXXXXXX`) on client & server without truncating digits (plus clean international E.164 fallback).
 - **`FR-FRM-03` Pre-Spin Transparency & Unbundled Consents:**
-  - Displays key pre-spin offer terms (eligible services, validity date, non-stacking rule, `18+` minimum age, `Правила акции` link) and the 38-FZ Art. 24(7) medical contraindications block.
+  - Displays certificate validity beside the participation button. The contact form displays the 38-FZ Art. 24(7) medical contraindications block and any configured additional terms or `Правила акции` link.
   - Renders **two separate, unchecked-by-default checkboxes**: (1) Mandatory PDn Processing Consent linking Re'Me's `/personal-data-consent` & `/privacy-policy` (156-FZ compliant); (2) Optional Marketing/Advertising Consent linking `/advertising-consent`.
   - Persists immutable `consent_snapshot` (verbatim labels, checkbox states, policy URLs, SHA-256 of the displayed labels and configured legal terms, MSK timestamp, IP, UA) atomically with spin commit — saving **zero** PDn on rejected submissions (`INV-8.3`).
 - **`FR-FRM-04` Participation Integrity & Session Recovery:** Uses per-form `idempotency_key` for dropped-response replay (`INV-5.1`), a bounded, path-scoped `HttpOnly` cookie with a hashed opaque recovery token for same-browser win persistence (`INV-5.2`), canonical E.164 dedup + proportionate anti-abuse (evaluated in Phase 2, **never** misrepresenting an unverified phone as cryptographic identity proof), and privacy-safe duplicate-phone guidance (`INV-5.3`).
 
 ### Acceptance Criteria
 - `AC-FRM-01`: Pasting `+79000000099`, `89000000099`, `8 (900) 000-00-99`, or `9000000099` formats without digit loss and normalizes to `+79000000099` (`AT-06`).
-- `AC-FRM-02`: Submitting without checking PDn consent blocks with an accessible inline error; submitting with PDn checked and Marketing unchecked succeeds with `marketing_consent = false`.
+- `AC-FRM-02`: Submitting without checking PDn consent blocks submission and marks the checkbox with a red border and `aria-invalid`. Submitting with PDn checked and Marketing unchecked succeeds with `marketing_consent = false`.
 - `AC-FRM-03`: Clicking Spin disables CTA immediately, lands inside `[12%, 88%]` interior of the server-chosen wedge, and replays the exact same prize on dropped-connection retry (`AT-02`, `AT-08`).
 
 ---

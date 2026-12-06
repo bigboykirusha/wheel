@@ -1,7 +1,7 @@
 # Phase 5 — Product craft
 
 - **Participation.** The public page uses one offer across desktop and mobile. The wheel scales to its container, the pointer and hub stay fixed, and six-sector wheels with a top pointer keep the top prize label horizontal. Validation identifies and focuses the affected control. A mobile spin brings the wheel into view when needed, then moves focus to the certificate. Booking appears ahead of the optional reception QR.
-- **Constructor.** The scaled preview uses the same campaign component across all sizes and scrolls to show long forms and legal copy. Settings and preview have separate views on narrow screens. The toolbar can turn on direct editing or show probabilities. Test spins use the existing preview-only flow.
+- **Constructor.** The scaled preview uses the same campaign component across all sizes and scrolls to show long forms and legal copy. Settings and preview have separate views on narrow screens. The «Вид» menu switches public screen states, and test spins use the preview-only flow.
 - **Clinic workspace.** Campaign search and results come first, with operational alerts and recent issuance nearby. Reception hides prior results as the query changes and discards superseded responses. Lead detail puts the certificate and patient first. Analytics shows prize metrics together on mobile. Navigation, focus, control sizing and labels are shared across the portal.
 
 ## Browser comparisons

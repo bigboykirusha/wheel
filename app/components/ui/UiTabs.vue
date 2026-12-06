@@ -131,9 +131,9 @@ function handleKeyboard(event: KeyboardEvent) {
     class="relative flex max-w-full min-w-0 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     :class="[
       variant === 'segmented'
-        ? 'w-fit gap-0.5 rounded-control bg-surface-elevated p-0.5'
+        ? 'h-11 w-fit gap-0.5 rounded-control border border-border bg-surface-elevated p-0.5 dense:h-9'
         : wrap
-          ? ''
+          ? 'after:grow after:self-stretch after:border-b after:border-border after:content-[\'\']'
           : 'gap-1 border-b border-border',
       wrap ? 'flex-wrap' : '',
     ]"
@@ -149,20 +149,20 @@ function handleKeyboard(event: KeyboardEvent) {
       :aria-selected="modelValue === item.id"
       :tabindex="tabStop === item.id ? 0 : -1"
       :disabled="item.disabled"
-      class="relative inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 text-label font-medium whitespace-nowrap transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-45"
+      class="relative inline-flex shrink-0 items-center justify-center gap-1.5 text-label font-medium whitespace-nowrap transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50"
       :class="[
-        wrap ? 'grow' : '',
-        wrap && variant === 'underline' ? 'border-b border-border' : '',
+        wrap && variant === 'segmented' ? 'grow' : '',
+        wrap && variant === 'underline' ? '@max-2xl:grow border-b border-border' : '',
         variant === 'segmented'
           ? [
               size === 'sm' ? 'px-2.5' : 'px-3',
-              'rounded-sm dense:min-h-8',
+              'h-full rounded-[6px]',
               modelValue === item.id
                 ? 'bg-surface text-ink shadow-[var(--shadow-control)]'
                 : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink',
             ]
           : [
-              size === 'sm' ? 'px-2.5' : 'px-3',
+              size === 'sm' ? 'min-h-11 px-2.5 dense:min-h-9' : 'min-h-11 px-3 dense:min-h-9',
               modelValue === item.id
                 ? 'text-ink'
                 : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink',

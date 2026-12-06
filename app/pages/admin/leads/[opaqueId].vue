@@ -22,13 +22,14 @@ import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import UiTextarea from '~/components/ui/UiTextarea.vue'
 import { extractApiErrorMessage } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
-import { formatRuNumber } from '~~/shared/constants/presets'
+import { formatPrizeHeading, formatRuNumber } from '~~/shared/constants/presets'
 import type { EntitlementEffectiveStatus, FollowUpStatus } from '~~/shared/constants/domain'
 import {
   formatAuditActionRu,
   formatDeviceTypeRu,
   formatTelegramDeliveryStatusRu,
 } from '~~/shared/domain/audit-labels'
+import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
 import { formatMskDateYmd } from '~~/shared/domain/msk'
 
 interface LeadDetailDTO {
@@ -345,24 +346,6 @@ function printConsent() {
     window.print()
   }
 }
-
-function formatPrizeHeading(nominal: string, title: string) {
-  if (!title) return nominal
-  return title.toLowerCase().includes(nominal.toLowerCase()) ? title : `${nominal} — ${title}`
-}
-
-function statusMeta(status: EntitlementEffectiveStatus) {
-  switch (status) {
-    case 'ISSUED':
-      return { label: 'Действует', tone: 'success' as const }
-    case 'REDEEMED':
-      return { label: 'Погашен', tone: 'neutral' as const }
-    case 'EXPIRED':
-      return { label: 'Истёк', tone: 'warning' as const }
-    default:
-      return { label: 'Аннулирован', tone: 'danger' as const }
-  }
-}
 </script>
 
 <template>
@@ -372,7 +355,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         to="/admin/leads"
         class="inline-flex min-h-11 items-center gap-1.5 text-body font-medium text-ink-secondary dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
       >
-        <ArrowLeft class="size-4" />
+        <ArrowLeft aria-hidden="true" class="size-4" />
         <span>Все заявки</span>
       </NuxtLink>
     </div>
@@ -393,12 +376,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         Проверьте ссылку или вернитесь в общий список заявок.
       </p>
       <div class="mt-4">
-        <NuxtLink
-          to="/admin/leads"
-          class="inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-body font-medium text-accent-ink dense:min-h-9"
-        >
-          К списку заявок
-        </NuxtLink>
+        <UiButton to="/admin/leads">К списку заявок</UiButton>
       </div>
     </div>
 
@@ -423,8 +401,8 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               <h1 class="min-w-0 text-title font-semibold wrap-anywhere text-ink">
                 {{ lead.customerName }}
               </h1>
-              <UiBadge :tone="statusMeta(lead.status).tone" dot size="md">
-                {{ statusMeta(lead.status).label }}
+              <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="md">
+                {{ formatEntitlementStatusRu(lead.status).label }}
               </UiBadge>
             </div>
 
@@ -434,7 +412,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
                 :href="`tel:${lead.canonicalPhone}`"
                 class="inline-flex min-h-11 items-center gap-1.5 font-medium text-accent tabular-nums dense:min-h-9 [@media(hover:hover)]:hover:underline"
               >
-                <Phone class="size-4" />
+                <Phone aria-hidden="true" class="size-4" />
                 <span>{{ lead.phoneFormatted }}</span>
               </a>
               <span v-else class="text-ink-secondary">{{ lead.phoneFormatted }}</span>
@@ -468,7 +446,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
             <p class="font-mono text-body-lg font-semibold tracking-wider text-ink">
               {{ lead.code }}
             </p>
-            <p class="text-caption text-ink-muted">
+            <p class="text-caption text-ink-secondary">
               {{ lead.codeMode === 'STATIC' ? 'Общий статический' : 'Индивидуальный' }}
             </p>
           </div>
@@ -495,7 +473,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               size="sm"
               @click="redeemOpen = true"
             >
-              <TicketCheck class="size-4" />
+              <TicketCheck aria-hidden="true" class="size-4" />
               <span>Погасить</span>
             </UiButton>
             <UiButton
@@ -504,7 +482,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               size="sm"
               @click="openExtend"
             >
-              <CalendarClock class="size-4" />
+              <CalendarClock aria-hidden="true" class="size-4" />
               <span>Продлить срок</span>
             </UiButton>
             <UiButton
@@ -513,7 +491,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               size="sm"
               @click="voidOpen = true"
             >
-              <XCircle class="size-4" />
+              <XCircle aria-hidden="true" class="size-4" />
               <span>Аннулировать</span>
             </UiButton>
             <UiButton
@@ -522,7 +500,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
               size="sm"
               @click="unredeemOpen = true"
             >
-              <RotateCcw class="size-4" />
+              <RotateCcw aria-hidden="true" class="size-4" />
               <span>Отменить погашение</span>
             </UiButton>
           </div>
@@ -550,10 +528,9 @@ function statusMeta(status: EntitlementEffectiveStatus) {
           <div>
             <dt class="text-label text-ink-secondary">Ограничения</dt>
             <dd class="mt-0.5 text-ink">
-              <template v-if="lead.minCheckRub">
-                Чек от {{ formatRuNumber(lead.minCheckRub) }} ₽,
-              </template>
-              {{ lead.minAge }}+, {{ lead.singleUse ? 'разовое применение' : 'многоразовый' }},
+              <template v-if="lead.minCheckRub"
+                >Чек от {{ formatRuNumber(lead.minCheckRub) }} ₽ · </template
+              >{{ lead.minAge }}+ · {{ lead.singleUse ? 'разовое применение' : 'многоразовый' }} ·
               {{ lead.nonStackable ? 'не суммируется' : 'суммируется' }}
             </dd>
           </div>
@@ -623,7 +600,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
                 :loading="retryingTg"
                 @click="handleTelegramRetry"
               >
-                <RefreshCw class="size-4" />
+                <RefreshCw aria-hidden="true" class="size-4" />
                 <span>{{ lead.deliveries.length ? 'Повторить' : 'Отправить' }}</span>
               </UiButton>
             </div>
@@ -686,11 +663,11 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         <h2 class="mb-3 text-body-lg font-semibold text-ink">Персональные данные</h2>
         <div class="flex flex-wrap items-center gap-2">
           <UiButton variant="secondary" size="sm" @click="consentOpen = true">
-            <FileCheck2 class="size-4" />
+            <FileCheck2 aria-hidden="true" class="size-4" />
             <span>Подтверждение согласия</span>
           </UiButton>
           <UiButton v-if="!lead.isErased" variant="danger" size="sm" @click="eraseOpen = true">
-            <Trash2 class="size-4" />
+            <Trash2 aria-hidden="true" class="size-4" />
             <span>Удалить персональные данные</span>
           </UiButton>
         </div>
@@ -725,7 +702,8 @@ function statusMeta(status: EntitlementEffectiveStatus) {
     <UiDialog v-model:open="redeemOpen" title="Погасить сертификат" size="sm">
       <UiTextarea
         v-model="redeemNote"
-        label="Заметка администратора (необязательно)"
+        label="Заметка администратора"
+        optional-label="необязательно"
         placeholder="Например: применён на процедуре Bellarti"
         :rows="2"
       />
@@ -744,18 +722,25 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       description="Новый срок действует включительно до 23:59 МСК выбранной даты. Требуется причина для аудита."
       size="sm"
     >
-      <div class="space-y-3">
+      <form id="extend-entitlement-form" class="space-y-3" @submit.prevent="handleExtend">
         <UiInput v-model="extendDate" type="date" label="Новая дата окончания (МСК)" size="md" />
         <UiTextarea
           v-model="extendReason"
-          label="Причина продления *"
+          label="Причина продления"
+          required
           placeholder="Например: перенос записи пациента по просьбе"
           :rows="2"
         />
-      </div>
+      </form>
       <template #footer>
         <UiButton variant="secondary" size="lg" @click="extendOpen = false">Отмена</UiButton>
-        <UiButton variant="primary" size="lg" :loading="actionBusy" @click="handleExtend">
+        <UiButton
+          form="extend-entitlement-form"
+          type="submit"
+          variant="primary"
+          size="lg"
+          :loading="actionBusy"
+        >
           Продлить срок
         </UiButton>
       </template>
@@ -770,7 +755,8 @@ function statusMeta(status: EntitlementEffectiveStatus) {
     >
       <UiTextarea
         v-model="voidReason"
-        label="Причина аннулирования *"
+        label="Причина аннулирования"
+        required
         placeholder="Например: дублирующее обращение или ошибка участия"
         :rows="2"
       />
@@ -791,7 +777,8 @@ function statusMeta(status: EntitlementEffectiveStatus) {
     >
       <UiTextarea
         v-model="unredeemReason"
-        label="Причина отмены погашения *"
+        label="Причина отмены погашения"
+        required
         placeholder="Например: ошибочное погашение не того сертификата"
         :rows="2"
       />
@@ -809,56 +796,49 @@ function statusMeta(status: EntitlementEffectiveStatus) {
       title="Доказательство согласия (152-ФЗ / 156-ФЗ)"
       size="md"
     >
-      <div v-if="lead" class="consent-proof space-y-3 text-caption">
-        <div class="rounded-control bg-surface-subtle p-4 space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-ink-secondary">Согласие на обработку ПДн (152-ФЗ)</span>
-            <UiBadge :tone="lead.consentSnapshot.pdnAccepted ? 'success' : 'danger'" size="sm">
-              {{ lead.consentSnapshot.pdnAccepted ? 'Получено' : 'Нет' }}
-            </UiBadge>
-          </div>
-          <p v-if="lead.consentSnapshot.pdnConsentText" class="text-ink-secondary">
-            {{ lead.consentSnapshot.pdnConsentText }}
+      <div v-if="lead" class="consent-proof space-y-2.5 text-caption">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-ink-secondary">Согласие на обработку ПДн (152-ФЗ)</span>
+          <UiBadge :tone="lead.consentSnapshot.pdnAccepted ? 'success' : 'danger'" size="sm">
+            {{ lead.consentSnapshot.pdnAccepted ? 'Получено' : 'Нет' }}
+          </UiBadge>
+        </div>
+        <p v-if="lead.consentSnapshot.pdnConsentText" class="text-ink-secondary">
+          {{ lead.consentSnapshot.pdnConsentText }}
+        </p>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-ink-secondary">Согласие на рекламные сообщения</span>
+          <UiBadge :tone="lead.consentSnapshot.marketingAccepted ? 'success' : 'neutral'" size="sm">
+            {{ lead.consentSnapshot.marketingAccepted ? 'Получено' : 'Не дано' }}
+          </UiBadge>
+        </div>
+        <p v-if="lead.consentSnapshot.marketingConsentText" class="text-ink-secondary">
+          {{ lead.consentSnapshot.marketingConsentText }}
+        </p>
+        <div class="space-y-1 border-t border-border pt-2.5">
+          <p><strong>Дата фиксации (МСК):</strong> {{ lead.consentSnapshot.capturedAtMsk }}</p>
+          <p>
+            <strong>ID заявки:</strong> <span class="font-mono">{{ lead.opaqueId }}</span>
           </p>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-ink-secondary">Согласие на рекламные сообщения</span>
-            <UiBadge
-              :tone="lead.consentSnapshot.marketingAccepted ? 'success' : 'neutral'"
-              size="sm"
-            >
-              {{ lead.consentSnapshot.marketingAccepted ? 'Получено' : 'Не дано' }}
-            </UiBadge>
-          </div>
-          <p v-if="lead.consentSnapshot.marketingConsentText" class="text-ink-secondary">
-            {{ lead.consentSnapshot.marketingConsentText }}
+          <p>
+            <strong>Код сертификата:</strong> <span class="font-mono">{{ lead.code }}</span>
           </p>
-          <div class="border-t border-border pt-2 space-y-1">
-            <p><strong>Дата фиксации (МСК):</strong> {{ lead.consentSnapshot.capturedAtMsk }}</p>
-            <p>
-              <strong>ID заявки:</strong> <span class="font-mono">{{ lead.opaqueId }}</span>
-            </p>
-            <p>
-              <strong>Код сертификата:</strong> <span class="font-mono">{{ lead.code }}</span>
-            </p>
-            <p><strong>IP-адрес:</strong> {{ lead.consentSnapshot.ipAddress }}</p>
-            <p class="break-all">
-              <strong>User-Agent:</strong> {{ lead.consentSnapshot.userAgent }}
-            </p>
-            <p class="break-all">
-              <strong>SHA-256 реквизитов согласий и условий акции:</strong>
-              <span class="font-mono">{{ lead.consentSnapshot.policySha256 }}</span>
-            </p>
-            <p class="break-all">
-              <strong>Согласие ПДн:</strong> {{ lead.consentSnapshot.pdnConsentUrl }}
-            </p>
-            <p class="break-all">
-              <strong>Политика конфиденциальности:</strong>
-              {{ lead.consentSnapshot.privacyPolicyUrl }}
-            </p>
-            <p class="break-all">
-              <strong>Рекламное согласие:</strong> {{ lead.consentSnapshot.advertisingConsentUrl }}
-            </p>
-          </div>
+          <p><strong>IP-адрес:</strong> {{ lead.consentSnapshot.ipAddress }}</p>
+          <p class="break-all"><strong>User-Agent:</strong> {{ lead.consentSnapshot.userAgent }}</p>
+          <p class="break-all">
+            <strong>SHA-256 реквизитов согласий и условий акции:</strong>
+            {{ ' ' }}<span class="font-mono">{{ lead.consentSnapshot.policySha256 }}</span>
+          </p>
+          <p class="break-all">
+            <strong>Согласие ПДн:</strong> {{ lead.consentSnapshot.pdnConsentUrl }}
+          </p>
+          <p class="break-all">
+            <strong>Политика конфиденциальности:</strong>
+            {{ ' ' }}{{ lead.consentSnapshot.privacyPolicyUrl }}
+          </p>
+          <p class="break-all">
+            <strong>Рекламное согласие:</strong> {{ lead.consentSnapshot.advertisingConsentUrl }}
+          </p>
         </div>
       </div>
 
@@ -867,7 +847,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
           Закрыть
         </UiButton>
         <UiButton variant="primary" size="lg" class="no-print" @click="printConsent">
-          <Printer class="size-4" />
+          <Printer aria-hidden="true" class="size-4" />
           <span>Печать / PDF</span>
         </UiButton>
       </template>
@@ -884,7 +864,7 @@ function statusMeta(status: EntitlementEffectiveStatus) {
         class="rounded-control border border-status-danger-border bg-status-danger-bg p-3 text-caption text-status-danger"
       >
         <div class="flex items-start gap-2">
-          <ShieldAlert class="mt-0.5 size-4 shrink-0" />
+          <ShieldAlert aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
           <span>
             Будут удалены имя, телефон, email, заметки, IP/User-Agent и очищена очередь Telegram.
             Обезличенная запись в журнале аудита сохранится.

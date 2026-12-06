@@ -1,7 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { twoFactor } from 'better-auth/plugins'
 import { isLoopbackHostname, safeHostname, safeOrigin } from '../../shared/domain/hosts'
 import { getDb, type AppDatabase } from '../db/client'
 import * as schema from '../db/schema'
@@ -99,7 +98,6 @@ export function createAuth(db: AppDatabase, env: AppEnv = getAppEnv()) {
       max: 40,
       customRules: {
         '/sign-in/email': { window: 60, max: 15 },
-        '/two-factor/*': { window: 60, max: 15 },
       },
     },
     advanced: {
@@ -114,19 +112,6 @@ export function createAuth(db: AppDatabase, env: AppEnv = getAppEnv()) {
         ipAddressHeaders: ['x-forwarded-for', 'x-real-ip'],
       },
     },
-    plugins: [
-      twoFactor({
-        issuer: "Re'Me Clinic Wheel",
-        totpOptions: {
-          digits: 6,
-          period: 30,
-        },
-        backupCodeOptions: {
-          amount: 8,
-          length: 10,
-        },
-      }),
-    ],
   })
 }
 

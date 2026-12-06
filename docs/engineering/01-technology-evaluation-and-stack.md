@@ -27,12 +27,12 @@
 
 ## 3. Authentication & Security Primitives
 
-- **Approved Choice:** **`better-auth@1.7.29` (MIT)** with Drizzle SQLite adapter, email+password auth, and `twoFactor` plugin ONLY.
+- **Approved Choice:** **`better-auth@1.7.29` (MIT)** with Drizzle SQLite adapter and email+password auth.
 - **Verified Security Posture (Dec 2026):**
   - Core remains MIT and 100% self-hostable after Vercel's July 2026 acquisition.
   - Version **`1.7.29`** includes the coordinated November 2026 `1.7.16` security fixes and earlier `1.6.22` / `CVE-2026-67337` 2FA cookie-cache fixes.
-  - All unused plugins (OAuth, magic link, email OTP, passkeys, organizations, API keys) remain **disabled**; `disableSignUp: true` blocks public registration; `session.cookieCache` stays **disabled** so revocations and 2FA states are always authoritative in SQLite.
-  - Custom project guards (~40 LOC) enforce: (a) 2-role RBAC (`admin_marketer` vs `reception`), (b) mandatory TOTP enrollment & verification before `admin_marketer` accesses protected admin routes, (c) explicit idle + absolute session bounds and immediate revocation on password/role/active status change.
+  - All unused plugins (OAuth, magic link, email OTP, passkeys, organizations, API keys) remain **disabled**; `disableSignUp: true` blocks public registration; `session.cookieCache` stays **disabled** so session revocations are authoritative in SQLite.
+  - Custom project guards (~40 LOC) enforce: (a) 2-role RBAC (`admin_marketer` vs `reception`), (b) explicit idle + absolute session bounds and immediate revocation on password/role/active status change.
 - **Logging:** **`pino@10.4.0` (MIT)** with strict PII redaction allowlist.
 
 ---

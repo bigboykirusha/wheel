@@ -32,7 +32,7 @@ const {
 if (loadError.value?.statusCode === 404) {
   throw createError({
     statusCode: 404,
-    statusMessage: 'Акция не найдена',
+    message: 'Акция не найдена',
     fatal: true,
   })
 }
@@ -61,17 +61,13 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     slug: dto.slug,
     name: dto.name,
     status: dto.status,
-    isArchived: false,
     isGuaranteedPrize: dto.isGuaranteedPrize,
     startsAtLabel: dto.startsAtLabel,
-    endsAtLabel: dto.endsAtLabel,
     countdownLabel:
       countdownNow.value === null
         ? dto.countdownLabel
         : formatCampaignCountdownMsk(dto.endsAtMs, countdownNow.value),
     expiresDisplay: dto.expiresDisplay,
-    validityMode: 'RELATIVE_DAYS',
-    validityRelativeDays: 14,
     showCountdown: dto.showCountdown,
     exhaustedMode: dto.exhaustedSectorMode,
     transferability: dto.legal.transferability,
@@ -80,6 +76,7 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     nonStackable: dto.legal.nonStackable,
     presetId: dto.themePreset as PresetId,
     rimStyle: dto.appearance.rimStyle,
+    textMode: dto.appearance.textMode,
     eyebrow: dto.appearance.eyebrow,
     headline: dto.appearance.headline,
     subtitle: dto.appearance.subtitle,
@@ -91,7 +88,6 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     showCelebration: dto.appearance.showCelebration,
     showResultQr: dto.result.showResultQr,
     showSaveCertificate: dto.result.showSaveCertificate,
-    accentColor: dto.appearance.accentColor,
     backgroundImagePath: dto.appearance.backgroundImagePath,
     logoImagePath: dto.appearance.logoImagePath,
     pdnConsentUrl: dto.legal.pdnConsentUrl,
@@ -100,16 +96,10 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     rulesUrl: dto.legal.rulesUrl,
     rulesSummaryText: dto.legal.rulesSummaryText,
     medicalDisclaimerText: dto.legal.medicalDisclaimerText,
-    organizerLegalLine: dto.legal.organizerLegalLine,
     customEndedHeadline: dto.result.customEndedHeadline,
     customEndedDescription: dto.result.customEndedDescription,
-    metaTitle: dto.appearance.metaTitle,
-    metaDescription: dto.appearance.metaDescription,
     sectors: dto.sectors,
     formFields: dto.formFields,
-    spinsCount: 0,
-    redeemedCount: 0,
-    updatedAtLabel: '',
   }
 })
 
@@ -244,7 +234,7 @@ function requestEmbedClose(event: KeyboardEvent) {
   if (
     event.key === 'Escape' &&
     !event.defaultPrevented &&
-    !campaignContent.value?.querySelector('[role="dialog"][data-state="open"]')
+    !campaignContent.value?.querySelector('[data-contact-form]')
   ) {
     window.parent.postMessage({ type: 'reme-wheel:close' }, '*')
   }

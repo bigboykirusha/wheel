@@ -7,7 +7,7 @@ const props = withDefaults(
     rimColor?: string
   }>(),
   {
-    rimColor: '#52525B',
+    rimColor: '#68635A',
   }
 )
 

@@ -32,3 +32,23 @@ export function canExtendOrVoidEntitlement(storedStatus: EntitlementStoredStatus
 export function canUnredeemEntitlement(storedStatus: EntitlementStoredStatus): boolean {
   return storedStatus === 'REDEEMED'
 }
+
+export function formatEntitlementStatusRu(
+  status: EntitlementEffectiveStatus | string,
+  opts?: { redeemedLabel?: string; expiredLabel?: string }
+): {
+  label: string
+  tone: 'success' | 'neutral' | 'warning' | 'danger'
+} {
+  switch (status) {
+    case 'ISSUED':
+      return { label: 'Действует', tone: 'success' }
+    case 'REDEEMED':
+      return { label: opts?.redeemedLabel ?? 'Погашен', tone: 'neutral' }
+    case 'EXPIRED':
+      return { label: opts?.expiredLabel ?? 'Истёк', tone: 'warning' }
+    case 'VOIDED':
+    default:
+      return { label: 'Аннулирован', tone: 'danger' }
+  }
+}

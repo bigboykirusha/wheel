@@ -10,9 +10,9 @@ One coherent Vue 3 component system with strict separation between customer-faci
 
 | Surface | Layout & Scope | Technical Discipline |
 | :--- | :--- | :--- |
-| **Customer-Facing Campaign** (`[data-surface="campaign"]`) | `app/layouts/campaign.vue` · `/c/:slug` | **Route-split, minimal JS payload.** Native semantic HTML (`<form>`, `<input>`, `<label>`, `<button>`) + minimal Reka UI primitives (e.g., `Dialog` for `Правила акции`) only when needed. Zero admin/constructor/export/table code bundled. |
-| **Clinic Admin & Reception Portal** (`[data-surface="admin"]`) | `app/layouts/admin.vue` · `/admin/*` | Desktop + `390×844` mobile-usable workspace (for Telegram `/admin/leads/:opaqueId` links & `/admin/redeem`). Copy-owned Reka UI primitives + **selective Nuxt UI** where beneficial (never adopting default Nuxt UI appearance blindly). Tabular numerals (`tabular-nums`) for phones, codes, weights, and metrics. |
-| **Shared Wheel Core** (`app/components/wheel/`) | Both `/c/:slug` and `/admin/campaigns/:id/edit` | Exact same `<WheelSvg />` + `<CampaignExperience />` renders live for patients and inside the Constructor's preview pane — guaranteeing 1:1 fidelity. |
+| **Customer-Facing Campaign** (`[data-surface="campaign"]`) | `app/components/campaign/CampaignPage.vue` · `/c/:slug` | **Route-split, minimal JS payload.** Native semantic HTML (`<form>`, `<input>`, `<label>`, `<button>`) + minimal Reka UI primitives (e.g., `UiDialog` for the contact sheet). Zero admin/constructor/export/table code bundled. |
+| **Clinic Admin & Reception Portal** (`[data-surface="admin"]`) | `app/components/admin/AdminShell.vue` · `/admin/*` | Desktop + `390×844` mobile-usable workspace (for Telegram `/admin/leads/:opaqueId` links & `/admin/redeem`). Copy-owned Reka UI primitives styled with project semantic tokens. Tabular numerals (`tabular-nums`) for phones, codes, weights, and metrics. |
+| **Shared Wheel Core** (`app/components/wheel/`) | Both `/c/:slug` and `/admin/campaigns/:id/edit` | Exact same `<WheelStage />` + `<WheelSvg />` + `<CampaignPage />` renders live for patients and inside the Constructor's preview pane — guaranteeing 1:1 fidelity. |
 
 ### Reuse & Anti-Bloat Rules
 - Build each reusable primitive once in `app/components/ui/` with explicit interaction states (`default`, `hover`, `focus-visible`, `disabled`, `loading`, `empty`, `error`) — only extract a new shared primitive when reused ≥2 times.

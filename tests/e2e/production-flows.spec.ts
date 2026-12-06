@@ -1,45 +1,9 @@
-import { createHmac } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import sharp from 'sharp'
 import { capture } from './phase5-capture'
 
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3123'
-
-function decodeBase32(input: string): Buffer {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-  const clean = input.toUpperCase().replace(/[^A-Z2-7]/g, '')
-  let bits = 0
-  let value = 0
-  const bytes: number[] = []
-  for (const ch of clean) {
-    const idx = alphabet.indexOf(ch)
-    if (idx === -1) continue
-    value = (value << 5) | idx
-    bits += 5
-    if (bits >= 8) {
-      bytes.push((value >>> (bits - 8)) & 0xff)
-      bits -= 8
-    }
-  }
-  return Buffer.from(bytes)
-}
-
-function generateTotp(secretBase32: string, timeMs = Date.now()): string {
-  const counter = Math.floor(timeMs / 1000 / 30)
-  const buf = Buffer.alloc(8)
-  buf.writeBigUInt64BE(BigInt(counter))
-  const key = decodeBase32(secretBase32)
-  const hmac = createHmac('sha1', key).update(buf).digest()
-  const offset = hmac[hmac.length - 1]! & 0x0f
-  const code =
-    (((hmac[offset]! & 0x7f) << 24) |
-      ((hmac[offset + 1]! & 0xff) << 16) |
-      ((hmac[offset + 2]! & 0xff) << 8) |
-      (hmac[offset + 3]! & 0xff)) %
-    1_000_000
-  return String(code).padStart(6, '0')
-}
 
 async function assertZeroAxeViolations(page: import('@playwright/test').Page) {
   const results = await new AxeBuilder({ page })
@@ -53,6 +17,20 @@ async function assertNoHorizontalOverflow(page: import('@playwright/test').Page)
     () => document.documentElement.scrollWidth > window.innerWidth + 1
   )
   expect(overflow).toBe(false)
+}
+
+async function assertEditorScroll(page: import('@playwright/test').Page) {
+  const settings = page.getByRole('region', { name: 'Настройки кампании' })
+  await settings.hover()
+  await page.mouse.wheel(0, 800)
+  await expect.poll(() => settings.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await expect(page.getByRole('banner').first()).toBeInViewport({ ratio: 1 })
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
+  ).toBeLessThanOrEqual(1)
+  await settings.evaluate((el) => {
+    el.scrollTop = 0
+  })
 }
 
 test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => {
@@ -146,11 +124,13 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await capture(page, 'campaign', testInfo.project.name)
 
     const participate = page.getByRole('button', { name: 'Участвовать в акции' })
-    const dialog = page.getByRole('dialog', { name: 'Укажите контакты' })
-    const phoneInput = dialog.locator('input[type="tel"]')
-    const spinBtn = dialog.getByRole('button', { name: 'Крутить колесо' })
+    const contactForm = page.locator('[data-contact-form]')
+    const formHeading = contactForm.getByRole('heading', { name: 'Укажите контакты' })
+    const closeBtn = contactForm.getByRole('button', { name: 'Вернуться к колесу' })
+    const phoneInput = contactForm.locator('input[type="tel"]')
+    const spinBtn = contactForm.getByRole('button', { name: 'Крутить колесо' })
     const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
-    const closeDialog = dialog.getByRole('button', { name: 'Закрыть диалог' })
+    const pdnCheckbox = contactForm.getByRole('checkbox', { name: /согласие на обработку ПДн/ })
     const viewport = page.viewportSize()!
     if (testInfo.project.name === 'desktop-1440') {
       for (const [width, height] of [
@@ -163,24 +143,40 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
         await capture(page, 'campaign', `${width}x${height}`)
       }
       await page.setViewportSize(viewport)
+      const offer = (await page.locator('.campaign-offer').boundingBox())!
+      const start = (await page.locator('.campaign-start').boundingBox())!
+      const wheel = (await page.getByRole('region', { name: 'Колесо подарков' }).boundingBox())!
+      const infoCenter = (offer.y + start.y + start.height) / 2
+      expect(Math.abs(infoCenter - (wheel.y + wheel.height / 2))).toBeLessThanOrEqual(1)
     }
-    await expect(dialog).toHaveCount(0)
+    const wheelBefore =
+      testInfo.project.name === 'desktop-1440'
+        ? (await page.getByRole('region', { name: 'Колесо подарков' }).boundingBox())!
+        : null
+    await expect(contactForm).toHaveCount(0)
     await expect(participate).toBeInViewport({ ratio: 1 })
     await participate.click()
-    await expect(dialog).toBeVisible()
-    await expect(touch ? closeDialog : phoneInput).toBeFocused()
+    await expect(contactForm).toBeVisible()
+    await expect(closeBtn).toBeVisible()
+    await expect(touch ? formHeading : phoneInput).toBeFocused()
     await expect(spinBtn).toBeInViewport({ ratio: 1 })
+    await expect(contactForm.getByRole('checkbox')).toHaveCount(1)
+    if (wheelBefore) {
+      const wheelAfter = (await page
+        .getByRole('region', { name: 'Колесо подарков' })
+        .boundingBox())!
+      expect(Math.abs(wheelAfter.x - wheelBefore.x)).toBeLessThanOrEqual(1)
+    }
     if (viewport.width < 640) {
-      await expect
-        .poll(() =>
-          dialog.evaluate((el) => {
-            const viewport = window.visualViewport
-            const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
-            return Math.abs(el.getBoundingClientRect().bottom - bottom)
-          })
-        )
-        .toBeLessThanOrEqual(1)
+      // In-flow form: never position:fixed and must fill the phone width cleanly (no right-edge squish).
+      expect(await contactForm.evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed')
+      const formBox = (await contactForm.boundingBox())!
+      expect(formBox.width).toBeGreaterThanOrEqual(viewport.width - 48)
       await page.setViewportSize({ width: viewport.width, height: viewport.height - 200 })
+      await assertNoHorizontalOverflow(page)
+      await phoneInput.scrollIntoViewIfNeeded()
+      await expect(phoneInput).toBeInViewport({ ratio: 1 })
+      await spinBtn.scrollIntoViewIfNeeded()
       await expect(spinBtn).toBeInViewport({ ratio: 1 })
       await page.setViewportSize(viewport)
     }
@@ -188,11 +184,15 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       await phoneInput.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
     ).toBeGreaterThanOrEqual(16)
     await capture(page, 'form', testInfo.project.name)
-    await expect(dialog.getByText(/Имеются противопоказания/)).toBeVisible()
-    await dialog.getByText('Условия акции · 18+', { exact: true }).click()
-    await expect(dialog.getByText(/Не суммируется с акциями/)).toBeVisible()
+    await expect(contactForm.getByText(/Имеются противопоказания/)).toHaveCount(0)
+    await expect(contactForm.getByText('Условия акции · 18+', { exact: true })).toHaveCount(0)
+    await expect(
+      contactForm.getByText(/18\+|Сертификат действует|Используется однократно/)
+    ).toHaveCount(0)
+    await expect(contactForm.getByText(/Не суммируется с акциями|ИНН 7728309333/)).toHaveCount(0)
+    await expect(contactForm.getByRole('list', { name: 'Услуги по сертификатам' })).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
+    await expect(contactForm).toHaveCount(0)
     await expect(participate).toBeFocused()
     await participate.click()
     await assertNoHorizontalOverflow(page)
@@ -203,12 +203,11 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(phoneInput).toBeFocused()
     await expect(phoneInput).toHaveAttribute('aria-invalid', 'true')
     await expect(phoneInput).toHaveAccessibleDescription(/Введите корректный номер телефона/)
-    await expect(page.locator('input[name="pdn"]')).toHaveAttribute('aria-invalid', 'true')
-    await expect(page.locator('input[name="pdn"]')).toHaveAccessibleDescription(/согласие/)
+    await expect(pdnCheckbox).toHaveAttribute('aria-invalid', 'true')
     await assertZeroAxeViolations(page)
     await capture(page, 'validation', testInfo.project.name)
 
-    // 7. Fill unique phone per project with paste-style RU format "8 (910) ..." & PDn only
+    // 7. Fill unique phone per project with paste-style RU format "8 (910) ..." & mandatory PDn consent
     const projectSuffix =
       testInfo.project.name === 'mobile-android-360'
         ? '11101'
@@ -220,23 +219,26 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await phoneInput.fill(rawPhone)
     await page.getByLabel(/Ваше имя/i).fill('Тестовый Пациент')
     await spinBtn.click()
-    await expect(dialog.locator('input[name="pdn"]')).toBeFocused()
+    await expect(pdnCheckbox).toBeFocused()
+    await expect(pdnCheckbox).toBeInViewport({ ratio: 1 })
     await expect(
-      dialog.getByText('Отметьте согласие на обработку персональных данных')
-    ).toBeInViewport({
-      ratio: 1,
-    })
+      contactForm.getByText('Отметьте согласие на обработку персональных данных')
+    ).toHaveCount(0)
+    await expect(pdnCheckbox).toHaveCSS('width', '16px')
+    await expect(pdnCheckbox).toHaveCSS('height', '16px')
+    await expect(pdnCheckbox).toHaveCSS('border-width', '2px')
     await capture(page, 'consent-error', testInfo.project.name)
 
-    // Check mandatory PDn checkbox only (marketing remains unchecked)
-    await page.getByRole('checkbox').first().check({ force: true })
+    // Check mandatory PDn checkbox
+    await pdnCheckbox.check()
+    await expect(pdnCheckbox).not.toHaveAttribute('aria-invalid')
     const fullMotion = testInfo.project.name === 'mobile-android-360'
     const switchToReducedMotion = testInfo.project.name === 'mobile-ios-390'
     if (fullMotion || switchToReducedMotion) {
       await page.emulateMedia({ reducedMotion: 'no-preference' })
     }
     await spinBtn.click()
-    await expect(dialog).toHaveCount(0)
+    await expect(contactForm).toHaveCount(0)
     if (fullMotion || switchToReducedMotion) {
       await expect(page.locator('p[aria-live="polite"]')).toHaveText('Колесо вращается…')
       await expect(page.getByRole('button', { name: 'Колесо вращается…' })).toBeDisabled()
@@ -262,6 +264,14 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     expect(issuedCode).toMatch(/^REME-[2-9A-HJ-NP-Z]{8}$/)
     await expect(page.getByText('STALE-RECOVERY')).toHaveCount(0)
 
+    await page.getByRole('article').evaluate(async (certificate) => {
+      await Promise.allSettled(
+        certificate
+          .getAnimations({ subtree: true })
+          .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+          .map((animation) => animation.finished)
+      )
+    })
     await assertNoHorizontalOverflow(page)
     await assertZeroAxeViolations(page)
     expect(blockedTrackers).toEqual([])
@@ -381,12 +391,13 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     // Reception lands on /admin/redeem
     await expect(receptionPage).toHaveURL(/\/admin\/redeem/, { timeout: 15_000 })
     await assertZeroAxeViolations(receptionPage)
-    // Optional 2FA lives in the staff menu (two presses), not on the work screen.
     const staffMenu = receptionPage.getByRole('button', { name: /Меню сотрудника/ })
     await staffMenu.click()
-    await receptionPage.getByRole('menuitem', { name: /Двухфакторная защита/ }).click()
-    await expect(receptionPage.getByLabel('Текущий пароль')).toBeVisible()
-    await receptionPage.getByRole('button', { name: 'Закрыть диалог' }).click()
+    await expect(receptionPage.getByRole('menuitem', { name: 'Выйти' })).toBeVisible()
+    await expect(receptionPage.getByRole('menuitem', { name: /Двухфакторная защита/ })).toHaveCount(
+      0
+    )
+    await receptionPage.keyboard.press('Escape')
     await expect(staffMenu).toBeFocused()
 
     // Reception blocked from /admin/campaigns (RBAC)
@@ -445,6 +456,9 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     // 1. Campaigns dashboard
     await expect(adminPage).toHaveURL(/\/admin\/campaigns/, { timeout: 15_000 })
     await expect(adminPage.getByText(/BELLARTI «Белая коза»/i).first()).toBeVisible()
+    const campaignRow = adminPage.locator('[data-campaign-row]').first()
+    await expect(campaignRow).toBeVisible()
+    await expect(campaignRow.locator('span.rounded-full.ring-inset')).toHaveCount(0)
     await assertNoHorizontalOverflow(adminPage)
     await assertZeroAxeViolations(adminPage)
     const dismissToast = adminPage.getByRole('button', { name: 'Скрыть уведомление' })
@@ -469,11 +483,12 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(saveDraft).toBeVisible()
     await adminPage.getByRole('tab', { name: 'Оформление' }).click()
     await adminPage.getByLabel('Заголовок страницы').fill('Заголовок в черновике')
-    await expect(adminPage.getByText('Не сохранено', { exact: true })).toBeVisible()
+    await assertEditorScroll(adminPage)
     await saveDraft.click()
-    await expect(adminPage.getByText('Черновик правок', { exact: true })).toBeVisible()
+    await expect(adminPage.getByText('Черновик правок сохранён', { exact: true })).toBeVisible()
     await adminPage.reload({ waitUntil: 'networkidle' })
-    await expect(adminPage.getByText('Черновик правок', { exact: true })).toBeVisible()
+    await adminPage.getByRole('tab', { name: 'Оформление' }).click()
+    await expect(adminPage.getByLabel('Заголовок страницы')).toHaveValue('Заголовок в черновике')
     await assertNoHorizontalOverflow(adminPage)
     await capture(adminPage, 'constructor-mobile-draft-360')
     await expect(adminPage.getByRole('tab', { name: 'Сертификат и Tilda' })).toBeInViewport({
@@ -506,7 +521,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     }
     await adminPage.setViewportSize({ width: 1440, height: 900 })
     await adminPage.getByRole('button', { name: 'Десктоп' }).click()
-    // Rare preview modes live in the «Вид» menu; an active one shows as a chip that turns it off.
+    // The preview menu switches public screen states.
     const viewMenu = adminPage.getByRole('button', { name: 'Вид', exact: true })
     await viewMenu.click()
     await assertZeroAxeViolations(adminPage)
@@ -521,15 +536,21 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(adminPage.getByRole('dialog')).toHaveCount(0)
     await expect(viewMenu).toBeFocused()
     await viewMenu.click()
-    await adminPage.getByRole('menuitemcheckbox', { name: /Выбирать области кликом/ }).click()
+    await expect(adminPage.getByRole('menuitemcheckbox')).toHaveCount(0)
+    await adminPage.keyboard.press('Escape')
     await expect(viewMenu).toBeFocused()
+    await adminPage.getByRole('tab', { name: /^Призы/ }).click()
     await adminPage
-      .getByRole('button', { name: /Настроить сектор/ })
+      .getByRole('button', { name: /Настроить приз/ })
       .first()
       .press('Enter')
     const backToSectors = adminPage.getByRole('button', { name: 'Все сектора' })
     await expect(backToSectors).toBeVisible()
     await adminPage.getByRole('button', { name: /Расширенные настройки приза/ }).click()
+    await adminPage.setViewportSize({ width: 1900, height: 533 })
+    await assertEditorScroll(adminPage)
+    await capture(adminPage, 'constructor-short-desktop')
+    await adminPage.setViewportSize({ width: 1440, height: 900 })
     await adminPage.getByLabel('Загрузить иконку').setInputFiles({
       name: 'prize-icon.png',
       mimeType: 'image/png',
@@ -542,9 +563,8 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(adminPage.getByRole('button', { name: 'Убрать иконку' })).toBeVisible()
     await expect(adminPage.locator('svg image[href^="/uploads/"]')).toHaveCount(1)
     await backToSectors.click()
-    await adminPage.getByRole('button', { name: /^Выбор областей, выключить/ }).click()
     await adminPage.getByRole('button', { name: 'Сохранить черновик', exact: true }).click()
-    await expect(adminPage.getByText('Не сохранено', { exact: true })).toHaveCount(0)
+    await expect(adminPage.getByText('Черновик правок сохранён', { exact: true })).toBeVisible()
 
     // Switching preview states during a spin must release the wheel when it is shown again.
     const testSpin = adminPage.getByRole('button', { name: /Тестовый спин/i })
@@ -653,53 +673,15 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       adminPage.getByRole('heading', { name: 'Удаление данных пациента по запросу' })
     ).toBeVisible()
 
-    // Enabling TOTP rotates this session and revokes a previously issued session.
-    const secondSession = await browser.newContext({ baseURL })
-    const loginPayload = { email: 'admin@reme-clinic.ru', password: 'RemeAdmin!2026#' }
-    const login = await secondSession.request.post('/api/auth/sign-in/email', {
-      data: loginPayload,
-      headers: { origin: new URL(baseURL).origin },
-    })
-    expect(login.ok()).toBe(true)
-    expect((await secondSession.request.get('/api/admin/me')).ok()).toBe(true)
-
-    await adminPage.getByRole('tab', { name: 'Сотрудники' }).click()
-    await adminPage.getByRole('button', { name: 'Подключить 2FA' }).click()
-    const setupDialog = adminPage.getByRole('dialog')
-    await setupDialog.getByLabel('Текущий пароль').fill(loginPayload.password)
-    const [enableResponse] = await Promise.all([
-      adminPage.waitForResponse((r) => r.url().endsWith('/api/auth/two-factor/enable') && r.ok()),
-      setupDialog.getByRole('button', { name: 'Показать QR-код' }).click(),
-    ])
-    const { totpURI } = (await enableResponse.json()) as { totpURI: string }
-    const secret = new URL(totpURI).searchParams.get('secret')
-    expect(secret).toBeTruthy()
-    await expect(setupDialog.getByText('Резервные коды')).toBeVisible()
-    await setupDialog.getByLabel('6-значный код из приложения').fill(generateTotp(secret!))
-    await setupDialog.getByRole('button', { name: 'Подтвердить и включить' }).click()
-    await expect(setupDialog).toHaveCount(0)
-    await expect(adminPage.getByRole('button', { name: 'Отключить 2FA' })).toBeVisible()
-    expect((await secondSession.request.get('/api/admin/me')).status()).toBe(401)
-    await secondSession.close()
-
     await adminPage.getByRole('button', { name: /Меню сотрудника/ }).click()
     await adminPage.getByRole('menuitem', { name: 'Выйти' }).click()
     await expect(adminPage).toHaveURL(/\/admin\/login/)
-    await adminPage.getByLabel('Рабочая почта').fill(loginPayload.email)
-    await adminPage.locator('input[type="password"]').fill(loginPayload.password)
+    await adminPage.waitForLoadState('networkidle')
+    await adminPage.getByLabel('Рабочая почта').fill('admin@reme-clinic.ru')
+    await adminPage.locator('input[type="password"]').fill('RemeAdmin!2026#')
     await adminPage.getByRole('button', { name: 'Войти' }).click()
-    await expect(adminPage.getByRole('heading', { name: 'Дополнительная проверка' })).toBeVisible()
-    expect((await adminCtx.request.get('/api/admin/me')).status()).toBe(401)
-    await capture(adminPage, 'staff-2fa')
-    await adminPage.getByLabel('Код подтверждения (6 цифр)').fill(generateTotp(secret!))
-    await adminPage.getByRole('button', { name: 'Подтвердить вход' }).click()
     await expect(adminPage).toHaveURL(/\/admin\/campaigns/)
-    await adminPage.goto('/admin/settings')
-    await adminPage.getByRole('tab', { name: 'Сотрудники' }).click()
-    await adminPage.getByRole('button', { name: 'Отключить 2FA' }).click()
-    await adminPage.getByRole('dialog').getByLabel('Текущий пароль').fill(loginPayload.password)
-    await adminPage.getByRole('dialog').getByRole('button', { name: 'Отключить 2FA' }).click()
-    await expect(adminPage.getByRole('button', { name: 'Подключить 2FA' })).toBeVisible()
+    expect((await adminCtx.request.get('/api/admin/me')).ok()).toBe(true)
 
     await adminCtx.close()
   })

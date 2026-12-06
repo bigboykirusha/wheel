@@ -66,8 +66,8 @@ try {
     const passwordHash = await hashPassword(password)
     sqlite
       .prepare(
-        `INSERT INTO user (id, name, email, email_verified, role, is_active, two_factor_enabled, created_at, updated_at)
-         VALUES (?, ?, ?, 1, ?, 1, 0, ?, ?)`
+        `INSERT INTO user (id, name, email, email_verified, role, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, 1, ?, 1, ?, ?)`
       )
       .run(userId, name, email, role, now, now)
 

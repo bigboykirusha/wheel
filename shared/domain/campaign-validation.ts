@@ -1,5 +1,5 @@
 import { RESERVED_SLUGS } from '../constants/domain'
-import { evaluateContrast, hasLowAdjacentSeparation, pickAccessibleInk } from './wcag'
+import { evaluateContrast, pickAccessibleInk } from './wcag'
 import { mskDateEndInclusiveMs, mskDateStartMs, parseRuOrIsoDateToYmd } from './msk'
 import { isSafeHttpUrl } from './sqns'
 import { maxPhoneLabelChars, measurePhoneWedgeLabel } from './wheel'
@@ -309,21 +309,6 @@ export function validateCampaignConfig(
             ? `Надпись ${names} на колесе в телефоне получится мелкой или обрезанной. При ${activeSectors.length} секторах помещается около ${limit} знаков в слове.`
             : `Надписи ${names} на колесе в телефоне получатся мелкими или обрезанными. При ${activeSectors.length} секторах помещается около ${limit} знаков в слове.`,
       })
-    }
-  }
-
-  // Adjacent slice visual separation warning
-  for (let i = 0; i < activeSectors.length; i++) {
-    const a = activeSectors[i]!
-    const b = activeSectors[(i + 1) % activeSectors.length]!
-    if (hasLowAdjacentSeparation(a.colorHex, b.colorHex)) {
-      warnings.push({
-        code: 'LOW_ADJACENT_SEPARATION',
-        tab: 'sectors',
-        severity: 'warning',
-        message: `Соседние сектора «${a.shortLabel}» и «${b.shortLabel}» близки по оттенку — рекомендуем чередовать контрастные цвета.`,
-      })
-      break
     }
   }
 

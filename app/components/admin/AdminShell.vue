@@ -6,13 +6,12 @@ import {
   LogOut,
   Menu,
   Settings,
-  ShieldCheck,
   TicketCheck,
   Users,
   X,
 } from '@lucide/vue'
-import StaffMfaSettings from '~/components/admin/StaffMfaSettings.vue'
 import RemeMark from '~/components/brand/RemeMark.vue'
+import UiButton from '~/components/ui/UiButton.vue'
 import UiMenu, { type MenuItem } from '~/components/ui/UiMenu.vue'
 import { useStaffAuth } from '~/composables/useStaffAuth'
 
@@ -84,27 +83,16 @@ async function handleSignOut() {
   }
 }
 
-// Account actions live in the staff menu, not on work screens: 2FA is optional (docs/engineering/04).
-const mfa = ref<InstanceType<typeof StaffMfaSettings> | null>(null)
-const mfaStatus = computed(() => (user.value?.twoFactorEnabled ? 'Включена' : 'Не включена'))
 const staffMenu = computed<MenuItem[]>(() => [
-  {
-    id: 'mfa',
-    label: 'Двухфакторная защита',
-    description: mfaStatus.value,
-    icon: ShieldCheck,
-  },
   {
     id: 'signout',
     label: 'Выйти',
     icon: LogOut,
-    separatorBefore: true,
     disabled: signingOut.value,
   },
 ])
 
 function onStaffMenu(id: string) {
-  if (id === 'mfa') mfa.value?.open()
   if (id === 'signout') void handleSignOut()
 }
 
@@ -159,7 +147,7 @@ watch(
           </nav>
         </div>
 
-        <!-- Staff menu: identity, optional 2FA, sign out -->
+        <!-- Staff menu: identity and sign out -->
         <div class="flex min-h-11 shrink-0 items-center gap-2.5">
           <div class="hidden md:block">
             <UiMenu :items="staffMenu" label="Меню сотрудника" @select="onStaffMenu">
@@ -238,15 +226,6 @@ watch(
           <div class="mt-2 space-y-1">
             <button
               type="button"
-              class="flex min-h-11 w-full items-center gap-2.5 rounded-control px-3 text-left text-body font-medium text-ink-secondary [@media(hover:hover)]:hover:bg-canvas"
-              @click="mfa?.open()"
-            >
-              <ShieldCheck aria-hidden="true" class="size-4 text-accent" />
-              <span class="min-w-0 flex-1">Двухфакторная защита</span>
-              <span class="text-caption text-ink-muted">{{ mfaStatus }}</span>
-            </button>
-            <button
-              type="button"
               :disabled="signingOut"
               class="flex min-h-11 w-full items-center gap-2.5 rounded-control px-3 text-left text-body font-medium text-ink-secondary disabled:opacity-50 [@media(hover:hover)]:hover:bg-canvas"
               @click="handleSignOut"
@@ -259,13 +238,11 @@ watch(
       </div>
     </header>
 
-    <StaffMfaSettings ref="mfa" :show-trigger="false" />
-
     <!-- One frame: the page title shares the logo's left edge; work pages cap the column. -->
     <main
       :id="mainId"
       tabindex="-1"
-      class="mx-auto w-full max-w-frame flex-1 px-4 py-6 md:px-6 md:py-8"
+      class="@container mx-auto w-full max-w-frame flex-1 px-4 py-6 md:px-6 md:py-8"
     >
       <div
         v-if="isReceptionBlocked"
@@ -275,12 +252,7 @@ watch(
         <p class="mt-1.5 text-body text-ink-secondary">
           Для роли «Ресепшн» открыт рабочий экран проверки и погашения подарков.
         </p>
-        <NuxtLink
-          to="/admin/redeem"
-          class="mt-4 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-body font-medium text-accent-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-accent-hover"
-        >
-          Перейти к погашению
-        </NuxtLink>
+        <UiButton to="/admin/redeem" class="mt-4">Перейти к погашению</UiButton>
       </div>
 
       <div v-else class="reme-page-enter" :class="narrow ? 'max-w-work' : undefined">

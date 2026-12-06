@@ -7,8 +7,13 @@ export default defineEventHandler(async (event) => {
 
   const rows = getSqlite()
     .prepare(
-      `SELECT u.id, u.name, u.email, u.role, u.is_active, u.two_factor_enabled, u.created_at,
-              (SELECT MAX(s.updated_at) FROM session s WHERE s.user_id = u.id) AS last_session_ms
+      `SELECT u.id, u.name, u.email, u.role, u.is_active, u.created_at,
+              (SELECT MAX(s.updated_at) FROM session s WHERE s.user_id = u.id) AS last_session_ms,
+              (SELECT MAX(a.created_at_ms)
+                 FROM audit_logs a
+                WHERE a.category = 'AUTH'
+                  AND a.action = 'LOGIN_CREDENTIALS_OK'
+                  AND a.actor_user_id = u.id) AS last_login_audit_ms
        FROM user u
        ORDER BY u.created_at ASC`
     )
@@ -18,20 +23,22 @@ export default defineEventHandler(async (event) => {
     email: string
     role: 'admin_marketer' | 'reception'
     is_active: number
-    two_factor_enabled: number
     created_at: number
     last_session_ms: number | null
+    last_login_audit_ms: number | null
   }>
 
   return {
-    staff: rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      email: r.email,
-      role: r.role,
-      isActive: Boolean(r.is_active),
-      twoFactorEnabled: Boolean(r.two_factor_enabled),
-      lastLoginMsk: r.last_session_ms ? formatMskDateTimeRu(r.last_session_ms) : 'Не входил',
-    })),
+    staff: rows.map((r) => {
+      const lastLoginMs = Math.max(r.last_session_ms ?? 0, r.last_login_audit_ms ?? 0)
+      return {
+        id: r.id,
+        name: r.name,
+        email: r.email,
+        role: r.role,
+        isActive: Boolean(r.is_active),
+        lastLoginMsk: lastLoginMs > 0 ? formatMskDateTimeRu(lastLoginMs) : 'Входов не было',
+      }
+    }),
   }
 })

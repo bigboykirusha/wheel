@@ -22,11 +22,11 @@ PRAGMA temp_store = MEMORY;
 ## 2. Database Schema
 
 ### 2.1 Better Auth Managed Tables (`better-auth@1.7.29`, Drizzle SQLite Adapter)
-- **`user`**: Standard Better Auth user fields + additional fields `role` (`'admin_marketer' | 'reception'`, default `'reception'`), `isActive` (`INTEGER DEFAULT 1`), `twoFactorEnabled` (`INTEGER DEFAULT 0`).
+- **`user`**: Standard Better Auth user fields + additional fields `role` (`'admin_marketer' | 'reception'`, default `'reception'`), `isActive` (`INTEGER DEFAULT 1`).
 - **`session`**: Standard Better Auth session fields + `expiresAt`, `lastActivityAt` *(for idle + absolute TTL enforcement, `A14`)*, `ipAddress`, `userAgent`.
 - **`account`**: Credential password hash (`email` + `password` only; OAuth providers disabled).
 - **`verification`**: Better Auth internal verification records (magic-link/OTP plugins off).
-- **`two_factor`**: Encrypted TOTP secret + hashed one-time backup codes (managed by `twoFactor()` plugin).
+- **Legacy enrollment storage:** `user.two_factor_enabled` and `two_factor` are retained for databases provisioned before the switch to password-only sign-in. Current auth skips these fields and records.
 
 ### 2.2 Domain Tables (8 Lean Tables — No `media_assets` or `security_nonces` Bloat)
 
@@ -81,9 +81,9 @@ All JSON payloads validate through shared **Zod v4** schemas in `shared/schemas/
 - `POST /api/public/campaigns/:slug/events` — Records `wheel_open`, `wheel_spin`, or `sqns_booking_click` (`wheel_lead_submit` is recorded server-side on spin commit, `A16`). Returns `204`.
 
 ### 4.2 Auth Endpoints (`/api/auth/*` — Better Auth)
-- Handled by `server/api/auth/[...all].ts` (sign-in, sign-out, session, `two-factor/enable`, `two-factor/verify-totp`, `two-factor/verify-backup-code`). Public `sign-up` endpoints disabled (`disableSignUp: true`).
+- Handled by `server/api/auth/[...all].ts` (sign-in, sign-out, session lookup). Public `sign-up` endpoints disabled (`disableSignUp: true`).
 
-### 4.3 Clinic Portal Endpoints (`/api/admin/*` — Authenticated + CSRF/Origin + RBAC + Admin MFA)
+### 4.3 Clinic Portal Endpoints (`/api/admin/*` — Authenticated + CSRF/Origin + RBAC)
 - **Redemption (`reception` & `admin_marketer`):**
   - `GET /api/admin/redeem/lookup?q=` — E.164 phone, unique code, or USB 2D `opaque_lookup_token`; hard-rejects `TEST-*`; flags shared `STATIC` codes (`requirePhoneForStaticCode: true`); sorts active `ISSUED` nearest-expiry first.
   - `GET /api/admin/redeem/my-shift` — Current user's recent redemptions (16h window).

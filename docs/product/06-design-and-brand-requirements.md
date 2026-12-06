@@ -66,7 +66,7 @@ The hardest Phase 2 design challenge is fitting all mandatory elements on small 
   2. Crisp responsive Wheel (100% inside viewport, zero right-edge pointer clipping; **separate short wedge labels** ≤20 chars; automatic 180° left-half upright flip; clean muted state for depleted wedges if `MARK_DEPLETED` selected).
   3. Curated form inputs (`>=16px` font size to prevent iOS auto-zoom, `>=44px` height) with auto-panning above virtual keyboard.
   4. **Two separate, readable, unbundled unchecked checkboxes** (PDn Consent + optional Marketing Consent) linking directly to `reme-clinic.ru` policies (no 1-line mid-word truncation).
-  5. Pre-spin key terms summary (`18+`, non-stacking, expiry) + `Правила акции` link + **38-FZ Art. 24(7) medical contraindications warning** (if lawyer confirms ≥5% area applies to own wheel, Phase 2 must prototype this exact vertical budget first before approving visual mockups!).
+  5. Certificate validity beside the participation button, with optional additional terms, a `Правила акции` link and the **38-FZ Art. 24(7) medical contraindications warning** in the contact form (if lawyer confirms ≥5% area applies to own wheel, Phase 2 must prototype this exact vertical budget first before approving visual mockups!).
   6. Analytics consent uses the [shared clinic-site cookie](./05-clinic-workflows-integrations-and-cutover.md#3-standalone-distribution--cookie-consent-behavior).
 - **Recommended Layout Exploration for Phase 2:** Compare a clean stacked editorial flow (compact top wheel / half-wheel peek + crisp form card below) vs. a two-panel desktop card, validating soft-keyboard ergonomics on real iOS Safari and Android Chrome.
 

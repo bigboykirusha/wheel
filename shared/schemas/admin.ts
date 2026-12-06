@@ -47,7 +47,6 @@ export const updateStaffSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
   role: z.enum(STAFF_ROLES).optional(),
   isActive: z.boolean().optional(),
-  resetTwoFactor: z.boolean().optional(),
   newPassword: z.string().min(12).max(128).optional(),
 })
 

@@ -29,10 +29,25 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const tab = ref<'link' | 'qr' | 'tilda'>('link')
-const utmSource = ref('')
+const linkUtmSource = ref('')
+const qrUtmSource = ref('')
 const tildaMode = ref<'popup' | 'inline' | 'utm'>('popup')
 const copiedKey = ref<string | null>(null)
-const qrSource = computed(() => utmSource.value.trim() || 'qr_clinic')
+const qrSource = computed(() => qrUtmSource.value.trim() || 'qr_clinic')
+
+let copyResetTimer: number | undefined
+onBeforeUnmount(() => window.clearTimeout(copyResetTimer))
+
+watch(
+  () => props.campaignId,
+  () => {
+    tab.value = 'link'
+    linkUtmSource.value = ''
+    qrUtmSource.value = ''
+    tildaMode.value = 'popup'
+    copiedKey.value = null
+  }
+)
 
 const shareTabs = [
   { id: 'link', label: 'Ссылка' },
@@ -40,11 +55,17 @@ const shareTabs = [
   { id: 'tilda', label: 'Код T123' },
 ]
 
+const tildaModeTabs = [
+  { id: 'popup', label: 'Всплывающее окно' },
+  { id: 'inline', label: 'Встроенный блок' },
+  { id: 'utm', label: 'Передача UTM' },
+]
+
 const directUrl = computed(() =>
   buildCampaignPublicUrl({
     publicOrigin: props.publicOrigin,
     slug: props.slug,
-    utmSource: utmSource.value,
+    utmSource: linkUtmSource.value,
   })
 )
 
@@ -75,7 +96,8 @@ async function copyValue(key: string, text: string, label: string) {
   if (ok) {
     copiedKey.value = key
     toast.success(label)
-    window.setTimeout(() => {
+    window.clearTimeout(copyResetTimer)
+    copyResetTimer = window.setTimeout(() => {
       if (copiedKey.value === key) copiedKey.value = null
     }, 2000)
   }
@@ -112,11 +134,9 @@ const showTildaMockup = import.meta.dev
 
       <!-- TAB 1: DIRECT LINK & TILDA BUTTON (RECOMMENDED) -->
       <div v-if="tab === 'link'" class="space-y-4">
-        <div class="rounded-card border border-border bg-canvas p-4">
+        <div class="rounded-control border border-border bg-canvas p-3.5">
           <p class="text-label font-semibold text-ink">Прямая ссылка на акцию (рекомендуется)</p>
-          <p
-            class="font-mono mt-1.5 break-all rounded-control border border-border bg-surface px-3 py-2 text-caption text-ink"
-          >
+          <p class="mt-1 break-all font-mono text-caption text-ink-secondary">
             {{ directUrl }}
           </p>
 
@@ -126,32 +146,36 @@ const showTildaMockup = import.meta.dev
               size="sm"
               @click="copyValue('direct', directUrl, 'Ссылка скопирована')"
             >
-              <Check v-if="copiedKey === 'direct'" class="size-4" />
-              <Copy v-else class="size-4" />
+              <Check v-if="copiedKey === 'direct'" aria-hidden="true" class="size-4" />
+              <Copy v-else aria-hidden="true" class="size-4" />
               <span>{{ copiedKey === 'direct' ? 'Скопировано' : 'Копировать ссылку' }}</span>
             </UiButton>
 
-            <a
+            <UiButton
               v-if="isPublished"
+              variant="secondary"
+              size="sm"
               :href="directUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
             >
-              <ExternalLink class="size-4" />
+              <ExternalLink aria-hidden="true" class="size-4" />
               <span>Открыть</span>
-            </a>
+            </UiButton>
           </div>
         </div>
 
         <UiInput
-          v-model="utmSource"
-          label="Метка канала (необязательно)"
+          v-model="linkUtmSource"
+          label="Метка канала"
+          optional-label="необязательно"
           placeholder="Например: tilda_banner, telegram, vk_post"
           hint="Позволяет видеть в разделе «Аналитика», откуда пришли участники."
+          autocomplete="off"
+          :spellcheck="false"
         />
 
-        <div class="rounded-card border border-border bg-surface p-4 text-label leading-relaxed">
+        <div class="border-t border-border pt-4 text-label leading-relaxed">
           <p class="font-semibold text-ink">
             Как подключить к кнопке или баннеру на reme-clinic.ru:
           </p>
@@ -173,16 +197,19 @@ const showTildaMockup = import.meta.dev
       <!-- TAB 2: PRINTABLE QR CODE -->
       <div v-else-if="tab === 'qr'" class="space-y-4">
         <UiInput
-          v-model="utmSource"
-          label="Метка для статистики (по умолчанию qr_clinic)"
+          v-model="qrUtmSource"
+          label="Метка для статистики"
+          optional-label="по умолчанию qr_clinic"
           placeholder="qr_clinic"
+          autocomplete="off"
+          :spellcheck="false"
         />
 
         <div class="flex flex-col items-center rounded-card border border-border bg-canvas p-5">
-          <div class="h-44 w-44 rounded-control border border-border bg-surface p-2">
-            <QrCodeSvg :seed="qrUrl" fg-color="#18181B" />
+          <div class="size-44 rounded-control border border-border bg-surface p-2">
+            <QrCodeSvg :seed="qrUrl" fg-color="#1F1D1A" />
           </div>
-          <p class="font-mono mt-3 break-all text-center text-caption text-ink-secondary">
+          <p class="mt-3 break-all text-center font-mono text-caption text-ink-secondary">
             {{ qrUrl }}
           </p>
         </div>
@@ -193,69 +220,30 @@ const showTildaMockup = import.meta.dev
             size="sm"
             @click="copyValue('qr-link', qrUrl, 'Ссылка для QR скопирована')"
           >
-            <QrCode class="size-4" />
+            <QrCode aria-hidden="true" class="size-4" />
             <span>Копировать ссылку</span>
           </UiButton>
-          <a
-            :href="qrDownloadHref('png')"
-            class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
-          >
-            <Download class="size-4" />
-            <span>Скачать PNG (печать)</span>
-          </a>
-          <a
-            :href="qrDownloadHref('svg')"
-            class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-label font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
-          >
-            <Download class="size-4" />
-            <span>Скачать SVG (макет)</span>
-          </a>
+          <UiButton variant="secondary" size="sm" :href="qrDownloadHref('png')" external>
+            <Download aria-hidden="true" class="size-4" />
+            <span>Скачать PNG</span>
+          </UiButton>
+          <UiButton variant="secondary" size="sm" :href="qrDownloadHref('svg')" external>
+            <Download aria-hidden="true" class="size-4" />
+            <span>Скачать SVG</span>
+          </UiButton>
         </div>
       </div>
 
       <!-- TAB 3: OPTIONAL TILDA T123 EMBED / POPUP SNIPPETS -->
       <div v-else class="space-y-3.5">
-        <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-          <button
-            type="button"
-            :aria-pressed="tildaMode === 'popup'"
-            class="min-h-11 rounded-control border px-3 py-2 text-left text-label transition-colors dense:min-h-9"
-            :class="
-              tildaMode === 'popup'
-                ? 'border-accent bg-accent/8 font-semibold text-ink'
-                : 'border-border bg-surface text-ink-secondary [@media(hover:hover)]:hover:text-ink'
-            "
-            @click="tildaMode = 'popup'"
-          >
-            Всплывающее окно (#reme-wheel)
-          </button>
-          <button
-            type="button"
-            :aria-pressed="tildaMode === 'inline'"
-            class="min-h-11 rounded-control border px-3 py-2 text-left text-label transition-colors dense:min-h-9"
-            :class="
-              tildaMode === 'inline'
-                ? 'border-accent bg-accent/8 font-semibold text-ink'
-                : 'border-border bg-surface text-ink-secondary [@media(hover:hover)]:hover:text-ink'
-            "
-            @click="tildaMode = 'inline'"
-          >
-            Встроенный блок на странице
-          </button>
-          <button
-            type="button"
-            :aria-pressed="tildaMode === 'utm'"
-            class="min-h-11 rounded-control border px-3 py-2 text-left text-label transition-colors dense:min-h-9"
-            :class="
-              tildaMode === 'utm'
-                ? 'border-accent bg-accent/8 font-semibold text-ink'
-                : 'border-border bg-surface text-ink-secondary [@media(hover:hover)]:hover:text-ink'
-            "
-            @click="tildaMode = 'utm'"
-          >
-            Автопередача UTM на кнопки
-          </button>
-        </div>
+        <UiTabs
+          v-model="tildaMode"
+          :items="tildaModeTabs"
+          variant="segmented"
+          size="sm"
+          wrap
+          aria-label="Режим кода для Tilda"
+        />
 
         <p class="text-caption leading-relaxed text-ink-secondary">
           <template v-if="tildaMode === 'popup'">
@@ -277,7 +265,7 @@ const showTildaMockup = import.meta.dev
         </p>
 
         <pre
-          class="font-mono max-h-48 overflow-auto rounded-control bg-surface-subtle p-3 text-caption text-ink"
+          class="max-h-48 overflow-auto rounded-control border border-border bg-canvas p-3 font-mono text-caption text-ink"
           >{{ activeSnippet }}</pre>
 
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -286,8 +274,8 @@ const showTildaMockup = import.meta.dev
             size="sm"
             @click="copyValue('snippet', activeSnippet, 'HTML-код для Tilda скопирован')"
           >
-            <Check v-if="copiedKey === 'snippet'" class="size-4" />
-            <Code2 v-else class="size-4" />
+            <Check v-if="copiedKey === 'snippet'" aria-hidden="true" class="size-4" />
+            <Code2 v-else aria-hidden="true" class="size-4" />
             <span>{{
               copiedKey === 'snippet' ? 'Код скопирован' : 'Копировать код для T123'
             }}</span>

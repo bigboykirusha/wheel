@@ -362,6 +362,7 @@ export function buildPublicCampaignDTO(
     themePreset: presetId,
     appearance: {
       rimStyle: appearance.rimStyle,
+      textMode: appearance.textMode,
       eyebrow: appearance.eyebrow,
       headline: appearance.headline,
       subtitle: appearance.subtitle,

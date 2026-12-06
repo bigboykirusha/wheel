@@ -11,8 +11,6 @@ useHead({ bodyAttrs: { 'data-surface': bodySurface } })
 </script>
 
 <template>
-  <NuxtLayout>
-    <NuxtPage />
-  </NuxtLayout>
+  <NuxtPage />
   <UiToast />
 </template>

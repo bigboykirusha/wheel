@@ -154,7 +154,7 @@
   --surface-accent-ink: var(--reme-white);
   --surface-border: var(--zinc-200);
   --surface-border-strong: var(--zinc-300);
-  --surface-control-border: #8b8885;
+  --surface-control-border: var(--zinc-300);
   --surface-focus: var(--reme-olive-600);
 }
 
@@ -176,7 +176,7 @@
   --cmp-ink-muted: var(--cmp-ink-secondary);
   --cmp-panel-ink: var(--cmp-ink);
   --cmp-panel-ink-muted: var(--cmp-ink-secondary);
-  --cmp-input-border: #8e8476;
+  --cmp-input-border: #cbc2b3;
   --cmp-accent: var(--reme-olive-600);
   --cmp-accent-hover: var(--reme-olive-700);
   --cmp-accent-ink: var(--reme-white);
@@ -231,13 +231,11 @@
 [data-surface='campaign'][data-preset='warm-travertine'] {
   --cmp-canvas: var(--reme-alabaster);
   --cmp-header-bg: var(--reme-alabaster);
-  --cmp-header-border: #e6dec9;
   --cmp-panel-bg: #f2ece0;
   --cmp-panel-border: #e4dac8;
-  --cmp-footer-bg: #f4efe4;
   --cmp-ink: #322920;
   --cmp-ink-secondary: #5c5145;
-  --cmp-input-border: #8d8271;
+  --cmp-input-border: #cabfa9;
   --cmp-accent: #5e5438;
   --cmp-accent-hover: #4b432c;
   --cmp-cert-face-bg: #f6f0e5;
@@ -249,7 +247,6 @@
 [data-surface='campaign'][data-preset='mineral-fig'] {
   --cmp-canvas: #241f1a;
   --cmp-header-bg: #241f1a;
-  --cmp-header-border: #433c33;
   --cmp-stage-glow: radial-gradient(
     circle at 28% 42%,
     rgba(207, 184, 124, 0.12) 0%,
@@ -258,13 +255,12 @@
   );
   --cmp-panel-bg: #faf8f4;
   --cmp-panel-border: var(--cmp-cert-stub-border);
-  --cmp-footer-bg: #1d1914;
   --cmp-ink: #f5efe4;
   --cmp-ink-secondary: #cfc6b7;
   --cmp-ink-muted: #c6bcac;
   --cmp-panel-ink: #26211b;
   --cmp-panel-ink-muted: #5c5347;
-  --cmp-input-border: #9e9484;
+  --cmp-input-border: #ccc4b6;
   --cmp-accent: var(--reme-fig);
   --cmp-accent-hover: var(--reme-fig-hover);
   /* Fig sinks into the dark stage (1.9:1). The main action turns champagne with obsidian ink:
@@ -292,13 +288,11 @@
 [data-surface='campaign'][data-preset='botanical-sage'] {
   --cmp-canvas: #fafaf7;
   --cmp-header-bg: var(--reme-white);
-  --cmp-header-border: #e1e3dc;
   --cmp-panel-bg: #f2f4ee;
   --cmp-panel-border: #dce0d6;
-  --cmp-footer-bg: #f5f6f2;
   --cmp-ink: #1e241d;
   --cmp-ink-secondary: #4c554a;
-  --cmp-input-border: #828c7d;
+  --cmp-input-border: #bec7b9;
   --cmp-accent: var(--reme-sage);
   --cmp-accent-hover: var(--reme-sage-hover);
   --cmp-cert-face-bg: #f1f4ec;
@@ -310,13 +304,11 @@
 [data-surface='campaign'][data-preset='warm-terracotta'] {
   --cmp-canvas: #fbf8f4;
   --cmp-header-bg: #fbf8f4;
-  --cmp-header-border: #e9ded2;
   --cmp-panel-bg: #f5ede4;
   --cmp-panel-border: #e6d8c9;
-  --cmp-footer-bg: #f6efe7;
   --cmp-ink: #2e221d;
   --cmp-ink-secondary: #624e45;
-  --cmp-input-border: #927e70;
+  --cmp-input-border: #d0beaa;
   --cmp-accent: var(--reme-terracotta);
   --cmp-accent-hover: var(--reme-terracotta-hover);
   --cmp-cert-face-bg: #f9ede3;
@@ -368,7 +360,6 @@
   /* Cabinet frame: page header and content share one left edge; work pages cap the column. */
   --container-frame: 75rem;
   --container-work: 57.5rem;
-  --font-display: var(--font-family-display);
   --font-mono: var(--font-family-mono);
   /* Shared type scale (size / line height). Nothing below 12px outside the wheel SVG. */
   --text-caption: 0.75rem;

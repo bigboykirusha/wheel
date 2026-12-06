@@ -17,7 +17,6 @@ export interface AuthenticatedStaff {
   email: string
   role: StaffRole
   isActive: boolean
-  twoFactorEnabled: boolean
 }
 
 /**
@@ -50,8 +49,6 @@ function isIpAllowedByClinicPolicy(clientIp: string): boolean {
  * - optional clinic IP allowlist
  * - explicit 2-role RBAC
  * - idle + absolute session expiration (A14)
- * (Optional 2FA is verified during Better Auth sign-in when enabled on an account;
- * mandatory TOTP enrollment is intentionally disabled per Phase 5 authentication simplification.)
  */
 export async function requireStaff(event: H3Event, options: StaffGuardOptions) {
   const auth = getAuth()
@@ -82,7 +79,6 @@ export async function requireStaff(event: H3Event, options: StaffGuardOptions) {
   const rawUser = result.user as typeof result.user & {
     role: StaffRole
     isActive: boolean
-    twoFactorEnabled?: boolean | null
   }
   const staffSession = result.session as typeof result.session & {
     lastActivityAt?: Date | null
@@ -94,7 +90,6 @@ export async function requireStaff(event: H3Event, options: StaffGuardOptions) {
     email: rawUser.email,
     role: rawUser.role,
     isActive: Boolean(rawUser.isActive),
-    twoFactorEnabled: Boolean(rawUser.twoFactorEnabled),
   }
 
   if (!staffUser.isActive) {

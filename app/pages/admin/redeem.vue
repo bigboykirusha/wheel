@@ -23,8 +23,9 @@ import UiInput from '~/components/ui/UiInput.vue'
 import UiTextarea from '~/components/ui/UiTextarea.vue'
 import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
-import { formatRuNumber } from '~~/shared/constants/presets'
+import { formatPrizeHeading, formatRuNumber } from '~~/shared/constants/presets'
 import type { EntitlementEffectiveStatus } from '~~/shared/constants/domain'
+import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
 
 interface LookupMatchItem {
   entitlementId: string
@@ -104,6 +105,8 @@ const lookupResult = ref<LookupResponse>(emptyLookup)
 
 const showHistorical = ref(false)
 const showShiftLog = ref(false)
+const historicalListId = useId()
+const shiftLogPanelId = useId()
 
 const redeemModalItem = ref<LookupMatchItem | null>(null)
 /** What the confirmation shows: it keeps the last certificate while the dialog animates out. */
@@ -331,22 +334,11 @@ function prizeRest(nominal: string, title: string) {
   return after.trim()
 }
 
-function formatPrizeHeading(nominal: string, title: string) {
-  if (!title) return nominal
-  return title.toLowerCase().includes(nominal.toLowerCase()) ? title : `${nominal} — ${title}`
-}
-
 function statusMeta(status: EntitlementEffectiveStatus) {
-  switch (status) {
-    case 'ISSUED':
-      return { label: 'Действует', tone: 'success' as const }
-    case 'REDEEMED':
-      return { label: 'Уже погашен', tone: 'neutral' as const }
-    case 'EXPIRED':
-      return { label: 'Истёк срок', tone: 'warning' as const }
-    default:
-      return { label: 'Аннулирован', tone: 'danger' as const }
-  }
+  return formatEntitlementStatusRu(status, {
+    redeemedLabel: 'Уже погашен',
+    expiredLabel: 'Истёк срок',
+  })
 }
 
 onMounted(() => {
@@ -401,6 +393,7 @@ onBeforeUnmount(cancelLookup)
               <UiInput
                 v-model="staticPhoneQuery"
                 type="tel"
+                autocomplete="off"
                 label="Телефон пациента для уточнения"
                 placeholder="+7 999 123-45-67 или 4567"
                 size="md"
@@ -592,6 +585,7 @@ onBeforeUnmount(cancelLookup)
           type="button"
           class="flex min-h-11 w-full items-center justify-between gap-3 rounded-control border border-border bg-surface px-4 py-2 text-left text-body font-medium text-ink-secondary dense:min-h-9 [@media(hover:hover)]:hover:bg-canvas"
           :aria-expanded="showHistorical"
+          :aria-controls="historicalListId"
           @click="showHistorical = !showHistorical"
         >
           <span>
@@ -601,7 +595,7 @@ onBeforeUnmount(cancelLookup)
           <ChevronDown v-else aria-hidden="true" class="size-4 shrink-0" />
         </button>
 
-        <div v-if="showHistorical" class="mt-2.5 space-y-2.5">
+        <div v-if="showHistorical" :id="historicalListId" class="mt-2.5 space-y-2.5">
           <article
             v-for="item in historicalMatches"
             :key="item.entitlementId"
@@ -657,14 +651,16 @@ onBeforeUnmount(cancelLookup)
                 </p>
               </div>
 
-              <NuxtLink
+              <UiButton
                 v-if="isAdmin"
+                variant="secondary"
+                size="md"
                 :to="`/admin/leads/${item.leadOpaqueId}`"
-                class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-body font-medium text-ink dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
+                class="shrink-0"
               >
                 <span>Карточка</span>
                 <ArrowUpRight aria-hidden="true" class="size-4" />
-              </NuxtLink>
+              </UiButton>
             </div>
           </article>
         </div>
@@ -748,6 +744,7 @@ onBeforeUnmount(cancelLookup)
         type="button"
         class="flex min-h-11 w-full items-center justify-between gap-3 rounded-card px-5 py-3 text-left"
         :aria-expanded="showShiftLog"
+        :aria-controls="shiftLogPanelId"
         @click="showShiftLog = !showShiftLog"
       >
         <span class="flex items-center gap-2">
@@ -769,7 +766,7 @@ onBeforeUnmount(cancelLookup)
         <ChevronDown v-else aria-hidden="true" class="size-4 shrink-0 text-ink-secondary" />
       </button>
 
-      <div v-if="showShiftLog" class="border-t border-border px-5 py-4">
+      <div v-if="showShiftLog" :id="shiftLogPanelId" class="border-t border-border px-5 py-4">
         <p v-if="shiftLoading" class="text-body text-ink-secondary">Загружаем историю смены…</p>
         <p v-else-if="shiftItems.length === 0" class="text-body text-ink-secondary">
           За текущую смену вы ещё не погашали сертификаты.
@@ -780,7 +777,7 @@ onBeforeUnmount(cancelLookup)
             :key="s.entitlementId"
             class="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
           >
-            <div class="min-w-0">
+            <div class="min-w-0 wrap-anywhere">
               <p class="font-medium text-ink">
                 <span class="font-mono tabular-nums">{{ s.code }}</span> · {{ s.prizeNominal }} —
                 {{ s.customerName }}
@@ -818,14 +815,14 @@ onBeforeUnmount(cancelLookup)
             {{ formatPrizeHeading(shownRedeemItem.prizeNominal, shownRedeemItem.prizeTitle) }}
           </p>
           <!-- Checked once more right before the irreversible step. -->
-          <p class="mt-1 flex flex-wrap gap-x-3 font-medium text-ink tabular-nums">
-            <span v-if="shownRedeemItem.minCheckRub">
-              Чек от {{ formatRuNumber(shownRedeemItem.minCheckRub) }} ₽
-            </span>
-            <span>До {{ shownRedeemItem.expiresAtMsk }}</span>
+          <p class="mt-1 font-medium text-ink tabular-nums">
+            <template v-if="shownRedeemItem.minCheckRub">
+              Чек от {{ formatRuNumber(shownRedeemItem.minCheckRub) }} ₽ ·
+            </template>
+            До {{ shownRedeemItem.expiresAtMsk }}
           </p>
-          <p class="mt-1 flex flex-wrap gap-x-2 text-ink-secondary tabular-nums">
-            <span>{{ shownRedeemItem.customerName }}</span>
+          <p class="mt-1 text-ink-secondary tabular-nums">
+            {{ shownRedeemItem.customerName }} ·
             <span class="whitespace-nowrap">{{ shownRedeemItem.phoneFormatted }}</span>
           </p>
           <p class="mt-1 text-caption text-ink-secondary">{{ shownRedeemItem.eligibleServices }}</p>
@@ -843,10 +840,10 @@ onBeforeUnmount(cancelLookup)
             <ChevronUp v-if="redeemNoteOpen" aria-hidden="true" class="size-4 shrink-0" />
             <ChevronDown v-else aria-hidden="true" class="size-4 shrink-0" />
           </button>
-          <div v-show="redeemNoteOpen" id="redeem-note-panel" class="mt-1">
+          <div v-show="redeemNoteOpen" id="redeem-note-panel" class="mt-1.5">
             <UiTextarea
               v-model="redeemNote"
-              label="Заметка для коллег"
+              aria-label="Заметка для коллег"
               placeholder="Например: номер чека SQNS"
               :rows="2"
               :maxlength="400"

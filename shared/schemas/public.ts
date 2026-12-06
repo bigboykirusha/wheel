@@ -106,6 +106,7 @@ export interface PublicCampaignDTO {
   themePreset: string
   appearance: {
     rimStyle: 'architectural' | 'sculpted' | 'medallion'
+    textMode: 'auto' | 'tangential' | 'radial'
     eyebrow: string
     headline: string
     subtitle: string
