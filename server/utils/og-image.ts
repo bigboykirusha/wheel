@@ -157,10 +157,11 @@ function renderOgWheelSvg(params: {
   const depletedFill = isMedallion ? '#2E2822' : '#EFECE5'
   const depletedInk = isMedallion ? '#A69D8E' : '#59554C'
 
+  const offsetDeg = pointerPosition === 'right' ? 90 - step / 2 : -step / 2
   const slicesMarkup = sectors
     .map((sector, index) => {
-      const startDeg = index * step
-      const endDeg = (index + 1) * step
+      const startDeg = offsetDeg + index * step
+      const endDeg = offsetDeg + (index + 1) * step
       const midDeg = startDeg + step / 2
       const d = buildSlicePath(cx, cy, outerRadius, startDeg, endDeg)
       const fill = sector.isDepleted ? depletedFill : sector.colorHex
@@ -205,7 +206,7 @@ function renderOgWheelSvg(params: {
     .join('')
 
   const pegsMarkup = Array.from({ length: count }, (_, idx) => {
-    const p = polarToXY(cx, cy, 231.5, idx * step)
+    const p = polarToXY(cx, cy, 231.5, offsetDeg + idx * step)
     const pegFill = isMedallion ? '#CFB87C' : isSculpted ? '#D6CCA6' : '#8C8168'
     return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.8" fill="${pegFill}" />`
   }).join('')
@@ -249,7 +250,7 @@ function renderOgWheelSvg(params: {
          </g>`
 
   return `
-    <g transform="translate(698 55) scale(1.04)">
+    <g transform="translate(646 70) scale(0.98)">
       ${rimMarkup}
       ${slicesMarkup}
       <circle cx="250" cy="250" r="50" fill="${hubBg}" stroke="${hubStroke}" stroke-width="2" />

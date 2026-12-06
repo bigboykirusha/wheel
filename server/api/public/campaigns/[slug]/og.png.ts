@@ -9,6 +9,15 @@ import { renderCampaignOgPng } from '../../../../utils/og-image'
 import { resolveVisibleWheelSectors } from '../../../../../shared/domain/wheel'
 
 export default defineEventHandler(async (event) => {
+  const method = event.method.toUpperCase()
+  if (method !== 'GET' && method !== 'HEAD') {
+    throwApiError(event, {
+      statusCode: 405,
+      code: 'METHOD_NOT_ALLOWED',
+      message: 'Метод не поддерживается.',
+    })
+  }
+
   const slug = getRouterParam(event, 'slug')?.trim().toLowerCase()
   if (!slug) {
     throwApiError(event, {
@@ -63,8 +72,10 @@ export default defineEventHandler(async (event) => {
   })
 
   setResponseHeader(event, 'Content-Type', 'image/png')
+  setResponseHeader(event, 'Content-Length', png.length)
   setResponseHeader(event, 'X-Content-Type-Options', 'nosniff')
   setResponseHeader(event, 'Cache-Control', 'public, max-age=300')
 
+  if (method === 'HEAD') return null
   return png
 })
