@@ -121,27 +121,9 @@ const effectiveLookupToken = computed(
 
 const effectiveRedeemedLabel = computed(() => props.entitlement?.redeemedAtMskLabel || 'ранее')
 
-const effectiveTransferability = computed(
-  () => props.entitlement?.transferability ?? props.campaign.transferability
-)
-
 const minimumCheckText = computed(() => {
   const amount = (props.entitlement ?? props.sector)?.minCheckRub
   return amount ? `При чеке от ${formatRuNumber(amount)} ₽` : ''
-})
-
-const conditionTerms = computed(() => {
-  const parts: string[] = []
-  const minAge = props.entitlement?.minAge ?? props.campaign.minAge
-  const singleUse = props.entitlement?.singleUse ?? props.campaign.singleUse
-  const nonStackable = props.entitlement?.nonStackable ?? props.campaign.nonStackable
-  parts.push(`${minAge}+`)
-  if (singleUse) parts.push('Однократно')
-  if (nonStackable) parts.push('Не суммируется с акциями')
-  parts.push(
-    effectiveTransferability.value === 'TRANSFERABLE' ? 'Можно передать' : 'Привязан к телефону'
-  )
-  return parts
 })
 
 const statusBanner = computed(() => {
@@ -192,7 +174,7 @@ function handleSaveCard() {
     serviceLine: serviceSubtitle.value,
     code: effectiveCode.value,
     expiresDisplay: effectiveExpiresDisplay.value,
-    conditionsLine: [minimumCheckText.value, ...conditionTerms.value].filter(Boolean).join(' · '),
+    conditionsLine: minimumCheckText.value,
     dark: isDarkPreset.value,
   })
   if (ok) {
@@ -287,13 +269,6 @@ function handleSaveCard() {
                 </li>
               </ul>
             </div>
-
-            <ul
-              class="certificate-terms flex flex-wrap gap-x-3 gap-y-1 text-label text-[var(--cmp-cert-face-muted)]"
-              aria-label="Условия сертификата"
-            >
-              <li v-for="term in conditionTerms" :key="term">{{ term }}</li>
-            </ul>
           </div>
 
           <!-- The stub tears off along a perforation: the one divider on the card. -->
@@ -466,21 +441,5 @@ function handleSaveCard() {
 
 .certificate-copy-label {
   transition: opacity var(--duration-fast) var(--ease-out-standard);
-}
-
-/* A dot before every term instead of separators between them. */
-.certificate-terms li {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.certificate-terms li::before {
-  width: 0.25rem;
-  height: 0.25rem;
-  border-radius: 9999px;
-  background: currentColor;
-  content: '';
-  opacity: 0.6;
 }
 </style>

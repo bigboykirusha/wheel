@@ -275,7 +275,9 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await assertNoHorizontalOverflow(page)
     await assertZeroAxeViolations(page)
     expect(blockedTrackers).toEqual([])
-    await expect(page.getByText('Привязан к телефону')).toBeVisible()
+    await expect(
+      page.getByText(/18\+|Однократно|Не суммируется с акциями|Привязан к телефону/)
+    ).toHaveCount(0)
     await expect(page.getByText(/Закреплён за номером/)).toHaveCount(0)
 
     const qrToggle = page.getByRole('button', { name: /QR для проверки в клинике/ })
