@@ -668,3 +668,8 @@ export function buildRecoveryCookieName(slug: string): string {
   const safeSlug = slug.replace(/[^a-z0-9_-]/gi, '').slice(0, 48)
   return `reme_rec_${safeSlug}`
 }
+
+export function buildRecoveryHintCookieName(slug: string): string {
+  const safeSlug = slug.replace(/[^a-z0-9_-]/gi, '').slice(0, 48)
+  return `reme_rec_hint_${safeSlug}`
+}

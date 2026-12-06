@@ -103,14 +103,29 @@ const viewModel = computed<CampaignViewModel | null>(() => {
   }
 })
 
-const screenState = ref<PublicScreenState>(publicDto.value?.publicState ?? 'loading')
+const safeHintSlug = slug.value.replace(/[^a-z0-9_-]/gi, '').slice(0, 48)
+const hasRecoveryHint = useState<boolean>(`public-recovery-hint-${slug.value}`, () =>
+  Boolean(
+    import.meta.server &&
+    useCookie<string | null>(`reme_rec_hint_${safeHintSlug}`, { decode: (v) => v ?? null })
+      .value === '1'
+  )
+)
+const screenState = ref<PublicScreenState>(
+  hasRecoveryHint.value ? 'loading' : (publicDto.value?.publicState ?? 'loading')
+)
 const recoveredEntitlement = ref<EntitlementViewDTO | null>(null)
 const wonSectorId = ref<string | null>(null)
 
 watch(
   () => publicDto.value?.publicState,
   (next) => {
-    if (next && !recoveredEntitlement.value && screenState.value !== 'already-participated') {
+    if (
+      next &&
+      !hasRecoveryHint.value &&
+      !recoveredEntitlement.value &&
+      screenState.value !== 'already-participated'
+    ) {
       screenState.value = next
     }
   }
@@ -294,9 +309,17 @@ async function recoverCertificate(campaignSlug: string, signal: AbortSignal) {
       recoveredEntitlement.value = rec.entitlement
       wonSectorId.value = rec.entitlement.sectorId
       screenState.value = 'result'
+      hasRecoveryHint.value = false
+      return
     }
   } catch {
     // A failed or cancelled recovery must leave the campaign available.
+  }
+  if (!signal.aborted && !spinAttempted && !recoveredEntitlement.value) {
+    hasRecoveryHint.value = false
+    if (publicDto.value?.publicState && screenState.value === 'loading') {
+      screenState.value = publicDto.value.publicState
+    }
   }
 }
 
@@ -404,6 +427,7 @@ function handleSpinComplete(payload: { sectorId: string; entitlement?: Entitleme
       mode="standalone"
       :embedded="isEmbed"
       :screen-state="screenState"
+      :loading-variant="hasRecoveryHint ? 'result' : 'wheel'"
       :won-sector-id="wonSectorId"
       :entitlement="recoveredEntitlement"
       :on-submit-spin="handleSubmitSpin"

@@ -76,6 +76,8 @@ const props = withDefaults(
     selectedSectorId?: string | null
     /** Constructor preview: open the contact form on the form tab. */
     previewStep?: 'intro' | 'form'
+    /** Skeleton shape while loading: certificate card during recovery, wheel otherwise. */
+    loadingVariant?: 'wheel' | 'result'
   }>(),
   {
     mode: 'standalone',
@@ -90,6 +92,7 @@ const props = withDefaults(
     simulateDepleted: false,
     selectedSectorId: null,
     previewStep: undefined,
+    loadingVariant: 'wheel',
   }
 )
 
@@ -700,8 +703,33 @@ defineExpose({
       aria-busy="true"
       aria-label="Загрузка акции"
     >
+      <div
+        v-if="loadingVariant === 'result'"
+        class="mx-auto w-full max-w-[var(--cmp-certificate-width)] px-[var(--cmp-gutter)] py-6 @3xl:py-12"
+      >
+        <div
+          class="grid grid-cols-1 overflow-hidden rounded-card border border-[var(--cmp-panel-border)] bg-[var(--cmp-panel-bg)] @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
+        >
+          <div class="space-y-4 p-5 @3xl:p-8">
+            <UiSkeleton height-class="h-5" width-class="w-28" />
+            <UiSkeleton height-class="h-12" width-class="w-44" />
+            <UiSkeleton height-class="h-5" width-class="w-3/4" />
+            <UiSkeleton height-class="h-4" width-class="w-48" />
+          </div>
+          <div
+            class="space-y-4 border-t border-dashed border-[var(--cmp-panel-border)] p-5 @3xl:border-t-0 @3xl:border-l @3xl:p-8"
+          >
+            <UiSkeleton height-class="h-12" width-class="w-full" rounded-class="rounded-control" />
+            <UiSkeleton
+              height-class="h-[3.25rem]"
+              width-class="w-full"
+              rounded-class="rounded-control"
+            />
+          </div>
+        </div>
+      </div>
       <!-- Same frame and grid areas as the live page, so the swap does not move anything. -->
-      <div class="campaign-participation">
+      <div v-else class="campaign-participation">
         <div class="campaign-wheel">
           <div class="campaign-wheel-size mx-auto aspect-square w-full">
             <UiSkeleton height-class="h-full" width-class="w-full" rounded-class="rounded-full" />

@@ -143,11 +143,19 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
         await capture(page, 'campaign', `${width}x${height}`)
       }
       await page.setViewportSize(viewport)
-      const offer = (await page.locator('.campaign-offer').boundingBox())!
-      const start = (await page.locator('.campaign-start').boundingBox())!
-      const wheel = (await page.getByRole('region', { name: 'Колесо подарков' }).boundingBox())!
-      const infoCenter = (offer.y + start.y + start.height) / 2
-      expect(Math.abs(infoCenter - (wheel.y + wheel.height / 2))).toBeLessThanOrEqual(1)
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const offer = document.querySelector('.campaign-offer')!.getBoundingClientRect()
+            const start = document.querySelector('.campaign-start')!.getBoundingClientRect()
+            const wheel = document
+              .querySelector('[aria-label="Колесо подарков"]')!
+              .getBoundingClientRect()
+            const infoCenter = (offer.top + start.bottom) / 2
+            return Math.abs(infoCenter - (wheel.top + wheel.height / 2))
+          })
+        )
+        .toBeLessThanOrEqual(1)
     }
     const wheelBefore =
       testInfo.project.name === 'desktop-1440'
@@ -298,8 +306,25 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     }
 
     // 9. Reload same browser -> HttpOnly bounded recovery cookie restores EXACT same certificate (AT-07)
+    // without flashing the wheel before /recovery resolves.
     await capture(page, 'certificate', testInfo.project.name)
-    await page.reload()
+    let releaseReloadRecovery!: () => void
+    const holdReloadRecovery = new Promise<void>((resolve) => {
+      releaseReloadRecovery = resolve
+    })
+    await page.route(
+      '**/api/public/campaigns/bellarti-winter/recovery',
+      async (route) => {
+        await holdReloadRecovery
+        await route.continue()
+      },
+      { times: 1 }
+    )
+    const reloadDone = page.reload()
+    await page.waitForLoadState('domcontentloaded')
+    await expect(page.getByRole('button', { name: 'Участвовать в акции' })).toHaveCount(0)
+    releaseReloadRecovery()
+    await reloadDone
     await expect(page.locator(`text=${issuedCode}`).first()).toBeVisible({ timeout: 10_000 })
     // A recovered certificate does not pull focus: nothing was pressed on this load.
     await expect(page.getByRole('heading', { level: 1 })).not.toBeFocused()

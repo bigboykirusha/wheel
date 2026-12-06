@@ -7,7 +7,11 @@ import { getClientIp } from '../../../../utils/client-ip'
 import { getAppEnv } from '../../../../utils/env'
 import { parseBodyOrThrow, throwApiError } from '../../../../utils/errors'
 import { checkSpinIpRateLimit } from '../../../../utils/rate-limit'
-import { buildRecoveryCookieName, executeAtomicSpin } from '../../../../utils/spin-engine'
+import {
+  buildRecoveryCookieName,
+  buildRecoveryHintCookieName,
+  executeAtomicSpin,
+} from '../../../../utils/spin-engine'
 
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug')?.trim().toLowerCase()
@@ -153,7 +157,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // 8. Set HttpOnly bounded revocable host-only recovery cookie scoped strictly to this campaign (A3)
+  // 8. Set HttpOnly bounded revocable host-only recovery cookie scoped strictly to this campaign (A3),
+  // plus a zero-secret 1-byte SSR hint cookie on /c/<slug> so reloads never flash the wheel before recovery.
   if (result.recoverySecret) {
     const isSecure = env.NODE_ENV === 'production' && env.PUBLIC_APP_ORIGIN.startsWith('https://')
     setCookie(event, buildRecoveryCookieName(slug), result.recoverySecret, {
@@ -161,6 +166,13 @@ export default defineEventHandler(async (event) => {
       secure: isSecure,
       sameSite: 'lax',
       path: `/api/public/campaigns/${slug}`,
+      maxAge: result.recoveryMaxAgeSec,
+    })
+    setCookie(event, buildRecoveryHintCookieName(slug), '1', {
+      httpOnly: true,
+      secure: isSecure,
+      sameSite: 'lax',
+      path: `/c/${slug}`,
       maxAge: result.recoveryMaxAgeSec,
     })
   }

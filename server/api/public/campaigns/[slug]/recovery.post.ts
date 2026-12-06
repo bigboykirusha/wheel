@@ -7,7 +7,7 @@ import {
 import { sha256Hex } from '../../../../utils/crypto'
 import { getAppEnv } from '../../../../utils/env'
 import { throwApiError } from '../../../../utils/errors'
-import { buildRecoveryCookieName } from '../../../../utils/spin-engine'
+import { buildRecoveryCookieName, buildRecoveryHintCookieName } from '../../../../utils/spin-engine'
 
 /**
  * Bounded, revocable zero-PII session recovery (INV-5.2, A3).
@@ -30,16 +30,28 @@ export default defineEventHandler((event) => {
 
   setResponseHeader(event, 'Cache-Control', 'no-store')
 
+  const env = getAppEnv()
+  const isSecure = env.NODE_ENV === 'production' && env.PUBLIC_APP_ORIGIN.startsWith('https://')
   const cookieName = buildRecoveryCookieName(slug)
+  const hintCookieName = buildRecoveryHintCookieName(slug)
+  const clearHintCookie = () => {
+    deleteCookie(event, hintCookieName, {
+      httpOnly: true,
+      secure: isSecure,
+      sameSite: 'lax',
+      path: `/c/${slug}`,
+    })
+  }
   const recoverySecret = getCookie(event, cookieName)
   if (!recoverySecret || recoverySecret.length < 16) {
+    clearHintCookie()
     setResponseStatus(event, 204)
     return null
   }
 
   const sqlite = getSqlite()
   const campaign = sqlite.prepare('SELECT id, slug FROM campaigns WHERE slug = ?').get(slug) as
-    Pick<DbCampaignRow, 'id' | 'slug'> | undefined
+    DbCampaignRow | undefined
 
   if (!campaign) {
     throwApiError(event, {
@@ -49,8 +61,6 @@ export default defineEventHandler((event) => {
     })
   }
 
-  const env = getAppEnv()
-  const isSecure = env.NODE_ENV === 'production' && env.PUBLIC_APP_ORIGIN.startsWith('https://')
   const clearCookie = () => {
     deleteCookie(event, cookieName, {
       httpOnly: true,
@@ -58,6 +68,7 @@ export default defineEventHandler((event) => {
       sameSite: 'lax',
       path: `/api/public/campaigns/${slug}`,
     })
+    clearHintCookie()
   }
 
   const tokenHash = sha256Hex(recoverySecret)
@@ -103,6 +114,18 @@ export default defineEventHandler((event) => {
       message: 'Срок хранения сертификата в браузере истёк.',
     })
   }
+
+  const remainingSec =
+    row.recovery_expires_at_ms !== null
+      ? Math.max(60, Math.floor((row.recovery_expires_at_ms - nowMs) / 1000))
+      : 30 * 24 * 60 * 60
+  setCookie(event, hintCookieName, '1', {
+    httpOnly: true,
+    secure: isSecure,
+    sameSite: 'lax',
+    path: `/c/${slug}`,
+    maxAge: remainingSec,
+  })
 
   return {
     entitlement: buildEntitlementViewDTO(row, nowMs),
