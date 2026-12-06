@@ -132,7 +132,10 @@ function buildSectorDbValues(sec: SectorEditorInput) {
     amountRub: sec.prizeType === 'FIXED_DISCOUNT' ? Number(sec.prizeValue) || 0 : null,
     percent: sec.prizeType === 'PERCENT_DISCOUNT' ? Number(sec.prizeValue) || 10 : null,
     maxDiscountRub: sec.maxDiscountRub ?? null,
-    giftName: sec.prizeType === 'FREE_SERVICE_OR_GIFT' ? sec.prizeValue : null,
+    giftName:
+      sec.prizeType === 'FREE_SERVICE_OR_GIFT'
+        ? sec.prizeValue || sec.shortLabel || sec.fullTitle
+        : null,
     shortSublabel: sec.shortSublabel || '',
     serviceLine: sec.serviceLine || sec.fullTitle,
   }

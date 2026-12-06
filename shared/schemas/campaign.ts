@@ -25,13 +25,30 @@ const PATIENT_ELIGIBILITY_VALUES = ['ALL', 'NEW_ONLY', 'EXISTING_ONLY'] as const
 
 const formFieldKeySchema = z.enum(['phone', 'name', 'messenger', 'email', 'visit_type'])
 
+const optionalYmdDateSchema = z.preprocess(
+  (v) => (typeof v === 'string' && !v.trim() ? null : v),
+  z.string().regex(DATE_YMD_RE, 'Укажите дату в формате ГГГГ-ММ-ДД').nullable().optional()
+)
+
 const campaignFormFieldSchema = z.object({
   id: z.string().min(1).max(64),
   key: formFieldKeySchema,
-  label: z.string().trim().min(1).max(80),
+  label: z
+    .string()
+    .trim()
+    .min(1, 'Укажите название поля на вкладке «Форма».')
+    .max(80, 'Название поля — до 80 символов.'),
   placeholder: z.string().trim().max(120).default(''),
   type: z.enum(['tel', 'text', 'email', 'select']),
-  options: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
+  options: z
+    .preprocess(
+      (v) =>
+        Array.isArray(v)
+          ? v.map((item) => (typeof item === 'string' ? item.trim() : item)).filter(Boolean)
+          : v,
+      z.array(z.string().trim().min(1).max(80)).max(10)
+    )
+    .optional(),
   enabled: z.boolean(),
   required: z.boolean(),
   locked: z.boolean().optional(),
@@ -42,9 +59,19 @@ export const appearanceConfigSchema = z.object({
   rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
   textMode: z.enum(['auto', 'tangential', 'radial']).default('auto'),
   eyebrow: z.string().trim().max(100).default(''),
-  headline: z.string().trim().min(1).max(160).default('Подарки к вашему визиту'),
+  headline: z
+    .string()
+    .trim()
+    .min(1, 'Укажите заголовок страницы на вкладке «Оформление».')
+    .max(160, 'Заголовок страницы — до 160 символов.')
+    .default('Подарки к вашему визиту'),
   subtitle: z.string().trim().max(320).default(''),
-  ctaLabel: z.string().trim().min(1).max(60).default('Крутить колесо'),
+  ctaLabel: z
+    .string()
+    .trim()
+    .min(1, 'Укажите текст кнопки запуска колеса на вкладке «Оформление».')
+    .max(60, 'Текст кнопки — до 60 символов.')
+    .default('Крутить колесо'),
   showLogo: z.boolean().default(true),
   showCelebration: z.boolean().default(true),
   accentColor: z.string().regex(HEX_COLOR_RE).default('#5A5037'),
@@ -97,11 +124,16 @@ export const legalConfigSchema = z.object({
 export type LegalConfig = z.infer<typeof legalConfigSchema>
 
 export const resultConfigSchema = z.object({
-  resultHeadline: z.string().trim().min(1).max(120).default('Подарочный сертификат'),
+  resultHeadline: z
+    .string()
+    .trim()
+    .min(1, 'Укажите заголовок сертификата на вкладке «Сертификат и Tilda».')
+    .max(120, 'Заголовок сертификата — до 120 символов.')
+    .default('Подарочный сертификат'),
   resultDescription: z
     .string()
     .trim()
-    .max(500)
+    .max(500, 'Текст под промокодом — до 500 символов.')
     .default('Покажите промокод администратору при визите в клинику.'),
   sqnsBookingUrl: z.string().trim().max(500).default(DEFAULT_SQNS_BOOKING_URL),
   showResultQr: z.boolean().default(true),
@@ -145,14 +177,22 @@ export const sectorInputSchema = z.object({
   id: z.string().min(1).max(64).optional(),
   displayOrder: z.number().int().min(0).max(50).optional(),
   status: z.enum(['ACTIVE', 'ARCHIVED']).default('ACTIVE'),
-  shortLabel: z.string().trim().min(1, 'Укажите короткую надпись сектора').max(24),
+  shortLabel: z
+    .string()
+    .trim()
+    .min(1, 'Укажите короткую надпись сектора.')
+    .max(24, 'Короткая надпись сектора — до 24 символов.'),
   shortSublabel: z.string().trim().max(24).optional().default(''),
-  fullTitle: z.string().trim().min(1, 'Укажите полное название подарка').max(200),
+  fullTitle: z
+    .string()
+    .trim()
+    .min(1, 'Укажите полное название подарка.')
+    .max(200, 'Полное название подарка — до 200 символов.'),
   serviceLine: z.string().trim().max(180).optional().default(''),
   colorHex: z.string().regex(HEX_COLOR_RE, 'Некорректный HEX-цвет'),
   iconPath: z.string().trim().max(260).nullable().optional(),
   prizeType: z.enum(PRIZE_TYPES),
-  prizeValue: z.string().trim().min(1).max(160),
+  prizeValue: z.string().trim().max(160, 'Значение подарка — до 160 символов.').default(''),
   minCheckRub: z.number().int().min(0).max(5_000_000).nullable().optional().default(null),
   maxDiscountRub: z.number().int().min(0).max(5_000_000).nullable().optional().default(null),
   eligibleServices: z.string().trim().max(240).optional().default('Процедуры клиники Re’Me'),
@@ -160,7 +200,15 @@ export const sectorInputSchema = z.object({
   stockCap: z.number().int().min(1).max(1_000_000).nullable(),
   issuedCount: z.number().int().min(0).optional().default(0),
   codeMode: z.enum(CODE_MODES).default('AUTO_GENERATED'),
-  codePrefix: z.string().trim().min(1).max(16).default('REME-'),
+  codePrefix: z.preprocess(
+    (v) => (typeof v === 'string' && !v.trim() ? 'REME-' : v),
+    z
+      .string()
+      .trim()
+      .min(1, 'Укажите префикс промокода.')
+      .max(16, 'Префикс промокода — до 16 символов.')
+      .default('REME-')
+  ),
   staticCode: z.string().trim().max(32).nullable().optional(),
   lowStockThreshold: z.number().int().min(1).max(1000).default(5),
   resultHeadlineOverride: z.string().trim().max(120).optional().default(''),
@@ -183,16 +231,16 @@ export const campaignEditorPayloadSchema = z.object({
     .regex(SLUG_RE, 'Только строчная латиница, цифры и дефис (3–64 символа)')
     .refine((s) => !RESERVED_SLUGS.has(s), 'Этот адрес зарезервирован системой'),
   isGuaranteedPrize: z.boolean().default(true),
-  startsAtDate: z.string().regex(DATE_YMD_RE).nullable().optional(),
-  endsAtDate: z.string().regex(DATE_YMD_RE).nullable().optional(),
+  startsAtDate: optionalYmdDateSchema,
+  endsAtDate: optionalYmdDateSchema,
   showCountdown: z.boolean().default(true),
   exhaustedSectorMode: z.enum(EXHAUSTED_SECTOR_MODES).default('MARK_DEPLETED'),
   cooldownMode: z.enum(COOLDOWN_MODES).default('INDEPENDENT'),
   cooldownDays: z.number().int().min(1).max(365).nullable().optional(),
   validityMode: z.enum(VALIDITY_MODES).default('RELATIVE_DAYS'),
-  validityFixedDate: z.string().regex(DATE_YMD_RE).nullable().optional(),
+  validityFixedDate: optionalYmdDateSchema,
   validityRelativeDays: z.number().int().min(1).max(365).nullable().optional(),
-  redemptionHardCutoffDate: z.string().regex(DATE_YMD_RE).nullable().optional(),
+  redemptionHardCutoffDate: optionalYmdDateSchema,
   themePreset: z.enum(PRESET_IDS).default('brandbook-olive'),
   appearance: appearanceConfigSchema,
   form: formConfigSchema,

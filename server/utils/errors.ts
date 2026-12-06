@@ -38,6 +38,55 @@ export function throwApiError(event: H3Event, opts: ApiErrorOptions): never {
   })
 }
 
+const RAW_ZOD_ENGLISH_RE =
+  /^(Too small|Too big|Invalid input|Invalid string|Invalid format|Invalid option)/i
+
+export function formatZodErrorRu(err: ZodError): string {
+  const first = err.issues[0]
+  if (!first) return 'Проверьте корректность заполненных данных.'
+
+  const prefix =
+    first.path[0] === 'sectors' && typeof first.path[1] === 'number'
+      ? `Приз №${first.path[1] + 1}: `
+      : ''
+
+  if (first.message && !RAW_ZOD_ENGLISH_RE.test(first.message)) {
+    return `${prefix}${first.message}`
+  }
+
+  const field = String(first.path[first.path.length - 1] ?? '')
+  const fieldNames: Record<string, string> = {
+    name: 'название акции',
+    slug: 'короткий адрес страницы',
+    shortLabel: 'короткую надпись сектора',
+    fullTitle: 'полное название подарка',
+    prizeValue: 'размер скидки или название подарка',
+    headline: 'заголовок страницы',
+    ctaLabel: 'текст кнопки запуска колеса',
+    resultHeadline: 'заголовок сертификата',
+    label: 'название поля формы',
+    codePrefix: 'префикс промокода',
+    pdnConsentUrl: 'ссылку на согласие ПДн',
+    privacyPolicyUrl: 'ссылку на политику конфиденциальности',
+    advertisingConsentUrl: 'ссылку на рекламное согласие',
+    rulesUrl: 'ссылку на правила акции',
+  }
+  const humanField = fieldNames[field]
+  if (first.code === 'too_small') {
+    return humanField
+      ? `${prefix}Заполните поле «${humanField}».`
+      : `${prefix}Заполните обязательное поле.`
+  }
+  if (first.code === 'too_big') {
+    return humanField
+      ? `${prefix}Сократите текст в поле «${humanField}».`
+      : `${prefix}Превышена допустимая длина значения.`
+  }
+  return humanField
+    ? `${prefix}Проверьте поле «${humanField}».`
+    : 'Проверьте корректность заполненных данных.'
+}
+
 export async function parseBodyOrThrow<T>(
   event: H3Event,
   schema: { parse: (input: unknown) => T }
@@ -47,11 +96,10 @@ export async function parseBodyOrThrow<T>(
     return schema.parse(raw)
   } catch (err) {
     if (err instanceof ZodError) {
-      const first = err.issues[0]
       throwApiError(event, {
         statusCode: 400,
         code: 'VALIDATION_ERROR',
-        message: first?.message || 'Проверьте корректность заполненных данных.',
+        message: formatZodErrorRu(err),
         details: err.issues.map((i) => ({
           path: i.path.join('.'),
           message: i.message,

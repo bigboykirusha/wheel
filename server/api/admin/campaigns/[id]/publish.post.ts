@@ -5,7 +5,7 @@ import {
   applyCampaignPayloadLive,
   loadAdminCampaignDetail,
 } from '../../../../utils/campaign-service'
-import { throwApiError } from '../../../../utils/errors'
+import { formatZodErrorRu, throwApiError } from '../../../../utils/errors'
 import { requireStaff } from '../../../../utils/staff-guard'
 
 export default defineEventHandler(async (event) => {
@@ -47,7 +47,7 @@ export default defineEventHandler(async (event) => {
       throwApiError(event, {
         statusCode: 400,
         code: 'VALIDATION_ERROR',
-        message: parsed.error.issues[0]?.message || 'Некорректные данные кампании.',
+        message: formatZodErrorRu(parsed.error),
         details: parsed.error.issues,
       })
     }
