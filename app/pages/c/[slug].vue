@@ -40,17 +40,38 @@ if (loadError.value?.statusCode === 404) {
 const config = useRuntimeConfig()
 const countdownNow = ref<number | null>(null)
 
+const ogOrigin = computed(() => String(config.public.appOrigin).replace(/\/$/, ''))
+const ogTitle = computed(
+  () => publicDto.value?.appearance.metaTitle || 'Колесо фортуны — Re’Me Clinic'
+)
+const ogDescription = computed(
+  () =>
+    publicDto.value?.appearance.metaDescription ||
+    'Получите подарочный сертификат клиники эстетической медицины Re’Me Clinic.'
+)
+const ogImageUrl = computed(() => {
+  const version = publicDto.value?.updatedAtMs ? `?v=${publicDto.value.updatedAtMs}` : ''
+  return `${ogOrigin.value}/api/public/campaigns/${slug.value}/og.png${version}`
+})
+
 useSeoMeta({
-  title: () => publicDto.value?.appearance.metaTitle || 'Колесо фортуны — Re’Me Clinic',
-  description: () =>
-    publicDto.value?.appearance.metaDescription ||
-    'Получите подарочный сертификат клиники эстетической медицины Re’Me Clinic.',
-  ogTitle: () => publicDto.value?.appearance.metaTitle || 'Колесо фортуны — Re’Me Clinic',
-  ogDescription: () =>
-    publicDto.value?.appearance.metaDescription ||
-    'Получите подарочный сертификат клиники эстетической медицины Re’Me Clinic.',
+  title: ogTitle,
+  description: ogDescription,
+  ogSiteName: 'Re’Me Clinic',
+  ogLocale: 'ru_RU',
+  ogTitle,
+  ogDescription,
   ogType: 'website',
-  ogUrl: () => `${String(config.public.appOrigin).replace(/\/$/, '')}/c/${slug.value}`,
+  ogUrl: () => `${ogOrigin.value}/c/${slug.value}`,
+  ogImage: ogImageUrl,
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  ogImageType: 'image/png',
+  ogImageAlt: ogTitle,
+  twitterCard: 'summary_large_image',
+  twitterTitle: ogTitle,
+  twitterDescription: ogDescription,
+  twitterImage: ogImageUrl,
 })
 
 const viewModel = computed<CampaignViewModel | null>(() => {

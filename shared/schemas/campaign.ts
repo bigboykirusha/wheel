@@ -50,6 +50,7 @@ export const appearanceConfigSchema = z.object({
   accentColor: z.string().regex(HEX_COLOR_RE).default('#5A5037'),
   backgroundImagePath: z.string().trim().max(260).nullable().optional(),
   logoImagePath: z.string().trim().max(260).nullable().optional(),
+  ogImagePath: z.string().trim().max(260).nullable().optional(),
   metaTitle: z.string().trim().max(120).default('Колесо фортуны — Re’Me Clinic'),
   metaDescription: z
     .string()

@@ -515,6 +515,7 @@ async function handleMediaUpload(
   target:
     | 'background'
     | 'logo'
+    | 'og'
     | { sector: SectorEditorInput; field: (typeof sectorMediaFields)[number]['field'] }
 ) {
   const input = e.target as HTMLInputElement
@@ -535,6 +536,8 @@ async function handleMediaUpload(
       draft.value.appearance.backgroundImagePath = res.path
     } else if (target === 'logo') {
       draft.value.appearance.logoImagePath = res.path
+    } else if (target === 'og') {
+      draft.value.appearance.ogImagePath = res.path
     } else if (draft.value.sectors.includes(target.sector)) {
       target.sector[target.field] = res.path
     }
@@ -2056,7 +2059,33 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                     >
                       Стандартный логотип
                     </UiButton>
+
+                    <label
+                      class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated"
+                    >
+                      <Upload class="size-4" aria-hidden="true" />
+                      <span>Обложка для соцсетей (OG)</span>
+                      <input
+                        type="file"
+                        accept=".png,.jpg,.jpeg,.webp"
+                        class="sr-only"
+                        :disabled="uploadingMedia"
+                        @change="handleMediaUpload($event, 'og')"
+                      />
+                    </label>
+                    <UiButton
+                      v-if="draft.appearance.ogImagePath"
+                      variant="ghost"
+                      size="sm"
+                      @click="draft.appearance.ogImagePath = null"
+                    >
+                      Авто-обложка
+                    </UiButton>
                   </div>
+                  <p class="text-caption text-ink-secondary">
+                    Без своей обложки превью 1200×630 для Telegram и VK собирается автоматически в
+                    цветах акции.
+                  </p>
                   <p v-if="uploadError" role="alert" class="font-medium text-status-danger">
                     {{ uploadError }}
                   </p>

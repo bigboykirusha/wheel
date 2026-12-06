@@ -99,6 +99,7 @@ export interface PublicCampaignDTO {
   endsAtMs: number | null
   startsAtLabel: string
   endsAtLabel: string
+  updatedAtMs: number
   countdownLabel: string
   expiresDisplay: string
   showCountdown: boolean
@@ -116,6 +117,7 @@ export interface PublicCampaignDTO {
     accentColor: string
     backgroundImagePath: string | null
     logoImagePath: string | null
+    ogImagePath: string | null
     metaTitle: string
     metaDescription: string
   }
