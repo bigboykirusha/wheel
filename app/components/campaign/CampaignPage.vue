@@ -1043,7 +1043,8 @@ defineExpose({
 
               <form
                 ref="participationForm"
-                class="campaign-form mt-3.5"
+                class="campaign-form"
+                :class="isFormFirst ? 'campaign-inline-form-body' : 'mt-3.5'"
                 :aria-busy="isLocked"
                 novalidate
                 @submit.prevent="handleFormSubmit"
@@ -1325,25 +1326,20 @@ defineExpose({
   .campaign-participation--inline-form {
     grid-template-areas: 'form' 'wheel';
     gap: 1rem;
-    padding-block: 1.125rem 1.75rem;
-    --campaign-wheel-size: min(80cqw, 19rem);
+    padding-block: 1rem 1.5rem;
+    --campaign-wheel-size: min(82cqw, 20rem);
   }
 
   .campaign-participation--inline-form .campaign-inline-header {
-    text-align: center;
-  }
-
-  .campaign-participation--inline-form .campaign-inline-headline {
-    max-inline-size: 20ch;
-    margin-inline: auto;
-  }
-
-  .campaign-participation--inline-form .campaign-form-subtitle {
-    max-inline-size: 36ch;
-    margin-inline: auto;
-    color: var(--cmp-ink-secondary);
-    font-size: var(--text-label);
-    line-height: var(--text-label--line-height);
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 
   .campaign-participation--inline-form .campaign-form-stage {
@@ -1718,11 +1714,11 @@ defineExpose({
   display: flex;
   min-width: 0;
   align-items: flex-start;
-  gap: 0.625rem;
+  gap: 0.5rem;
   min-height: 2.75rem;
   padding-block: 0.375rem;
-  font-size: var(--text-label);
-  line-height: var(--text-label--line-height);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
   cursor: pointer;
 }
 
@@ -1740,7 +1736,6 @@ defineExpose({
   place-items: center;
   inline-size: 1rem;
   block-size: 1rem;
-  margin-block-start: 0.125rem;
   color: var(--cmp-accent-ink);
   background: var(--reme-white);
   border: 1px solid var(--cmp-input-border);
@@ -1845,6 +1840,10 @@ defineExpose({
   .campaign-inline-headline {
     font-size: var(--text-title);
     line-height: var(--text-title--line-height);
+  }
+
+  .campaign-inline-form-body {
+    margin-block-start: 0.875rem;
   }
 
   .campaign-form-stage {
