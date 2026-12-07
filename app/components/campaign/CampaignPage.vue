@@ -343,11 +343,16 @@ function pickPreviewTestIndex(): number {
   return lastEligible
 }
 
-function inlineFieldPlaceholder(field: CampaignFormFieldView): string {
-  if (field.type === 'select') {
-    return field.placeholder || field.label || 'Выберите вариант'
-  }
-  return field.required ? field.label : `${field.label} (по желанию)`
+function fieldPlaceholder(field: CampaignFormFieldView): string {
+  const base = isFormFirst.value
+    ? field.type === 'select'
+      ? field.placeholder || field.label || 'Выберите вариант'
+      : field.label
+    : field.placeholder || (field.type === 'select' ? 'Выберите вариант' : '')
+
+  if (field.required) return base
+  if (!base) return 'По желанию'
+  return base.toLowerCase().includes('по желанию') ? base : `${base} (по желанию)`
 }
 
 function fieldErrorId(field: string) {
@@ -697,12 +702,8 @@ defineExpose({
         (campaign.showLogo ||
           (campaign.showCountdown && screenState === 'wheel' && campaign.countdownLabel))
       "
-      :class="[
-        campaign.backgroundImagePath || isDarkPreset
-          ? 'bg-transparent'
-          : 'bg-[var(--cmp-header-bg)]',
-        { 'campaign-leaving': stageLeaving },
-      ]"
+      class="bg-[var(--cmp-header-bg)]"
+      :class="{ 'campaign-leaving': stageLeaving }"
     >
       <div
         class="mx-auto flex min-h-14 max-w-[var(--cmp-content-width)] items-center justify-between gap-4 px-[var(--cmp-gutter)] @3xl:min-h-16"
@@ -1080,7 +1081,6 @@ defineExpose({
                       :class="isFormFirst ? 'sr-only' : 'campaign-label'"
                     >
                       {{ field.label }}
-                      <span v-if="!field.required" class="campaign-optional">по желанию</span>
                     </label>
                     <input
                       v-if="field.key === 'phone'"
@@ -1092,7 +1092,7 @@ defineExpose({
                       autocomplete="tel"
                       class="campaign-control tabular-nums"
                       :required="field.required"
-                      :placeholder="isFormFirst ? inlineFieldPlaceholder(field) : field.placeholder"
+                      :placeholder="fieldPlaceholder(field)"
                       :aria-invalid="fieldErrors[field.key] ? true : undefined"
                       :aria-describedby="
                         fieldErrors[field.key] ? fieldErrorId(field.key) : undefined
@@ -1113,11 +1113,7 @@ defineExpose({
                         @change="clearFieldError(field.key)"
                       >
                         <option value="" :disabled="field.required">
-                          {{
-                            isFormFirst
-                              ? inlineFieldPlaceholder(field)
-                              : field.placeholder || 'Выберите вариант'
-                          }}
+                          {{ fieldPlaceholder(field) }}
                         </option>
                         <option v-for="option in field.options" :key="option" :value="option">
                           {{ option }}
@@ -1138,7 +1134,7 @@ defineExpose({
                       "
                       class="campaign-control"
                       :required="field.required"
-                      :placeholder="isFormFirst ? inlineFieldPlaceholder(field) : field.placeholder"
+                      :placeholder="fieldPlaceholder(field)"
                       :aria-invalid="fieldErrors[field.key] ? true : undefined"
                       :aria-describedby="
                         fieldErrors[field.key] ? fieldErrorId(field.key) : undefined
@@ -1641,21 +1637,11 @@ defineExpose({
 }
 
 .campaign-label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.25rem 0.5rem;
+  display: block;
   margin-block-end: 0.375rem;
   font-size: var(--text-caption);
   line-height: var(--text-caption--line-height);
   font-weight: 500;
-}
-
-.campaign-optional {
-  color: var(--cmp-panel-ink-muted);
-  font-size: var(--text-caption);
-  font-weight: 400;
 }
 
 .campaign-control {
