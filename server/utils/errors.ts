@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { H3Event } from 'h3'
 import { ZodError } from 'zod'
+import {
+  describeIssueRu,
+  lowerFirst,
+  summarizeEditorIssue,
+  type FieldIssueLike,
+} from '../../shared/domain/field-errors'
 
 export interface ApiErrorOptions {
   statusCode: number
@@ -38,72 +44,73 @@ export function throwApiError(event: H3Event, opts: ApiErrorOptions): never {
   })
 }
 
-const RAW_ZOD_ENGLISH_RE =
-  /^(Too small|Too big|Invalid input|Invalid string|Invalid format|Invalid option)/i
+/** Labels of the smaller admin and public forms; the constructor has its own map in shared. */
+const FORM_FIELD_LABELS: Record<string, string> = {
+  name: 'Имя',
+  email: 'Рабочая почта',
+  password: 'Пароль',
+  newPassword: 'Новый пароль',
+  role: 'Роль',
+  phone: 'Телефон',
+  reason: 'Причина',
+  note: 'Комментарий',
+  newExpiresDate: 'Новая дата окончания',
+  followUpStatus: 'Статус обработки',
+  followUpNote: 'Заметка',
+  telegramChatIds: 'Чаты Telegram',
+  yandexMetricaId: 'Номер счётчика Яндекс Метрики',
+  vkPixelId: 'Номер пикселя VK',
+  defaultSqnsBookingUrl: 'Ссылка на онлайн-запись SQNS',
+  clinicIpAllowlist: 'IP-адреса клиники',
+  dataRetentionDays: 'Срок хранения данных',
+}
 
-export function formatZodErrorRu(err: ZodError): string {
+/** `editor`: a constructor payload, so the message names the tab and field to open. */
+export type ZodErrorScope = 'editor' | 'form'
+
+export function formatZodIssueRu(issue: FieldIssueLike, scope: ZodErrorScope = 'form'): string {
+  if (scope === 'editor') return summarizeEditorIssue(issue)
+  const text = describeIssueRu(issue)
+  if (text === issue.message) return text
+  const key = [...issue.path].reverse().find((part) => typeof part === 'string')
+  const label = typeof key === 'string' ? FORM_FIELD_LABELS[key] : undefined
+  return label ? `${label}: ${lowerFirst(text)}` : text
+}
+
+/** The first problem of a failed parse, in Russian: library English never reaches staff. */
+export function formatZodErrorRu(err: ZodError, scope: ZodErrorScope = 'form'): string {
   const first = err.issues[0]
-  if (!first) return 'Проверьте корректность заполненных данных.'
-
-  const prefix =
-    first.path[0] === 'sectors' && typeof first.path[1] === 'number'
-      ? `Приз №${first.path[1] + 1}: `
-      : ''
-
-  if (first.message && !RAW_ZOD_ENGLISH_RE.test(first.message)) {
-    return `${prefix}${first.message}`
-  }
-
-  const field = String(first.path[first.path.length - 1] ?? '')
-  const fieldNames: Record<string, string> = {
-    name: 'название акции',
-    slug: 'короткий адрес страницы',
-    shortLabel: 'короткую надпись сектора',
-    fullTitle: 'полное название подарка',
-    prizeValue: 'размер скидки или название подарка',
-    headline: 'заголовок страницы',
-    ctaLabel: 'текст кнопки запуска колеса',
-    resultHeadline: 'заголовок сертификата',
-    label: 'название поля формы',
-    codePrefix: 'префикс промокода',
-    pdnConsentUrl: 'ссылку на согласие ПДн',
-    privacyPolicyUrl: 'ссылку на политику конфиденциальности',
-    advertisingConsentUrl: 'ссылку на рекламное согласие',
-    rulesUrl: 'ссылку на правила акции',
-  }
-  const humanField = fieldNames[field]
-  if (first.code === 'too_small') {
-    return humanField
-      ? `${prefix}Заполните поле «${humanField}».`
-      : `${prefix}Заполните обязательное поле.`
-  }
-  if (first.code === 'too_big') {
-    return humanField
-      ? `${prefix}Сократите текст в поле «${humanField}».`
-      : `${prefix}Превышена допустимая длина значения.`
-  }
-  return humanField
-    ? `${prefix}Проверьте поле «${humanField}».`
+  return first
+    ? formatZodIssueRu(first as FieldIssueLike, scope)
     : 'Проверьте корректность заполненных данных.'
+}
+
+/** Field paths with Russian messages, so a client can point at each field. */
+export function zodIssueDetails(err: ZodError, scope: ZodErrorScope = 'form') {
+  return err.issues.map((issue) => ({
+    path: issue.path.join('.'),
+    message:
+      scope === 'editor'
+        ? describeIssueRu(issue as FieldIssueLike)
+        : formatZodIssueRu(issue as FieldIssueLike, scope),
+  }))
 }
 
 export async function parseBodyOrThrow<T>(
   event: H3Event,
-  schema: { parse: (input: unknown) => T }
+  schema: { parse: (input: unknown) => T },
+  scope: ZodErrorScope = 'form'
 ): Promise<T> {
-  const raw = await readBody(event)
   try {
+    const raw = await readBody(event)
     return schema.parse(raw)
   } catch (err) {
     if (err instanceof ZodError) {
       throwApiError(event, {
         statusCode: 400,
         code: 'VALIDATION_ERROR',
-        message: formatZodErrorRu(err),
-        details: err.issues.map((i) => ({
-          path: i.path.join('.'),
-          message: i.message,
-        })),
+        message: formatZodErrorRu(err, scope),
+        details: zodIssueDetails(err, scope),
       })
     }
     throwApiError(event, {

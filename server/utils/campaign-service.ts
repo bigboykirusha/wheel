@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { SqliteClient } from '../db/client'
 import {
-  validateCampaignConfig,
+  DRAFT_SAVE_BLOCKERS,
   type PublishReadinessResult,
+  validateCampaignConfig,
 } from '../../shared/domain/campaign-validation'
 import {
   formatMskDateRu,
@@ -162,7 +163,10 @@ function buildSectorDbValues(sec: SectorEditorInput) {
     prizePayloadJson: JSON.stringify(prizePayload),
     offerRulesJson: JSON.stringify(offerRules),
     resultOverrideJson: resultOverride,
-    codePrefix: (sec.codePrefix || 'REME-').trim().toUpperCase(),
+    codePrefix:
+      sec.codeMode === 'STATIC' && sec.codePrefix.trim().toUpperCase().startsWith('TEST')
+        ? 'REME-'
+        : (sec.codePrefix || 'REME-').trim().toUpperCase(),
     staticCode:
       sec.codeMode === 'STATIC' ? (sec.staticCode || '').trim().toUpperCase() || null : null,
   }
@@ -218,19 +222,7 @@ export function applyCampaignPayloadLive(
   if (isPublishingOrLive && !validation.ready) {
     return { ok: false, validation }
   }
-  const hardDraftBlockers = validation.issues.filter((i) =>
-    [
-      'INVALID_SLUG',
-      'RESERVED_SLUG',
-      'DUPLICATE_SLUG',
-      'INVALID_SCHEDULE_RANGE',
-      'FORBIDDEN_TEST_PREFIX',
-      'FORBIDDEN_TEST_STATIC',
-      'STOCK_BELOW_ISSUED',
-      'CANNOT_DELETE_ISSUED_SECTOR',
-      'ZERO_WEIGHT_ACTIVE',
-    ].includes(i.code)
-  )
+  const hardDraftBlockers = validation.issues.filter((i) => DRAFT_SAVE_BLOCKERS.has(i.code))
   if (!isPublishingOrLive && hardDraftBlockers.length > 0) {
     return {
       ok: false,

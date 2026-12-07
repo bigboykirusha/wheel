@@ -1,8 +1,14 @@
 import { RESERVED_SLUGS } from '../constants/domain'
 import { evaluateContrast, pickAccessibleInk } from './wcag'
 import { mskDateEndInclusiveMs, mskDateStartMs, parseRuOrIsoDateToYmd } from './msk'
+import { lowerFirst } from './field-errors'
 import { isSafeHttpUrl } from './sqns'
-import { maxPhoneLabelChars, measurePhoneWedgeLabel } from './wheel'
+import {
+  maxPhoneLabelChars,
+  measurePhoneWedgeLabel,
+  resolveVisibleWheelSectors,
+  resolveWheelTextMode,
+} from './wheel'
 import { campaignEditorPayloadSchema, type CampaignEditorPayload } from '../schemas/campaign'
 
 export type ValidationTab = 'campaign' | 'appearance' | 'sectors' | 'form' | 'result'
@@ -12,7 +18,34 @@ export interface ValidationIssue {
   tab: ValidationTab
   message: string
   severity: 'blocker' | 'warning'
+  /** The constructor field to open, as a payload path without list positions. */
+  field?: string
+  sectorIndex?: number
+  formFieldIndex?: number
+  /** The message without its prize name, for showing under the field itself. */
+  fieldMessage?: string
 }
+
+/** Problems a saved draft may not contain: each would break a database rule or a live entitlement. */
+export const DRAFT_SAVE_BLOCKERS: ReadonlySet<string> = new Set([
+  'INVALID_SLUG',
+  'RESERVED_SLUG',
+  'DUPLICATE_SLUG',
+  'INVALID_SCHEDULE_RANGE',
+  'FORBIDDEN_TEST_PREFIX',
+  'FORBIDDEN_TEST_STATIC',
+  'STOCK_BELOW_ISSUED',
+  'CANNOT_DELETE_ISSUED_SECTOR',
+  'ZERO_WEIGHT_ACTIVE',
+])
+
+/** A running campaign keeps its edits aside until publish, so only entitlement rules block. */
+export const LIVE_DRAFT_SAVE_BLOCKERS: ReadonlySet<string> = new Set([
+  'FORBIDDEN_TEST_PREFIX',
+  'FORBIDDEN_TEST_STATIC',
+  'STOCK_BELOW_ISSUED',
+  'CANNOT_DELETE_ISSUED_SECTOR',
+])
 
 export interface PublishReadinessResult {
   ready: boolean
@@ -36,6 +69,7 @@ export function validateCampaignConfig(
     issues.push({
       code: 'INVALID_CAMPAIGN_NAME',
       tab: 'campaign',
+      field: 'name',
       severity: 'blocker',
       message: name.error.issues[0]!.message,
     })
@@ -47,6 +81,7 @@ export function validateCampaignConfig(
     issues.push({
       code: 'INVALID_SLUG',
       tab: 'campaign',
+      field: 'slug',
       severity: 'blocker',
       message: 'Адрес страницы должен содержать 3–64 символа: строчная латиница, цифры и дефис.',
     })
@@ -54,6 +89,7 @@ export function validateCampaignConfig(
     issues.push({
       code: 'RESERVED_SLUG',
       tab: 'campaign',
+      field: 'slug',
       severity: 'blocker',
       message: `Адрес «/c/${cleanSlug}» зарезервирован системой.`,
     })
@@ -65,6 +101,7 @@ export function validateCampaignConfig(
     issues.push({
       code: 'DUPLICATE_SLUG',
       tab: 'campaign',
+      field: 'slug',
       severity: 'blocker',
       message: `Адрес «/c/${cleanSlug}» уже используется другой кампанией.`,
     })
@@ -77,6 +114,7 @@ export function validateCampaignConfig(
     issues.push({
       code: 'INVALID_START_DATE',
       tab: 'campaign',
+      field: 'startsAtDate',
       severity: 'blocker',
       message: 'Некорректная дата старта акции (МСК).',
     })
@@ -85,6 +123,7 @@ export function validateCampaignConfig(
     issues.push({
       code: 'INVALID_END_DATE',
       tab: 'campaign',
+      field: 'endsAtDate',
       severity: 'blocker',
       message: 'Некорректная дата окончания акции (МСК).',
     })
@@ -94,6 +133,7 @@ export function validateCampaignConfig(
       issues.push({
         code: 'INVALID_SCHEDULE_RANGE',
         tab: 'campaign',
+        field: 'endsAtDate',
         severity: 'blocker',
         message: 'Дата окончания акции должна быть позже даты старта (МСК).',
       })
@@ -107,6 +147,7 @@ export function validateCampaignConfig(
       issues.push({
         code: 'MISSING_FIXED_EXPIRY',
         tab: 'campaign',
+        field: 'validityFixedDate',
         severity: 'blocker',
         message: 'Укажите фиксированную дату окончания действия сертификата (МСК).',
       })
@@ -115,6 +156,7 @@ export function validateCampaignConfig(
     issues.push({
       code: 'INVALID_RELATIVE_DAYS',
       tab: 'campaign',
+      field: 'validityRelativeDays',
       severity: 'blocker',
       message: 'Срок действия сертификата должен быть не менее 1 дня.',
     })
@@ -127,6 +169,7 @@ export function validateCampaignConfig(
     issues.push({
       code: 'INVALID_COOLDOWN_DAYS',
       tab: 'campaign',
+      field: 'cooldownDays',
       severity: 'blocker',
       message: 'Укажите длительность межкампанийного ограничения (в днях).',
     })
@@ -139,74 +182,85 @@ export function validateCampaignConfig(
       code: 'INVALID_SECTOR_COUNT',
       tab: 'sectors',
       severity: 'blocker',
-      message: 'На колесе должно быть от 2 до 12 активных секторов.',
+      message: 'На колесе должно быть от 2 до 12 активных призов.',
     })
   } else if (activeSectors.length > 8) {
     warnings.push({
       code: 'MANY_SECTORS',
       tab: 'sectors',
       severity: 'warning',
-      message: 'Более 8 секторов: проверьте читаемость подписей на экране 360×640.',
+      message: 'Больше 8 призов: проверьте, читаются ли подписи на экране 360×640.',
     })
   }
 
   let eligibleTotalWeight = 0
   let unlimitedEligibleCount = 0
 
-  for (const sec of payload.sectors) {
+  for (const [sectorIndex, sec] of payload.sectors.entries()) {
+    const sectorIssue = (code: string, field: string, text: string): ValidationIssue => ({
+      code,
+      tab: 'sectors',
+      severity: 'blocker',
+      field,
+      sectorIndex,
+      message: `Приз «${sec.shortLabel}»: ${lowerFirst(text)}`,
+      fieldMessage: text,
+    })
     const existingIssued =
       (sec.id ? opts?.existingSectorsById?.get(sec.id)?.issuedCount : undefined) ??
       sec.issuedCount ??
       0
 
-    // INV-10.3: Ban TEST-* prefixes & static codes everywhere
-    if (sec.codePrefix.trim().toUpperCase().startsWith('TEST')) {
-      issues.push({
-        code: 'FORBIDDEN_TEST_PREFIX',
-        tab: 'sectors',
-        severity: 'blocker',
-        message: `Сектор «${sec.shortLabel}»: префикс TEST- зарезервирован для тестового режима.`,
-      })
+    // INV-10.3: Ban TEST-* prefixes (in auto-generated mode) & static codes everywhere
+    if (
+      sec.codeMode === 'AUTO_GENERATED' &&
+      sec.codePrefix.trim().toUpperCase().startsWith('TEST')
+    ) {
+      issues.push(
+        sectorIssue(
+          'FORBIDDEN_TEST_PREFIX',
+          'sectors.codePrefix',
+          'Префикс TEST- зарезервирован для тестового режима.'
+        )
+      )
     }
     if (sec.codeMode === 'STATIC') {
       const staticCode = (sec.staticCode || '').trim()
       if (staticCode.length < 3) {
-        issues.push({
-          code: 'MISSING_STATIC_CODE',
-          tab: 'sectors',
-          severity: 'blocker',
-          message: `Сектор «${sec.shortLabel}»: укажите статический промокод (минимум 3 символа).`,
-        })
+        issues.push(
+          sectorIssue(
+            'MISSING_STATIC_CODE',
+            'sectors.staticCode',
+            'Укажите общий промокод: не меньше 3 символов.'
+          )
+        )
       } else if (staticCode.toUpperCase().startsWith('TEST')) {
-        issues.push({
-          code: 'FORBIDDEN_TEST_STATIC',
-          tab: 'sectors',
-          severity: 'blocker',
-          message: `Сектор «${sec.shortLabel}»: статический код не может начинаться с TEST-.`,
-        })
+        issues.push(
+          sectorIssue(
+            'FORBIDDEN_TEST_STATIC',
+            'sectors.staticCode',
+            'Общий промокод не может начинаться с TEST-.'
+          )
+        )
       }
     }
 
     // INV-8.2: Never lower stock_cap below already issued_count
     if (sec.stockCap !== null && sec.stockCap < existingIssued) {
-      issues.push({
-        code: 'STOCK_BELOW_ISSUED',
-        tab: 'sectors',
-        severity: 'blocker',
-        message: `Сектор «${sec.shortLabel}»: лимит (${sec.stockCap}) меньше уже выданных сертификатов (${existingIssued}).`,
-      })
+      issues.push(
+        sectorIssue(
+          'STOCK_BELOW_ISSUED',
+          'sectors.stockCap',
+          `Лимит ${sec.stockCap} меньше уже выданных сертификатов: ${existingIssued}.`
+        )
+      )
     }
 
     if (sec.status === 'ARCHIVED') continue
 
     // INV-2.1: Active sectors cannot have weight = 0
     if (!Number.isInteger(sec.weight) || sec.weight < 1 || sec.weight > 9999) {
-      issues.push({
-        code: 'ZERO_WEIGHT_ACTIVE',
-        tab: 'sectors',
-        severity: 'blocker',
-        message: `Сектор «${sec.shortLabel}»: вес активного сектора должен быть от 1 до 9999.`,
-      })
+      issues.push(sectorIssue('ZERO_WEIGHT_ACTIVE', 'sectors.weight', 'Укажите вес от 1 до 9999.'))
     } else {
       const isDepleted = sec.stockCap !== null && existingIssued >= sec.stockCap
       if (!isDepleted) {
@@ -221,39 +275,42 @@ export function validateCampaignConfig(
     if (sec.prizeType === 'FIXED_DISCOUNT') {
       const amt = Number(sec.prizeValue)
       if (!Number.isFinite(amt) || amt <= 0) {
-        issues.push({
-          code: 'INVALID_FIXED_DISCOUNT',
-          tab: 'sectors',
-          severity: 'blocker',
-          message: `Сектор «${sec.shortLabel}»: укажите корректную сумму скидки в рублях.`,
-        })
+        issues.push(
+          sectorIssue(
+            'INVALID_FIXED_DISCOUNT',
+            'sectors.prizeValue',
+            'Укажите сумму скидки в рублях числом больше нуля.'
+          )
+        )
       } else if (amt > 4000) {
         warnings.push({
           code: 'TAX_REMINDER_4000',
           tab: 'sectors',
           severity: 'warning',
-          message: `Сектор «${sec.shortLabel}»: номинал свыше 4 000 ₽ требует согласования формулировки с юристом (НК РФ ст. 217).`,
+          message: `Приз «${sec.shortLabel}»: номинал свыше 4 000 ₽ требует согласования формулировки с юристом (НК РФ ст. 217).`,
         })
       }
     } else if (sec.prizeType === 'PERCENT_DISCOUNT') {
       const pct = Number(sec.prizeValue)
       if (!Number.isFinite(pct) || pct < 1 || pct > 100) {
-        issues.push({
-          code: 'INVALID_PERCENT_DISCOUNT',
-          tab: 'sectors',
-          severity: 'blocker',
-          message: `Сектор «${sec.shortLabel}»: скидка в процентах должна быть от 1 до 100%.`,
-        })
+        issues.push(
+          sectorIssue(
+            'INVALID_PERCENT_DISCOUNT',
+            'sectors.prizeValue',
+            'Укажите скидку от 1 до 100%.'
+          )
+        )
       }
     }
 
     if (sec.sqnsUrlOverride && !isSafeHttpUrl(sec.sqnsUrlOverride)) {
-      issues.push({
-        code: 'INVALID_SECTOR_SQNS_URL',
-        tab: 'sectors',
-        severity: 'blocker',
-        message: `Сектор «${sec.shortLabel}»: ссылка SQNS должна начинаться с https://.`,
-      })
+      issues.push(
+        sectorIssue(
+          'INVALID_SECTOR_SQNS_URL',
+          'sectors.sqnsUrlOverride',
+          'Укажите полную ссылку, начиная с https://.'
+        )
+      )
     }
 
     // Contrast check
@@ -264,7 +321,7 @@ export function validateCampaignConfig(
         code: 'LOW_SECTOR_CONTRAST',
         tab: 'sectors',
         severity: 'warning',
-        message: `Сектор «${sec.shortLabel}»: контрастность текста ${contrast.ratio}:1 ниже WCAG AA (4.5:1).`,
+        message: `Приз «${sec.shortLabel}»: контрастность текста ${contrast.ratio}:1 ниже WCAG AA (4.5:1).`,
       })
     }
   }
@@ -278,36 +335,58 @@ export function validateCampaignConfig(
           code: 'CANNOT_DELETE_ISSUED_SECTOR',
           tab: 'sectors',
           severity: 'blocker',
-          message:
-            'Нельзя удалить сектор, по которому уже выданы сертификаты. Используйте архивацию сектора.',
+          message: 'Нельзя удалить приз, по которому уже выданы сертификаты: уберите его в архив.',
         })
       }
     }
   }
 
   // Prize names a 360px phone wheel can only show small or cut. One warning names them all.
-  if (activeSectors.length >= 2 && activeSectors.length <= 12) {
+  // Measure the visible wheel patients actually see (e.g. AUTO_HIDE hides depleted sectors).
+  const visibleWheelSectors = resolveVisibleWheelSectors(
+    activeSectors.map((sec, idx) => ({
+      id: sec.id || `sector-${idx}`,
+      shortLabel: sec.shortLabel,
+      colorHex: sec.colorHex,
+      weight: sec.weight,
+      stockCap: sec.stockCap,
+      issuedCount:
+        (sec.id ? opts?.existingSectorsById?.get(sec.id)?.issuedCount : undefined) ??
+        sec.issuedCount ??
+        0,
+      status: sec.status,
+    })),
+    payload.exhaustedSectorMode
+  )
+  if (visibleWheelSectors.length >= 2 && visibleWheelSectors.length <= 12) {
     const pointerPosition = payload.appearance.rimStyle === 'sculpted' ? 'right' : 'top'
+    // Measured in the layout the wheel will really use, including the admin's own choice.
+    const textMode = resolveWheelTextMode({
+      labels: visibleWheelSectors.map((sec) => sec.shortLabel),
+      textMode: payload.appearance.textMode,
+      pointerPosition,
+    })
     // Only names that shortening would help: a size set by the wheel itself is not the admin's.
-    const cramped = activeSectors.filter(
+    const cramped = visibleWheelSectors.filter(
       (sec) =>
         measurePhoneWedgeLabel({
           label: sec.shortLabel,
-          sliceCount: activeSectors.length,
+          sliceCount: visibleWheelSectors.length,
           pointerPosition,
+          textMode,
         }).cramped
     )
     if (cramped.length) {
       const names = cramped.map((sec) => `«${sec.shortLabel}»`).join(', ')
-      const limit = maxPhoneLabelChars(activeSectors.length, pointerPosition)
+      const limit = maxPhoneLabelChars(visibleWheelSectors.length, pointerPosition, textMode)
       warnings.push({
         code: 'WHEEL_LABEL_CRAMPED',
         tab: 'sectors',
         severity: 'warning',
         message:
           cramped.length === 1
-            ? `Надпись ${names} на колесе в телефоне получится мелкой или обрезанной. При ${activeSectors.length} секторах помещается около ${limit} знаков в слове.`
-            : `Надписи ${names} на колесе в телефоне получатся мелкими или обрезанными. При ${activeSectors.length} секторах помещается около ${limit} знаков в слове.`,
+            ? `Надпись ${names} на колесе в телефоне получится мелкой или обрезанной. При ${visibleWheelSectors.length} призах помещается около ${limit} знаков в слове.`
+            : `Надписи ${names} на колесе в телефоне получатся мелкими или обрезанными. При ${visibleWheelSectors.length} призах помещается около ${limit} знаков в слове.`,
       })
     }
   }
@@ -318,7 +397,7 @@ export function validateCampaignConfig(
       code: 'NO_ELIGIBLE_SECTORS',
       tab: 'sectors',
       severity: 'blocker',
-      message: 'На колесе нет ни одного доступного сектора с положительным весом и остатком.',
+      message: 'На колесе нет ни одного доступного приза с весом больше нуля и остатком.',
     })
   }
 
@@ -329,7 +408,7 @@ export function validateCampaignConfig(
       tab: 'sectors',
       severity: 'blocker',
       message:
-        'Для режима «Гарантированный приз» нужен минимум 1 активный безлимитный сектор (∞) с весом ≥ 1.',
+        'Чтобы подарок получал каждый участник, оставьте хотя бы один приз без лимита и с весом от 1.',
     })
   }
 
@@ -343,7 +422,8 @@ export function validateCampaignConfig(
       message: 'Поле «Номер телефона» обязательно и не может быть отключено.',
     })
   }
-  const visitField = payload.form.fields.find((field) => field.key === 'visit_type')
+  const visitIndex = payload.form.fields.findIndex((field) => field.key === 'visit_type')
+  const visitField = payload.form.fields[visitIndex]
   if (visitField?.enabled) {
     const options = visitField.options ?? []
     if (
@@ -354,6 +434,8 @@ export function validateCampaignConfig(
       issues.push({
         code: 'INVALID_VISIT_OPTIONS',
         tab: 'form',
+        field: 'form.fields.options',
+        formFieldIndex: visitIndex,
         severity: 'blocker',
         message: `Добавьте уникальные варианты для поля «${visitField.label}».`,
       })
@@ -361,23 +443,29 @@ export function validateCampaignConfig(
   }
 
   // 6. Legal & Result URLs check (FR-FRM-03)
-  if (
-    !isSafeHttpUrl(payload.legal.pdnConsentUrl) ||
-    !isSafeHttpUrl(payload.legal.privacyPolicyUrl) ||
-    !isSafeHttpUrl(payload.legal.advertisingConsentUrl)
-  ) {
+  const legalUrlLabels = {
+    pdnConsentUrl: 'согласие об обработке персональных данных',
+    privacyPolicyUrl: 'политику конфиденциальности',
+    advertisingConsentUrl: 'согласие на рекламные рассылки',
+  } as const
+  const badLegalUrl = (Object.keys(legalUrlLabels) as Array<keyof typeof legalUrlLabels>).find(
+    (key) => !isSafeHttpUrl(payload.legal[key])
+  )
+  if (badLegalUrl) {
     issues.push({
       code: 'MISSING_LEGAL_URLS',
       tab: 'form',
+      field: `legal.${badLegalUrl}`,
       severity: 'blocker',
-      message:
-        'Укажите корректные ссылки на согласие ПДн, политику конфиденциальности и рекламное согласие.',
+      message: `Укажите полную ссылку на ${legalUrlLabels[badLegalUrl]}, начиная с https://.`,
+      fieldMessage: 'Укажите полную ссылку, начиная с https://.',
     })
   }
   if (!payload.legal.medicalDisclaimerText.trim()) {
     issues.push({
       code: 'MISSING_MEDICAL_DISCLAIMER',
       tab: 'form',
+      field: 'legal.medicalDisclaimerText',
       severity: 'blocker',
       message: 'Обязательный текст 38-ФЗ о противопоказаниях не может быть пустым.',
     })
@@ -386,6 +474,7 @@ export function validateCampaignConfig(
     issues.push({
       code: 'INVALID_RULES_URL',
       tab: 'form',
+      field: 'legal.rulesUrl',
       severity: 'blocker',
       message: 'Укажите корректную ссылку на полные правила акции.',
     })
@@ -394,6 +483,7 @@ export function validateCampaignConfig(
     issues.push({
       code: 'INVALID_SQNS_URL',
       tab: 'result',
+      field: 'result.sqnsBookingUrl',
       severity: 'blocker',
       message: 'Ссылка онлайн-записи SQNS должна начинаться с https://.',
     })

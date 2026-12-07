@@ -42,12 +42,13 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 - **The offer comes before the form.** The value line shows «Подарок каждому» for guaranteed campaigns and uses available sector labels with a standalone ruble amount for the certificate ceiling. The first screen shows one participation button and the certificate validity. A subtitle can be added in the constructor.
 - **The header says when the campaign ends.** It shows «Акция до 5 марта» more than 24 hours before the end, and «Осталось 2 ч 0 мин» in the last day.
 - **The wheel rim defines its silhouette.** Rim artwork and the pointer belong to the wheel component. The disc takes up to 84% of the available campaign width on phones and caps at 30rem on wide screens.
-- **Wheel labels fit and do not break words.** `fitWedgeLabel` keeps whole words and lowers the size down to a floor. Only below the floor does it cut with an ellipsis. On a phone, labels render at 10–12px with 6, 8 and 12 sectors. A depleted prize keeps the normal size, struck through and hatched. With six or fewer sectors it also says «разобран».
-- **The constructor warns before publishing.** `WHEEL_LABEL_CRAMPED` is a warning on the «Призы» tab. It fires when a label would render under 10px, or would be cut, on a phone wheel. It names the label and says about how many characters fit at the current sector count (`maxPhoneLabelChars`). It does not block publishing.
+- **Wheel labels fit and do not break words.** `fitWedgeLabel` keeps whole words and lowers the size down to a 12-unit floor; a one-line label (9–12 sectors) takes the whole name before it shrinks. Only below the floor does it cut with an ellipsis on a word boundary (dropping trailing short letter words like «и» or «на», never numbers or prize values like «5%»), then refits the shortened line. On a phone, fitting labels render at 10–12px with 6, 8 and 12 sectors, while over-long names may shrink down to ~7.2px (triggering `WHEEL_LABEL_CRAMPED` below 10px) before cutting. A depleted prize keeps the normal size, struck through and hatched. With six or fewer sectors it also says «разобран»; a descriptor sits under the last line of a two-line name.
+- **One label layout per wheel.** `resolveWheelTextMode` picks it once from all the names. «Авто» reads across the wedges under a top pointer with up to six prizes, along the radius otherwise, and along the radius when reading across would cut or cramp more names (long service names such as «Биоревитализация» or «Консультация»). The page, the OG card and the constructor warning use the same choice; «По дуге» and «По радиусу» are kept as chosen.
+- **The constructor warns before publishing.** `WHEEL_LABEL_CRAMPED` is a warning on the «Призы» tab. It fires when a label would render under 10px, or would be cut, on a phone wheel. It is measured in the layout the wheel really uses, including an explicit «По дуге» or «По радиусу». It names the label and says about how many characters fit at the current prize count (`maxPhoneLabelChars`). It does not block publishing.
 - **Certificate.** One card groups the prize and redemption information with a single divider. Validity and the minimum check keep their own lines. Usage instructions sit next to the promo code. Booking is the filled action, and the QR opens on demand on phones.
 - **Focus.** Campaign fields draw a 3px `--cmp-focus-halo` ring.
-- **Constructor tabs.** `UiTabs` takes `wrap`. Underline tabs then wrap to two rows on a narrow pane, and each tab keeps its own line, so the indicator never floats. The mobile «Настройки / Предпросмотр» switch is segmented.
-- **Workspace lists.** Settings, journal filters and sharing tabs wrap on narrow screens. The staff roster uses stacked rows below 768px and the journal below 1024px. Leads use one column of cards on phones and two on tablets, with the full table from 1024px.
+- **Constructor tabs.** The five constructor tabs stay in one row and scroll, with a fade only on the edge that hides tabs; choosing a tab scrolls it fully into view. `UiTabs` `wrap` is kept for sets of four that must be seen whole (settings sections), where it makes even 2 × 2 rows. The mobile «Настройки / Предпросмотр» switch is segmented and `stretch`: it fills its row and splits it evenly.
+- **Workspace lists.** Settings, journal filters and sharing tabs wrap on narrow screens. The staff roster and the journal use stacked rows below 1024px, where the five-column table would clip its actions. Leads use one column of cards on phones and two on tablets, with the full table from 1024px.
 
 Contrast, measured by hand where axe cannot evaluate (gradient stage, SVG wedges), 360×640:
 - Text on the mineral-fig stage, against the gradient's lightest point (#383126): 6.84:1 and up.
@@ -59,7 +60,7 @@ Contrast, measured by hand where axe cannot evaluate (gradient stage, SVG wedges
 
 - One primary (olive) action per screen. The one exception is redemption: the search button and each found certificate's «Погасить подарок» are consecutive steps of one task, so both stay primary.
 - Frequent actions stay visible as text buttons next to their object. Rare ones move to an «Ещё» menu (`UiMenu`) with text items. Destructive items confirm in a dialog that names the object.
-- On phones a campaign card's «Ещё» sits in the card's top-right corner as an icon button, so «Настроить» and «Ссылка и Tilda» share one line. Below 1024px the constructor header folds «Ссылка и Tilda» and «Отменить правки» into its own «Ещё».
+- On phones a campaign card's «Ещё» sits in the card's top-right corner as an icon button, so «Настроить» and «Ссылка и Tilda» share one line. Below 1024px the constructor header folds «Ссылка и Tilda» and «Отменить правки» into its own «Ещё». On phones the header is two rows: back, the name over a quiet status line («Активна · Не сохранено») and «Ещё»; then Save and Publish as two equal halves. From 640px it is one row. Save reads «Сохранено» with a tick and is `aria-disabled` while there is nothing to save, so it stays focusable after a save.
 - The staff menu shows the employee's name, role and sign-out action. The mobile drawer offers the same account details and action.
 - The «Вид» menu switches the preview between campaign screen states. Staff select a prize in the settings panel to edit it.
 - `UiMenu` uses a transparent pointer layer outside the menu. An outside tap closes the menu without activating controls such as «Опубликовать». Keyboard users can use the arrow keys in the menu and Escape to return to its trigger.
@@ -85,7 +86,7 @@ Motion changes only `transform` and `opacity`. Hover and focus transitions may c
 
 - The public wheel page shows the offer and participation action. The clinic site owns the footer and cookie notice. External campaign pixels require previously granted consent.
 - If the published wheel changes while someone fills in the form, the page shows the awarded certificate immediately when the displayed sector no longer matches. The downloadable certificate wraps the prize and conditions to fit.
-- On phones, the constructor wraps its tabs and puts prize metrics below each name. Its phone preview fits the width and scrolls vertically. The redemption dialog keeps its actions visible when the note expands.
+- On phones, the constructor scrolls its tabs in one row and puts prize metrics below each name. Field pairs stack below a 448px pane. The phone preview follows the window width (360 or 390), so the width switch appears from 640px, and the preview bar stays one row; «Вид» names the chosen screen beside it from 640px. The redemption dialog keeps its actions visible when the note expands.
 
 ## Before and after
 
@@ -126,3 +127,9 @@ Measured on the same states:
 ## Gallery
 
 Run `pnpm dev` and open `/design-gallery`. It shows the type scale, every button variant and size with disabled and loading states, fields (search, hint, error, disabled), confirmations, status badges, tabs with edge fade, menus that open a confirmation dialog, empty states and the campaign preview. The header states which control scale the current screen gets. Check both scales in two contexts: a touch viewport and a desktop with a mouse.
+
+## Constructor validation
+
+- A save or publish attempt runs the server's own schema and readiness checks in the browser first. Fields then show their problem under them in Russian and follow every edit live.
+- One field problem takes the user straight to it: the tab, prize, disclosure or form-field panel opens and the control is focused. Several are listed in the Publish popover as «Вкладка → поле: что исправить», each with «Открыть».
+- Server findings the browser cannot know (a taken address) come back with a field path and open the same way. Messages come from `shared/domain/field-errors.ts`; library English never reaches staff.

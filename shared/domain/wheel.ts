@@ -187,10 +187,35 @@ const LABEL_CHAR_EM = 0.64
 /** Below this many SVG units a label is unreadable on a phone wheel: shorten it instead. */
 const MIN_LABEL_FONT = 12
 
+/** Short hanging words («и», «в», «на»), never digits or prize values such as «5%» or «2». */
+const HANGING_SHORT_WORD = /^\p{L}{1,2}$/u
+
 /**
- * Fits a wedge label into a corridor of `corridor` SVG units. Words are never split: the line
- * takes the longest word, and the font shrinks from `maxFont` until the longest line fits.
- * Only a label that would need a font under the floor is shortened with an ellipsis.
+ * Shortens a label line to `maxChars` with an ellipsis. It ends on a whole word when that keeps
+ * at least half of the line, and drops trailing short letter words («и», «на») without dropping
+ * numbers or prize values («5%», «2 в 1»).
+ */
+function cutLabelLine(line: string, maxChars: number): string {
+  const head = line.slice(0, Math.max(1, maxChars - 1))
+  const wholeHead =
+    line.length > head.length && line[head.length] === ' '
+      ? head.trimEnd()
+      : head.lastIndexOf(' ') > 0
+        ? head.slice(0, head.lastIndexOf(' '))
+        : ''
+  if (!wholeHead) return `${head.trimEnd()}…`
+  const words = wholeHead.split(' ')
+  while (words.length > 1 && HANGING_SHORT_WORD.test(words[words.length - 1]!)) words.pop()
+  const cut = words.join(' ')
+  if (cut.length < Math.ceil(head.length * 0.5)) return `${head.trimEnd()}…`
+  return `${cut}…`
+}
+
+/**
+ * Fits a wedge label into a corridor of `corridor` SVG units. Words are never split: a line
+ * takes the longest word (a single line takes the whole label), and the font shrinks from
+ * `maxFont` until the longest line fits. Only a label that would need a font under the floor
+ * is shortened with an ellipsis, then refitted to the shortened line.
  */
 export function fitWedgeLabel(
   text: string,
@@ -198,13 +223,18 @@ export function fitWedgeLabel(
 ): { lines: string[]; fontSize: number } {
   const clean = text.trim().replace(/\s+/g, ' ')
   const longestWord = Math.max(1, ...clean.split(' ').map((word) => word.length))
-  const perLine = Math.max(options.minCharsPerLine, longestWord)
+  const perLine =
+    options.maxLines <= 1
+      ? Math.max(1, clean.length)
+      : Math.max(options.minCharsPerLine, longestWord)
   let lines = wrapWedgeLabel(clean, perLine, options.maxLines)
   const longestLine = Math.max(1, ...lines.map((line) => line.length))
-  const fitted = options.corridor / (longestLine * LABEL_CHAR_EM)
+  let fitted = options.corridor / (longestLine * LABEL_CHAR_EM)
   if (fitted < MIN_LABEL_FONT) {
     const maxChars = Math.max(2, Math.floor(options.corridor / (LABEL_CHAR_EM * MIN_LABEL_FONT)))
-    lines = lines.map((line) => (line.length > maxChars ? `${line.slice(0, maxChars - 1)}…` : line))
+    lines = lines.map((line) => (line.length > maxChars ? cutLabelLine(line, maxChars) : line))
+    const cutLongest = Math.max(1, ...lines.map((line) => line.length))
+    fitted = options.corridor / (cutLongest * LABEL_CHAR_EM)
   }
   const fontSize = Math.max(MIN_LABEL_FONT, Math.min(options.maxFont, fitted))
   return { lines, fontSize: Math.round(fontSize * 10) / 10 }
@@ -347,6 +377,45 @@ export function computeSliceLabelLayout(params: {
   }
 }
 
+/**
+ * The one label layout a whole wheel uses. «Авто» reads across the wedges under a top pointer
+ * with up to six prizes and along the radius otherwise, and also along the radius when reading
+ * across would cut more names or leave more names cramped below MIN_PHONE_LABEL_PX (e.g.
+ * «Биоревитализация», «Консультация»). Measured on the phone wheel geometry, so the page, the
+ * OG card and the constructor's warning make the same choice.
+ */
+export function resolveWheelTextMode(params: {
+  labels: string[]
+  textMode?: WheelTextMode
+  pointerPosition?: 'top' | 'right'
+}): 'radial' | 'tangential' {
+  const { labels, textMode = 'auto', pointerPosition = 'top' } = params
+  if (textMode !== 'auto') return textMode
+  const sliceCount = labels.length
+  if (sliceCount > 6 || pointerPosition !== 'top') return 'radial'
+  const measureMode = (mode: 'radial' | 'tangential') => {
+    let cuts = 0
+    let cramped = 0
+    for (const label of labels) {
+      const m = measurePhoneWedgeLabel({
+        label,
+        sliceCount,
+        pointerPosition,
+        textMode: mode,
+      })
+      if (m.cut) cuts += 1
+      if (m.cramped) cramped += 1
+    }
+    return { cuts, cramped }
+  }
+  const across = measureMode('tangential')
+  if (across.cuts === 0 && across.cramped === 0) return 'tangential'
+  const radial = measureMode('radial')
+  if (radial.cuts < across.cuts) return 'radial'
+  if (radial.cuts === across.cuts && radial.cramped < across.cramped) return 'radial'
+  return 'tangential'
+}
+
 /** Campaign wheel width in CSS px on a 360px phone; the sculpted rim gives 2rem to its side pointer. */
 export function phoneWheelWidthPx(pointerPosition: 'top' | 'right'): number {
   return pointerPosition === 'right' ? 270 : 302
@@ -383,13 +452,18 @@ export function measurePhoneWedgeLabel(params: {
 }
 
 /** Longest single word this wheel shows without cramping it, for the constructor hint. */
-export function maxPhoneLabelChars(sliceCount: number, pointerPosition: 'top' | 'right'): number {
+export function maxPhoneLabelChars(
+  sliceCount: number,
+  pointerPosition: 'top' | 'right',
+  textMode: WheelTextMode = 'auto'
+): number {
   let chars = 24
   while (chars > 2) {
     const { cramped } = measurePhoneWedgeLabel({
       label: 'о'.repeat(chars),
       sliceCount,
       pointerPosition,
+      textMode,
     })
     if (!cramped) break
     chars -= 1

@@ -4,6 +4,7 @@ import {
   buildSlicePath,
   computeSliceLabelLayout,
   polarToXY,
+  resolveWheelTextMode,
   type WheelSectorDisplay,
   type WheelTextMode,
 } from '~~/shared/domain/wheel'
@@ -71,11 +72,26 @@ const WEDGE_ICON_SIZE = 14 // SVG viewBox units, in the gap between the label an
 
 const sliceCount = computed(() => Math.max(1, props.sectors.length))
 const sliceDeg = computed(() => 360 / sliceCount.value)
+// One layout for every wedge, picked from all the names together (see resolveWheelTextMode).
+const textLayout = computed(() =>
+  resolveWheelTextMode({
+    labels: props.sectors.map((sector) => sector.shortLabel),
+    textMode: props.textMode,
+    pointerPosition: props.pointerPosition,
+  })
+)
+
+// Node and the browser may differ in the last bits of sin/cos. Coordinates are rounded where
+// they are drawn, so the server markup hydrates without a mismatch; the spin math is untouched.
+const round2 = (value: number) => Math.round(value * 100) / 100
+function roundPoint<T extends { x: number; y: number }>(point: T): T {
+  return { ...point, x: round2(point.x), y: round2(point.y) }
+}
 
 /** Brass pegs on the porcelain rim, one per divider: what the pointer ticks against. */
 const rimPegs = computed(() =>
   Array.from({ length: sliceCount.value }, (_, index) =>
-    polarToXY(cx, cy, 231.5, (index * 360) / sliceCount.value)
+    roundPoint(polarToXY(cx, cy, 231.5, (index * 360) / sliceCount.value))
   )
 )
 
@@ -94,39 +110,43 @@ const computedSlices = computed(() => {
 
     // A depleted prize says so in the descriptor line; dense wheels rely on the hatch and strike.
     const sublabel = sector.isDepleted ? 'разобран' : sector.shortSublabel
-    const labelLayout = computeSliceLabelLayout({
-      midDeg,
-      sliceCount: list.length,
-      label: sector.shortLabel,
-      sublabel: list.length <= 6 ? sublabel : undefined,
-      baseRotationDeg: props.baseRotationDeg,
-      textMode: props.textMode,
-      pointerPosition: props.pointerPosition,
-      cx,
-      cy,
-      outerRadius,
-      hubRadius,
-    })
+    const labelLayout = roundPoint(
+      computeSliceLabelLayout({
+        midDeg,
+        sliceCount: list.length,
+        label: sector.shortLabel,
+        sublabel: list.length <= 6 ? sublabel : undefined,
+        baseRotationDeg: props.baseRotationDeg,
+        textMode: textLayout.value,
+        pointerPosition: props.pointerPosition,
+        cx,
+        cy,
+        outerRadius,
+        hubRadius,
+      })
+    )
 
     // Small wheels hide the descriptor (it would render under ~9px) and centre the nominal instead.
     const compactLayout = labelLayout.sublabel
-      ? computeSliceLabelLayout({
-          midDeg,
-          sliceCount: list.length,
-          label: sector.shortLabel,
-          baseRotationDeg: props.baseRotationDeg,
-          textMode: props.textMode,
-          pointerPosition: props.pointerPosition,
-          cx,
-          cy,
-          outerRadius,
-          hubRadius,
-        })
+      ? roundPoint(
+          computeSliceLabelLayout({
+            midDeg,
+            sliceCount: list.length,
+            label: sector.shortLabel,
+            baseRotationDeg: props.baseRotationDeg,
+            textMode: textLayout.value,
+            pointerPosition: props.pointerPosition,
+            cx,
+            cy,
+            outerRadius,
+            hubRadius,
+          })
+        )
       : null
 
     const iconPos =
       sector.iconPath && MANAGED_ICON_PATH.test(sector.iconPath)
-        ? polarToXY(cx, cy, outerRadius - WEDGE_ICON_SIZE / 2 - 3, midDeg)
+        ? roundPoint(polarToXY(cx, cy, outerRadius - WEDGE_ICON_SIZE / 2 - 3, midDeg))
         : null
 
     return {
@@ -388,11 +408,16 @@ const highlightedItem = computed(() => {
             </tspan>
           </text>
 
-          <!-- Tier 2 descriptor (<=6 slices): the service, or «разобран» on a depleted prize -->
+          <!-- Tier 2 descriptor (<=6 slices): the service, or «разобран» on a depleted prize.
+               It sits under the last line, so a two-line name keeps the block centred. -->
           <text
             v-if="item.labelLayout.sublabel"
             :x="item.labelLayout.x"
-            :y="item.labelLayout.y + item.labelLayout.fontSize * 0.78"
+            :y="
+              item.labelLayout.y +
+              item.labelLayout.fontSize * 0.78 +
+              ((item.labelLayout.lines.length - 1) * item.labelLayout.lineHeight) / 2
+            "
             :fill="item.ink"
             fill-opacity="0.92"
             :text-anchor="item.labelLayout.textAnchor"

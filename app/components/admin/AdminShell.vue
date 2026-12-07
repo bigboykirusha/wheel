@@ -13,7 +13,8 @@ import {
 import RemeMark from '~/components/brand/RemeMark.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiMenu, { type MenuItem } from '~/components/ui/UiMenu.vue'
-import { useStaffAuth } from '~/composables/useStaffAuth'
+import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
+import { useToast } from '~/composables/useToast'
 
 const props = withDefaults(
   defineProps<{
@@ -30,6 +31,7 @@ const props = withDefaults(
 )
 
 const { user, isReception, signOut } = useStaffAuth()
+const toast = useToast()
 const route = useRoute()
 const mobileMenuOpen = ref(false)
 const mobileMenuButton = ref<HTMLButtonElement | null>(null)
@@ -78,6 +80,14 @@ async function handleSignOut() {
   signingOut.value = true
   try {
     await signOut()
+  } catch (err) {
+    toast.error(
+      'Не удалось выйти из кабинета',
+      extractApiErrorMessage(
+        err,
+        'Сессия может оставаться активной. Проверьте соединение и попробуйте ещё раз.'
+      )
+    )
   } finally {
     signingOut.value = false
   }

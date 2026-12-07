@@ -83,10 +83,11 @@ stateDiagram-v2
     DRAFT --> ACTIVE: Publish (passes INV-2.1, INV-6.2)
     ACTIVE --> PAUSED: Emergency pause
     PAUSED --> ACTIVE: Resume (re-validates invariants)
+    PAUSED --> PAUSED: Publish changes (validated; stays paused)
     ACTIVE --> ENDED: now_msk > ends_at OR Manual End
     PAUSED --> ENDED: Manual End
 ```
-*(Active campaigns with `starts_at_msk > now_msk` render Pre-Start; `ENDED` campaigns can toggle `is_archived = true`.)*
+*(Active campaigns with `starts_at_msk > now_msk` render Pre-Start; `ENDED` campaigns can toggle `is_archived = true`. Publishing a `PAUSED` campaign applies its pending changes with the same checks as a live update and never resumes it: only Resume does.)*
 
 ### 2.2 Entitlement Lifecycle (Authoritative Validity) vs. Optional Lead Follow-up
 ```mermaid

@@ -506,10 +506,15 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await capture(adminPage, 'constructor')
     await adminPage.setViewportSize({ width: 360, height: 640 })
     await expect(adminPage.getByRole('main')).toBeVisible()
-    const saveDraft = adminPage.getByRole('button', { name: 'В черновик', exact: true })
-    await expect(saveDraft).toBeVisible()
+    // Nothing to save yet: the button says so and stays focusable without acting.
+    await expect(adminPage.getByRole('button', { name: 'Сохранено', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
     await adminPage.getByRole('tab', { name: 'Оформление' }).click()
     await adminPage.getByLabel('Заголовок страницы').fill('Заголовок в черновике')
+    const saveDraft = adminPage.getByRole('button', { name: 'В черновик', exact: true })
+    await expect(saveDraft).toBeVisible()
     await assertEditorScroll(adminPage)
     await saveDraft.click()
     await expect(adminPage.getByText('Черновик правок сохранён', { exact: true })).toBeVisible()
@@ -518,9 +523,10 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(adminPage.getByLabel('Заголовок страницы')).toHaveValue('Заголовок в черновике')
     await assertNoHorizontalOverflow(adminPage)
     await capture(adminPage, 'constructor-mobile-draft-360')
-    await expect(adminPage.getByRole('tab', { name: 'Сертификат и Tilda' })).toBeInViewport({
-      ratio: 1,
-    })
+    // Five tabs scroll in one row on a phone; choosing one brings it fully into view.
+    const resultTab = adminPage.getByRole('tab', { name: 'Сертификат и Tilda' })
+    await resultTab.click()
+    await expect(resultTab).toBeInViewport({ ratio: 1 })
     await adminPage.getByRole('tab', { name: /^Призы/ }).click()
     await assertNoHorizontalOverflow(adminPage)
     await capture(adminPage, 'constructor-prizes-360')
@@ -532,7 +538,8 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       await expect(adminPage.getByRole('heading', { level: 1 }).first()).toBeVisible()
       await assertNoHorizontalOverflow(adminPage)
       await adminPage.getByRole('tab', { name: 'Предпросмотр' }).click()
-      await adminPage.getByRole('button', { name: '390', exact: true }).click()
+      // A phone previews at its own width; the width switch appears from 640px.
+      if (width >= 640) await adminPage.getByRole('button', { name: '390', exact: true }).click()
       await expect(adminPage.getByText(/390 × 844/)).toBeVisible()
       const preview = adminPage.getByText(/390 × 844/)
       await expect(preview).toBeInViewport()
@@ -571,7 +578,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       .getByRole('button', { name: /Настроить приз/ })
       .first()
       .press('Enter')
-    const backToSectors = adminPage.getByRole('button', { name: 'Все сектора' })
+    const backToSectors = adminPage.getByRole('button', { name: 'Все призы' })
     await expect(backToSectors).toBeVisible()
     await adminPage.getByRole('button', { name: /Расширенные настройки приза/ }).click()
     await adminPage.setViewportSize({ width: 1900, height: 533 })

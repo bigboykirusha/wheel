@@ -465,12 +465,16 @@ function printConsent() {
             </p>
           </div>
 
-          <!-- Audited Action Buttons -->
-          <div v-if="!lead.isErased" class="flex flex-wrap items-center gap-2">
+          <!-- Audited actions. Phones: «Погасить» across the card, then two equal halves. -->
+          <div
+            v-if="!lead.isErased"
+            class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center"
+          >
             <UiButton
               v-if="lead.status === 'ISSUED'"
               variant="primary"
               size="sm"
+              class="max-sm:col-span-2"
               @click="redeemOpen = true"
             >
               <TicketCheck aria-hidden="true" class="size-4" />
@@ -483,7 +487,8 @@ function printConsent() {
               @click="openExtend"
             >
               <CalendarClock aria-hidden="true" class="size-4" />
-              <span>Продлить срок</span>
+              <!-- A phone half-width cell fits «Продлить»; the name stays «Продлить срок». -->
+              <span>Продлить<span class="max-sm:sr-only"> срок</span></span>
             </UiButton>
             <UiButton
               v-if="lead.status === 'ISSUED' || lead.status === 'EXPIRED'"
@@ -498,6 +503,7 @@ function printConsent() {
               v-if="lead.status === 'REDEEMED'"
               variant="secondary"
               size="sm"
+              class="max-sm:col-span-2"
               @click="unredeemOpen = true"
             >
               <RotateCcw aria-hidden="true" class="size-4" />

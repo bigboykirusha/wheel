@@ -50,7 +50,21 @@ import {
   type WheelRimStyle,
 } from '~~/shared/constants/presets'
 import { formatCampaignStatusRu } from '~~/shared/domain/audit-labels'
-import { validateCampaignConfig } from '~~/shared/domain/campaign-validation'
+import {
+  DRAFT_SAVE_BLOCKERS,
+  LIVE_DRAFT_SAVE_BLOCKERS,
+  validateCampaignConfig,
+  type ValidationIssue,
+  type ValidationTab,
+} from '~~/shared/domain/campaign-validation'
+import {
+  editorIssueAt,
+  editorIssueFromValidation,
+  editorIssueFromZod,
+  parseEditorPath,
+  type EditorIssue,
+  type FieldIssueLike,
+} from '~~/shared/domain/field-errors'
 import {
   formatCampaignCountdownMsk,
   formatMskDateYmdToRu,
@@ -60,7 +74,11 @@ import {
 import { buildSqnsBookingUrl } from '~~/shared/domain/sqns'
 import { evaluateContrast, pickAccessibleInk } from '~~/shared/domain/wcag'
 import { resolveVisibleWheelSectors } from '~~/shared/domain/wheel'
-import type { CampaignEditorPayload, SectorEditorInput } from '~~/shared/schemas/campaign'
+import {
+  campaignEditorPayloadSchema,
+  type CampaignEditorPayload,
+  type SectorEditorInput,
+} from '~~/shared/schemas/campaign'
 
 interface AdminCampaignDetailResponse {
   campaign: {
@@ -123,6 +141,9 @@ useSeoMeta({
 // Preview & workbench state
 const previewRef = ref<InstanceType<typeof PreviewStageFrame> | null>(null)
 const viewport = ref<PreviewViewport>('desktop')
+// Below 640px the preview is the phone itself: its width follows the window, not the switch.
+const phoneViewport = ref<PreviewViewport | null>(null)
+const previewViewport = computed(() => phoneViewport.value ?? viewport.value)
 const screenState = ref<PublicScreenState>('wheel')
 const previewResultStatus = ref<EntitlementStatus>('ISSUED')
 const simulateDepleted = ref(false)
@@ -130,7 +151,7 @@ const testSpinWonId = ref<string | null>(null)
 const isTestMode = ref(false)
 
 const mobilePane = ref<'settings' | 'preview'>('settings')
-const activeTab = ref<'campaign' | 'sectors' | 'appearance' | 'form' | 'result'>('sectors')
+const activeTab = ref<ValidationTab>('sectors')
 const editingSectorId = ref<string | null>(null)
 
 // Progressive disclosure toggles (common settings open, advanced collapsed by default)
@@ -164,6 +185,7 @@ function hydrateFromServer(next: CampaignEditorPayload, keepOpenPrize = false) {
   suppressDirty = true
   draft.value = JSON.parse(JSON.stringify(next))
   hasUnsavedChanges.value = false
+  serverIssues.value = []
   if (editingSectorId.value && editingSectorIndex.value < 0) {
     const same =
       keepOpenPrize && sameShape && openIndex >= 0 ? draft.value.sectors[openIndex] : undefined
@@ -177,7 +199,9 @@ function hydrateFromServer(next: CampaignEditorPayload, keepOpenPrize = false) {
 watch(
   draft,
   () => {
-    if (!suppressDirty) hasUnsavedChanges.value = true
+    if (suppressDirty) return
+    hasUnsavedChanges.value = true
+    serverIssues.value = []
   },
   { deep: true }
 )
@@ -189,13 +213,25 @@ function handleBeforeUnload(e: BeforeUnloadEvent) {
   e.returnValue = ''
 }
 
+let phoneQuery: MediaQueryList | null = null
+let narrowPhoneQuery: MediaQueryList | null = null
+function syncPhoneViewport() {
+  phoneViewport.value = phoneQuery?.matches ? (narrowPhoneQuery?.matches ? '360' : '390') : null
+}
+
 onMounted(() => {
-  if (window.innerWidth < 640) viewport.value = window.innerWidth < 390 ? '360' : '390'
+  phoneQuery = window.matchMedia('(max-width: 639.98px)')
+  narrowPhoneQuery = window.matchMedia('(max-width: 389.98px)')
+  syncPhoneViewport()
+  phoneQuery.addEventListener('change', syncPhoneViewport)
+  narrowPhoneQuery.addEventListener('change', syncPhoneViewport)
   window.addEventListener('beforeunload', handleBeforeUnload)
 })
 
 onBeforeUnmount(() => {
   window.clearTimeout(copyUrlTimer)
+  phoneQuery?.removeEventListener('change', syncPhoneViewport)
+  narrowPhoneQuery?.removeEventListener('change', syncPhoneViewport)
   window.removeEventListener('beforeunload', handleBeforeUnload)
 })
 
@@ -218,10 +254,67 @@ const readiness = computed(() =>
     existingSectorsById: existingSectorsById.value,
   })
 )
-const campaignNameInput = useTemplateRef<InstanceType<typeof UiInput>>('campaignNameInput')
-const campaignNameIssue = computed(() =>
-  readiness.value.issues.find((issue) => issue.code === 'INVALID_CAMPAIGN_NAME')
+
+// The schema the server parses with, run on the draft: its problems block saving as well.
+const sectorNameOf = (index: number) => draft.value.sectors[index]?.shortLabel
+const schemaIssues = computed<EditorIssue[]>(() => {
+  const parsed = campaignEditorPayloadSchema.safeParse(draft.value)
+  return parsed.success
+    ? []
+    : parsed.error.issues.map((issue) => editorIssueFromZod(issue as FieldIssueLike, sectorNameOf))
+})
+
+/** One problem per field: the schema and the readiness check can both catch the same one. */
+function uniqueIssues(list: EditorIssue[]) {
+  const seen = new Set<string>()
+  return list.filter((issue) => {
+    if (!issue.target) return true
+    const key = `${issue.target}:${issue.sectorIndex ?? ''}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+const toEditorIssue = (issue: ValidationIssue) => editorIssueFromValidation(issue, sectorNameOf)
+const publishBlockers = computed(() =>
+  uniqueIssues([...schemaIssues.value, ...readiness.value.issues.map(toEditorIssue)])
 )
+const saveBlockers = computed(() => {
+  const codes = isLiveCampaign.value ? LIVE_DRAFT_SAVE_BLOCKERS : DRAFT_SAVE_BLOCKERS
+  return uniqueIssues([
+    ...schemaIssues.value,
+    ...readiness.value.issues.filter((issue) => codes.has(issue.code)).map(toEditorIssue),
+  ])
+})
+// One field problem goes straight to its field; several are listed first.
+const publishNeedsList = computed(
+  () =>
+    publishBlockers.value.length > 1 ||
+    (publishBlockers.value.length === 1 && !publishBlockers.value[0]!.target)
+)
+
+// Fields show their problem only after a save or publish attempt, then follow every edit live.
+const errorScope = ref<'none' | 'save' | 'publish'>('none')
+const serverIssues = ref<EditorIssue[]>([])
+const visibleIssues = computed(() => [
+  ...serverIssues.value,
+  ...(errorScope.value === 'publish'
+    ? publishBlockers.value
+    : errorScope.value === 'save'
+      ? saveBlockers.value
+      : []),
+])
+function fieldError(target: string, sectorIndex?: number) {
+  return (
+    visibleIssues.value.find(
+      (issue) =>
+        issue.target === target && (sectorIndex === undefined || issue.sectorIndex === sectorIndex)
+    )?.text ?? null
+  )
+}
+watch(publishPopoverOpen, (open) => {
+  if (open) errorScope.value = 'publish'
+})
 
 const activeSectors = computed(() => draft.value.sectors.filter((s) => s.status !== 'ARCHIVED'))
 
@@ -263,6 +356,8 @@ const editingSector = computed<SectorEditorInput | null>(() =>
   editingSectorIndex.value >= 0 ? (draft.value.sectors[editingSectorIndex.value] ?? null) : null
 )
 
+const stockError = computed(() => fieldError('sectors.stockCap', editingSectorIndex.value))
+
 const editingContrast = computed(() => {
   if (!editingSector.value) return null
   const ink = pickAccessibleInk(editingSector.value.colorHex, '#1F1D1A', '#FAF8F4')
@@ -270,9 +365,14 @@ const editingContrast = computed(() => {
 })
 
 const minSectorContrast = computed(() => {
-  if (activeSectors.value.length === 0) return evaluateContrast('#1F1D1A', '#FFFFFF')
+  if (activeSectors.value.length === 0) {
+    return { ...evaluateContrast('#1F1D1A', '#FFFFFF'), label: '' }
+  }
   return activeSectors.value
-    .map((s) => evaluateContrast(pickAccessibleInk(s.colorHex, '#1F1D1A', '#FAF8F4'), s.colorHex))
+    .map((s) => ({
+      ...evaluateContrast(pickAccessibleInk(s.colorHex, '#1F1D1A', '#FAF8F4'), s.colorHex),
+      label: s.shortLabel,
+    }))
     .sort((a, b) => a.ratio - b.ratio)[0]!
 })
 
@@ -361,7 +461,7 @@ function stepSector(delta: number) {
 }
 
 function onTabChange(val: string) {
-  const next = val as 'campaign' | 'sectors' | 'appearance' | 'form' | 'result'
+  const next = val as ValidationTab
   activeTab.value = next
   editingSectorId.value = null
   if (next === 'result') {
@@ -373,7 +473,8 @@ function onTabChange(val: string) {
 
 function applyPreset(presetId: PresetId) {
   const preset = CURATED_PRESETS.find((p) => p.id === presetId)
-  if (!preset) return
+  // A second tap on the chosen theme changes nothing, so it must not mark the draft unsaved.
+  if (!preset || draft.value.themePreset === preset.id) return
   draft.value.themePreset = preset.id
   draft.value.appearance.rimStyle = preset.rimStyle
   draft.value.appearance.accentColor = preset.accentColor
@@ -385,7 +486,7 @@ function applyPreset(presetId: PresetId) {
 
 function addSector() {
   if (activeSectors.value.length >= 12) {
-    toast.warning('Максимум 12 секторов', 'Для читаемости на мобильных рекомендуется 6–8 секторов.')
+    toast.warning('Максимум 12 призов', 'На телефоне лучше всего читаются 6–8 призов.')
     return
   }
   const idx = draft.value.sectors.length
@@ -423,26 +524,34 @@ function addSector() {
 function removeOrArchiveSector(sec: SectorEditorInput) {
   const secKey = sec.id || sec.shortLabel
   if (activeSectors.value.length <= 2) {
-    toast.warning('Минимум 2 активных сектора')
+    toast.warning('На колесе нужно хотя бы 2 приза')
     return
   }
   if (isLastUnlimited(secKey)) {
     toast.warning(
       'Нельзя убрать последний безлимитный приз',
-      'Отключите «Гарантированный приз каждому» или сделайте безлимитным другой сектор.'
+      'Отключите гарантированный подарок каждому или снимите лимит с другого приза.'
     )
     return
   }
   if ((sec.issuedCount ?? 0) > 0) {
     sec.status = 'ARCHIVED'
     editingSectorId.value = null
-    toast.info('Сектор скрыт в архив', 'По нему уже есть выданные сертификаты — история сохранена.')
+    toast.info('Приз убран в архив', 'По нему уже выданы сертификаты, история сохранена.')
     return
   }
   const idx = draft.value.sectors.indexOf(sec)
   if (idx >= 0) {
     draft.value.sectors.splice(idx, 1)
     editingSectorId.value = null
+  }
+}
+
+function setSectorCodeMode(mode: 'AUTO_GENERATED' | 'STATIC') {
+  if (!editingSector.value) return
+  editingSector.value.codeMode = mode
+  if (mode === 'STATIC' && editingSector.value.codePrefix.trim().toUpperCase().startsWith('TEST')) {
+    editingSector.value.codePrefix = 'REME-'
   }
 }
 
@@ -457,7 +566,7 @@ function setSectorLimited() {
   if (isLastUnlimited(key)) {
     toast.warning(
       'Нужен хотя бы один приз без лимита',
-      'При включённой гарантии подарка хотя бы один сектор должен оставаться безлимитным.'
+      'Пока подарок гарантирован каждому, хотя бы один приз остаётся без лимита.'
     )
     return
   }
@@ -486,7 +595,9 @@ async function moveField(idx: number, delta: number) {
 // Opening a prize moves focus to the editor's heading; going back returns it to the prize's row.
 const sectorHeading = ref<HTMLElement | null>(null)
 watch(editingSectorId, async (next, prev) => {
-  if (!import.meta.client || activeTab.value !== 'sectors' || (next && prev)) return
+  if (!import.meta.client || jumpingToField || activeTab.value !== 'sectors' || (next && prev)) {
+    return
+  }
   await nextTick()
   if (next) {
     sectorHeading.value?.focus()
@@ -499,6 +610,34 @@ watch(editingSectorId, async (next, prev) => {
     document.querySelector<HTMLElement>('[data-sector-row]')
   row?.focus()
 })
+
+// The upload control is a label around a hidden file input: it looks like a secondary button.
+const uploadButton =
+  'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated'
+
+const pageMediaFields = [
+  {
+    field: 'backgroundImagePath',
+    target: 'background',
+    label: 'Фон страницы',
+    upload: 'Загрузить фон',
+    remove: 'Убрать фон',
+  },
+  {
+    field: 'logoImagePath',
+    target: 'logo',
+    label: 'Логотип в шапке',
+    upload: 'Свой логотип',
+    remove: 'Стандартный логотип',
+  },
+  {
+    field: 'ogImagePath',
+    target: 'og',
+    label: 'Обложка ссылки в соцсетях',
+    upload: 'Загрузить обложку',
+    remove: 'Авто-обложка',
+  },
+] as const
 
 const sectorMediaFields = [
   { field: 'iconPath', label: 'Иконка приза', upload: 'Загрузить иконку', remove: 'Убрать иконку' },
@@ -579,17 +718,131 @@ function handleResetResult() {
   })
 }
 
-function focusInvalidCampaignName() {
-  if (!campaignNameIssue.value) return false
+// Disclosures that hide a field: a jump opens the one its field sits in.
+const campaignAdvancedFields = new Set([
+  'slug',
+  'redemptionHardCutoffDate',
+  'cooldownDays',
+  'appearance.metaTitle',
+  'appearance.metaDescription',
+])
+const sectorAdvancedFields = new Set([
+  'sectors.shortSublabel',
+  'sectors.serviceLine',
+  'sectors.codePrefix',
+  'sectors.staticCode',
+  'sectors.resultHeadlineOverride',
+  'sectors.resultDescriptionOverride',
+  'sectors.sqnsUrlOverride',
+  'sectors.lowStockThreshold',
+])
+let jumpingToField = false
+
+/** Opens the tab, prize and disclosure an issue lives in, then focuses its field. */
+async function focusIssue(issue: EditorIssue) {
+  publishPopoverOpen.value = false
   mobilePane.value = 'settings'
-  activeTab.value = 'campaign'
-  void nextTick(() => campaignNameInput.value?.focus())
-  return true
+  if (activeTab.value !== issue.tab) onTabChange(issue.tab)
+  const target = issue.target ?? ''
+  if (campaignAdvancedFields.has(target)) campaignAdvancedOpen.value = true
+  if (target === 'appearance.eyebrow') appearanceAdvancedOpen.value = true
+  if (target.startsWith('legal.')) legalAdvancedOpen.value = true
+  if (sectorAdvancedFields.has(target)) sectorAdvancedOpen.value = true
+  const sector =
+    issue.sectorIndex === undefined ? undefined : draft.value.sectors[issue.sectorIndex]
+  if (sector) editingSectorId.value = sector.id || sector.shortLabel
+  else if (issue.tab === 'sectors') editingSectorId.value = null
+  jumpingToField = true
+  await nextTick()
+  jumpingToField = false
+  if (issue.formFieldIndex !== undefined) {
+    const id = draft.value.form.fields[issue.formFieldIndex]?.id ?? ''
+    const details = document.querySelector(`[data-field-row="${CSS.escape(id)}"] details`)
+    if (details instanceof HTMLDetailsElement) details.open = true
+  }
+  const host = target
+    ? document.querySelector<HTMLElement>(`[data-field="${CSS.escape(target)}"]`)
+    : null
+  const control = host?.matches('input, textarea, select, button')
+    ? host
+    : (host?.querySelector<HTMLElement>('input, textarea, select') ??
+      host?.querySelector<HTMLElement>('button'))
+  if (!control) return
+  control.focus({ preventScroll: true })
+  control.scrollIntoView({ block: 'center' })
+}
+
+/** The server's own findings (a taken address, a race with another editor) point at fields too. */
+function reportServerError(err: unknown, title: string) {
+  const data = (
+    err as { data?: { error?: { details?: unknown }; data?: { error?: { details?: unknown } } } }
+  )?.data
+  const details = data?.error?.details ?? data?.data?.error?.details
+  const first = Array.isArray(details)
+    ? (details[0] as Record<string, unknown> | undefined)
+    : undefined
+  const message = extractApiErrorMessage(err)
+  let issue: EditorIssue | null = null
+  if (first && typeof first.code === 'string' && typeof first.tab === 'string') {
+    issue = toEditorIssue(first as unknown as ValidationIssue)
+  } else if (first && typeof first.path === 'string') {
+    const fieldMessage =
+      typeof first.message === 'string' && first.message.trim() ? first.message : message
+    issue = editorIssueAt(
+      'SERVER',
+      parseEditorPath(first.path),
+      'campaign',
+      fieldMessage,
+      sectorNameOf
+    )
+  }
+  toast.error(title, issue?.summary ?? message)
+  if (!issue) return
+  serverIssues.value = [issue]
+  void focusIssue(issue)
+}
+
+/**
+ * Takes the saved version. Edits typed while the request ran stay: then only the ids the server
+ * gave new prizes (`sec-new-*` → `sec_*`) are copied, by the position they were sent in.
+ */
+function applySaved(next: CampaignEditorPayload, sent: string) {
+  serverIssues.value = []
+  if (JSON.stringify(draft.value) === sent) {
+    hydrateFromServer(next, true)
+    return
+  }
+  const renamed = new Map<string, string>()
+  ;(JSON.parse(sent) as CampaignEditorPayload).sectors.forEach((sector, index) => {
+    const savedId = next.sectors[index]?.id
+    if (sector.id && savedId && sector.id !== savedId) renamed.set(sector.id, savedId)
+  })
+  for (const sector of draft.value.sectors) {
+    const savedId = sector.id ? renamed.get(sector.id) : undefined
+    if (savedId) sector.id = savedId
+  }
+  const openId = editingSectorId.value ? renamed.get(editingSectorId.value) : undefined
+  if (openId) editingSectorId.value = openId
 }
 
 async function handleSaveDraft() {
-  if (saving.value || serverMeta.value?.status === 'ENDED' || focusInvalidCampaignName()) return
+  if (
+    saving.value ||
+    publishing.value ||
+    serverMeta.value?.status === 'ENDED' ||
+    !hasUnsavedChanges.value
+  ) {
+    return
+  }
+  const blocker = saveBlockers.value[0]
+  if (blocker) {
+    errorScope.value = 'save'
+    toast.error('Не удалось сохранить', blocker.summary)
+    void focusIssue(blocker)
+    return
+  }
   const saveToDraft = isLiveCampaign.value
+  const sent = JSON.stringify(draft.value)
   saving.value = true
   try {
     const res = await $fetch<AdminCampaignDetailResponse>(
@@ -603,15 +856,14 @@ async function handleSaveDraft() {
       }
     )
     await refresh()
-    hydrateFromServer(res.campaign.editor, true)
+    applySaved(res.campaign.editor, sent)
+    errorScope.value = 'none'
     toast.success(
       saveToDraft ? 'Черновик правок сохранён' : 'Изменения сохранены',
-      saveToDraft
-        ? 'Нажмите «Опубликовать изменения», когда будете готовы обновить страницу для пациентов.'
-        : res.campaign.editor.name
+      saveToDraft ? 'Пациенты увидят правки после кнопки «Опубликовать».' : res.campaign.editor.name
     )
   } catch (err) {
-    toast.error('Не удалось сохранить', extractApiErrorMessage(err))
+    reportServerError(err, 'Не удалось сохранить')
   } finally {
     saving.value = false
   }
@@ -627,7 +879,7 @@ const headerMenu = computed<MenuItem[]>(() => [
           label: 'Отменить правки',
           icon: RotateCcw,
           tone: 'danger' as const,
-          disabled: saving.value,
+          disabled: saving.value || publishing.value,
         },
       ]
     : []),
@@ -664,7 +916,7 @@ function askDiscard() {
 }
 
 async function handleDiscardDraft() {
-  if (saving.value) return
+  if (saving.value || publishing.value) return
   saving.value = true
   discarded = false
   try {
@@ -674,6 +926,7 @@ async function handleDiscardDraft() {
     )
     await refresh()
     hydrateFromServer(res.campaign.live)
+    errorScope.value = 'none'
     // The «Отменить правки» button is gone with the draft: focus lands on the page heading.
     discarded = true
     discardConfirmOpen.value = false
@@ -686,20 +939,25 @@ async function handleDiscardDraft() {
 }
 
 function handlePublishAttempt() {
-  if (serverMeta.value?.status === 'ENDED' || focusInvalidCampaignName()) return
-  if (!readiness.value.ready) {
-    publishPopoverOpen.value = true
+  if (serverMeta.value?.status === 'ENDED' || saving.value || publishing.value) return
+  const blocker = publishBlockers.value[0]
+  if (blocker) {
+    errorScope.value = 'publish'
+    if (publishNeedsList.value) publishPopoverOpen.value = true
+    else void focusIssue(blocker)
     return
   }
-  if (serverMeta.value?.status === 'ACTIVE') {
+  if (isLiveCampaign.value) {
     livePublishConfirmOpen.value = true
     return
   }
-  commitPublish(false)
+  commitPublish()
 }
 
-async function commitPublish(isLiveUpdate: boolean) {
-  if (publishing.value) return
+async function commitPublish() {
+  if (saving.value || publishing.value) return
+  const status = serverMeta.value?.status
+  const sent = JSON.stringify(draft.value)
   publishing.value = true
   try {
     const res = await $fetch<AdminCampaignDetailResponse>(
@@ -710,15 +968,24 @@ async function commitPublish(isLiveUpdate: boolean) {
       }
     )
     await refresh()
-    hydrateFromServer(res.campaign.live, true)
+    applySaved(res.campaign.live, sent)
+    errorScope.value = 'none'
     publishPopoverOpen.value = false
     livePublishConfirmOpen.value = false
-    toast.success(
-      isLiveUpdate ? 'Изменения опубликованы' : 'Акция опубликована',
-      `Страница открыта: ${publicOrigin.value}/c/${res.campaign.live.slug}`
-    )
+    if (status === 'PAUSED') {
+      toast.success(
+        'Изменения опубликованы',
+        'Акция остаётся на паузе: возобновите её в списке акций, когда будете готовы.'
+      )
+    } else {
+      toast.success(
+        status === 'ACTIVE' ? 'Изменения опубликованы' : 'Акция опубликована',
+        `Страница открыта: ${publicOrigin.value}/c/${res.campaign.live.slug}`
+      )
+    }
   } catch (err) {
-    toast.error('Не удалось опубликовать', extractApiErrorMessage(err))
+    livePublishConfirmOpen.value = false
+    reportServerError(err, 'Не удалось опубликовать')
   } finally {
     publishing.value = false
   }
@@ -736,14 +1003,6 @@ async function handleDuplicateEnded() {
   } catch (err) {
     toast.error('Не удалось дублировать', extractApiErrorMessage(err))
   }
-}
-
-function jumpToIssue(tab: 'campaign' | 'appearance' | 'sectors' | 'form' | 'result') {
-  mobilePane.value = 'settings'
-  activeTab.value = tab
-  if (tab === 'campaign') campaignAdvancedOpen.value = true
-  if (tab === 'sectors') sectorAdvancedOpen.value = true
-  publishPopoverOpen.value = false
 }
 
 function updateIntField(raw: string, min: number, max: number, apply: (val: number) => void) {
@@ -810,10 +1069,16 @@ function onPreviewView(id: string) {
 }
 
 const rimStyleOptions: Array<{ value: WheelRimStyle; label: string }> = [
-  { value: 'architectural', label: 'Архитектурный (стрелка сверху)' },
-  { value: 'sculpted', label: 'Тёплый эспрессо (стрелка справа)' },
-  { value: 'medallion', label: 'Тёмный медальон (стрелка сверху)' },
+  { value: 'architectural', label: 'Архитектурный' },
+  { value: 'sculpted', label: 'Тёплый эспрессо' },
+  { value: 'medallion', label: 'Тёмный медальон' },
 ]
+
+const textModeOptions = [
+  { value: 'auto', label: 'Авто' },
+  { value: 'tangential', label: 'По дуге' },
+  { value: 'radial', label: 'По радиусу' },
+] as const
 
 const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
   { k: 'FIXED_DISCOUNT', l: 'Скидка ₽' },
@@ -842,18 +1107,20 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
     >
       К содержанию
     </a>
-    <!-- Command bar: title row, then one row of actions (two 44px rows on phones). -->
+    <!-- Command bar. Phones: back, name with a quiet status line and «Ещё» in one row, then Save
+         and Publish side by side. From 640px it is one row; from 1024px rare actions come out. -->
     <header
-      class="flex shrink-0 flex-col gap-1 border-b border-border bg-surface px-4 py-2 md:px-6 lg:flex-row lg:items-center lg:justify-between lg:gap-2"
+      class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 md:px-6"
     >
-      <div class="flex min-w-0 items-center gap-2">
-        <NuxtLink
-          to="/admin/campaigns"
-          class="-ml-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
-        >
-          <ArrowLeft aria-hidden="true" class="size-4" />
-          <span class="max-sm:sr-only">Все акции</span>
-        </NuxtLink>
+      <NuxtLink
+        to="/admin/campaigns"
+        class="-ml-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
+      >
+        <ArrowLeft aria-hidden="true" class="size-4" />
+        <span class="max-lg:sr-only">Все акции</span>
+      </NuxtLink>
+
+      <div class="flex min-w-0 flex-1 flex-col lg:flex-row lg:items-center lg:gap-2">
         <h1
           ref="pageHeading"
           tabindex="-1"
@@ -862,116 +1129,117 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         >
           {{ draft.name || 'Новая акция' }}
         </h1>
-        <UiBadge
-          :tone="statusBadgeInfo.tone"
-          dot
-          size="sm"
-          :class="{ 'max-sm:hidden': draftStatus }"
-        >
-          {{ statusBadgeInfo.label }}
-        </UiBadge>
-        <UiBadge v-if="draftStatus" tone="warning" size="sm">
-          <span class="sr-only sm:hidden">{{ statusBadgeInfo.label }}. </span>
-          <span>{{ draftStatus }}</span>
-        </UiBadge>
+        <p class="truncate text-caption text-ink-secondary lg:hidden">
+          {{ statusBadgeInfo.label
+          }}<template v-if="draftStatus">
+            · <span class="font-medium text-ink">{{ draftStatus }}</span></template
+          >
+        </p>
+        <span class="flex shrink-0 items-center gap-2 max-lg:hidden">
+          <UiBadge :tone="statusBadgeInfo.tone" dot size="sm">{{ statusBadgeInfo.label }}</UiBadge>
+          <UiBadge v-if="draftStatus" tone="warning" size="sm">{{ draftStatus }}</UiBadge>
+        </span>
       </div>
 
-      <div class="flex items-center gap-2 lg:shrink-0">
-        <UiButton variant="ghost" size="sm" class="max-lg:hidden" @click="shareDialogOpen = true">
-          <QrCode aria-hidden="true" class="size-4 text-accent" />
-          <span>Ссылка и Tilda</span>
-        </UiButton>
+      <UiButton variant="ghost" size="sm" class="max-lg:hidden" @click="shareDialogOpen = true">
+        <QrCode aria-hidden="true" class="size-4 text-accent" />
+        <span>Ссылка и Tilda</span>
+      </UiButton>
+      <UiButton
+        v-if="serverMeta?.hasPendingDraft"
+        variant="ghost"
+        size="sm"
+        class="max-lg:hidden"
+        :disabled="saving || publishing"
+        @click="askDiscard"
+      >
+        Отменить правки
+      </UiButton>
+      <div class="lg:hidden">
+        <UiMenu
+          :items="headerMenu"
+          label="Ещё"
+          aria-label="Ещё действия с акцией"
+          :icon="MoreHorizontal"
+          icon-only
+          align="end"
+          @select="onHeaderMenu"
+        />
+      </div>
 
-        <UiButton
-          v-if="serverMeta?.hasPendingDraft"
-          variant="ghost"
-          size="sm"
-          class="max-lg:hidden"
-          :disabled="saving"
-          @click="askDiscard"
-        >
-          Отменить правки
-        </UiButton>
-
-        <!-- Below 1024px the rare actions fold into «Ещё» so the bar stays one row. -->
-        <div class="lg:hidden">
-          <UiMenu
-            :items="headerMenu"
-            label="Ещё"
-            aria-label="Ещё действия с акцией"
-            :icon="MoreHorizontal"
-            icon-only
-            align="start"
-            @select="onHeaderMenu"
-          />
-        </div>
-
-        <span class="flex-1 lg:hidden" aria-hidden="true" />
-
+      <div
+        class="grid w-full gap-2 sm:flex sm:w-auto"
+        :class="serverMeta?.status === 'ENDED' ? 'grid-cols-1' : 'grid-cols-2'"
+      >
+        <!-- Stays focusable when there is nothing to save, so focus is not lost after a save. -->
         <UiButton
           v-if="serverMeta?.status !== 'ENDED'"
           variant="secondary"
           size="sm"
           :loading="saving"
+          :aria-disabled="!hasUnsavedChanges || saving || publishing || undefined"
+          class="aria-disabled:cursor-default aria-disabled:text-ink-secondary max-sm:w-full"
           @click="handleSaveDraft"
         >
-          <Check
-            v-if="!hasUnsavedChanges && !saving"
-            aria-hidden="true"
-            class="size-4 text-status-success"
-          />
-          <template v-if="isLiveCampaign">
-            <span class="sm:hidden">В черновик</span>
-            <span class="hidden sm:inline">Сохранить черновик</span>
+          <template v-if="!hasUnsavedChanges">
+            <Check aria-hidden="true" class="size-4 text-status-success" />
+            <span>Сохранено</span>
           </template>
-          <span v-else>{{ hasUnsavedChanges ? 'Сохранить' : 'Сохранено' }}</span>
+          <template v-else-if="isLiveCampaign">
+            <span class="lg:hidden">В черновик</span>
+            <span class="max-lg:hidden">Сохранить черновик</span>
+          </template>
+          <span v-else>Сохранить</span>
         </UiButton>
 
         <UiButton
           v-if="serverMeta?.status === 'ENDED'"
           variant="primary"
           size="sm"
+          class="max-sm:w-full"
           @click="handleDuplicateEnded"
         >
           Дублировать в черновик
         </UiButton>
 
         <UiPopover
-          v-else-if="!readiness.ready && !campaignNameIssue"
+          v-else-if="publishNeedsList"
           v-model:open="publishPopoverOpen"
           width-class="w-80"
         >
           <template #trigger>
-            <UiButton variant="primary" size="sm">
+            <UiButton variant="primary" size="sm" class="max-sm:w-full">
               <span
-                >Опубликовать<span v-if="serverMeta?.status === 'ACTIVE'" class="max-sm:sr-only">
+                >Опубликовать<span v-if="isLiveCampaign" class="max-lg:sr-only">
                   изменения</span
                 ></span
               >
               <span
+                aria-hidden="true"
                 class="rounded-full bg-status-danger-bg px-1.5 text-caption font-semibold text-status-danger tabular-nums"
               >
-                {{ readiness.issues.length }}
+                {{ publishBlockers.length }}
               </span>
+              <span class="sr-only"> (ошибок: {{ publishBlockers.length }})</span>
             </UiButton>
           </template>
 
           <div class="space-y-3">
-            <p class="text-body font-semibold text-ink">Проверьте перед публикацией:</p>
-            <ul class="space-y-2 text-label">
+            <p class="text-body font-semibold text-ink">Исправьте перед публикацией:</p>
+            <ul class="max-h-[min(24rem,60dvh)] space-y-2 overflow-y-auto text-label">
               <li
-                v-for="iss in readiness.issues"
-                :key="iss.code + iss.message"
+                v-for="iss in publishBlockers"
+                :key="iss.code + iss.summary"
                 class="flex items-center justify-between gap-2 rounded-control border border-status-danger-border bg-status-danger-bg py-1 pr-1 pl-2.5 text-status-danger"
               >
                 <span class="flex items-start gap-1.5">
                   <AlertTriangle aria-hidden="true" class="mt-0.5 size-3.5 shrink-0" />
-                  <span>{{ iss.message }}</span>
+                  <span>{{ iss.summary }}</span>
                 </span>
                 <button
                   type="button"
-                  class="inline-flex min-h-11 shrink-0 items-center rounded-sm px-2 font-semibold underline dense:min-h-9"
-                  @click="jumpToIssue(iss.tab)"
+                  class="inline-flex min-h-11 shrink-0 items-center rounded-sm px-2 font-semibold underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus dense:min-h-9"
+                  @click="focusIssue(iss)"
                 >
                   Открыть
                 </button>
@@ -984,23 +1252,24 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           v-else
           variant="primary"
           size="sm"
+          class="max-sm:w-full"
           :loading="publishing"
+          :aria-disabled="saving || publishing || undefined"
           @click="handlePublishAttempt"
         >
           <span
-            >Опубликовать<span v-if="serverMeta?.status === 'ACTIVE'" class="max-sm:sr-only">
-              изменения</span
-            ></span
+            >Опубликовать<span v-if="isLiveCampaign" class="max-lg:sr-only"> изменения</span></span
           >
         </UiButton>
       </div>
     </header>
 
-    <!-- A view switch, not navigation: segmented, so it does not read as one more tab row. -->
+    <!-- A view switch, not navigation: segmented and full width, so it never reads as a tab row. -->
     <div class="shrink-0 border-b border-border px-4 py-2 lg:hidden">
       <UiTabs
         v-model="mobilePane"
         variant="segmented"
+        stretch
         :items="[
           { id: 'settings', label: 'Настройки' },
           { id: 'preview', label: 'Предпросмотр' },
@@ -1016,68 +1285,78 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         :class="mobilePane === 'preview' ? 'flex' : 'hidden lg:flex'"
       >
         <div
-          class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-3 py-2"
+          class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-canvas px-3 py-2"
         >
-          <div class="flex w-full flex-wrap items-center justify-between gap-2 lg:w-auto">
-            <div :class="[segTrack, 'inline-flex']" role="group" aria-label="Ширина предпросмотра">
-              <button
-                type="button"
-                :class="segItem(viewport === 'desktop')"
-                :aria-pressed="viewport === 'desktop'"
-                @click="viewport = 'desktop'"
-              >
-                <Monitor class="size-4" aria-hidden="true" />
-                <span class="max-xl:sr-only">Десктоп</span>
-              </button>
-              <button
-                type="button"
-                :class="[segItem(viewport === '390'), 'tabular-nums']"
-                :aria-pressed="viewport === '390'"
-                @click="viewport = '390'"
-              >
-                <Smartphone class="size-4" aria-hidden="true" />
-                390
-              </button>
-              <button
-                type="button"
-                :class="[segItem(viewport === '360'), 'tabular-nums']"
-                :aria-pressed="viewport === '360'"
-                @click="viewport = '360'"
-              >
-                360
-              </button>
-            </div>
-
-            <div class="flex shrink-0 items-center gap-1.5">
-              <button
-                v-if="isTestMode && screenState === 'result'"
-                type="button"
-                aria-label="Сбросить тест"
-                :class="[toolButton, 'border border-border']"
-                @click="handleResetResult"
-              >
-                <RotateCcw class="size-4" aria-hidden="true" />
-              </button>
-              <UiButton ref="testSpinButton" variant="secondary" size="sm" @click="runTestSpin">
-                <Play class="size-4" aria-hidden="true" />
-                <span>Тестовый спин</span>
-              </UiButton>
-            </div>
+          <!-- On a phone the preview already is a phone: the width switch starts at 640px. -->
+          <div
+            :class="[segTrack, 'inline-flex max-sm:hidden']"
+            role="group"
+            aria-label="Ширина предпросмотра"
+          >
+            <button
+              type="button"
+              :class="segItem(viewport === 'desktop')"
+              :aria-pressed="viewport === 'desktop'"
+              @click="viewport = 'desktop'"
+            >
+              <Monitor class="size-4" aria-hidden="true" />
+              <span class="max-xl:sr-only">Десктоп</span>
+            </button>
+            <button
+              type="button"
+              :class="[segItem(viewport === '390'), 'tabular-nums']"
+              :aria-pressed="viewport === '390'"
+              @click="viewport = '390'"
+            >
+              <Smartphone class="size-4" aria-hidden="true" />
+              390
+            </button>
+            <button
+              type="button"
+              :class="[segItem(viewport === '360'), 'tabular-nums']"
+              :aria-pressed="viewport === '360'"
+              @click="viewport = '360'"
+            >
+              360
+            </button>
           </div>
 
-          <UiMenu
-            :label="screenState === 'wheel' ? 'Вид' : `Вид: ${screenLabel}`"
-            :icon="SlidersHorizontal"
-            :items="previewViewItems"
-            @select="onPreviewView"
-          />
+          <button
+            v-if="isTestMode && screenState === 'result'"
+            type="button"
+            aria-label="Сбросить тест"
+            :class="[toolButton, 'border border-border']"
+            @click="handleResetResult"
+          >
+            <RotateCcw class="size-4" aria-hidden="true" />
+          </button>
+          <UiButton ref="testSpinButton" variant="secondary" size="sm" @click="runTestSpin">
+            <Play class="size-4" aria-hidden="true" />
+            <span>Тестовый спин</span>
+          </UiButton>
+
+          <span class="flex-1" aria-hidden="true" />
+
+          <!-- The chosen screen is named beside «Вид» from 640px; a phone keeps it in the name. -->
+          <UiMenu label="Вид" :items="previewViewItems" @select="onPreviewView">
+            <template #trigger>
+              <UiButton variant="secondary" size="sm">
+                <SlidersHorizontal aria-hidden="true" class="size-4" />
+                <span
+                  >Вид<span v-if="screenState !== 'wheel'" class="max-sm:sr-only"
+                    >: {{ screenLabel }}</span
+                  ></span
+                >
+              </UiButton>
+            </template>
+          </UiMenu>
         </div>
 
         <div class="min-h-0 flex-1 overflow-hidden bg-surface-elevated p-2 sm:p-4">
           <PreviewStageFrame
             ref="previewRef"
             :campaign="previewCampaignModel"
-            :viewport="viewport"
+            :viewport="previewViewport"
             :screen-state="screenState"
             :result-status="previewResultStatus"
             :won-sector-id="testSpinWonId"
@@ -1093,11 +1372,10 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
 
         <div
           v-if="!minSectorContrast.passesAA"
-          class="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-1.5 text-caption"
+          class="flex min-h-10 shrink-0 items-center border-t border-border bg-surface px-4 py-1.5 text-caption text-status-danger"
         >
-          <span class="text-status-danger">
-            Проверьте цвет секторов: низкая читаемость текста ({{ minSectorContrast.ratio }}:1).
-          </span>
+          Подпись приза «{{ minSectorContrast.label }}» плохо читается на его цвете (контраст
+          {{ minSectorContrast.ratio }}:1). Выберите цвет светлее или темнее.
         </div>
       </section>
 
@@ -1111,7 +1389,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             :model-value="activeTab"
             :items="workbenchTabs"
             variant="underline"
-            wrap
             aria-label="Разделы конструктора"
             @update:model-value="onTabChange"
           />
@@ -1125,31 +1402,36 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           <!-- TAB 1: BASICS, DATES & CERTIFICATE VALIDITY -->
           <div v-if="activeTab === 'campaign'" class="space-y-5">
             <UiInput
-              ref="campaignNameInput"
               v-model="draft.name"
+              data-field="name"
               label="Название акции (для сотрудников)"
-              :error="campaignNameIssue?.message"
+              :maxlength="120"
+              :error="fieldError('name')"
               required
             />
 
-            <div class="grid grid-cols-1 gap-3 @sm:grid-cols-2">
+            <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
               <UiInput
                 :model-value="draft.startsAtDate ?? ''"
+                data-field="startsAtDate"
                 type="date"
                 label="Дата начала (МСК)"
+                :error="fieldError('startsAtDate')"
                 optional-label="сразу при пустом"
                 @update:model-value="(v) => (draft.startsAtDate = v ? String(v) : null)"
               />
               <UiInput
                 :model-value="draft.endsAtDate ?? ''"
+                data-field="endsAtDate"
                 type="date"
                 label="Дата окончания (до 23:59 МСК)"
+                :error="fieldError('endsAtDate')"
                 optional-label="бессрочно"
                 @update:model-value="(v) => (draft.endsAtDate = v ? String(v) : null)"
               />
             </div>
 
-            <div class="grid grid-cols-1 gap-3 @sm:grid-cols-2">
+            <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
               <UiSelect
                 v-model="draft.validityMode"
                 label="Срок действия сертификата"
@@ -1161,13 +1443,17 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               <UiInput
                 v-if="draft.validityMode === 'FIXED_DATE'"
                 :model-value="draft.validityFixedDate ?? ''"
+                data-field="validityFixedDate"
                 type="date"
                 label="Действует до (23:59 МСК)"
+                :error="fieldError('validityFixedDate')"
                 @update:model-value="(v) => (draft.validityFixedDate = v ? String(v) : null)"
               />
               <UiInput
                 v-else
                 :model-value="String(draft.validityRelativeDays ?? 14)"
+                data-field="validityRelativeDays"
+                :error="fieldError('validityRelativeDays')"
                 type="number"
                 inputmode="numeric"
                 min="1"
@@ -1224,6 +1510,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               >
                 <UiInput
                   v-model="draft.slug"
+                  data-field="slug"
+                  :error="fieldError('slug')"
+                  :maxlength="64"
                   label="Короткий адрес страницы"
                   mono
                   autocomplete="off"
@@ -1236,6 +1525,8 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 <div v-if="draft.validityMode === 'RELATIVE_DAYS'">
                   <UiInput
                     :model-value="draft.redemptionHardCutoffDate ?? ''"
+                    data-field="redemptionHardCutoffDate"
+                    :error="fieldError('redemptionHardCutoffDate')"
                     type="date"
                     label="Крайняя дата погашения для всех сертификатов"
                     optional-label="необяз."
@@ -1245,7 +1536,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   />
                 </div>
 
-                <div class="grid grid-cols-1 gap-3 @sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
                   <UiSelect
                     v-model="draft.cooldownMode"
                     label="Повторное участие по номеру"
@@ -1257,6 +1548,8 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   <UiInput
                     v-if="draft.cooldownMode === 'CLINIC_COOLDOWN_DAYS'"
                     :model-value="String(draft.cooldownDays ?? 30)"
+                    data-field="cooldownDays"
+                    :error="fieldError('cooldownDays')"
                     type="number"
                     inputmode="numeric"
                     min="1"
@@ -1273,8 +1566,8 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   v-model="draft.legal.transferability"
                   label="Передача сертификата другому человеку"
                   :options="[
-                    { value: 'PHONE_BOUND', label: 'Привязан к номеру телефона участника' },
-                    { value: 'TRANSFERABLE', label: 'Можно передать другому человеку' },
+                    { value: 'PHONE_BOUND', label: 'Только по номеру участника' },
+                    { value: 'TRANSFERABLE', label: 'Можно передать другому' },
                   ]"
                 />
 
@@ -1282,17 +1575,23 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   v-model="draft.exhaustedSectorMode"
                   label="Когда закончился тираж приза"
                   :options="[
-                    { value: 'MARK_DEPLETED', label: 'Оставить сектор с пометкой «Разобран»' },
-                    { value: 'AUTO_HIDE', label: 'Скрыть сектор с колеса' },
+                    { value: 'MARK_DEPLETED', label: 'Оставить с пометкой «Разобран»' },
+                    { value: 'AUTO_HIDE', label: 'Убрать с колеса' },
                   ]"
                 />
 
                 <UiInput
                   v-model="draft.appearance.metaTitle"
+                  data-field="appearance.metaTitle"
+                  :error="fieldError('appearance.metaTitle')"
+                  :maxlength="120"
                   label="Заголовок при отправке ссылки в мессенджере"
                 />
                 <UiTextarea
                   v-model="draft.appearance.metaDescription"
+                  data-field="appearance.metaDescription"
+                  :error="fieldError('appearance.metaDescription')"
+                  :maxlength="260"
                   label="Описание при отправке ссылки"
                   :rows="2"
                 />
@@ -1310,7 +1609,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   @click="editingSectorId = null"
                 >
                   <ChevronLeft class="size-4" aria-hidden="true" />
-                  <span>Все сектора</span>
+                  <span>Все призы</span>
                 </button>
                 <div class="flex items-center gap-1">
                   <h2
@@ -1323,7 +1622,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   </h2>
                   <button
                     type="button"
-                    aria-label="Предыдущий сектор"
+                    aria-label="Предыдущий приз"
                     :class="toolButton"
                     @click="stepSector(-1)"
                   >
@@ -1331,7 +1630,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   </button>
                   <button
                     type="button"
-                    aria-label="Следующий сектор"
+                    aria-label="Следующий приз"
                     :class="toolButton"
                     @click="stepSector(1)"
                   >
@@ -1344,9 +1643,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                       isLastUnlimited(editingSector.id || editingSector.shortLabel)
                     "
                     :aria-label="
-                      (editingSector.issuedCount ?? 0) > 0
-                        ? 'Архивировать сектор'
-                        : 'Удалить сектор'
+                      (editingSector.issuedCount ?? 0) > 0 ? 'Убрать приз в архив' : 'Удалить приз'
                     "
                     :class="[
                       toolButton,
@@ -1385,9 +1682,11 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 </div>
               </div>
 
-              <div class="grid grid-cols-2 gap-3">
+              <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
                 <UiInput
                   v-model="editingSector.shortLabel"
+                  data-field="sectors.shortLabel"
+                  :error="fieldError('sectors.shortLabel', editingSectorIndex)"
                   label="Надпись на колесе"
                   :maxlength="20"
                 >
@@ -1400,6 +1699,12 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
 
                 <UiInput
                   v-model="editingSector.prizeValue"
+                  data-field="sectors.prizeValue"
+                  :error="fieldError('sectors.prizeValue', editingSectorIndex)"
+                  :inputmode="
+                    editingSector.prizeType === 'FREE_SERVICE_OR_GIFT' ? undefined : 'numeric'
+                  "
+                  :maxlength="160"
                   :label="
                     editingSector.prizeType === 'FIXED_DISCOUNT'
                       ? 'Сумма скидки (₽)'
@@ -1412,19 +1717,28 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
 
               <UiInput
                 v-model="editingSector.fullTitle"
+                data-field="sectors.fullTitle"
+                :error="fieldError('sectors.fullTitle', editingSectorIndex)"
+                :maxlength="200"
                 label="Полное описание подарка"
                 placeholder="Сертификат 6 000 ₽ на процедуру BELLARTI"
               />
 
-              <div class="grid grid-cols-1 gap-3 @sm:grid-cols-2">
+              <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
                 <UiInput
                   v-model="editingSector.eligibleServices"
+                  data-field="sectors.eligibleServices"
+                  :error="fieldError('sectors.eligibleServices', editingSectorIndex)"
+                  :maxlength="240"
                   label="На какие услуги действует"
                   placeholder="BELLARTI «Белая коза»"
                 />
                 <UiInput
                   :model-value="editingSector.minCheckRub ?? ''"
+                  data-field="sectors.minCheckRub"
+                  :error="fieldError('sectors.minCheckRub', editingSectorIndex)"
                   type="number"
+                  inputmode="numeric"
                   label="Минимальный чек (₽)"
                   optional-label="необяз."
                   placeholder="Без ограничения"
@@ -1443,10 +1757,12 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 клиники.
               </p>
 
-              <!-- Weight & Stock Limit -->
-              <div class="grid grid-cols-2 gap-3">
+              <!-- Weight and stock: stacked on a phone, side by side from a 512px pane. -->
+              <div class="grid grid-cols-1 gap-3 @lg:grid-cols-2">
                 <UiInput
                   :model-value="editingSector.weight"
+                  data-field="sectors.weight"
+                  :error="fieldError('sectors.weight', editingSectorIndex)"
                   type="number"
                   inputmode="numeric"
                   min="1"
@@ -1466,14 +1782,17 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   </template>
                 </UiInput>
 
-                <div>
+                <div data-field="sectors.stockCap">
                   <span
                     id="sector-stock-mode"
-                    class="mb-1.5 block text-label font-medium text-ink-secondary"
+                    class="mb-1.5 flex items-baseline justify-between gap-2 text-label font-medium text-ink-secondary"
                   >
-                    Количество (выдано: {{ editingSector.issuedCount ?? 0 }})
+                    Количество
+                    <span class="text-caption font-normal text-ink-muted tabular-nums">
+                      выдано {{ editingSector.issuedCount ?? 0 }}
+                    </span>
                   </span>
-                  <div class="flex flex-wrap items-center gap-1.5">
+                  <div class="flex items-center gap-1.5">
                     <div
                       :class="[segTrack, 'inline-flex shrink-0']"
                       role="group"
@@ -1504,7 +1823,10 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                       inputmode="numeric"
                       :min="Math.max(1, editingSector.issuedCount ?? 0)"
                       aria-label="Максимум выдач"
-                      class="h-11 w-20 min-w-0 flex-1 rounded-control border border-control-border bg-surface px-2.5 text-body-lg text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/15 dense:h-9 dense:text-body [@media(hover:hover)]:hover:border-ink-muted"
+                      :aria-invalid="stockError ? 'true' : undefined"
+                      :aria-describedby="stockError ? 'sector-stock-error' : undefined"
+                      class="h-11 w-0 min-w-16 flex-1 rounded-control border bg-surface px-2.5 text-body-lg text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/15 dense:h-9 dense:text-body [@media(hover:hover)]:hover:border-ink-muted"
+                      :class="stockError ? 'border-status-danger' : 'border-control-border'"
                       @blur="
                         editingSector.stockCap = Math.max(
                           1,
@@ -1514,6 +1836,14 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                       "
                     />
                   </div>
+                  <p
+                    v-if="stockError"
+                    id="sector-stock-error"
+                    role="alert"
+                    class="animate-reme-message mt-1.5 text-label font-medium text-status-danger"
+                  >
+                    {{ stockError }}
+                  </p>
                 </div>
               </div>
 
@@ -1521,7 +1851,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               <div>
                 <div class="flex items-center justify-between">
                   <span id="sector-colour" class="text-label font-medium text-ink-secondary">
-                    Цвет сектора
+                    Цвет на колесе
                   </span>
                   <span
                     v-if="editingContrast && !editingContrast.passesAA"
@@ -1580,7 +1910,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 >
                   <UiInput
                     v-model="editingSector.shortSublabel"
-                    label="Вторая строка на колесе (при 2–6 секторах)"
+                    data-field="sectors.shortSublabel"
+                    :error="fieldError('sectors.shortSublabel', editingSectorIndex)"
+                    label="Вторая строка на колесе (при 2–6 призах)"
                     :maxlength="18"
                     optional-label="необяз."
                     placeholder="BELLARTI"
@@ -1588,6 +1920,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
 
                   <UiInput
                     v-model="editingSector.serviceLine"
+                    data-field="sectors.serviceLine"
+                    :error="fieldError('sectors.serviceLine', editingSectorIndex)"
+                    :maxlength="180"
                     label="Подзаголовок крупно на сертификате"
                     optional-label="необяз."
                     placeholder="на процедуру BELLARTI «Белая коза»"
@@ -1609,36 +1944,42 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                         type="button"
                         :class="segItem(editingSector.codeMode === 'AUTO_GENERATED')"
                         :aria-pressed="editingSector.codeMode === 'AUTO_GENERATED'"
-                        @click="editingSector.codeMode = 'AUTO_GENERATED'"
+                        @click="setSectorCodeMode('AUTO_GENERATED')"
                       >
-                        Индивидуальный (авто)
+                        Уникальный
                       </button>
                       <button
                         type="button"
                         :class="segItem(editingSector.codeMode === 'STATIC')"
                         :aria-pressed="editingSector.codeMode === 'STATIC'"
-                        @click="editingSector.codeMode = 'STATIC'"
+                        @click="setSectorCodeMode('STATIC')"
                       >
-                        Один общий код
+                        Общий
                       </button>
                     </div>
 
                     <UiInput
                       v-if="editingSector.codeMode === 'AUTO_GENERATED'"
                       v-model="editingSector.codePrefix"
+                      data-field="sectors.codePrefix"
                       label="Префикс кода"
                       mono
                       autocomplete="off"
                       :spellcheck="false"
+                      :maxlength="16"
+                      hint="Каждый участник получит свой код с этим началом."
                       :error="
                         editingSector.codePrefix.toUpperCase().startsWith('TEST')
-                          ? 'Префикс TEST- зарезервирован для тестового режима'
-                          : null
+                          ? 'Префикс TEST- зарезервирован для тестового режима.'
+                          : fieldError('sectors.codePrefix', editingSectorIndex)
                       "
                     />
                     <UiInput
                       v-else
                       :model-value="editingSector.staticCode ?? ''"
+                      data-field="sectors.staticCode"
+                      :error="fieldError('sectors.staticCode', editingSectorIndex)"
+                      :maxlength="32"
                       label="Общий промокод"
                       mono
                       autocomplete="off"
@@ -1653,11 +1994,16 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
 
                   <UiInput
                     v-model="editingSector.resultHeadlineOverride"
+                    data-field="sectors.resultHeadlineOverride"
+                    :error="fieldError('sectors.resultHeadlineOverride', editingSectorIndex)"
+                    :maxlength="120"
                     label="Свой надзаголовок сертификата"
                     optional-label="необяз."
                   />
                   <UiTextarea
                     v-model="editingSector.resultDescriptionOverride"
+                    data-field="sectors.resultDescriptionOverride"
+                    :error="fieldError('sectors.resultDescriptionOverride', editingSectorIndex)"
                     label="Своё описание сертификата"
                     :rows="2"
                     :maxlength="500"
@@ -1666,9 +2012,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                     <div v-for="media in sectorMediaFields" :key="media.field" class="space-y-1">
                       <p class="text-label font-medium text-ink">{{ media.label }}</p>
                       <div class="flex flex-wrap items-center gap-2">
-                        <label
-                          class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated"
-                        >
+                        <label :class="uploadButton">
                           <Upload class="size-4" aria-hidden="true" />
                           <span>{{ media.upload }}</span>
                           <input
@@ -1704,6 +2048,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   </div>
                   <UiInput
                     v-model="editingSector.sqnsUrlOverride"
+                    data-field="sectors.sqnsUrlOverride"
+                    :error="fieldError('sectors.sqnsUrlOverride', editingSectorIndex)"
+                    :maxlength="500"
                     type="url"
                     inputmode="url"
                     autocomplete="off"
@@ -1715,6 +2062,8 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   <UiInput
                     v-if="editingSector.stockCap !== null"
                     :model-value="editingSector.lowStockThreshold"
+                    data-field="sectors.lowStockThreshold"
+                    :error="fieldError('sectors.lowStockThreshold', editingSectorIndex)"
                     type="number"
                     inputmode="numeric"
                     min="1"
@@ -1813,7 +2162,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                         inputmode="numeric"
                         min="1"
                         max="9999"
-                        :aria-label="`Вес сектора ${sec.shortLabel}`"
+                        :aria-label="`Вес приза ${sec.shortLabel}`"
                         class="h-11 w-full rounded-control border border-control-border bg-surface px-2 text-right text-body-lg font-medium text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/15 dense:h-9 dense:text-body [@media(hover:hover)]:hover:border-ink-muted"
                         @blur="
                           sec.weight = Math.max(
@@ -1924,28 +2273,22 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
 
             <div class="space-y-3 border-t border-border pt-4">
               <div>
-                <p class="mb-1.5 text-label font-medium text-ink-secondary">
-                  Расположение подписей на колесе
-                </p>
+                <span
+                  id="wheel-text-mode"
+                  class="mb-1.5 block text-label font-medium text-ink-secondary"
+                >
+                  Подписи на колесе
+                </span>
                 <div
+                  :class="[segTrack, 'grid grid-cols-3']"
                   role="group"
-                  aria-label="Расположение подписей на колесе"
-                  class="grid h-11 grid-cols-3 gap-0.5 rounded-control border border-border bg-surface-elevated p-0.5 dense:h-9"
+                  aria-labelledby="wheel-text-mode"
                 >
                   <button
-                    v-for="opt in [
-                      { value: 'auto', label: 'Авто' },
-                      { value: 'tangential', label: 'По дуге' },
-                      { value: 'radial', label: 'Вдоль сектора' },
-                    ] as const"
+                    v-for="opt in textModeOptions"
                     :key="opt.value"
                     type="button"
-                    class="flex h-full items-center justify-center rounded-[6px] px-2 text-label font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
-                    :class="
-                      (draft.appearance.textMode ?? 'auto') === opt.value
-                        ? 'bg-surface text-ink shadow-[var(--shadow-control)]'
-                        : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink'
-                    "
+                    :class="segItem((draft.appearance.textMode ?? 'auto') === opt.value)"
                     :aria-pressed="(draft.appearance.textMode ?? 'auto') === opt.value"
                     @click="draft.appearance.textMode = opt.value"
                   >
@@ -1956,15 +2299,27 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
 
               <UiTextarea
                 v-model="draft.appearance.headline"
+                data-field="appearance.headline"
+                :error="fieldError('appearance.headline')"
+                :maxlength="160"
                 label="Заголовок страницы"
                 :rows="2"
               />
               <UiTextarea
                 v-model="draft.appearance.subtitle"
+                data-field="appearance.subtitle"
+                :error="fieldError('appearance.subtitle')"
+                :maxlength="320"
                 label="Описание на первом экране"
                 :rows="2"
               />
-              <UiInput v-model="draft.appearance.ctaLabel" label="Текст кнопки запуска колеса" />
+              <UiInput
+                v-model="draft.appearance.ctaLabel"
+                data-field="appearance.ctaLabel"
+                :error="fieldError('appearance.ctaLabel')"
+                :maxlength="60"
+                label="Текст кнопки запуска колеса"
+              />
             </div>
 
             <!-- ADVANCED APPEARANCE -->
@@ -1994,13 +2349,21 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               >
                 <UiInput
                   v-model="draft.appearance.eyebrow"
+                  data-field="appearance.eyebrow"
+                  :error="fieldError('appearance.eyebrow')"
+                  :maxlength="100"
                   label="Короткая строка над заголовком"
                 />
 
                 <UiSelect
                   v-model="draft.appearance.rimStyle"
-                  label="Вид обода и расположение стрелки"
+                  label="Обод колеса"
                   :options="rimStyleOptions"
+                  :hint="
+                    draft.appearance.rimStyle === 'sculpted'
+                      ? 'Стрелка справа от колеса.'
+                      : 'Стрелка сверху колеса.'
+                  "
                 />
 
                 <UiSwitch
@@ -2012,79 +2375,38 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   label="Спокойная праздничная анимация при выигрыше"
                 />
 
-                <div class="space-y-2 border-t border-border pt-3">
-                  <p class="font-medium text-ink">Фоновое изображение и логотип</p>
-                  <p class="text-caption text-ink-secondary">PNG, JPG или WebP размером до 5 МБ.</p>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <label
-                      class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated"
-                    >
-                      <Upload class="size-4" aria-hidden="true" />
-                      <span>{{ uploadingMedia ? 'Загрузка…' : 'Загрузить фон' }}</span>
-                      <input
-                        type="file"
-                        accept=".png,.jpg,.jpeg,.webp"
-                        class="sr-only"
-                        :disabled="uploadingMedia"
-                        @change="handleMediaUpload($event, 'background')"
-                      />
-                    </label>
-                    <UiButton
-                      v-if="draft.appearance.backgroundImagePath"
-                      variant="ghost"
-                      size="sm"
-                      @click="draft.appearance.backgroundImagePath = null"
-                    >
-                      Убрать фон
-                    </UiButton>
-
-                    <label
-                      class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated"
-                    >
-                      <Upload class="size-4" aria-hidden="true" />
-                      <span>Свой логотип</span>
-                      <input
-                        type="file"
-                        accept=".png,.jpg,.jpeg,.webp"
-                        class="sr-only"
-                        :disabled="uploadingMedia"
-                        @change="handleMediaUpload($event, 'logo')"
-                      />
-                    </label>
-                    <UiButton
-                      v-if="draft.appearance.logoImagePath"
-                      variant="ghost"
-                      size="sm"
-                      @click="draft.appearance.logoImagePath = null"
-                    >
-                      Стандартный логотип
-                    </UiButton>
-
-                    <label
-                      class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated"
-                    >
-                      <Upload class="size-4" aria-hidden="true" />
-                      <span>Обложка для соцсетей (OG)</span>
-                      <input
-                        type="file"
-                        accept=".png,.jpg,.jpeg,.webp"
-                        class="sr-only"
-                        :disabled="uploadingMedia"
-                        @change="handleMediaUpload($event, 'og')"
-                      />
-                    </label>
-                    <UiButton
-                      v-if="draft.appearance.ogImagePath"
-                      variant="ghost"
-                      size="sm"
-                      @click="draft.appearance.ogImagePath = null"
-                    >
-                      Авто-обложка
-                    </UiButton>
-                  </div>
+                <div class="space-y-3 border-t border-border pt-3">
                   <p class="text-caption text-ink-secondary">
-                    Без своей обложки превью 1200×630 для Telegram и VK собирается автоматически в
-                    цветах акции.
+                    PNG, JPG или WebP до 5 МБ. Без своей обложки превью 1200×630 для Telegram и VK
+                    собирается в цветах акции.
+                  </p>
+                  <div v-for="media in pageMediaFields" :key="media.field" class="space-y-1">
+                    <p class="font-medium text-ink">{{ media.label }}</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <label :class="uploadButton">
+                        <Upload class="size-4" aria-hidden="true" />
+                        <span>{{ media.upload }}</span>
+                        <input
+                          type="file"
+                          accept=".png,.jpg,.jpeg,.webp"
+                          class="sr-only"
+                          :disabled="uploadingMedia"
+                          @change="handleMediaUpload($event, media.target)"
+                        />
+                      </label>
+                      <UiButton
+                        v-if="draft.appearance[media.field]"
+                        variant="ghost"
+                        size="sm"
+                        :disabled="uploadingMedia"
+                        @click="draft.appearance[media.field] = null"
+                      >
+                        {{ media.remove }}
+                      </UiButton>
+                    </div>
+                  </div>
+                  <p v-if="uploadingMedia" role="status" class="text-ink-secondary">
+                    Загрузка изображения…
                   </p>
                   <p v-if="uploadError" role="alert" class="font-medium text-status-danger">
                     {{ uploadError }}
@@ -2160,21 +2482,40 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                     :aria-label="`Показывать поле «${field.label}»`"
                   />
                 </div>
-                <details v-if="field.enabled" class="col-span-full min-w-0 border-t border-border">
+                <details
+                  v-if="field.enabled"
+                  class="group col-span-full min-w-0 border-t border-border"
+                >
                   <summary
-                    class="min-h-11 cursor-pointer rounded-control py-3 text-label font-medium text-ink-secondary"
+                    class="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-control text-label font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [&::-webkit-details-marker]:hidden [@media(hover:hover)]:hover:text-ink"
                   >
+                    <ChevronRight
+                      aria-hidden="true"
+                      class="size-4 shrink-0 transition-transform duration-[var(--duration-fast)] group-open:rotate-90"
+                    />
                     Настроить поле
                     <span class="sr-only">«{{ field.label }}»</span>
                   </summary>
                   <div class="grid min-w-0 gap-3 pb-2 @md:grid-cols-2">
-                    <UiInput v-model="field.label" label="Подпись поля" :maxlength="80" />
+                    <UiInput
+                      v-model="field.label"
+                      :data-field="`form.fields.${idx}.label`"
+                      :error="fieldError(`form.fields.${idx}.label`)"
+                      label="Подпись поля"
+                      :maxlength="80"
+                    />
                     <UiInput
                       v-model="field.placeholder"
+                      :data-field="`form.fields.${idx}.placeholder`"
+                      :error="fieldError(`form.fields.${idx}.placeholder`)"
                       label="Подсказка в поле"
                       :maxlength="120"
                     />
-                    <div v-if="field.type === 'select'" class="col-span-full space-y-2">
+                    <div
+                      v-if="field.type === 'select'"
+                      :data-field="`form.fields.${idx}.options`"
+                      class="col-span-full space-y-2"
+                    >
                       <div
                         v-for="(option, optionIndex) in field.options"
                         :key="optionIndex"
@@ -2207,6 +2548,13 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                       >
                         Добавить вариант
                       </UiButton>
+                      <p
+                        v-if="fieldError(`form.fields.${idx}.options`)"
+                        role="alert"
+                        class="animate-reme-message text-label font-medium text-status-danger"
+                      >
+                        {{ fieldError(`form.fields.${idx}.options`) }}
+                      </p>
                     </div>
                   </div>
                 </details>
@@ -2240,6 +2588,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               >
                 <UiInput
                   v-model="draft.legal.pdnConsentUrl"
+                  data-field="legal.pdnConsentUrl"
+                  :error="fieldError('legal.pdnConsentUrl')"
+                  :maxlength="500"
                   type="url"
                   inputmode="url"
                   autocomplete="off"
@@ -2249,6 +2600,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 />
                 <UiInput
                   v-model="draft.legal.privacyPolicyUrl"
+                  data-field="legal.privacyPolicyUrl"
+                  :error="fieldError('legal.privacyPolicyUrl')"
+                  :maxlength="500"
                   type="url"
                   inputmode="url"
                   autocomplete="off"
@@ -2258,6 +2612,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 />
                 <UiInput
                   v-model="draft.legal.advertisingConsentUrl"
+                  data-field="legal.advertisingConsentUrl"
+                  :error="fieldError('legal.advertisingConsentUrl')"
+                  :maxlength="500"
                   type="url"
                   inputmode="url"
                   autocomplete="off"
@@ -2267,6 +2624,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 />
                 <UiInput
                   v-model="draft.legal.rulesUrl"
+                  data-field="legal.rulesUrl"
+                  :error="fieldError('legal.rulesUrl')"
+                  :maxlength="500"
                   type="url"
                   inputmode="url"
                   autocomplete="off"
@@ -2276,16 +2636,25 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 />
                 <UiTextarea
                   v-model="draft.legal.rulesSummaryText"
+                  data-field="legal.rulesSummaryText"
+                  :error="fieldError('legal.rulesSummaryText')"
+                  :maxlength="1500"
                   label="Дополнительные условия акции"
                   :rows="2"
                 />
                 <UiTextarea
                   v-model="draft.legal.medicalDisclaimerText"
+                  data-field="legal.medicalDisclaimerText"
+                  :error="fieldError('legal.medicalDisclaimerText')"
+                  :maxlength="300"
                   label="Предупреждение о медицинских противопоказаниях"
                   :rows="2"
                 />
                 <UiTextarea
                   v-model="draft.legal.organizerLegalLine"
+                  data-field="legal.organizerLegalLine"
+                  :error="fieldError('legal.organizerLegalLine')"
+                  :maxlength="400"
                   label="Реквизиты оператора ПДн (для фиксации согласия)"
                   :rows="2"
                 />
@@ -2295,14 +2664,26 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
 
           <!-- TAB 5: RESULT SCREEN, SQNS & TILDA PUBLISHING -->
           <div v-else class="space-y-5">
-            <UiInput v-model="draft.result.resultHeadline" label="Надзаголовок сертификата" />
+            <UiInput
+              v-model="draft.result.resultHeadline"
+              data-field="result.resultHeadline"
+              :error="fieldError('result.resultHeadline')"
+              :maxlength="120"
+              label="Надзаголовок сертификата"
+            />
             <UiTextarea
               v-model="draft.result.resultDescription"
+              data-field="result.resultDescription"
+              :error="fieldError('result.resultDescription')"
+              :maxlength="500"
               label="Как воспользоваться подарком"
               :rows="3"
             />
             <UiInput
               v-model="draft.result.sqnsBookingUrl"
+              data-field="result.sqnsBookingUrl"
+              :error="fieldError('result.sqnsBookingUrl')"
+              :maxlength="500"
               type="url"
               inputmode="url"
               autocomplete="off"
@@ -2331,7 +2712,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 Посмотреть вид сертификата в разных статусах
               </span>
               <div
-                class="flex flex-wrap gap-1.5"
+                :class="[segTrack, 'grid grid-cols-2 @md:grid-cols-4']"
                 role="group"
                 aria-labelledby="result-status-preview"
               >
@@ -2339,12 +2720,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   v-for="st in resultStatusPreviewOptions"
                   :key="st.id"
                   type="button"
-                  class="inline-flex min-h-11 items-center rounded-control border px-3 text-label font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9"
-                  :class="
-                    previewResultStatus === st.id && screenState === 'result'
-                      ? 'border-accent bg-accent/10 text-ink'
-                      : 'border-border bg-surface text-ink-secondary [@media(hover:hover)]:hover:text-ink'
-                  "
+                  :class="segItem(previewResultStatus === st.id && screenState === 'result')"
                   :aria-pressed="previewResultStatus === st.id && screenState === 'result'"
                   @click="
                     () => {
@@ -2386,8 +2762,16 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
     <!-- Safe Live-Edit Publish Confirmation Dialog -->
     <UiDialog
       v-model:open="livePublishConfirmOpen"
-      title="Опубликовать изменения в активной акции?"
-      description="Новые настройки сразу появятся на странице для будущих участников."
+      :title="
+        serverMeta?.status === 'PAUSED'
+          ? 'Опубликовать изменения в акции на паузе?'
+          : 'Опубликовать изменения в активной акции?'
+      "
+      :description="
+        serverMeta?.status === 'PAUSED'
+          ? 'Акция останется на паузе. Пациенты увидят новую версию, когда вы её возобновите.'
+          : 'Новые настройки сразу появятся на странице для будущих участников.'
+      "
       size="sm"
     >
       <p class="text-body text-ink-secondary">
@@ -2398,7 +2782,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         <UiButton variant="secondary" size="lg" @click="livePublishConfirmOpen = false">
           Отмена
         </UiButton>
-        <UiButton variant="primary" size="lg" :loading="publishing" @click="commitPublish(true)">
+        <UiButton variant="primary" size="lg" :loading="publishing" @click="commitPublish()">
           Опубликовать изменения
         </UiButton>
       </template>

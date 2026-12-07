@@ -5,7 +5,7 @@ import {
   applyCampaignPayloadLive,
   loadAdminCampaignDetail,
 } from '../../../../utils/campaign-service'
-import { formatZodErrorRu, throwApiError } from '../../../../utils/errors'
+import { formatZodErrorRu, throwApiError, zodIssueDetails } from '../../../../utils/errors'
 import { requireStaff } from '../../../../utils/staff-guard'
 
 export default defineEventHandler(async (event) => {
@@ -47,14 +47,16 @@ export default defineEventHandler(async (event) => {
       throwApiError(event, {
         statusCode: 400,
         code: 'VALIDATION_ERROR',
-        message: formatZodErrorRu(parsed.error),
-        details: parsed.error.issues,
+        message: formatZodErrorRu(parsed.error, 'editor'),
+        details: zodIssueDetails(parsed.error, 'editor'),
       })
     }
     payload = parsed.data
   }
 
-  const isLiveUpdate = existing.status === 'ACTIVE'
+  // A paused campaign takes the new version but stays paused: resuming is its own, audited action.
+  const isPaused = existing.status === 'PAUSED'
+  const isLiveUpdate = existing.status === 'ACTIVE' || isPaused
   const res = applyCampaignPayloadLive(sqlite, {
     campaignId: id,
     payload,
@@ -62,7 +64,7 @@ export default defineEventHandler(async (event) => {
     actorRole: user.role,
     clientIp,
     auditAction: isLiveUpdate ? 'CAMPAIGN_UPDATE_LIVE' : 'CAMPAIGN_PUBLISH',
-    nextStatus: 'ACTIVE',
+    nextStatus: isPaused ? 'PAUSED' : 'ACTIVE',
   })
 
   if (!res.ok) {

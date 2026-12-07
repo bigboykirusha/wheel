@@ -36,8 +36,8 @@ const campaignFormFieldSchema = z.object({
   label: z
     .string()
     .trim()
-    .min(1, 'Укажите название поля на вкладке «Форма».')
-    .max(80, 'Название поля — до 80 символов.'),
+    .min(1, 'Укажите подпись поля.')
+    .max(80, 'Подпись поля — до 80 символов.'),
   placeholder: z.string().trim().max(120).default(''),
   type: z.enum(['tel', 'text', 'email', 'select']),
   options: z
@@ -62,14 +62,14 @@ export const appearanceConfigSchema = z.object({
   headline: z
     .string()
     .trim()
-    .min(1, 'Укажите заголовок страницы на вкладке «Оформление».')
+    .min(1, 'Укажите заголовок страницы.')
     .max(160, 'Заголовок страницы — до 160 символов.')
     .default('Подарки к вашему визиту'),
   subtitle: z.string().trim().max(320).default(''),
   ctaLabel: z
     .string()
     .trim()
-    .min(1, 'Укажите текст кнопки запуска колеса на вкладке «Оформление».')
+    .min(1, 'Укажите текст кнопки.')
     .max(60, 'Текст кнопки — до 60 символов.')
     .default('Крутить колесо'),
   showLogo: z.boolean().default(true),
@@ -127,8 +127,8 @@ export const resultConfigSchema = z.object({
   resultHeadline: z
     .string()
     .trim()
-    .min(1, 'Укажите заголовок сертификата на вкладке «Сертификат и Tilda».')
-    .max(120, 'Заголовок сертификата — до 120 символов.')
+    .min(1, 'Укажите надзаголовок сертификата.')
+    .max(120, 'Надзаголовок сертификата — до 120 символов.')
     .default('Подарочный сертификат'),
   resultDescription: z
     .string()
@@ -180,14 +180,14 @@ export const sectorInputSchema = z.object({
   shortLabel: z
     .string()
     .trim()
-    .min(1, 'Укажите короткую надпись сектора.')
-    .max(24, 'Короткая надпись сектора — до 24 символов.'),
+    .min(1, 'Укажите надпись на колесе.')
+    .max(24, 'Надпись на колесе — до 24 символов.'),
   shortSublabel: z.string().trim().max(24).optional().default(''),
   fullTitle: z
     .string()
     .trim()
-    .min(1, 'Укажите полное название подарка.')
-    .max(200, 'Полное название подарка — до 200 символов.'),
+    .min(1, 'Укажите полное описание подарка.')
+    .max(200, 'Полное описание подарка — до 200 символов.'),
   serviceLine: z.string().trim().max(180).optional().default(''),
   colorHex: z.string().regex(HEX_COLOR_RE, 'Некорректный HEX-цвет'),
   iconPath: z.string().trim().max(260).nullable().optional(),

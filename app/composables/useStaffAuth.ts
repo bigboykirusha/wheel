@@ -8,19 +8,44 @@ export interface StaffUserState {
   isActive: boolean
 }
 
+/** Better Auth answers in English; staff see these words instead. */
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  INVALID_EMAIL_OR_PASSWORD: 'Неверная рабочая почта или пароль.',
+  INVALID_PASSWORD: 'Неверная рабочая почта или пароль.',
+  USER_NOT_FOUND: 'Неверная рабочая почта или пароль.',
+  CREDENTIAL_ACCOUNT_NOT_FOUND: 'Неверная рабочая почта или пароль.',
+  INVALID_EMAIL: 'Проверьте адрес рабочей почты.',
+  PASSWORD_TOO_SHORT: 'Пароль слишком короткий.',
+  PASSWORD_TOO_LONG: 'Пароль слишком длинный.',
+  SESSION_EXPIRED: 'Сессия истекла. Войдите снова.',
+  FAILED_TO_GET_SESSION: 'Сессия истекла. Войдите снова.',
+}
+
+const CYRILLIC = /[А-Яа-яЁё]/
+
+/**
+ * The message a staff member sees for a failed request. Server messages are Russian; anything
+ * else (a library's English text, a proxy page) falls back to a known code or the given text.
+ */
 export function extractApiErrorMessage(
   err: unknown,
   fallback = 'Произошла ошибка. Попробуйте ещё раз.'
 ): string {
   const e = err as {
+    statusCode?: number
     data?: {
       error?: { message?: string }
       data?: { error?: { message?: string } }
       message?: string
+      code?: string
     }
-    message?: string
   }
-  return e?.data?.error?.message || e?.data?.data?.error?.message || e?.data?.message || fallback
+  const message = e?.data?.error?.message || e?.data?.data?.error?.message || e?.data?.message || ''
+  if (message && CYRILLIC.test(message)) return message
+  const byCode = e?.data?.code ? AUTH_ERROR_MESSAGES[e.data.code] : undefined
+  if (byCode) return byCode
+  if (e?.statusCode === 429) return 'Слишком много попыток. Повторите чуть позже.'
+  return fallback
 }
 
 export function useStaffAuth() {
@@ -68,20 +93,26 @@ export function useStaffAuth() {
   }
 
   async function signOut() {
+    await $fetch('/api/admin/auth/audit', {
+      method: 'POST',
+      body: { action: 'LOGOUT' },
+    }).catch(() => {})
     try {
-      await $fetch('/api/admin/auth/audit', {
-        method: 'POST',
-        body: { action: 'LOGOUT' },
-      }).catch(() => {})
       await $fetch('/api/auth/sign-out', {
         method: 'POST',
         body: {},
       })
-    } finally {
-      user.value = null
-      loaded.value = false
-      await navigateTo('/admin/login')
+    } catch (err) {
+      const status =
+        (err as { statusCode?: number; status?: number })?.statusCode ??
+        (err as { status?: number })?.status
+      if (status !== 401 && status !== 403) {
+        throw err
+      }
     }
+    user.value = null
+    loaded.value = false
+    await navigateTo('/admin/login')
   }
 
   const isAdmin = computed(() => user.value?.role === 'admin_marketer')

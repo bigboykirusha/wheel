@@ -18,12 +18,15 @@ const props = withDefaults(
      * Tabs grow to fill each row, and every row keeps its own baseline.
      */
     wrap?: boolean
+    /** Segmented only: fill the row and share it evenly, for a two- or three-way view switch. */
+    stretch?: boolean
   }>(),
   {
     variant: 'underline',
     size: 'md',
     ariaLabel: 'Вкладки',
     wrap: false,
+    stretch: false,
   }
 )
 
@@ -131,7 +134,10 @@ function handleKeyboard(event: KeyboardEvent) {
     class="relative flex max-w-full min-w-0 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     :class="[
       variant === 'segmented'
-        ? 'h-11 w-fit gap-0.5 rounded-control border border-border bg-surface-elevated p-0.5 dense:h-9'
+        ? [
+            'h-11 gap-0.5 rounded-control border border-border bg-surface-elevated p-0.5 dense:h-9',
+            stretch ? 'w-full' : 'w-fit',
+          ]
         : wrap
           ? 'after:grow after:self-stretch after:border-b after:border-border after:content-[\'\']'
           : 'gap-1 border-b border-border',
@@ -151,7 +157,8 @@ function handleKeyboard(event: KeyboardEvent) {
       :disabled="item.disabled"
       class="relative inline-flex shrink-0 items-center justify-center gap-1.5 text-label font-medium whitespace-nowrap transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50"
       :class="[
-        wrap && variant === 'segmented' ? 'grow' : '',
+        (wrap || stretch) && variant === 'segmented' ? 'grow' : '',
+        stretch && variant === 'segmented' ? 'basis-0' : '',
         wrap && variant === 'underline' ? '@max-2xl:grow border-b border-border' : '',
         variant === 'segmented'
           ? [

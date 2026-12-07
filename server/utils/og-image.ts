@@ -7,6 +7,7 @@ import {
   buildSlicePath,
   computeSliceLabelLayout,
   polarToXY,
+  resolveWheelTextMode,
   type WheelSectorDisplay,
   type WheelTextMode,
 } from '../../shared/domain/wheel'
@@ -158,6 +159,12 @@ function renderOgWheelSvg(params: {
   const depletedInk = isMedallion ? '#A69D8E' : '#59554C'
 
   const offsetDeg = pointerPosition === 'right' ? 90 - step / 2 : -step / 2
+  // The same layout choice as the live wheel (WheelSvg).
+  const textMode = resolveWheelTextMode({
+    labels: sectors.map((sector) => sector.shortLabel),
+    textMode: params.textMode,
+    pointerPosition,
+  })
   const slicesMarkup = sectors
     .map((sector, index) => {
       const startDeg = offsetDeg + index * step
@@ -173,7 +180,7 @@ function renderOgWheelSvg(params: {
         midDeg,
         sliceCount: count,
         label: sector.shortLabel,
-        textMode: params.textMode,
+        textMode,
         pointerPosition,
         cx,
         cy,

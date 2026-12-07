@@ -337,7 +337,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
       >
         <div class="border-b border-border px-5 py-4">
           <h2 class="text-body-lg font-semibold wrap-anywhere text-ink">
-            Выдача по секторам — {{ analytics.prizeScopeCampaignName }}
+            Выдача по призам — {{ analytics.prizeScopeCampaignName }}
           </h2>
           <p class="mt-0.5 text-caption text-ink-secondary">
             Сколько сертификатов каждого вида выдано и погашено за выбранный период
@@ -406,13 +406,11 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                   {{ p.redeemed }}
                   <span class="text-ink-secondary">({{ p.redeemPct }}%)</span>
                 </td>
+                <!-- The gauge names itself, so phones need no extra caption here. -->
                 <td role="cell" class="min-w-0 sm:w-44 sm:py-3 sm:pr-5 sm:pl-3">
-                  <span aria-hidden="true" class="block text-caption text-ink-secondary sm:hidden"
-                    >Остаток</span
-                  >
                   <UiStockGauge
                     v-if="p.stockCap !== null"
-                    label="Осталось"
+                    label="Остаток"
                     :remaining="Math.max(0, p.stockCap - p.totalIssued)"
                     :cap="p.stockCap"
                     :low-threshold="p.lowStockThreshold"

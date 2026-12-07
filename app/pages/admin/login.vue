@@ -12,7 +12,7 @@ useSeoMeta({
 })
 
 const route = useRoute()
-const { fetchMe } = useStaffAuth()
+const { fetchMe, user } = useStaffAuth()
 
 const email = ref('')
 const password = ref('')
@@ -31,12 +31,16 @@ function getPostLoginPath(role: 'admin_marketer' | 'reception') {
   return role === 'reception' ? '/admin/redeem' : '/admin/campaigns'
 }
 
-onMounted(async () => {
-  const session = await fetchMe(true)
-  if (session?.user) {
-    await navigateTo(getPostLoginPath(session.user.role))
-  }
+// Signed-in staff skip the form. The check runs while the page renders on the server, so a
+// signed-out browser never logs the expected 401 and a signed-in one never sees the form flash.
+// A client-side visit (after sign-out or a session check) reuses the state the app already has.
+onMounted(() => {
+  if (user.value) void navigateTo(getPostLoginPath(user.value.role))
 })
+if (import.meta.server) {
+  const session = await fetchMe(true)
+  if (session?.user) await navigateTo(getPostLoginPath(session.user.role), { redirectCode: 302 })
+}
 
 async function submitCredentials() {
   const cleanEmail = email.value.trim().toLowerCase()

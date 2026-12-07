@@ -1,3 +1,4 @@
+import { LIVE_DRAFT_SAVE_BLOCKERS } from '../../../../shared/domain/campaign-validation'
 import { campaignEditorPayloadSchema } from '../../../../shared/schemas/campaign'
 import { getSqlite } from '../../../db/client'
 import { writeAuditLog } from '../../../utils/audit'
@@ -21,7 +22,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const body = await parseBodyOrThrow(event, campaignEditorPayloadSchema)
+  const body = await parseBodyOrThrow(event, campaignEditorPayloadSchema, 'editor')
   const sqlite = getSqlite()
   const existing = sqlite.prepare('SELECT * FROM campaigns WHERE id = ?').get(id) as
     DbCampaignRow | undefined
@@ -46,14 +47,7 @@ export default defineEventHandler(async (event) => {
   // persist changes in pending_draft_json without altering the live public page until Publish!
   if ((existing.status === 'ACTIVE' || existing.status === 'PAUSED') && body.saveToDraft) {
     const validation = validateCampaignAgainstDb(sqlite, id, body)
-    const hardBlockers = validation.issues.filter((i) =>
-      [
-        'FORBIDDEN_TEST_PREFIX',
-        'FORBIDDEN_TEST_STATIC',
-        'STOCK_BELOW_ISSUED',
-        'CANNOT_DELETE_ISSUED_SECTOR',
-      ].includes(i.code)
-    )
+    const hardBlockers = validation.issues.filter((i) => LIVE_DRAFT_SAVE_BLOCKERS.has(i.code))
     if (hardBlockers.length > 0) {
       throwApiError(event, {
         statusCode: 422,
@@ -94,7 +88,10 @@ export default defineEventHandler(async (event) => {
     actorUserId: user.id,
     actorRole: user.role,
     clientIp,
-    auditAction: existing.status === 'ACTIVE' ? 'CAMPAIGN_UPDATE_LIVE' : 'CAMPAIGN_SAVE',
+    auditAction:
+      existing.status === 'ACTIVE' || existing.status === 'PAUSED'
+        ? 'CAMPAIGN_UPDATE_LIVE'
+        : 'CAMPAIGN_SAVE',
   })
 
   if (!res.ok) {

@@ -148,6 +148,43 @@ describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.
     expect(res.ready).toBe(true)
   })
 
+  it('measures cramped names in the label layout the wheel really uses', () => {
+    const payload = buildValidCampaignPayload()
+    payload.sectors[0]!.shortLabel = 'Консультация'
+    const crampedIn = (textMode: 'auto' | 'tangential' | 'radial') => {
+      payload.appearance.textMode = textMode
+      return validateCampaignConfig(payload).warnings.some((w) => w.code === 'WHEEL_LABEL_CRAMPED')
+    }
+    expect(crampedIn('tangential')).toBe(true)
+    expect(crampedIn('radial')).toBe(false)
+    expect(crampedIn('auto')).toBe(false)
+
+    // Under AUTO_HIDE, depleted sectors hidden from patients do not trigger the wheel warning.
+    const autoHide = buildValidCampaignPayload()
+    autoHide.exhaustedSectorMode = 'AUTO_HIDE'
+    autoHide.sectors[0]!.shortLabel = 'Профессиональная чистка'
+    autoHide.sectors[0]!.stockCap = 1
+    autoHide.sectors[0]!.issuedCount = 1
+    expect(
+      validateCampaignConfig(autoHide).warnings.some((w) => w.code === 'WHEEL_LABEL_CRAMPED')
+    ).toBe(false)
+  })
+
+  it('ignores hidden TEST- prefix in STATIC code mode while still blocking TEST- static codes', () => {
+    const payload = buildValidCampaignPayload()
+    payload.sectors[0]!.codeMode = 'STATIC'
+    payload.sectors[0]!.codePrefix = 'TEST-'
+    payload.sectors[0]!.staticCode = 'WELCOME15'
+    expect(
+      validateCampaignConfig(payload).issues.some((i) => i.code === 'FORBIDDEN_TEST_PREFIX')
+    ).toBe(false)
+
+    payload.sectors[0]!.staticCode = 'TEST-15'
+    expect(
+      validateCampaignConfig(payload).issues.some((i) => i.code === 'FORBIDDEN_TEST_STATIC')
+    ).toBe(true)
+  })
+
   it('blocks zero-weight active sectors (AT-03) and missing unlimited fallback (AT-09)', () => {
     const payload = buildValidCampaignPayload()
     payload.sectors[0]!.weight = 0

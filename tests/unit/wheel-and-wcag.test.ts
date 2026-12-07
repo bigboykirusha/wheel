@@ -8,6 +8,7 @@ import {
   measurePhoneWedgeLabel,
   MIN_PHONE_LABEL_PX,
   resolveVisibleWheelSectors,
+  resolveWheelTextMode,
   wrapWedgeLabel,
   type WheelSectorInput,
 } from '../../shared/domain/wheel'
@@ -153,9 +154,47 @@ describe('Wedge labels fit instead of breaking words', () => {
       minCharsPerLine: 12,
       maxLines: 1,
     })
-    expect(cut.fontSize).toBe(12)
+    expect(cut.fontSize).toBeGreaterThanOrEqual(12)
+    expect(cut.fontSize).toBeLessThanOrEqual(13)
     expect(cut.lines[0]!.endsWith('…')).toBe(true)
     expect(cut.lines[0]!.includes('-')).toBe(false)
+  })
+
+  it('shrinks a one-line label before cutting it, keeps prize values, and refits cut lines', () => {
+    const dense = (label: string) =>
+      computeSliceLabelLayout({
+        midDeg: 15,
+        sliceCount: 12,
+        label,
+        outerRadius: 215,
+        hubRadius: 47,
+      })
+    expect(dense('Пилинг в подарок').lines).toEqual(['Пилинг в подарок'])
+    expect(dense('Консультация косметолога').lines).toEqual(['Консультация…'])
+    expect(dense('Массаж лица и декольте').lines).toEqual(['Массаж лица…'])
+    // Word-boundary cutting drops hanging «на»/«в», never numeric values like «5%» or «2 в 1».
+    expect(dense('Скидка 5% на эпиляцию').lines).toEqual(['Скидка 5%…'])
+    expect(dense('Скидка 7% на всё лечение').lines).toEqual(['Скидка 7% на всё…'])
+    expect(dense('Пилинг 2 в 1 в подарок').lines).toEqual(['Пилинг 2 в 1…'])
+    // A shortened cut line refits cleanly instead of staying crushed at the 12-unit floor.
+    const discount15 = dense('Скидка 15% на уход')
+    expect(discount15.lines).toEqual(['Скидка 15%…'])
+    expect(discount15.fontSize).toBe(17)
+  })
+
+  it('reads «Авто» along the radius when reading across would cut or cramp a name', () => {
+    const short = ['6 000 ₽', '4 000 ₽', 'Массаж', '3 000 ₽', '−10%', '1 500 ₽']
+    expect(resolveWheelTextMode({ labels: short })).toBe('tangential')
+    expect(resolveWheelTextMode({ labels: short, pointerPosition: 'right' })).toBe('radial')
+    expect(resolveWheelTextMode({ labels: [...short, 'Пилинг'] })).toBe('radial')
+
+    const service = ['Биоревитализация лица', ...short.slice(1)]
+    expect(resolveWheelTextMode({ labels: service })).toBe('radial')
+    // A 12-letter word that fits across only below 10px also switches to radial in «Авто».
+    const consultation = ['Консультация', ...short.slice(1)]
+    expect(resolveWheelTextMode({ labels: consultation })).toBe('radial')
+    // The admin's explicit choice always wins.
+    expect(resolveWheelTextMode({ labels: service, textMode: 'tangential' })).toBe('tangential')
   })
 
   it('reports how a prize name reads on a 360px phone wheel', () => {

@@ -652,7 +652,7 @@ const showTildaMockup = import.meta.dev
       <!-- Telegram Live Preview -->
       <aside class="lg:col-span-5">
         <div class="rounded-card border border-border bg-surface p-5">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <h2 class="text-body-lg font-semibold text-ink">Пример сообщения в Telegram</h2>
             <UiBadge :tone="form.telegramIncludePii ? 'warning' : 'success'" size="sm">
               {{ form.telegramIncludePii ? 'С контактами' : 'Без личных данных' }}
@@ -685,8 +685,8 @@ const showTildaMockup = import.meta.dev
       </div>
 
       <div class="overflow-hidden rounded-card border border-border bg-surface">
-        <table class="block w-full border-collapse text-left md:table" role="table">
-          <thead class="sr-only md:not-sr-only md:table-header-group" role="rowgroup">
+        <table class="block w-full border-collapse text-left lg:table" role="table">
+          <thead class="sr-only lg:not-sr-only lg:table-header-group" role="rowgroup">
             <tr
               role="row"
               class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
@@ -705,38 +705,42 @@ const showTildaMockup = import.meta.dev
             </tr>
           </thead>
           <tbody
-            class="block divide-y divide-surface-subtle text-label md:table-row-group"
+            class="block divide-y divide-surface-subtle text-label lg:table-row-group"
             role="rowgroup"
           >
             <tr
               v-for="m in staffList"
               :key="m.id"
-              class="grid grid-cols-2 items-start gap-3 p-4 md:table-row md:p-0"
+              class="flex flex-wrap items-center gap-x-2 gap-y-3 p-4 lg:table-row lg:p-0"
               role="row"
             >
-              <td role="cell" class="col-span-2 min-w-0 wrap-anywhere md:py-3 md:pr-3 md:pl-5">
+              <!-- Phones: name, then role and status side by side, then the last sign-in. -->
+              <td
+                role="cell"
+                class="w-full min-w-0 wrap-anywhere lg:w-auto lg:py-3 lg:pr-3 lg:pl-5"
+              >
                 <p class="font-medium text-ink">{{ m.name }}</p>
                 <p class="text-caption text-ink-secondary">{{ m.email }}</p>
               </td>
-              <td role="cell" class="text-caption md:px-3 md:py-3">
+              <td role="cell" class="text-caption lg:px-3 lg:py-3">
                 <UiBadge :tone="m.role === 'admin_marketer' ? 'brand' : 'neutral'" size="sm">
                   {{ m.role === 'admin_marketer' ? 'Администратор' : 'Ресепшн' }}
                 </UiBadge>
               </td>
-              <td role="cell" class="md:px-3 md:py-3">
+              <td role="cell" class="lg:px-3 lg:py-3">
                 <UiBadge :tone="m.isActive ? 'success' : 'danger'" dot size="sm">
                   {{ m.isActive ? 'Активен' : 'Отключён' }}
                 </UiBadge>
               </td>
               <td
                 role="cell"
-                class="col-span-2 text-caption text-ink-secondary tabular-nums md:px-3 md:py-3"
+                class="w-full text-caption text-ink-secondary tabular-nums lg:w-auto lg:px-3 lg:py-3"
               >
-                <span aria-hidden="true" class="md:hidden">Последний вход · </span>
+                <span aria-hidden="true" class="lg:hidden">Последний вход · </span>
                 {{ m.lastLoginMsk }}
               </td>
-              <td role="cell" class="col-span-2 md:py-3 md:pr-5 md:pl-3 md:text-right">
-                <div class="flex flex-wrap items-center gap-2 md:inline-flex md:justify-end">
+              <td role="cell" class="w-full lg:w-auto lg:py-3 lg:pr-5 lg:pl-3 lg:text-right">
+                <div class="flex flex-wrap items-center gap-2 lg:inline-flex lg:flex-nowrap">
                   <UiButton
                     variant="secondary"
                     size="sm"

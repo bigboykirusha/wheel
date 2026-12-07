@@ -47,7 +47,8 @@ const consent = ref(false)
 const alerts = ref(true)
 const tab = ref('all')
 const filter = ref('archived')
-const section = ref('sectors')
+const section = ref('staff')
+const pane = ref('settings')
 const segment = ref('week')
 const lastMenuAction = ref('—')
 const { push } = useToast()
@@ -357,21 +358,35 @@ const campaign = computed<CampaignViewModel>(() => {
               />
             </div>
             <p class="text-caption text-ink-secondary">
-              Короткий набор разделов, который должен быть виден целиком, переносится рядами; у
-              каждого ряда своя линия.
+              Четыре раздела, которые должны быть видны целиком, переносятся ровными рядами 2 × 2; у
+              каждого ряда своя линия. Пять и больше прокручиваются, как фильтр выше.
             </p>
             <div class="max-w-[21rem]">
               <UiTabs
                 v-model="section"
                 wrap
                 :items="[
-                  { id: 'campaign', label: 'Основное' },
-                  { id: 'sectors', label: 'Призы', count: 6 },
-                  { id: 'appearance', label: 'Оформление' },
-                  { id: 'form', label: 'Форма' },
-                  { id: 'result', label: 'Сертификат и Tilda' },
+                  { id: 'integrations', label: 'Уведомления и сайт' },
+                  { id: 'staff', label: 'Сотрудники' },
+                  { id: 'audit', label: 'Журнал действий' },
+                  { id: 'privacy', label: 'Персональные данные' },
                 ]"
-                aria-label="Разделы конструктора, узкий контейнер"
+                aria-label="Разделы настроек, узкий контейнер"
+              />
+            </div>
+            <p class="text-caption text-ink-secondary">
+              Переключатель вида на телефоне занимает строку целиком и делит её поровну.
+            </p>
+            <div class="max-w-[22.5rem]">
+              <UiTabs
+                v-model="pane"
+                variant="segmented"
+                stretch
+                :items="[
+                  { id: 'settings', label: 'Настройки' },
+                  { id: 'preview', label: 'Предпросмотр' },
+                ]"
+                aria-label="Рабочая область, на всю ширину"
               />
             </div>
             <UiTabs

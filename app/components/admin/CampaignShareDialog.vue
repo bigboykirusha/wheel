@@ -56,9 +56,9 @@ const shareTabs = [
 ]
 
 const tildaModeTabs = [
-  { id: 'popup', label: 'Всплывающее окно' },
-  { id: 'inline', label: 'Встроенный блок' },
-  { id: 'utm', label: 'Передача UTM' },
+  { id: 'popup', label: 'Попап' },
+  { id: 'inline', label: 'На странице' },
+  { id: 'utm', label: 'UTM-метки' },
 ]
 
 const directUrl = computed(() =>
@@ -128,19 +128,22 @@ const showTildaMockup = import.meta.dev
         :items="shareTabs"
         variant="segmented"
         size="sm"
-        wrap
+        stretch
         aria-label="Способ размещения акции"
       />
 
       <!-- TAB 1: DIRECT LINK & TILDA BUTTON (RECOMMENDED) -->
       <div v-if="tab === 'link'" class="space-y-4">
-        <div class="rounded-control border border-border bg-canvas p-3.5">
-          <p class="text-label font-semibold text-ink">Прямая ссылка на акцию (рекомендуется)</p>
-          <p class="mt-1 break-all font-mono text-caption text-ink-secondary">
+        <div>
+          <p class="text-label font-medium text-ink-secondary">
+            Прямая ссылка на акцию <span class="font-normal text-ink-muted">· рекомендуется</span>
+          </p>
+          <p class="mt-1 break-all font-mono text-body text-ink">
             {{ directUrl }}
           </p>
 
-          <div class="mt-3 flex flex-wrap items-center gap-2">
+          <!-- Phones: two full-width rows; from 640px side by side at their own width. -->
+          <div class="mt-3 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <UiButton
               variant="primary"
               size="sm"
@@ -205,7 +208,7 @@ const showTildaMockup = import.meta.dev
           :spellcheck="false"
         />
 
-        <div class="flex flex-col items-center rounded-card border border-border bg-canvas p-5">
+        <div class="flex flex-col items-center">
           <div class="size-44 rounded-control border border-border bg-surface p-2">
             <QrCodeSvg :seed="qrUrl" fg-color="#1F1D1A" />
           </div>
@@ -241,7 +244,7 @@ const showTildaMockup = import.meta.dev
           :items="tildaModeTabs"
           variant="segmented"
           size="sm"
-          wrap
+          stretch
           aria-label="Режим кода для Tilda"
         />
 

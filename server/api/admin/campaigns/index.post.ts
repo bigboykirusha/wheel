@@ -17,7 +17,7 @@ import { requireStaff } from '../../../utils/staff-guard'
 
 export default defineEventHandler(async (event) => {
   const { user, clientIp } = await requireStaff(event, { roles: ['admin_marketer'] })
-  const body = await parseBodyOrThrow(event, createCampaignSchema)
+  const body = await parseBodyOrThrow(event, createCampaignSchema, 'editor')
 
   const sqlite = getSqlite()
   const settings = getClinicSettingsRow(sqlite)

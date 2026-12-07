@@ -494,11 +494,10 @@ onBeforeUnmount(cancelLookup)
             </span>
           </h3>
 
-          <p class="mt-2 text-body text-ink">
-            <span class="font-medium">{{ item.customerName }}</span>
-            <span class="whitespace-nowrap text-ink-secondary tabular-nums">
-              · {{ item.phoneFormatted }}</span
-            >
+          <!-- Name and phone on their own lines: a phone row no longer splits the name. -->
+          <p class="mt-2 text-body">
+            <span class="block font-medium wrap-anywhere text-ink">{{ item.customerName }}</span>
+            <span class="block text-ink-secondary tabular-nums">{{ item.phoneFormatted }}</span>
           </p>
 
           <!-- What the administrator checks before pressing the button. -->
