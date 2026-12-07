@@ -68,7 +68,8 @@ onBeforeUnmount(() => {
 const dimensions = computed(() => {
   if (props.viewport === 'desktop') return { width: DESKTOP_VIRTUAL_W, height: DESKTOP_VIRTUAL_H }
   if (props.viewport === '360') return { width: 360, height: 640 }
-  return { width: 390, height: 844 }
+  // Real visible iOS Safari / in-app browser viewport on a 390×844 iPhone (~180px browser chrome).
+  return { width: 390, height: 664 }
 })
 
 const scale = computed(() => {

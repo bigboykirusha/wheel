@@ -454,7 +454,7 @@ const campaign = computed<CampaignViewModel>(() => {
             label="Экран"
             :options="[
               { value: 'desktop', label: '1200 × 900' },
-              { value: '390', label: '390 × 844' },
+              { value: '390', label: '390 × 664' },
               { value: '360', label: '360 × 640' },
             ]"
           />

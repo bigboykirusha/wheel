@@ -42,8 +42,8 @@ export type CampaignEventType = (typeof CAMPAIGN_EVENT_TYPES)[number]
 export const PDN_CONSENT = {
   beforeLink: 'Даю ',
   consentLink: 'согласие на обработку ПДн',
-  betweenLinks: ' в соответствии с ',
-  policyLink: 'Политикой конфиденциальности',
+  betweenLinks: ' по\u00A0',
+  policyLink: 'Политике конфиденциальности',
   afterLink: '.',
 } as const
 

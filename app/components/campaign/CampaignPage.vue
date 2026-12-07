@@ -662,7 +662,10 @@ defineExpose({
     data-surface="campaign"
     :data-preset="campaign.presetId"
     class="campaign-page-root @container relative flex flex-col antialiased"
-    :class="mode === 'standalone' && !embedded ? 'campaign-standalone min-h-dvh' : 'min-h-full'"
+    :class="[
+      !embedded && 'campaign-standalone',
+      mode === 'standalone' && !embedded ? 'min-h-dvh' : 'min-h-full',
+    ]"
     :style="rootBackgroundStyle"
   >
     <p class="sr-only" aria-live="polite">{{ announcement }}</p>

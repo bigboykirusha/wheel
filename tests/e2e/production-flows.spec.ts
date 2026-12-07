@@ -542,8 +542,8 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       await adminPage.getByRole('tab', { name: 'Предпросмотр' }).click()
       // A phone previews at its own width; the width switch appears from 640px.
       if (width >= 640) await adminPage.getByRole('button', { name: '390', exact: true }).click()
-      await expect(adminPage.getByText(/390 × 844/)).toBeVisible()
-      const preview = adminPage.getByText(/390 × 844/)
+      await expect(adminPage.getByText(/390 × 664/)).toBeVisible()
+      const preview = adminPage.getByText(/390 × 664/)
       await expect(preview).toBeInViewport()
       const bounds = await adminPage.locator('[data-surface="campaign"]').boundingBox()
       expect(bounds?.x).toBeGreaterThanOrEqual(0)
