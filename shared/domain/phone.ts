@@ -83,9 +83,16 @@ export function formatPhoneInputLive(raw: string): string {
   }
 
   let body = digits
-  if (body.startsWith('8') || body.startsWith('7')) {
-    // Only strip leading 8/7 when it represents the RU country/trunk prefix
-    if (body.length > 1 || hasPlus || body.startsWith('7') || body.startsWith('8')) {
+  if (hasPlus && body.startsWith('7')) {
+    // Strip the +7 prefix, and if the user pasted an 11-digit 8.../7... after +7, drop that trunk digit too.
+    body = body.slice(1)
+    if (body.length === 11 && (body.startsWith('8') || body.startsWith('7'))) {
+      body = body.slice(1)
+    }
+  } else if (!hasPlus && (body.startsWith('8') || body.startsWith('7'))) {
+    // Strip RU trunk/country prefix on 11+ digits (pasted 89xx.../79xx...) or single leading digit typed first.
+    // Preserve bare 10-digit numbers starting with 8 (e.g. 8121234567) which normalizePhoneToE164 accepts as +7812...
+    if (body.length !== 10 || body.startsWith('7')) {
       body = body.slice(1)
     }
   }
@@ -93,8 +100,8 @@ export function formatPhoneInputLive(raw: string): string {
 
   let out = '+7'
   if (body.length > 0) out += ` (${body.slice(0, 3)}`
-  if (body.length >= 3) out += ')'
-  if (body.length > 3) out += ` ${body.slice(3, 6)}`
+  // Close ')' only once the 4th digit arrives so single-tap Backspace is never trapped on ')'.
+  if (body.length > 3) out += `) ${body.slice(3, 6)}`
   if (body.length > 6) out += `-${body.slice(6, 8)}`
   if (body.length > 8) out += `-${body.slice(8, 10)}`
   return out

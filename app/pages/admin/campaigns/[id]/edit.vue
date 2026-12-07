@@ -352,6 +352,12 @@ const editingSectorIndex = computed(() =>
     : -1
 )
 
+const editingActiveSectorIndex = computed(() =>
+  editingSectorId.value
+    ? activeSectors.value.findIndex((s) => (s.id || s.shortLabel) === editingSectorId.value)
+    : -1
+)
+
 const editingSector = computed<SectorEditorInput | null>(() =>
   editingSectorIndex.value >= 0 ? (draft.value.sectors[editingSectorIndex.value] ?? null) : null
 )
@@ -456,9 +462,9 @@ function isLastUnlimited(sectorId: string) {
 }
 
 function stepSector(delta: number) {
-  const list = draft.value.sectors
-  if (editingSectorIndex.value < 0 || list.length === 0) return
-  const next = (editingSectorIndex.value + delta + list.length) % list.length
+  const list = activeSectors.value
+  if (editingActiveSectorIndex.value < 0 || list.length === 0) return
+  const next = (editingActiveSectorIndex.value + delta + list.length) % list.length
   editingSectorId.value = list[next]!.id || list[next]!.shortLabel
 }
 
@@ -1625,7 +1631,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                     class="mr-1 rounded-sm text-label font-medium text-ink tabular-nums focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                   >
                     <span class="sr-only">Приз «{{ editingSector.shortLabel }}», </span>
-                    {{ editingSectorIndex + 1 }} / {{ draft.sectors.length }}
+                    {{ editingActiveSectorIndex + 1 }} / {{ activeSectors.length }}
                   </h2>
                   <button
                     type="button"
@@ -2303,8 +2309,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   </button>
                 </div>
                 <p class="mt-1.5 text-caption text-ink-secondary">
-                  «Форма сразу» открывает поля и кнопку сразу над колесом на телефоне и в карточке
-                  рядом с колесом на ПК — без шага «Участвовать».
+                  «Форма сразу» открывает поля и кнопку сразу над колесом на телефоне (скрывая
+                  заголовок и описание, чтобы всё поместилось на один экран) и в карточке с
+                  заголовком рядом с колесом на ПК.
                 </p>
               </div>
 
@@ -2405,10 +2412,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 <UiSwitch
                   v-model="draft.appearance.showLogo"
                   label="Показывать логотип RE’ME в шапке"
-                />
-                <UiSwitch
-                  v-model="draft.appearance.showCelebration"
-                  label="Спокойная праздничная анимация при выигрыше"
                 />
 
                 <div class="space-y-3 border-t border-border pt-3">

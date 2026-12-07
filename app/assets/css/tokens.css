@@ -170,7 +170,6 @@
   --cmp-stage-glow: none;
   --cmp-panel-bg: var(--reme-stone-50);
   --cmp-panel-border: var(--cmp-header-border);
-  --cmp-footer-bg: var(--reme-porcelain);
   --cmp-ink: var(--reme-ink-900);
   --cmp-ink-secondary: var(--reme-stone-700);
   --cmp-ink-muted: var(--cmp-ink-secondary);
@@ -186,6 +185,7 @@
   --cmp-cta-bg-hover: var(--cmp-accent-hover);
   --cmp-cta-ink: var(--cmp-accent-ink);
   --cmp-danger-ink: var(--status-danger-ink);
+  --cmp-danger-bg: var(--status-danger-bg);
   /* Halo outside a focused field: it sits on the canvas, so it follows the canvas action. */
   --cmp-focus-halo: color-mix(in srgb, var(--cmp-cta-bg) 28%, transparent);
   --cmp-cert-face-bg: var(--reme-alabaster);
@@ -270,6 +270,8 @@
   --cmp-cta-bg-hover: #dcc896;
   --cmp-cta-ink: var(--reme-obsidian);
   --cmp-danger-ink: #f6b3ad;
+  --cmp-danger-bg: #3d2120;
+  --surface-focus: var(--cmp-cta-bg);
   --cmp-focus-halo: color-mix(in srgb, var(--reme-champagne) 60%, transparent);
   --surface-elevated: #332c25;
   --cmp-cert-face-bg: var(--reme-obsidian-deep);

@@ -8,7 +8,8 @@ const LOOPBACK_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
  */
 export function getClientIp(event: H3Event): string {
   const remoteAddr = event.node.req.socket?.remoteAddress || ''
-  if (LOOPBACK_ADDRS.has(remoteAddr)) {
+  // Trust forwarded headers from local reverse proxy loopback OR in-process Nitro SSR localFetch (no TCP socket).
+  if (!remoteAddr || LOOPBACK_ADDRS.has(remoteAddr)) {
     const xff = getRequestHeader(event, 'x-forwarded-for')
     if (xff) {
       // Use the rightmost entry appended by our trusted loopback reverse proxy (Caddy)
@@ -21,6 +22,7 @@ export function getClientIp(event: H3Event): string {
     }
     const realIp = getRequestHeader(event, 'x-real-ip')?.trim()
     if (realIp) return realIp
+    if (!remoteAddr) return '127.0.0.1'
   }
   return remoteAddr || 'unknown'
 }

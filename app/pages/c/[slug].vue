@@ -12,11 +12,17 @@ import type { EntitlementViewDTO, PublicCampaignDTO } from '~~/shared/schemas/pu
 definePageMeta({ layout: false, key: (route) => route.path })
 
 const route = useRoute()
-const slug = computed(() =>
-  String(route.params.slug || '')
-    .trim()
-    .toLowerCase()
-)
+const rawSlug = computed(() => String(route.params.slug || '').trim())
+const slug = computed(() => rawSlug.value.toLowerCase())
+if (rawSlug.value && rawSlug.value !== slug.value) {
+  await navigateTo(
+    {
+      path: `/c/${slug.value}`,
+      query: route.query,
+    },
+    { redirectCode: 302, replace: true }
+  )
+}
 const isEmbed = computed(() => route.query.embed === '1')
 const setupStartedAt = import.meta.client ? performance.now() : 0
 
@@ -72,6 +78,14 @@ useSeoMeta({
   twitterTitle: ogTitle,
   twitterDescription: ogDescription,
   twitterImage: ogImageUrl,
+})
+
+// Mirror campaign preset onto <html> so fixed-height embeds/popups never expose a mismatched canvas band.
+useHead({
+  htmlAttrs: {
+    'data-surface': 'campaign',
+    'data-preset': () => publicDto.value?.themePreset || 'brandbook-olive',
+  },
 })
 
 const viewModel = computed<CampaignViewModel | null>(() => {
@@ -266,13 +280,15 @@ async function solveOptionalAltcha(): Promise<string | undefined> {
 const campaignContent = useTemplateRef<HTMLElement>('campaignContent')
 let embedResizeObserver: ResizeObserver | undefined
 let recoveryController: AbortController | undefined
-let spinAttempted = false
+let spinInFlight = false
+let spinSettled = false
+let deferredRecoveredEntitlement: EntitlementViewDTO | null = null
 
 function requestEmbedClose(event: KeyboardEvent) {
   if (
     event.key === 'Escape' &&
     !event.defaultPrevented &&
-    !campaignContent.value?.querySelector('[data-contact-form]')
+    !campaignContent.value?.querySelector('[data-contact-step]')
   ) {
     window.parent.postMessage({ type: 'reme-wheel:close' }, '*')
   }
@@ -321,6 +337,13 @@ onMounted(() => {
   )
 })
 
+function applyRecoveredEntitlement(entitlement: EntitlementViewDTO) {
+  recoveredEntitlement.value = entitlement
+  wonSectorId.value = entitlement.sectorId
+  screenState.value = 'result'
+  hasRecoveryHint.value = false
+}
+
 async function recoverCertificate(campaignSlug: string, signal: AbortSignal) {
   try {
     // 204 (no cookie in this browser) resolves to an empty body.
@@ -328,17 +351,18 @@ async function recoverCertificate(campaignSlug: string, signal: AbortSignal) {
       `/api/public/campaigns/${campaignSlug}/recovery`,
       { method: 'POST', signal }
     )
-    if (rec?.entitlement && !signal.aborted && !spinAttempted) {
-      recoveredEntitlement.value = rec.entitlement
-      wonSectorId.value = rec.entitlement.sectorId
-      screenState.value = 'result'
-      hasRecoveryHint.value = false
+    if (rec?.entitlement && !signal.aborted && !spinSettled) {
+      if (spinInFlight) {
+        deferredRecoveredEntitlement = rec.entitlement
+      } else {
+        applyRecoveredEntitlement(rec.entitlement)
+      }
       return
     }
   } catch {
     // A failed or cancelled recovery must leave the campaign available.
   }
-  if (!signal.aborted && !spinAttempted && !recoveredEntitlement.value) {
+  if (!signal.aborted && !spinSettled && !spinInFlight && !recoveredEntitlement.value) {
     hasRecoveryHint.value = false
     if (publicDto.value?.publicState && screenState.value === 'loading') {
       screenState.value = publicDto.value.publicState
@@ -347,7 +371,7 @@ async function recoverCertificate(campaignSlug: string, signal: AbortSignal) {
 }
 
 async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitResult> {
-  spinAttempted = true
+  spinInFlight = true
   const idempotencyKey = getOrCreateIdempotencyKey()
   const altchaPayload = await solveOptionalAltcha()
 
@@ -374,6 +398,10 @@ async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitR
       },
     })
 
+    spinSettled = true
+    spinInFlight = false
+    deferredRecoveredEntitlement = null
+    recoveryController?.abort()
     pixels.trackGoal('wheel_lead_submit')
 
     return {
@@ -384,6 +412,7 @@ async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitR
       replayed: response.replayed,
     }
   } catch (err: unknown) {
+    spinInFlight = false
     const fetchErr = err as {
       data?: {
         error?: boolean | { code?: string; message?: string }
@@ -407,20 +436,30 @@ async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitR
       return { ok: false, code, message, nextState: 'already-participated' }
     }
     if (code === 'CAMPAIGN_PAUSED') {
+      spinSettled = true
       await refresh()
       return { ok: false, code, message, nextState: 'paused' }
     }
     if (code === 'CAMPAIGN_ENDED') {
+      spinSettled = true
       await refresh()
       return { ok: false, code, message, nextState: 'ended' }
     }
     if (code === 'CAMPAIGN_NOT_STARTED') {
+      spinSettled = true
       await refresh()
       return { ok: false, code, message, nextState: 'prestart' }
     }
     if (code === 'CAMPAIGN_EXHAUSTED') {
+      spinSettled = true
       await refresh()
       return { ok: false, code, message, nextState: 'exhausted' }
+    }
+
+    if (deferredRecoveredEntitlement) {
+      const recovered = deferredRecoveredEntitlement
+      deferredRecoveredEntitlement = null
+      applyRecoveredEntitlement(recovered)
     }
 
     return { ok: false, code, message }

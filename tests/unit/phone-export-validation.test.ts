@@ -69,6 +69,14 @@ describe('Phone normalization (INV-4.1, AT-06)', () => {
     expect(normalizePhoneToE164('+447911123456')).toBe('+447911123456')
     expect(formatPhoneInputLive('+447911123456')).toBe('+447911123456')
   })
+
+  it('preserves 10-digit 8xx numbers, handles +7 + 8... paste, and allows Backspace at 3 digits', () => {
+    expect(formatPhoneInputLive('8121234567')).toBe('+7 (812) 123-45-67')
+    expect(formatPhoneInputLive('+789991234567')).toBe('+7 (999) 123-45-67')
+    expect(formatPhoneInputLive('+7 (999')).toBe('+7 (999')
+    expect(formatPhoneInputLive('+7 (999)')).toBe('+7 (999')
+    expect(formatPhoneInputLive('+7 (999) 1')).toBe('+7 (999) 1')
+  })
 })
 
 describe('Spreadsheet formula neutralization & CSV safety (AC-RED-03)', () => {

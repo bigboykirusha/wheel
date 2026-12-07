@@ -21,8 +21,12 @@ import {
   unredeemEntitlementAtomic,
   voidEntitlementAtomic,
 } from '../../server/utils/entitlement-service'
+import { queryLeads } from '../../server/utils/leads-query'
 import { executeAtomicSpin } from '../../server/utils/spin-engine'
-import { processPendingTelegramDeliveries } from '../../server/utils/telegram-outbox'
+import {
+  enqueueTelegramDeliveries,
+  processPendingTelegramDeliveries,
+} from '../../server/utils/telegram-outbox'
 import { mskDateEndInclusiveMs } from '../../shared/domain/msk'
 
 let tempDir = ''
@@ -718,6 +722,106 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         fetchFn: stubFetch,
       })
       expect(secondPoll.sent).toBeGreaterThanOrEqual(1)
+    } finally {
+      handle.sqlite.close()
+    }
+  })
+
+  it('supports Cyrillic case-insensitive search, rejects past expiry extension, and scopes Telegram retries by leadId', async () => {
+    const handle = setupTestDb()
+    try {
+      seedActiveCampaign(handle, {
+        id: 'cmp-cyr',
+        slug: 'cyr-test',
+        sectors: [
+          { id: 'sec-cyr-1', shortLabel: 'Массаж', weight: 100, stockCap: null },
+          { id: 'sec-cyr-2', shortLabel: '1 500 ₽', weight: 100, stockCap: null },
+        ],
+      })
+
+      const s1 = executeAtomicSpin(handle.sqlite, {
+        campaignSlug: 'cyr-test',
+        idempotencyKey: 'cyr-key-0000000001',
+        canonicalPhone: '+79161112233',
+        displayName: 'Анна Соколова',
+        pdnConsent: true,
+        marketingConsent: false,
+        clientIp: '127.0.0.1',
+        userAgent: 'Vitest',
+      })
+      expect(s1.ok).toBe(true)
+      if (!s1.ok) return
+
+      const s2 = executeAtomicSpin(handle.sqlite, {
+        campaignSlug: 'cyr-test',
+        idempotencyKey: 'cyr-key-0000000002',
+        canonicalPhone: '+79161112244',
+        displayName: 'Елена Петрова',
+        pdnConsent: true,
+        marketingConsent: false,
+        clientIp: '127.0.0.1',
+        userAgent: 'Vitest',
+      })
+      expect(s2.ok).toBe(true)
+      if (!s2.ok) return
+
+      // Cyrillic case-insensitive search finds uppercase 'Анна Соколова' via lowercase 'анна'
+      const byName = queryLeads(handle.sqlite, { search: 'анна' })
+      expect(byName.total).toBe(1)
+      expect(byName.items[0]?.customerName).toBe('Анна Соколова')
+
+      // Past date extension is rejected
+      const pastExtend = extendEntitlementAtomic(handle.sqlite, {
+        entitlementId: s1.entitlement.id,
+        newExpiresDate: '2020-01-01',
+        reason: 'Ошибка',
+        actorUserId: 'u-admin',
+        actorRole: 'admin_marketer',
+        nowMs: Date.UTC(2026, 11, 7, 10, 0, 0),
+      })
+      expect(pastExtend.ok).toBe(false)
+
+      // Lead-scoped Telegram retry processes only the requested lead
+      const lead1Row = handle.sqlite
+        .prepare('SELECT id FROM leads WHERE opaque_id = ?')
+        .get(s1.entitlement.opaqueLookupToken) as { id: string } | undefined
+      const lead1Id =
+        lead1Row?.id ??
+        (
+          handle.sqlite
+            .prepare('SELECT lead_id FROM entitlements WHERE id = ?')
+            .get(s1.entitlement.id) as { lead_id: string }
+        ).lead_id
+      const lead2Id = (
+        handle.sqlite
+          .prepare('SELECT lead_id FROM entitlements WHERE id = ?')
+          .get(s2.entitlement.id) as { lead_id: string }
+      ).lead_id
+
+      enqueueTelegramDeliveries(handle.sqlite, {
+        eventType: 'LEAD_WON',
+        chatIds: ['-100123456'],
+        payloadText: 'Retry target',
+        leadId: lead2Id,
+        campaignId: 'cmp-cyr',
+      })
+
+      const scopedOut = await processPendingTelegramDeliveries(handle.sqlite, {
+        limit: 10,
+        leadId: lead2Id,
+        botToken: 'stub-token',
+        apiBaseUrl: 'http://stub.local',
+        fetchFn: (async () =>
+          new Response(JSON.stringify({ ok: true }), { status: 200 })) as unknown as typeof fetch,
+      })
+      expect(scopedOut.sent).toBe(2)
+
+      const lead1Pending = handle.sqlite
+        .prepare(
+          "SELECT COUNT(*) AS cnt FROM telegram_deliveries WHERE lead_id = ? AND status = 'PENDING'"
+        )
+        .get(lead1Id) as { cnt: number }
+      expect(lead1Pending.cnt).toBe(1)
     } finally {
       handle.sqlite.close()
     }

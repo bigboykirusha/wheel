@@ -43,7 +43,9 @@ const route = useRoute()
 const { publicOrigin } = useStaffAuth()
 
 const { data: listRes } = await useFetch<{ campaigns: CampaignItem[] }>('/api/admin/campaigns', {
-  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+  headers: import.meta.server
+    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+    : undefined,
 })
 
 const activeOrAllCampaigns = computed(() => listRes.value?.campaigns ?? [])

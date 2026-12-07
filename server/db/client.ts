@@ -50,6 +50,10 @@ export function createDatabaseHandle(dbPath: string): { sqlite: SqliteClient; db
   }
   const sqlite = new Database(dbPath)
   applyMandatoryPragmas(sqlite)
+  // SQLite's built-in LOWER() is ASCII-only; register UTF-8 Cyrillic lowercase helper for admin search.
+  sqlite.function('ulower', { deterministic: true }, (value: unknown) =>
+    typeof value === 'string' ? value.toLocaleLowerCase('ru-RU') : value
+  )
   const db = drizzle(sqlite, { schema })
   return { sqlite, db }
 }

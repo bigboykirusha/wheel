@@ -240,6 +240,7 @@ export async function processPendingTelegramDeliveries(
   sqlite: SqliteClient,
   opts?: {
     limit?: number
+    leadId?: string
     nowMs?: number
     botToken?: string
     apiBaseUrl?: string
@@ -249,15 +250,25 @@ export async function processPendingTelegramDeliveries(
   const nowMs = opts?.nowMs ?? Date.now()
   const limit = opts?.limit ?? 10
 
-  const due = sqlite
-    .prepare(
-      `SELECT id, chat_id, payload_text, attempt_count, max_attempts
-       FROM telegram_deliveries
-       WHERE status = 'PENDING' AND next_attempt_at_ms <= ?
-       ORDER BY created_at_ms ASC
-       LIMIT ?`
-    )
-    .all(nowMs, limit) as PendingDeliveryRow[]
+  const due = opts?.leadId
+    ? (sqlite
+        .prepare(
+          `SELECT id, chat_id, payload_text, attempt_count, max_attempts
+           FROM telegram_deliveries
+           WHERE status = 'PENDING' AND next_attempt_at_ms <= ? AND lead_id = ?
+           ORDER BY created_at_ms ASC
+           LIMIT ?`
+        )
+        .all(nowMs, opts.leadId, limit) as PendingDeliveryRow[])
+    : (sqlite
+        .prepare(
+          `SELECT id, chat_id, payload_text, attempt_count, max_attempts
+           FROM telegram_deliveries
+           WHERE status = 'PENDING' AND next_attempt_at_ms <= ?
+           ORDER BY created_at_ms ASC
+           LIMIT ?`
+        )
+        .all(nowMs, limit) as PendingDeliveryRow[])
 
   let sent = 0
   let failed = 0

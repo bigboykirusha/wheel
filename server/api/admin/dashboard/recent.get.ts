@@ -69,7 +69,7 @@ export default defineEventHandler(async (event) => {
        FROM telegram_deliveries td
        LEFT JOIN leads l ON l.id = td.lead_id
        LEFT JOIN campaigns c ON c.id = td.campaign_id
-       WHERE td.status = 'FAILED'
+       WHERE td.status = 'FAILED' AND td.lead_id IS NOT NULL
        ORDER BY td.updated_at_ms DESC
        LIMIT 10`
     )

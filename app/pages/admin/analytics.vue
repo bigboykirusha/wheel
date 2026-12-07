@@ -67,7 +67,9 @@ const customTo = ref('')
 const { data: campaignsRes } = await useFetch<{
   campaigns: Array<{ id: string; live: { name: string } }>
 }>('/api/admin/campaigns', {
-  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+  headers: import.meta.server
+    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+    : undefined,
 })
 
 const campaignOptions = computed(() => [
@@ -108,7 +110,9 @@ const {
   refresh: refreshAnalytics,
 } = await useFetch<AnalyticsResponse>('/api/admin/analytics/overview', {
   query: queryParams,
-  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+  headers: import.meta.server
+    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+    : undefined,
   watch: [queryParams],
 })
 

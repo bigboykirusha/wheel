@@ -107,7 +107,9 @@ const settingsTabs = [
 const { data: settingsRes, refresh: refreshSettings } = await useFetch<{
   settings: ClinicSettingsDTO
 }>('/api/admin/settings', {
-  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+  headers: import.meta.server
+    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+    : undefined,
 })
 
 const form = reactive({
@@ -275,7 +277,9 @@ async function runTelegramTest() {
 const { data: staffRes, refresh: refreshStaff } = await useFetch<{ staff: StaffItemDTO[] }>(
   '/api/admin/staff',
   {
-    headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+    headers: import.meta.server
+      ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+      : undefined,
   }
 )
 const staffList = computed(() => staffRes.value?.staff ?? [])
@@ -385,7 +389,9 @@ const {
   refresh: refreshAudit,
 } = await useFetch<{ entries: AuditEntryDTO[] }>('/api/admin/audit-logs', {
   query: auditQuery,
-  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+  headers: import.meta.server
+    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+    : undefined,
   watch: [auditQuery],
 })
 const auditEntries = computed(() => auditRes.value?.entries ?? [])
@@ -492,6 +498,14 @@ const showTildaMockup = import.meta.dev
               }}
             </UiBadge>
           </div>
+          <p
+            v-if="settingsRes && !settingsRes.settings.telegramBotConfigured"
+            class="mt-3 rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-caption text-status-warning"
+          >
+            Укажите <code class="font-mono">TELEGRAM_BOT_TOKEN</code> в файле окружения сервера
+            (<code class="font-mono">/etc/reme-wheel/reme-wheel.env</code> или локальном
+            <code class="font-mono">.env</code>) и перезапустите сервис.
+          </p>
 
           <div class="mt-4 space-y-4">
             <UiSwitch

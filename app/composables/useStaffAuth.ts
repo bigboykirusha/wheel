@@ -72,7 +72,9 @@ export function useStaffAuth() {
       }
     }
     try {
-      const headers = import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined
+      const headers = import.meta.server
+        ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+        : undefined
       const res = await $fetch<{
         user: StaffUserState
         publicAppOrigin: string

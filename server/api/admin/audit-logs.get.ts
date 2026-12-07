@@ -18,11 +18,11 @@ export default defineEventHandler(async (event) => {
     params.push(category)
   }
   if (search) {
-    const like = `%${search}%`
+    const lowerLike = `%${search.toLocaleLowerCase('ru-RU')}%`
     where.push(
-      "(LOWER(a.action) LIKE LOWER(?) OR LOWER(a.entity_id) LIKE LOWER(?) OR LOWER(COALESCE(a.reason, '')) LIKE LOWER(?) OR LOWER(COALESCE(u.name, '')) LIKE LOWER(?))"
+      "(ulower(a.action) LIKE ? OR ulower(a.entity_id) LIKE ? OR ulower(COALESCE(a.reason, '')) LIKE ? OR ulower(COALESCE(u.name, '')) LIKE ?)"
     )
-    params.push(like, like, like, like)
+    params.push(lowerLike, lowerLike, lowerLike, lowerLike)
   }
 
   const rows = getSqlite()

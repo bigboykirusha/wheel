@@ -134,7 +134,7 @@ defineExpose({
       <div
         v-else-if="rimStyle === 'sculpted'"
         ref="pointerRef"
-        class="wheel-pointer-sculpted pointer-events-none absolute top-1/2 -right-2.5 z-20 w-[min(10%,40px)] -translate-y-1/2 @3xl:-right-3.5"
+        class="wheel-pointer-sculpted pointer-events-none absolute top-1/2 -right-2.5 z-20 w-[min(10%,40px)] -translate-y-1/2 @[24rem]:-right-3.5"
       >
         <svg class="h-auto w-full" viewBox="0 0 44 28" aria-hidden="true">
           <path

@@ -641,6 +641,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     expect(consentHeight).toBeLessThanOrEqual(2.2)
     await capture(adminPage, 'constructor-form-first-360')
     await adminPage.getByRole('button', { name: 'Минеральный инжир' }).click()
+    await expect(preview.locator('header')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await assertZeroAxeViolations(adminPage)
     await capture(adminPage, 'constructor-form-first-dark-360')
     await adminPage.getByRole('button', { name: 'Десктоп' }).click()

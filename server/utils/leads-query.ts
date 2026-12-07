@@ -135,19 +135,19 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
 
   const rawSearch = (filters.search || '').trim()
   if (rawSearch) {
-    const like = `%${rawSearch}%`
+    const lowerLike = `%${rawSearch.toLocaleLowerCase('ru-RU')}%`
     const upperLike = `%${rawSearch.toUpperCase()}%`
     const digits = extractLookupPhoneDigits(rawSearch)
     if (digits.length >= 3) {
       where.push(
-        "(LOWER(COALESCE(l.display_name, '')) LIKE LOWER(?) OR UPPER(e.code) LIKE ? OR COALESCE(l.canonical_phone, '') LIKE ? OR LOWER(e.terms_snapshot_json) LIKE LOWER(?))"
+        "(ulower(COALESCE(l.display_name, '')) LIKE ? OR UPPER(e.code) LIKE ? OR COALESCE(l.canonical_phone, '') LIKE ? OR ulower(e.terms_snapshot_json) LIKE ?)"
       )
-      params.push(like, upperLike, `%${digits}%`, like)
+      params.push(lowerLike, upperLike, `%${digits}%`, lowerLike)
     } else {
       where.push(
-        "(LOWER(COALESCE(l.display_name, '')) LIKE LOWER(?) OR UPPER(e.code) LIKE ? OR LOWER(e.terms_snapshot_json) LIKE LOWER(?))"
+        "(ulower(COALESCE(l.display_name, '')) LIKE ? OR UPPER(e.code) LIKE ? OR ulower(e.terms_snapshot_json) LIKE ?)"
       )
-      params.push(like, upperLike, like)
+      params.push(lowerLike, upperLike, lowerLike)
     }
   }
 
@@ -200,8 +200,8 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
          u.name AS redeemed_by_name,
          e.redemption_note,
          e.void_reason,
-         (SELECT td.status FROM telegram_deliveries td WHERE td.lead_id = l.id ORDER BY td.updated_at_ms DESC LIMIT 1) AS tg_status,
-         (SELECT td.last_error FROM telegram_deliveries td WHERE td.lead_id = l.id ORDER BY td.updated_at_ms DESC LIMIT 1) AS tg_error,
+         (SELECT td.status FROM telegram_deliveries td WHERE td.lead_id = l.id ORDER BY CASE td.status WHEN 'FAILED' THEN 0 WHEN 'PENDING' THEN 1 WHEN 'SENT' THEN 2 ELSE 3 END, td.updated_at_ms DESC LIMIT 1) AS tg_status,
+         (SELECT td.last_error FROM telegram_deliveries td WHERE td.lead_id = l.id ORDER BY CASE td.status WHEN 'FAILED' THEN 0 WHEN 'PENDING' THEN 1 WHEN 'SENT' THEN 2 ELSE 3 END, td.updated_at_ms DESC LIMIT 1) AS tg_error,
          (SELECT td.sent_at_ms FROM telegram_deliveries td WHERE td.lead_id = l.id ORDER BY td.updated_at_ms DESC LIMIT 1) AS tg_sent_at_ms
        FROM leads l
        JOIN entitlements e ON e.lead_id = l.id

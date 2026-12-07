@@ -166,6 +166,14 @@ export function extendEntitlementAtomic(
   }
   const newExpiresAtMs = mskDateEndInclusiveMs(ymd)
   const nowMs = params.nowMs ?? Date.now()
+  if (newExpiresAtMs < nowMs) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_DATE',
+      message: 'Новая дата окончания не может быть в прошлом.',
+    }
+  }
 
   const tx = sqlite.transaction(
     (): { ok: true; expiresAtMs: number; expiresAtMsk: string } | ServiceErrorResult => {

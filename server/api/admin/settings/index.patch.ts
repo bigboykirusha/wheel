@@ -1,8 +1,10 @@
+import { isIP } from 'node:net'
 import { isSafeHttpUrl } from '../../../../shared/domain/sqns'
 import { updateClinicSettingsSchema } from '../../../../shared/schemas/admin'
 import { getSqlite } from '../../../db/client'
 import { writeAuditLog } from '../../../utils/audit'
 import { getClinicSettingsRow, safeJsonParse } from '../../../utils/campaign-mapper'
+import { isLoopbackIp } from '../../../utils/client-ip'
 import { parseBodyOrThrow, throwApiError } from '../../../utils/errors'
 import { requireStaff } from '../../../utils/staff-guard'
 
@@ -63,6 +65,28 @@ export default defineEventHandler(async (event) => {
     body.clinicIpAllowlist !== undefined
       ? body.clinicIpAllowlist.trim()
       : current.clinic_ip_allowlist
+  if (body.clinicIpAllowlist !== undefined && nextIpAllowlist) {
+    const entries = nextIpAllowlist
+      .split(/[\s,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const invalidEntry = entries.find((entry) => isIP(entry) === 0)
+    if (invalidEntry) {
+      throwApiError(event, {
+        statusCode: 400,
+        code: 'INVALID_IP_ALLOWLIST',
+        message:
+          'Укажите корректные IPv4/IPv6-адреса через запятую или с новой строки (подсети CIDR не поддерживаются).',
+      })
+    }
+    if (!isLoopbackIp(clientIp) && !entries.includes(clientIp)) {
+      throwApiError(event, {
+        statusCode: 400,
+        code: 'IP_SELF_LOCKOUT',
+        message: `Добавьте свой текущий IP-адрес (${clientIp}) в список, чтобы не потерять доступ к кабинету.`,
+      })
+    }
+  }
   const nextRetention =
     body.dataRetentionDays !== undefined ? body.dataRetentionDays : current.data_retention_days
 

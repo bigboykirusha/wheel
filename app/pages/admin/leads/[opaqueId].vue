@@ -130,7 +130,9 @@ const {
   error: loadError,
   refresh,
 } = await useFetch<{ lead: LeadDetailDTO }>(() => `/api/admin/leads/${opaqueId.value}`, {
-  headers: import.meta.server ? useRequestHeaders(['cookie']) : undefined,
+  headers: import.meta.server
+    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+    : undefined,
 })
 
 const lead = computed(() => res.value?.lead ?? null)
@@ -146,13 +148,26 @@ useSeoMeta({
 const followUpStatus = ref<FollowUpStatus>('NEW')
 const staffNote = ref('')
 const savingFollowUp = ref(false)
+let lastSyncedFollowUp: { opaqueId: string; status: FollowUpStatus; note: string } | null = null
 
 watch(
   lead,
   (val) => {
     if (!val) return
-    followUpStatus.value = val.followUpStatus
-    staffNote.value = val.staffNote
+    const switchingLead = lastSyncedFollowUp?.opaqueId !== val.opaqueId
+    const dirty =
+      lastSyncedFollowUp !== null &&
+      (followUpStatus.value !== lastSyncedFollowUp.status ||
+        staffNote.value !== lastSyncedFollowUp.note)
+    if (switchingLead || !dirty) {
+      followUpStatus.value = val.followUpStatus
+      staffNote.value = val.staffNote
+      lastSyncedFollowUp = {
+        opaqueId: val.opaqueId,
+        status: val.followUpStatus,
+        note: val.staffNote,
+      }
+    }
   },
   { immediate: true }
 )
@@ -204,6 +219,11 @@ async function saveFollowUp() {
         followUpNote: staffNote.value,
       },
     })
+    lastSyncedFollowUp = {
+      opaqueId: lead.value.opaqueId,
+      status: followUpStatus.value,
+      note: staffNote.value,
+    }
     toast.success('Статус и заметка сохранены')
     await refresh()
   } catch (err) {
@@ -306,16 +326,31 @@ async function handleUnredeem() {
 async function handleTelegramRetry() {
   if (!lead.value || retryingTg.value) return
   retryingTg.value = true
-  const firstSend = lead.value.deliveries.length === 0
   try {
-    const out = await $fetch<{ ok?: boolean; queued?: number }>(
-      `/api/admin/leads/${lead.value.opaqueId}/telegram-retry`,
-      { method: 'POST' }
-    )
-    toast.success(
-      firstSend ? 'Отправка запущена' : 'Повторная отправка запущена',
-      out.queued ? `Поставлено в очередь: ${out.queued}` : undefined
-    )
+    const out = await $fetch<{
+      ok?: boolean
+      processed?: number
+      sent?: number
+      failed?: number
+      rescheduled?: number
+    }>(`/api/admin/leads/${lead.value.opaqueId}/telegram-retry`, { method: 'POST' })
+    if ((out.failed ?? 0) > 0 && (out.sent ?? 0) === 0) {
+      toast.error(
+        'Не удалось отправить уведомление в Telegram',
+        'Проверьте токен бота и ID чата в настройках.'
+      )
+    } else if ((out.failed ?? 0) > 0) {
+      toast.error(
+        'Не все чаты получили уведомление',
+        `Отправлено: ${out.sent ?? 0}, ошибок: ${out.failed ?? 0}.`
+      )
+    } else if ((out.sent ?? 0) > 0) {
+      toast.success('Уведомление отправлено в Telegram')
+    } else if ((out.rescheduled ?? 0) > 0) {
+      toast.info('Отправка поставлена в очередь', 'Повторная попытка выполнится автоматически.')
+    } else {
+      toast.info('Нет ожидающих уведомлений для отправки')
+    }
     await refresh()
   } catch (err) {
     toast.error('Не удалось повторить отправку', extractApiErrorMessage(err))
@@ -729,7 +764,13 @@ function printConsent() {
       size="sm"
     >
       <form id="extend-entitlement-form" class="space-y-3" @submit.prevent="handleExtend">
-        <UiInput v-model="extendDate" type="date" label="Новая дата окончания (МСК)" size="md" />
+        <UiInput
+          v-model="extendDate"
+          type="date"
+          :min="formatMskDateYmd(Date.now())"
+          label="Новая дата окончания (МСК)"
+          size="md"
+        />
         <UiTextarea
           v-model="extendReason"
           label="Причина продления"

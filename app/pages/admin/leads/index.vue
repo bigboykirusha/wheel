@@ -108,7 +108,9 @@ watch([campaignId, statusFilter, followUpFilter, onlyTgFailed], () => {
 const { data: campaignsRes } = await useFetch<{ campaigns: CampaignOptionItem[] }>(
   '/api/admin/campaigns',
   {
-    headers: import.meta.server ? useRequestHeaders(['cookie']) : undefined,
+    headers: import.meta.server
+      ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+      : undefined,
   }
 )
 
@@ -129,7 +131,9 @@ const {
   refresh: refreshLeads,
 } = await useFetch<LeadsResponse>('/api/admin/leads', {
   query: queryParams,
-  headers: import.meta.server ? useRequestHeaders(['cookie']) : undefined,
+  headers: import.meta.server
+    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+    : undefined,
   watch: [queryParams],
 })
 

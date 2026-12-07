@@ -100,7 +100,10 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const outcome = await processPendingTelegramDeliveries(sqlite, { limit: 5 })
+  const outcome = await processPendingTelegramDeliveries(sqlite, {
+    limit: 10,
+    leadId: lead.id,
+  })
 
   writeAuditLog(sqlite, {
     category: 'ACCESS',

@@ -26,6 +26,7 @@ import { useToast } from '~/composables/useToast'
 import { formatPrizeHeading, formatRuNumber } from '~~/shared/constants/presets'
 import type { EntitlementEffectiveStatus } from '~~/shared/constants/domain'
 import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
+import { extractLookupPhoneDigits } from '~~/shared/domain/phone'
 
 interface LookupMatchItem {
   entitlementId: string
@@ -121,6 +122,12 @@ const redeemingIds = ref<string[]>([])
 const redeeming = computed(() =>
   redeemModalItem.value ? redeemingIds.value.includes(redeemModalItem.value.entitlementId) : false
 )
+const modalItemRedeemable = computed(() => {
+  const target = redeemModalItem.value
+  if (!target) return false
+  const current = lookupResult.value.matches.find((m) => m.entitlementId === target.entitlementId)
+  return (current ?? target).status === 'ISSUED'
+})
 const redeemError = ref<string | null>(null)
 
 const {
@@ -128,7 +135,9 @@ const {
   pending: shiftLoading,
   refresh: refreshShift,
 } = await useFetch<{ items: ShiftRedemptionItem[] }>('/api/admin/redeem/my-shift', {
-  headers: import.meta.server ? useRequestHeaders(['cookie']) : undefined,
+  headers: import.meta.server
+    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+    : undefined,
 })
 
 const shiftItems = computed(() => shiftRes.value?.items ?? [])
@@ -672,7 +681,7 @@ onBeforeUnmount(cancelLookup)
         hasSearched &&
         !searching &&
         lookupResult.requirePhoneForStaticCode &&
-        staticPhoneQuery.trim().length >= 4
+        extractLookupPhoneDigits(staticPhoneQuery).length >= 4
       "
       class="mt-5"
     >
@@ -687,51 +696,117 @@ onBeforeUnmount(cancelLookup)
         <article
           v-for="item in lookupResult.matches"
           :key="item.entitlementId"
-          class="rounded-card border border-border bg-surface p-5"
+          class="redeem-card rounded-card border bg-surface p-4 sm:p-5"
+          :class="
+            item.status === 'REDEEMED'
+              ? 'redeem-card-done border-status-success-border'
+              : 'border-border'
+          "
         >
-          <div class="flex flex-wrap items-start justify-between gap-4">
-            <div class="min-w-0 basis-full sm:flex-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <UiBadge :tone="statusMeta(item.status).tone" dot>
-                  {{ item.status === 'REDEEMED' ? 'Погашен' : statusMeta(item.status).label }}
-                </UiBadge>
-                <span class="font-mono text-body font-semibold text-ink tabular-nums">
-                  {{ item.code }}
-                </span>
-              </div>
-              <h3
-                :id="cardHeadingId(item.entitlementId)"
-                tabindex="-1"
-                class="mt-2 scroll-mt-20 rounded-sm text-body-lg font-semibold text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          <div class="flex items-center justify-between gap-3">
+            <UiBadge :tone="statusMeta(item.status).tone" dot>
+              {{ item.status === 'REDEEMED' ? 'Погашен' : statusMeta(item.status).label }}
+            </UiBadge>
+            <span class="flex min-w-0 items-center gap-2">
+              <UiBadge tone="neutral" size="sm">Общий код</UiBadge>
+              <span
+                class="truncate font-mono text-label font-semibold text-ink-secondary tabular-nums"
               >
-                {{ formatPrizeHeading(item.prizeNominal, item.prizeTitle) }}
-              </h3>
-              <p class="mt-1 text-body text-ink-secondary tabular-nums">
-                {{ item.customerName }} · {{ item.phoneFormatted }} · до {{ item.expiresAtMsk }}
-              </p>
-              <p
-                role="status"
-                class="mt-3 flex items-start gap-1.5 text-body font-medium text-status-success empty:hidden"
-              >
-                <template v-if="item.status === 'REDEEMED'">
-                  <CheckCircle2 aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
-                  <span class="tabular-nums">
-                    Погашен {{ item.redeemedAtMsk ?? 'только что' }}
-                    <template v-if="item.redeemedBy"> ({{ item.redeemedBy }})</template>
-                  </span>
-                </template>
-              </p>
-            </div>
+                {{ item.code }}
+              </span>
+            </span>
+          </div>
 
+          <h3
+            :id="cardHeadingId(item.entitlementId)"
+            tabindex="-1"
+            class="mt-3 scroll-mt-20 rounded-sm text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            <span class="block text-title font-semibold tabular-nums">{{ item.prizeNominal }}</span>
+            <span
+              v-if="prizeRest(item.prizeNominal, item.prizeTitle)"
+              class="mt-0.5 block text-body-lg text-ink-secondary"
+            >
+              {{ prizeRest(item.prizeNominal, item.prizeTitle) }}
+            </span>
+          </h3>
+
+          <p class="mt-2 text-body">
+            <span class="block font-medium wrap-anywhere text-ink">{{ item.customerName }}</span>
+            <span class="block text-ink-secondary tabular-nums">{{ item.phoneFormatted }}</span>
+          </p>
+
+          <ul class="mt-3 space-y-1 border-t border-border pt-3 text-body text-ink-secondary">
+            <li class="flex items-center gap-1.5 tabular-nums">
+              <CalendarClock aria-hidden="true" class="size-4 shrink-0 text-accent" />
+              <span>До {{ item.expiresAtMsk }}</span>
+            </li>
+            <li
+              v-if="item.minCheckRub"
+              class="flex items-center gap-1.5 font-medium text-ink tabular-nums"
+            >
+              <Receipt aria-hidden="true" class="size-4 shrink-0 text-accent" />
+              <span>Чек от {{ formatRuNumber(item.minCheckRub) }} ₽</span>
+            </li>
+            <li>
+              {{ item.minAge }}+ · {{ item.singleUse ? 'однократно' : 'многократно' }} ·
+              {{ item.nonStackable ? 'не суммируется с акциями' : 'суммируется с акциями' }}
+            </li>
+            <li>Услуги: {{ item.eligibleServices }}</li>
+            <li v-if="item.staffNote" class="text-ink">Заметка клиники: {{ item.staffNote }}</li>
+            <li class="text-label">{{ item.campaignName }}</li>
+          </ul>
+
+          <p
+            role="status"
+            class="mt-3 flex items-start gap-1.5 text-body font-medium empty:hidden"
+            :class="
+              item.status === 'REDEEMED'
+                ? 'text-status-success'
+                : item.status === 'EXPIRED'
+                  ? 'text-status-warning'
+                  : 'text-status-danger'
+            "
+          >
+            <template v-if="item.status === 'REDEEMED'">
+              <CheckCircle2 aria-hidden="true" class="animate-reme-mark mt-0.5 size-4 shrink-0" />
+              <span class="animate-reme-rise tabular-nums">
+                Погашен {{ item.redeemedAtMsk ?? 'только что' }}
+                <template v-if="item.redeemedBy"> ({{ item.redeemedBy }})</template>
+              </span>
+            </template>
+            <template v-else-if="item.status === 'EXPIRED'">
+              <Clock aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
+              <span>Срок истёк {{ item.expiresAtMsk }}. Погашение недоступно.</span>
+            </template>
+            <template v-else-if="item.status === 'VOIDED'">
+              <AlertTriangle aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
+              <span>Аннулирован{{ item.voidReason ? `: ${item.voidReason}` : '' }}</span>
+            </template>
+          </p>
+
+          <div
+            v-if="item.status === 'ISSUED' || isAdmin"
+            class="mt-4 flex flex-wrap items-center gap-2 sm:flex-row-reverse sm:justify-start"
+          >
             <UiButton
               v-if="item.status === 'ISSUED'"
               variant="primary"
               size="lg"
+              class="max-sm:w-full"
               @click="openRedeemDialog(item)"
             >
               <TicketCheck aria-hidden="true" class="size-4" />
               <span>Погасить подарок</span>
             </UiButton>
+            <NuxtLink
+              v-if="isAdmin"
+              :to="`/admin/leads/${item.leadOpaqueId}`"
+              class="inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary [@media(hover:hover)]:hover:text-ink"
+            >
+              <span>Карточка заявки</span>
+              <ArrowUpRight aria-hidden="true" class="size-4" />
+            </NuxtLink>
           </div>
         </article>
       </div>
@@ -861,7 +936,13 @@ onBeforeUnmount(cancelLookup)
 
       <template #footer>
         <UiButton variant="secondary" size="lg" @click="redeemModalItem = null">Отмена</UiButton>
-        <UiButton variant="primary" size="lg" :loading="redeeming" @click="confirmRedeem">
+        <UiButton
+          variant="primary"
+          size="lg"
+          :loading="redeeming"
+          :disabled="!modalItemRedeemable"
+          @click="confirmRedeem"
+        >
           Погасить
         </UiButton>
       </template>

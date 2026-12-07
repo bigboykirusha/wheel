@@ -52,6 +52,8 @@ const FORM_FIELD_LABELS: Record<string, string> = {
   newPassword: 'Новый пароль',
   role: 'Роль',
   phone: 'Телефон',
+  messenger: 'Telegram или MAX',
+  visitType: 'Тип визита',
   reason: 'Причина',
   note: 'Комментарий',
   newExpiresDate: 'Новая дата окончания',

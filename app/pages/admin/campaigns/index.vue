@@ -99,13 +99,17 @@ const {
   error: campaignsError,
   refresh: refreshCampaigns,
 } = await useFetch<{ campaigns: AdminCampaignItem[] }>('/api/admin/campaigns', {
-  headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+  headers: import.meta.server
+    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+    : undefined,
 })
 
 const { data: recentFeed, refresh: refreshRecent } = await useFetch<RecentDashboardFeed>(
   '/api/admin/dashboard/recent',
   {
-    headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+    headers: import.meta.server
+      ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+      : undefined,
   }
 )
 

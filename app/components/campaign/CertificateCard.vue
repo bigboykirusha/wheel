@@ -27,10 +27,8 @@ const props = withDefaults(
     sector?: CampaignSectorView
     code: string
     entitlement?: EntitlementViewDTO | null
-    entitlementOpaqueId?: string
     entitlementStatus?: EntitlementStatus
     isTestMode?: boolean
-    showCelebration?: boolean
     /** Arrived from a spin just now: the card rises in and its parts follow in turn. */
     arriving?: boolean
     showDemoReset?: boolean
@@ -38,10 +36,8 @@ const props = withDefaults(
   {
     entitlement: null,
     sector: undefined,
-    entitlementOpaqueId: 'test_preview',
     entitlementStatus: 'ISSUED',
     isTestMode: false,
-    showCelebration: false,
     arriving: false,
     showDemoReset: false,
   }
