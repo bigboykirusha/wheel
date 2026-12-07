@@ -688,13 +688,21 @@ defineExpose({
 
     <!-- Unified Brand Header (omitted in compact Tilda iframe embed where parent page owns chrome) -->
     <header
-      v-if="!embedded && !isResultActive"
-      class="bg-[var(--cmp-header-bg)]"
-      :class="{ 'campaign-leaving': stageLeaving }"
+      v-if="
+        !embedded &&
+        !isResultActive &&
+        (campaign.showLogo ||
+          (campaign.showCountdown && screenState === 'wheel' && campaign.countdownLabel))
+      "
+      :class="[
+        campaign.backgroundImagePath || isDarkPreset
+          ? 'bg-transparent'
+          : 'bg-[var(--cmp-header-bg)]',
+        { 'campaign-leaving': stageLeaving },
+      ]"
     >
       <div
-        class="mx-auto flex max-w-[var(--cmp-content-width)] items-center justify-between gap-4 px-[var(--cmp-gutter)] @3xl:min-h-16"
-        :class="isFormFirst ? 'min-h-12' : 'min-h-14'"
+        class="mx-auto flex min-h-14 max-w-[var(--cmp-content-width)] items-center justify-between gap-4 px-[var(--cmp-gutter)] @3xl:min-h-16"
       >
         <div class="flex min-w-0 items-center">
           <img
@@ -771,7 +779,8 @@ defineExpose({
             <UiSkeleton height-class="h-7 @3xl:h-10" width-class="campaign-skeleton-line w-48" />
             <UiSkeleton height-class="h-7 @3xl:h-10" width-class="campaign-skeleton-line w-56" />
           </div>
-          <div v-if="isFormFirst" class="campaign-form-stage space-y-2">
+          <div v-if="isFormFirst" class="campaign-form-stage space-y-2.5">
+            <UiSkeleton height-class="h-7" width-class="campaign-skeleton-line w-52" />
             <UiSkeleton height-class="h-11" width-class="w-full" rounded-class="rounded-control" />
             <UiSkeleton height-class="h-11" width-class="w-full" rounded-class="rounded-control" />
             <UiSkeleton height-class="h-12" width-class="w-full" rounded-class="rounded-control" />
@@ -891,7 +900,11 @@ defineExpose({
       :is="contentTag"
       v-else-if="isResultActive"
       class="flex flex-1 flex-col justify-center"
-      :style="{ backgroundColor: 'var(--cmp-result-stage-bg)' }"
+      :style="{
+        backgroundColor: campaign.backgroundImagePath
+          ? 'transparent'
+          : 'var(--cmp-result-stage-bg)',
+      }"
     >
       <CertificateCard
         v-if="entitlement || effectiveWonSector"
@@ -988,12 +1001,8 @@ defineExpose({
           </div>
         </div>
 
-        <!-- IN-FLOW CONTACT FORM: step 2 in wheel_first, or compact inline above the wheel in form_first -->
+        <!-- IN-FLOW CONTACT FORM: step 2 in wheel_first, or immediate form above/beside the wheel in form_first -->
         <div v-if="showForm" :class="isFormFirst ? 'campaign-inline-panel' : 'contents'">
-          <h1 v-if="isFormFirst" id="campaign-contact-heading" class="sr-only">
-            {{ campaign.headline }}
-          </h1>
-
           <section
             ref="formStageRef"
             data-contact-form
@@ -1004,20 +1013,20 @@ defineExpose({
             <div class="campaign-form-card">
               <div
                 class="flex items-start justify-between gap-3"
-                :class="{ 'campaign-inline-card-header': isFormFirst }"
+                :class="{ 'campaign-inline-header': isFormFirst }"
               >
-                <div class="min-w-0">
-                  <component
-                    :is="isFormFirst ? 'p' : 'h1'"
-                    :id="isFormFirst ? undefined : 'campaign-contact-heading'"
+                <div class="min-w-0 flex-1">
+                  <h1
+                    id="campaign-contact-heading"
                     ref="formHeadingRef"
                     :tabindex="isFormFirst ? undefined : -1"
-                    class="reme-display text-section font-normal tracking-tight focus:outline-none"
+                    class="reme-display font-normal tracking-tight focus:outline-none"
+                    :class="isFormFirst ? 'campaign-inline-headline' : 'text-section'"
                   >
-                    Укажите контакты
-                  </component>
-                  <p class="mt-0.5 text-caption text-[var(--cmp-panel-ink-muted)]">
-                    Сертификат найдём по номеру телефона.
+                    {{ isFormFirst ? campaign.headline : 'Укажите контакты' }}
+                  </h1>
+                  <p v-if="!isFormFirst || campaign.subtitle" class="campaign-form-subtitle mt-1">
+                    {{ isFormFirst ? campaign.subtitle : 'Сертификат найдём по номеру телефона.' }}
                   </p>
                 </div>
                 <button
@@ -1034,8 +1043,7 @@ defineExpose({
 
               <form
                 ref="participationForm"
-                class="campaign-form"
-                :class="isFormFirst ? 'campaign-inline-form-body' : 'mt-3.5'"
+                class="campaign-form mt-3.5"
                 :aria-busy="isLocked"
                 novalidate
                 @submit.prevent="handleFormSubmit"
@@ -1221,10 +1229,6 @@ defineExpose({
               </form>
             </div>
           </section>
-
-          <p v-if="isFormFirst" class="campaign-note campaign-inline-note tabular-nums">
-            Сертификат действует {{ campaign.expiresDisplay }}
-          </p>
         </div>
       </div>
     </component>
@@ -1256,7 +1260,7 @@ defineExpose({
   justify-content: center;
 }
 
-@container (width < 48rem) {
+@container campaign-page (width < 48rem) {
   /* The phone composition sits slightly above centre. Short screens use the same content rhythm. */
   .campaign-standalone > .campaign-stage:not(.campaign-stage--form, .campaign-stage--inline-form) {
     display: grid;
@@ -1298,11 +1302,19 @@ defineExpose({
   display: contents;
 }
 
-.campaign-inline-note {
-  grid-area: foot;
-  text-align: center;
+.campaign-inline-headline {
+  font-size: clamp(1.375rem, 6cqw, 1.625rem);
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.campaign-form-subtitle {
+  color: var(--cmp-panel-ink-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption--line-height);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .campaign-rules {
@@ -1311,14 +1323,27 @@ defineExpose({
 
 @container campaign-page (width < 48rem) {
   .campaign-participation--inline-form {
-    grid-template-areas: 'form' 'wheel' 'foot';
-    gap: 0.75rem;
-    padding-block: 0.25rem 1.25rem;
-    --campaign-wheel-size: min(82cqw, 20rem);
+    grid-template-areas: 'form' 'wheel';
+    gap: 1rem;
+    padding-block: 1.125rem 1.75rem;
+    --campaign-wheel-size: min(80cqw, 19rem);
   }
 
-  .campaign-inline-card-header {
-    display: none;
+  .campaign-participation--inline-form .campaign-inline-header {
+    text-align: center;
+  }
+
+  .campaign-participation--inline-form .campaign-inline-headline {
+    max-inline-size: 20ch;
+    margin-inline: auto;
+  }
+
+  .campaign-participation--inline-form .campaign-form-subtitle {
+    max-inline-size: 36ch;
+    margin-inline: auto;
+    color: var(--cmp-ink-secondary);
+    font-size: var(--text-label);
+    line-height: var(--text-label--line-height);
   }
 
   .campaign-participation--inline-form .campaign-form-stage {
@@ -1334,7 +1359,7 @@ defineExpose({
   }
 
   .campaign-participation--inline-form .campaign-form {
-    gap: 0.375rem;
+    gap: 0.5rem;
   }
 
   .campaign-participation--inline-form .campaign-fields {
@@ -1343,7 +1368,7 @@ defineExpose({
 
   .campaign-participation--inline-form .campaign-control {
     min-height: 2.75rem;
-    box-shadow: 0 1px 2px rgba(31, 29, 26, 0.05);
+    box-shadow: var(--shadow-control);
   }
 
   .campaign-participation--inline-form .campaign-contact-submit {
@@ -1378,7 +1403,7 @@ defineExpose({
   }
 }
 
-@container (width < 48rem) {
+@container campaign-page (width < 48rem) {
   .campaign-participation.campaign-participation--form {
     flex: 1;
     grid-template-areas: 'form';
@@ -1598,7 +1623,7 @@ defineExpose({
 }
 
 .campaign-form-card {
-  container-type: inline-size;
+  container: campaign-card / inline-size;
   background: var(--cmp-panel-bg);
   color: var(--cmp-panel-ink);
   border: 1px solid var(--cmp-panel-border);
@@ -1753,7 +1778,7 @@ defineExpose({
   }
 }
 
-@container (min-width: 26rem) {
+@container campaign-card (min-width: 26rem) {
   .campaign-form-card .campaign-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
@@ -1770,15 +1795,15 @@ defineExpose({
   }
 }
 
-@container (width < 25rem) {
+@container campaign-page (width < 25rem) {
   .campaign-participation {
     gap: 0.75rem;
     padding-block: 1rem;
   }
 
   .campaign-participation--inline-form {
-    gap: 0.625rem;
-    padding-block: 0.125rem 1rem;
+    gap: 0.875rem;
+    padding-block: 0.875rem 1.375rem;
   }
 }
 
@@ -1805,7 +1830,6 @@ defineExpose({
   .campaign-inline-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
     grid-area: panel;
     align-self: center;
     inline-size: min(100%, 27.5rem);
@@ -1818,14 +1842,9 @@ defineExpose({
     margin-inline: 0;
   }
 
-  .campaign-inline-form-body {
-    margin-block-start: 0.875rem;
-  }
-
-  .campaign-inline-note {
-    text-align: left;
-    font-size: var(--text-label);
-    line-height: var(--text-label--line-height);
+  .campaign-inline-headline {
+    font-size: var(--text-title);
+    line-height: var(--text-title--line-height);
   }
 
   .campaign-form-stage {
