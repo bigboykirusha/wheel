@@ -119,6 +119,7 @@ const previewCampaignModel = computed<CampaignViewModel | null>(() => {
     showResultQr: d.result.showResultQr,
     showSaveCertificate: d.result.showSaveCertificate,
     backgroundImagePath: d.appearance.backgroundImagePath ?? null,
+    backgroundOverlay: d.appearance.backgroundOverlay,
     logoImagePath: d.appearance.logoImagePath ?? null,
     pdnConsentUrl: d.legal.pdnConsentUrl,
     privacyPolicyUrl: d.legal.privacyPolicyUrl,

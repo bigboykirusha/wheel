@@ -117,6 +117,7 @@ export interface PublicCampaignDTO {
     showCelebration: boolean
     accentColor: string
     backgroundImagePath: string | null
+    backgroundOverlay: boolean
     logoImagePath: string | null
     ogImagePath: string | null
     metaTitle: string

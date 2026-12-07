@@ -6,6 +6,14 @@ import { capture } from './phase5-capture'
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3123'
 
 async function assertZeroAxeViolations(page: import('@playwright/test').Page) {
+  await page.evaluate(async () => {
+    await Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map((animation) => animation.finished)
+    )
+  })
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze()
@@ -608,10 +616,19 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(preview.getByRole('button', { name: 'Участвовать в акции' })).toBeEnabled()
 
     await adminPage.getByRole('tab', { name: 'Оформление' }).click()
+    const wheelBeforeModeSwitch = await preview.getByLabel('Колесо подарков').boundingBox()
     await adminPage.getByRole('button', { name: 'Форма сразу', exact: true }).click()
     await expect(preview.locator('[data-contact-form]')).toBeVisible()
     await expect(preview.getByLabel('Колесо подарков')).toBeVisible()
+    const wheelAfterModeSwitch = await preview.getByLabel('Колесо подарков').boundingBox()
+    expect(
+      Math.abs((wheelAfterModeSwitch?.x ?? 0) - (wheelBeforeModeSwitch?.x ?? 0))
+    ).toBeLessThanOrEqual(1)
+    const cardBox = await preview.locator('[data-contact-form]').boundingBox()
+    const noteBox = await preview.getByText(/Сертификат действует/).boundingBox()
+    expect(Math.abs((cardBox?.x ?? 0) - (noteBox?.x ?? 0))).toBeLessThanOrEqual(1)
     await assertZeroAxeViolations(adminPage)
+    await capture(adminPage, 'constructor-form-first-desktop')
     await adminPage.getByRole('button', { name: '390', exact: true }).click()
     await expect(preview.locator('[data-contact-form]')).toBeVisible()
     await expect(preview.getByLabel('Колесо подарков')).toBeVisible()

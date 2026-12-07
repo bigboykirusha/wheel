@@ -78,6 +78,7 @@ export const appearanceConfigSchema = z.object({
   showCelebration: z.boolean().default(true),
   accentColor: z.string().regex(HEX_COLOR_RE).default('#5A5037'),
   backgroundImagePath: z.string().trim().max(260).nullable().optional(),
+  backgroundOverlay: z.boolean().default(true),
   logoImagePath: z.string().trim().max(260).nullable().optional(),
   ogImagePath: z.string().trim().max(260).nullable().optional(),
   metaTitle: z.string().trim().max(120).default('Колесо фортуны — Re’Me Clinic'),

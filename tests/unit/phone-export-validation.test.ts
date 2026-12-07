@@ -221,6 +221,8 @@ describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.
   it('defaults pageLayout to wheel_first, accepts form_first, and defaults QR/save flags off', () => {
     expect(appearanceConfigSchema.parse({}).pageLayout).toBe('wheel_first')
     expect(appearanceConfigSchema.parse({ pageLayout: 'form_first' }).pageLayout).toBe('form_first')
+    expect(appearanceConfigSchema.parse({}).backgroundOverlay).toBe(true)
+    expect(appearanceConfigSchema.parse({ backgroundOverlay: false }).backgroundOverlay).toBe(false)
 
     const defResult = resultConfigSchema.parse({})
     expect(defResult.showResultQr).toBe(false)

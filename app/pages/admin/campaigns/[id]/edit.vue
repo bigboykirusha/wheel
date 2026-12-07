@@ -415,6 +415,7 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     showResultQr: d.result.showResultQr,
     showSaveCertificate: d.result.showSaveCertificate,
     backgroundImagePath: d.appearance.backgroundImagePath ?? null,
+    backgroundOverlay: d.appearance.backgroundOverlay,
     logoImagePath: d.appearance.logoImagePath ?? null,
     pdnConsentUrl: d.legal.pdnConsentUrl,
     privacyPolicyUrl: d.legal.privacyPolicyUrl,
@@ -2439,6 +2440,13 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                         {{ media.remove }}
                       </UiButton>
                     </div>
+                    <UiSwitch
+                      v-if="media.target === 'background' && draft.appearance.backgroundImagePath"
+                      v-model="draft.appearance.backgroundOverlay"
+                      class="pt-1.5"
+                      label="Затемнять / приглушать фон"
+                      description="Выключите, чтобы показать загруженное фото без вуали поверх."
+                    />
                   </div>
                   <p v-if="uploadingMedia" role="status" class="text-ink-secondary">
                     Загрузка изображения…

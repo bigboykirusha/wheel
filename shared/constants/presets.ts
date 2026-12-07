@@ -101,6 +101,7 @@ export interface CampaignViewModel {
   showResultQr: boolean
   showSaveCertificate: boolean
   backgroundImagePath?: string | null
+  backgroundOverlay?: boolean
   logoImagePath?: string | null
   pdnConsentUrl?: string
   privacyPolicyUrl?: string

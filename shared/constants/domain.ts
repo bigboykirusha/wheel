@@ -40,11 +40,11 @@ export type CampaignEventType = (typeof CAMPAIGN_EVENT_TYPES)[number]
 
 // Keep the visible label, its links and the stored consent proof in sync.
 export const PDN_CONSENT = {
-  beforeLink: 'Даю',
+  beforeLink: 'Даю ',
   consentLink: 'согласие на обработку ПДн',
-  betweenLinks: 'в соответствии с',
+  betweenLinks: ' в соответствии с ',
   policyLink: 'Политикой конфиденциальности',
-  afterLink: 'ООО «РАЗВИТИЕ».',
+  afterLink: '.',
 } as const
 
 export const MARKETING_CONSENT = {

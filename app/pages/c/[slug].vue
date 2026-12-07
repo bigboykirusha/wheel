@@ -111,6 +111,7 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     showResultQr: dto.result.showResultQr,
     showSaveCertificate: dto.result.showSaveCertificate,
     backgroundImagePath: dto.appearance.backgroundImagePath,
+    backgroundOverlay: dto.appearance.backgroundOverlay,
     logoImagePath: dto.appearance.logoImagePath,
     pdnConsentUrl: dto.legal.pdnConsentUrl,
     privacyPolicyUrl: dto.legal.privacyPolicyUrl,

@@ -386,7 +386,7 @@ export function executeAtomicSpin(
       winEpochMs: nowMs,
     })
 
-    const pdnConsentText = Object.values(PDN_CONSENT).join(' ')
+    const pdnConsentText = Object.values(PDN_CONSENT).join('')
     const marketingConsentText = Object.values(MARKETING_CONSENT).join('')
     const policyBundleText = JSON.stringify({
       pdnConsentText,

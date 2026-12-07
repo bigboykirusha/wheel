@@ -373,6 +373,7 @@ export function buildPublicCampaignDTO(
       showCelebration: appearance.showCelebration,
       accentColor: appearance.accentColor,
       backgroundImagePath: appearance.backgroundImagePath ?? null,
+      backgroundOverlay: appearance.backgroundOverlay,
       logoImagePath: appearance.logoImagePath ?? null,
       ogImagePath: appearance.ogImagePath ?? null,
       metaTitle: appearance.metaTitle || `${campaign.name} — Re’Me Clinic`,
