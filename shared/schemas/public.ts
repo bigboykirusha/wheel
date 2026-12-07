@@ -108,6 +108,7 @@ export interface PublicCampaignDTO {
   appearance: {
     rimStyle: 'architectural' | 'sculpted' | 'medallion'
     textMode: 'auto' | 'tangential' | 'radial'
+    pageLayout: 'wheel_first' | 'form_first'
     eyebrow: string
     headline: string
     subtitle: string

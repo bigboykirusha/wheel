@@ -464,7 +464,6 @@ const showTildaMockup = import.meta.dev
       v-model="activeTab"
       :items="settingsTabs"
       variant="underline"
-      wrap
       aria-label="Разделы настроек"
     />
 

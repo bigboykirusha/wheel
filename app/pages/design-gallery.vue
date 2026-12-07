@@ -145,7 +145,7 @@ const campaign = computed<CampaignViewModel>(() => {
     showLogo: true,
     showCelebration: false,
     showResultQr: false,
-    showSaveCertificate: true,
+    showSaveCertificate: false,
     sectors: examplePrizes.slice(0, Number(sectorCount.value)).map((amount, index) => ({
       id: String(amount),
       shortLabel:
@@ -358,13 +358,11 @@ const campaign = computed<CampaignViewModel>(() => {
               />
             </div>
             <p class="text-caption text-ink-secondary">
-              Четыре раздела, которые должны быть видны целиком, переносятся ровными рядами 2 × 2; у
-              каждого ряда своя линия. Пять и больше прокручиваются, как фильтр выше.
+              Разделы настроек на узком экране тоже прокручиваются в одну строку с затуханием края.
             </p>
             <div class="max-w-[21rem]">
               <UiTabs
                 v-model="section"
-                wrap
                 :items="[
                   { id: 'integrations', label: 'Уведомления и сайт' },
                   { id: 'staff', label: 'Сотрудники' },

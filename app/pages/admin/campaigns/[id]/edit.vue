@@ -402,6 +402,7 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     presetId: d.themePreset,
     rimStyle: d.appearance.rimStyle,
     textMode: d.appearance.textMode,
+    pageLayout: d.appearance.pageLayout,
     eyebrow: d.appearance.eyebrow,
     headline: d.appearance.headline,
     subtitle: d.appearance.subtitle,
@@ -1078,6 +1079,11 @@ const textModeOptions = [
   { value: 'auto', label: 'Авто' },
   { value: 'tangential', label: 'По дуге' },
   { value: 'radial', label: 'По радиусу' },
+] as const
+
+const pageLayoutOptions = [
+  { value: 'wheel_first', label: 'Сначала колесо' },
+  { value: 'form_first', label: 'Форма сразу' },
 ] as const
 
 const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
@@ -2274,6 +2280,35 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             <div class="space-y-3 border-t border-border pt-4">
               <div>
                 <span
+                  id="campaign-page-layout"
+                  class="mb-1.5 block text-label font-medium text-ink-secondary"
+                >
+                  Формат страницы акции
+                </span>
+                <div
+                  :class="[segTrack, 'grid grid-cols-2']"
+                  role="group"
+                  aria-labelledby="campaign-page-layout"
+                >
+                  <button
+                    v-for="opt in pageLayoutOptions"
+                    :key="opt.value"
+                    type="button"
+                    :class="segItem((draft.appearance.pageLayout ?? 'wheel_first') === opt.value)"
+                    :aria-pressed="(draft.appearance.pageLayout ?? 'wheel_first') === opt.value"
+                    @click="draft.appearance.pageLayout = opt.value"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+                <p class="mt-1.5 text-caption text-ink-secondary">
+                  «Форма сразу» открывает поля над колесом без лишнего клика — удобно для трафика из
+                  Telegram и соцсетей.
+                </p>
+              </div>
+
+              <div>
+                <span
                   id="wheel-text-mode"
                   class="mb-1.5 block text-label font-medium text-ink-secondary"
                 >
@@ -2692,17 +2727,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               mono
               hint="Метка акции добавится автоматически при переходе пациента на запись."
             />
-
-            <div class="space-y-3 border-t border-border pt-4">
-              <UiSwitch
-                v-model="draft.result.showResultQr"
-                label="Показывать QR-код для быстрой проверки на ресепшн"
-              />
-              <UiSwitch
-                v-model="draft.result.showSaveCertificate"
-                label="Кнопка «Сохранить сертификат (PNG)»"
-              />
-            </div>
 
             <div class="space-y-2 border-t border-border pt-4">
               <span

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  appearanceConfigSchema,
   buildDefaultAppearance,
   buildDefaultLegal,
   buildDefaultResult,
   buildStarterSectors,
   defaultFormFields,
+  resultConfigSchema,
   type CampaignEditorPayload,
 } from '../../shared/schemas/campaign'
 import { validateCampaignConfig } from '../../shared/domain/campaign-validation'
@@ -214,5 +216,17 @@ describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.
     expect(res.issues.some((i) => i.code === 'FORBIDDEN_TEST_PREFIX')).toBe(true)
     expect(res.issues.some((i) => i.code === 'STOCK_BELOW_ISSUED')).toBe(true)
     expect(res.issues.some((i) => i.code === 'CANNOT_DELETE_ISSUED_SECTOR')).toBe(true)
+  })
+
+  it('defaults pageLayout to wheel_first, accepts form_first, and defaults QR/save flags off', () => {
+    expect(appearanceConfigSchema.parse({}).pageLayout).toBe('wheel_first')
+    expect(appearanceConfigSchema.parse({ pageLayout: 'form_first' }).pageLayout).toBe('form_first')
+
+    const defResult = resultConfigSchema.parse({})
+    expect(defResult.showResultQr).toBe(false)
+    expect(defResult.showSaveCertificate).toBe(false)
+    expect(
+      resultConfigSchema.parse({ showResultQr: true, showSaveCertificate: true }).showResultQr
+    ).toBe(true)
   })
 })

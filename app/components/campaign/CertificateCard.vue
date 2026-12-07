@@ -6,18 +6,15 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  Download,
   Phone,
   Receipt,
   RotateCcw,
 } from '@lucide/vue'
 import RemeMark from '~/components/brand/RemeMark.vue'
-import QrCodeSvg from '~/components/ui/QrCodeSvg.vue'
 import { useToast } from '~/composables/useToast'
-import { copyTextSafely, downloadCertificatePng } from '~/utils/clipboard'
+import { copyTextSafely } from '~/utils/clipboard'
 import {
   formatRuNumber,
-  getPresetById,
   type CampaignSectorView,
   type CampaignViewModel,
   type EntitlementStatus,
@@ -59,13 +56,8 @@ const toast = useToast()
 const copied = ref(false)
 /** Bumped on every copy, so the code flashes again on a repeated press. */
 const copyFlash = ref(0)
-const qrExpanded = ref(false)
-const qrId = useId()
 let copyResetTimer: number | undefined
 onBeforeUnmount(() => window.clearTimeout(copyResetTimer))
-
-const preset = computed(() => getPresetById(props.campaign.presetId))
-const isDarkPreset = computed(() => preset.value.tone === 'dark')
 
 const effectiveStatus = computed<EntitlementStatus>(
   () => props.entitlement?.status ?? props.entitlementStatus
@@ -115,10 +107,6 @@ const effectiveSqnsUrl = computed(
     props.campaign.sqnsBookingUrl
 )
 
-const effectiveLookupToken = computed(
-  () => props.entitlement?.opaqueLookupToken || props.entitlementOpaqueId
-)
-
 const effectiveRedeemedLabel = computed(() => props.entitlement?.redeemedAtMskLabel || 'ранее')
 
 const minimumCheckText = computed(() => {
@@ -166,20 +154,6 @@ async function handleCopy() {
   copyResetTimer = window.setTimeout(() => {
     copied.value = false
   }, 2200)
-}
-
-function handleSaveCard() {
-  const ok = downloadCertificatePng({
-    nominal: effectiveNominal.value,
-    serviceLine: serviceSubtitle.value,
-    code: effectiveCode.value,
-    expiresDisplay: effectiveExpiresDisplay.value,
-    conditionsLine: minimumCheckText.value,
-    dark: isDarkPreset.value,
-  })
-  if (ok) {
-    toast.success('Сертификат сохранён', 'PNG-карточка загружена на устройство')
-  }
 }
 </script>
 
@@ -345,16 +319,6 @@ function handleSaveCard() {
                 <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
               </a>
 
-              <button
-                v-if="campaign.showSaveCertificate && isActiveVoucher"
-                type="button"
-                class="mx-auto flex min-h-11 items-center justify-center gap-1.5 rounded-control px-3 text-body font-medium [@media(hover:hover)]:hover:underline"
-                @click.stop="handleSaveCard"
-              >
-                <Download class="size-4" aria-hidden="true" />
-                <span>Сохранить сертификат</span>
-              </button>
-
               <a
                 v-if="!isActiveVoucher"
                 href="tel:+74993722797"
@@ -364,37 +328,6 @@ function handleSaveCard() {
                 <Phone class="size-4" aria-hidden="true" />
                 <span>Позвонить в клинику</span>
               </a>
-            </div>
-
-            <!-- Real Scannable Reception Verification QR (Opaque lookup token only) -->
-            <div
-              v-if="campaign.showResultQr && isActiveVoucher && !isStaticCode && !isTestMode"
-              class="mt-auto"
-            >
-              <button
-                type="button"
-                class="flex min-h-11 w-full items-center justify-between gap-2 text-left text-body font-medium @3xl:hidden"
-                :aria-expanded="qrExpanded"
-                :aria-controls="qrId"
-                @click.stop="qrExpanded = !qrExpanded"
-              >
-                <span>QR для проверки в клинике</span>
-                <span class="text-label text-[var(--cmp-cert-stub-muted)]">
-                  {{ qrExpanded ? 'Скрыть' : 'Показать' }}
-                </span>
-              </button>
-              <div
-                :id="qrId"
-                class="items-center gap-3 pb-1 @3xl:flex @3xl:pb-0"
-                :class="qrExpanded ? 'flex animate-reme-rise' : 'hidden'"
-              >
-                <div class="size-20 shrink-0 rounded-sm bg-[var(--reme-white)] p-1">
-                  <QrCodeSvg :seed="`v1:ent_${effectiveLookupToken}`" label="QR-код сертификата" />
-                </div>
-                <p class="hidden text-caption text-[var(--cmp-cert-stub-muted)] @3xl:block">
-                  QR для проверки в клинике
-                </p>
-              </div>
             </div>
           </div>
         </div>

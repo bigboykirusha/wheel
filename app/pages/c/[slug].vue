@@ -98,6 +98,7 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     presetId: dto.themePreset as PresetId,
     rimStyle: dto.appearance.rimStyle,
     textMode: dto.appearance.textMode,
+    pageLayout: dto.appearance.pageLayout,
     eyebrow: dto.appearance.eyebrow,
     headline: dto.appearance.headline,
     subtitle: dto.appearance.subtitle,

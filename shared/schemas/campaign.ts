@@ -8,6 +8,7 @@ import {
   VALIDITY_MODES,
 } from '../constants/domain'
 import {
+  CAMPAIGN_PAGE_LAYOUTS,
   CURATED_PRESETS,
   PRESET_IDS,
   WHEEL_RIM_STYLES,
@@ -58,6 +59,7 @@ export type CampaignFormField = z.infer<typeof campaignFormFieldSchema>
 export const appearanceConfigSchema = z.object({
   rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
   textMode: z.enum(['auto', 'tangential', 'radial']).default('auto'),
+  pageLayout: z.enum(CAMPAIGN_PAGE_LAYOUTS).default('wheel_first'),
   eyebrow: z.string().trim().max(100).default(''),
   headline: z
     .string()
@@ -136,8 +138,8 @@ export const resultConfigSchema = z.object({
     .max(500, 'Текст под промокодом — до 500 символов.')
     .default('Покажите промокод администратору при визите в клинику.'),
   sqnsBookingUrl: z.string().trim().max(500).default(DEFAULT_SQNS_BOOKING_URL),
-  showResultQr: z.boolean().default(true),
-  showSaveCertificate: z.boolean().default(true),
+  showResultQr: z.boolean().default(false),
+  showSaveCertificate: z.boolean().default(false),
   customEndedHeadline: z.string().trim().max(160).optional(),
   customEndedDescription: z.string().trim().max(400).optional(),
 })

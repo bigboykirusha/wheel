@@ -364,6 +364,7 @@ export function buildPublicCampaignDTO(
     appearance: {
       rimStyle: appearance.rimStyle,
       textMode: appearance.textMode,
+      pageLayout: appearance.pageLayout,
       eyebrow: appearance.eyebrow,
       headline: appearance.headline,
       subtitle: appearance.subtitle,

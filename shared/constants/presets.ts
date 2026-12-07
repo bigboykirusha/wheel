@@ -19,6 +19,9 @@ export type PresetId = (typeof PRESET_IDS)[number]
 export const WHEEL_RIM_STYLES = ['architectural', 'sculpted', 'medallion'] as const
 export type WheelRimStyle = (typeof WHEEL_RIM_STYLES)[number]
 
+export const CAMPAIGN_PAGE_LAYOUTS = ['wheel_first', 'form_first'] as const
+export type CampaignPageLayout = (typeof CAMPAIGN_PAGE_LAYOUTS)[number]
+
 export type PublicScreenState =
   | 'wheel'
   | 'result'
@@ -85,6 +88,7 @@ export interface CampaignViewModel {
   presetId: PresetId
   rimStyle: WheelRimStyle
   textMode?: 'auto' | 'tangential' | 'radial'
+  pageLayout?: CampaignPageLayout
   eyebrow: string
   headline: string
   subtitle: string

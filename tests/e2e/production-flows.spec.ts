@@ -288,21 +288,15 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     ).toHaveCount(0)
     await expect(page.getByText(/Закреплён за номером/)).toHaveCount(0)
 
-    const qrToggle = page.getByRole('button', { name: /QR для проверки в клинике/ })
-    const certificateQr = page.getByRole('img', { name: 'QR-код сертификата' })
+    await expect(
+      page.getByRole('button', { name: /QR для проверки в клинике|Сохранить сертификат/ })
+    ).toHaveCount(0)
+    await expect(page.getByRole('img', { name: 'QR-код сертификата' })).toHaveCount(0)
     if (testInfo.project.name === 'desktop-1440') {
-      await expect(certificateQr).toBeVisible()
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
       await page.getByRole('button', { name: 'Копировать', exact: true }).click()
       await expect(page.getByRole('button', { name: 'Скопировано', exact: true })).toBeFocused()
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(issuedCode)
-    } else {
-      await expect(certificateQr).toBeHidden()
-      await qrToggle.click()
-      await expect(qrToggle).toHaveAttribute('aria-expanded', 'true')
-      await expect(certificateQr).toBeVisible()
-      await qrToggle.click()
-      await expect(certificateQr).toBeHidden()
     }
 
     // 9. Reload same browser -> HttpOnly bounded recovery cookie restores EXACT same certificate (AT-07)
@@ -613,6 +607,18 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await adminPage.getByRole('menuitemradio', { name: 'Колесо' }).click()
     await expect(preview.getByRole('button', { name: 'Участвовать в акции' })).toBeEnabled()
 
+    await adminPage.getByRole('tab', { name: 'Оформление' }).click()
+    await adminPage.getByRole('button', { name: 'Форма сразу', exact: true }).click()
+    await expect(preview.locator('[data-contact-form]')).toBeVisible()
+    await expect(preview.getByLabel('Колесо подарков')).toBeVisible()
+    await assertZeroAxeViolations(adminPage)
+    await adminPage.getByRole('button', { name: '390', exact: true }).click()
+    await expect(preview.locator('[data-contact-form]')).toBeVisible()
+    await expect(preview.getByLabel('Колесо подарков')).toBeVisible()
+    await capture(adminPage, 'constructor-form-first-390')
+    await adminPage.getByRole('button', { name: 'Десктоп' }).click()
+    await adminPage.getByRole('button', { name: 'Сначала колесо', exact: true }).click()
+
     await adminPage.emulateMedia({ reducedMotion: 'reduce' })
     await testSpin.click()
     await expect(adminPage.locator('text=TEST-0000').first()).toBeVisible({ timeout: 10_000 })
@@ -696,16 +702,19 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await adminPage.setViewportSize({ width: 390, height: 844 })
     await assertNoHorizontalOverflow(adminPage)
     await assertZeroAxeViolations(adminPage)
-    await expect(adminPage.getByRole('tab', { name: 'Персональные данные' })).toBeInViewport({
-      ratio: 1,
-    })
+    const tabTops = await adminPage
+      .getByRole('tablist', { name: 'Разделы настроек' })
+      .getByRole('tab')
+      .evaluateAll((tabs) => tabs.map((el) => Math.round(el.getBoundingClientRect().top)))
+    expect(Math.max(...tabTops) - Math.min(...tabTops)).toBeLessThanOrEqual(2)
     await capture(adminPage, 'audit-mobile-390')
-    await adminPage.setViewportSize({ width: 1440, height: 900 })
-
-    await adminPage.getByRole('tab', { name: 'Персональные данные' }).click()
+    const privacyTab = adminPage.getByRole('tab', { name: 'Персональные данные' })
+    await privacyTab.click()
+    await expect(privacyTab).toBeInViewport({ ratio: 0.99 })
     await expect(
       adminPage.getByRole('heading', { name: 'Удаление данных пациента по запросу' })
     ).toBeVisible()
+    await adminPage.setViewportSize({ width: 1440, height: 900 })
 
     await adminPage.getByRole('button', { name: /Меню сотрудника/ }).click()
     await adminPage.getByRole('menuitem', { name: 'Выйти' }).click()
