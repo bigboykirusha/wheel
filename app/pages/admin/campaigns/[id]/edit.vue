@@ -2302,8 +2302,8 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   </button>
                 </div>
                 <p class="mt-1.5 text-caption text-ink-secondary">
-                  «Форма сразу» открывает поля над колесом без лишнего клика — удобно для трафика из
-                  Telegram и соцсетей.
+                  «Форма сразу» убирает заголовок и описание и компактно ставит поля прямо над
+                  колесом — вся страница помещается на одном экране телефона.
                 </p>
               </div>
 

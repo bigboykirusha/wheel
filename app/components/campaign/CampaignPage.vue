@@ -131,6 +131,7 @@ const autocomplete: Partial<Record<CampaignFormFieldView['key'], string>> = {
 const honeypotValue = ref('')
 const pdnAccepted = ref(false)
 const pdnExpanded = ref(false)
+const pdnDetailsId = useId()
 /** A validation message, or true for a field with only an invalid state. */
 type FieldErrors = Record<string, string | true>
 const fieldErrors = ref<FieldErrors>({})
@@ -690,7 +691,8 @@ defineExpose({
       :class="{ 'campaign-leaving': stageLeaving }"
     >
       <div
-        class="mx-auto flex min-h-14 max-w-[var(--cmp-content-width)] items-center justify-between gap-4 px-[var(--cmp-gutter)] @3xl:min-h-16"
+        class="mx-auto flex max-w-[var(--cmp-content-width)] items-center justify-between gap-4 px-[var(--cmp-gutter)] @3xl:min-h-16"
+        :class="isFormFirst ? 'min-h-12' : 'min-h-14'"
       >
         <div class="flex min-w-0 items-center">
           <img
@@ -763,18 +765,14 @@ defineExpose({
           </div>
         </div>
         <div :class="isFormFirst ? 'campaign-inline-panel' : 'campaign-intro-panel'">
-          <div class="campaign-offer space-y-2">
+          <div v-if="!isFormFirst" class="campaign-offer space-y-2">
             <UiSkeleton height-class="h-7 @3xl:h-10" width-class="campaign-skeleton-line w-48" />
             <UiSkeleton height-class="h-7 @3xl:h-10" width-class="campaign-skeleton-line w-56" />
           </div>
-          <div v-if="isFormFirst" class="campaign-form-stage space-y-2.5">
+          <div v-if="isFormFirst" class="campaign-form-stage space-y-2">
+            <UiSkeleton height-class="h-11" width-class="w-full" rounded-class="rounded-control" />
+            <UiSkeleton height-class="h-11" width-class="w-full" rounded-class="rounded-control" />
             <UiSkeleton height-class="h-12" width-class="w-full" rounded-class="rounded-control" />
-            <UiSkeleton height-class="h-12" width-class="w-full" rounded-class="rounded-control" />
-            <UiSkeleton
-              height-class="h-[3.25rem]"
-              width-class="w-full"
-              rounded-class="rounded-control"
-            />
           </div>
           <div v-else class="campaign-start">
             <UiSkeleton height-class="h-5" width-class="campaign-skeleton-line w-56" />
@@ -988,22 +986,11 @@ defineExpose({
           </div>
         </div>
 
-        <!-- IN-FLOW CONTACT FORM: step 2 in wheel_first, or immediately visible above the wheel in form_first -->
+        <!-- IN-FLOW CONTACT FORM: step 2 in wheel_first, or compact inline above the wheel in form_first -->
         <div v-if="showForm" :class="isFormFirst ? 'campaign-inline-panel' : 'contents'">
-          <div v-if="isFormFirst" class="campaign-offer">
-            <p v-if="campaign.eyebrow" class="campaign-eyebrow">{{ campaign.eyebrow }}</p>
-            <h1 id="campaign-contact-heading" class="reme-display campaign-headline">
-              {{ campaign.headline }}
-            </h1>
-            <p v-if="campaign.subtitle" class="campaign-summary">{{ campaign.subtitle }}</p>
-            <p v-else-if="offerValue" class="campaign-summary">
-              <strong class="campaign-value-lead">{{ offerValue.lead }}</strong><span
-                v-if="offerValue.detail"
-                class="tabular-nums"
-                >, {{ offerValue.detail }}</span
-              >
-            </p>
-          </div>
+          <h1 v-if="isFormFirst" id="campaign-contact-heading" class="sr-only">
+            {{ campaign.headline }}
+          </h1>
 
           <section
             ref="formStageRef"
@@ -1149,7 +1136,7 @@ defineExpose({
                   </div>
                 </div>
 
-                <!-- Mandatory 152-FZ PDn Consent (collapsed 1-line default, expandable inline) -->
+                <!-- Mandatory 152-FZ PDn Consent (collapsed 1-line default, unfolds downward smoothly) -->
                 <div class="campaign-consents campaign-field">
                   <div class="campaign-consent-row">
                     <label class="campaign-consent">
@@ -1173,25 +1160,13 @@ defineExpose({
                         >
                           {{ PDN_CONSENT.consentLink }}
                         </a>
-                        <template v-if="pdnExpanded">
-                          {{ ' ' + PDN_CONSENT.betweenLinks + ' ' }}
-                          <a
-                            :href="privacyUrl"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="campaign-link"
-                            @click.stop
-                          >
-                            {{ PDN_CONSENT.policyLink }}
-                          </a>
-                          {{ ' ' + PDN_CONSENT.afterLink }}
-                        </template>
                       </span>
                     </label>
                     <button
                       type="button"
                       class="campaign-consent-toggle"
                       :aria-expanded="pdnExpanded"
+                      :aria-controls="pdnDetailsId"
                       :aria-label="
                         pdnExpanded ? 'Свернуть текст согласия' : 'Показать полный текст согласия'
                       "
@@ -1203,6 +1178,28 @@ defineExpose({
                         aria-hidden="true"
                       />
                     </button>
+                  </div>
+                  <div
+                    :id="pdnDetailsId"
+                    class="campaign-consent-drawer"
+                    :class="{ 'campaign-consent-drawer--open': pdnExpanded }"
+                    :aria-hidden="!pdnExpanded || undefined"
+                    :inert="!pdnExpanded"
+                  >
+                    <div class="campaign-consent-drawer-inner">
+                      <p class="campaign-consent-details">
+                        {{ PDN_CONSENT.betweenLinks }}
+                        <a
+                          :href="privacyUrl"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="campaign-link"
+                        >
+                          {{ PDN_CONSENT.policyLink }}
+                        </a>
+                        {{ ' ' + PDN_CONSENT.afterLink }}
+                      </p>
+                    </div>
                   </div>
                 </div>
 
@@ -1230,10 +1227,6 @@ defineExpose({
                   }}</span>
                 </button>
 
-                <p v-if="isFormFirst" class="campaign-note campaign-inline-note tabular-nums">
-                  Сертификат действует {{ campaign.expiresDisplay }}
-                </p>
-
                 <div
                   v-if="campaign.rulesSummaryText || rulesUrl"
                   class="campaign-rules space-y-1.5 pt-0.5 text-legal wrap-anywhere"
@@ -1255,6 +1248,10 @@ defineExpose({
             </div>
           </section>
         </div>
+
+        <p v-if="isFormFirst" class="campaign-note campaign-inline-note tabular-nums">
+          Сертификат действует {{ campaign.expiresDisplay }}
+        </p>
       </div>
     </component>
   </div>
@@ -1320,21 +1317,18 @@ defineExpose({
 }
 
 .campaign-participation--inline-form {
-  grid-template-areas: 'offer' 'form' 'wheel';
-  gap: 1.125rem;
-  padding-block: 0.75rem 2rem;
+  grid-template-areas: 'form' 'wheel' 'foot';
+  gap: 0.75rem;
+  padding-block: 0.25rem 1.25rem;
+  --campaign-wheel-size: min(82cqw, 20rem);
 }
 
 .campaign-inline-panel {
   display: contents;
 }
 
-.campaign-participation--inline-form .campaign-headline {
-  font-size: clamp(1.75rem, 7.5cqw, 2.25rem);
-}
-
 .campaign-participation--inline-form .campaign-form-stage {
-  inline-size: min(100%, 26rem);
+  inline-size: min(100%, 25rem);
 }
 
 .campaign-participation--inline-form .campaign-form-card {
@@ -1345,12 +1339,31 @@ defineExpose({
   padding: 0;
 }
 
+.campaign-participation--inline-form .campaign-form {
+  gap: 0.375rem;
+}
+
+.campaign-participation--inline-form .campaign-fields {
+  gap: 0.5rem;
+}
+
 .campaign-participation--inline-form .campaign-control {
+  min-height: 2.75rem;
   box-shadow: 0 1px 2px rgba(31, 29, 26, 0.05);
 }
 
+.campaign-participation--inline-form .campaign-contact-submit {
+  min-height: 3rem;
+}
+
 .campaign-participation--inline-form .campaign-consent {
+  align-items: center;
+  padding-block: 0.25rem;
   color: var(--cmp-ink-secondary);
+}
+
+.campaign-participation--inline-form .campaign-checkbox {
+  margin-block-start: 0;
 }
 
 .campaign-participation--inline-form .campaign-link {
@@ -1385,7 +1398,10 @@ defineExpose({
 }
 
 .campaign-inline-note {
+  grid-area: foot;
   text-align: center;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
 }
 
 .campaign-rules {
@@ -1704,9 +1720,45 @@ defineExpose({
 
 .campaign-consent-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 0.25rem;
+}
+
+.campaign-consent-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--duration-base) var(--ease-out-standard),
+    opacity var(--duration-fast) var(--ease-out-standard);
+}
+
+.campaign-consent-drawer--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.campaign-consent-drawer-inner {
+  overflow: hidden;
+}
+
+.campaign-consent-details {
+  padding-inline-start: 1.625rem;
+  padding-block-end: 0.25rem;
+  color: var(--cmp-panel-ink-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  transform: translateY(-0.25rem);
+  transition: transform var(--duration-base) var(--ease-out-standard);
+}
+
+.campaign-consent-drawer--open .campaign-consent-details {
+  transform: translateY(0);
+}
+
+.campaign-participation--inline-form .campaign-consent-details {
+  color: var(--cmp-ink-secondary);
 }
 
 .campaign-consent {
@@ -1796,7 +1848,9 @@ defineExpose({
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .campaign-cta {
+  .campaign-cta,
+  .campaign-consent-drawer,
+  .campaign-consent-details {
     transition: none;
   }
 }
@@ -1825,8 +1879,8 @@ defineExpose({
   }
 
   .campaign-participation--inline-form {
-    gap: 0.875rem;
-    padding-block: 0.5rem 1.5rem;
+    gap: 0.625rem;
+    padding-block: 0.125rem 1rem;
   }
 }
 
@@ -1851,22 +1905,22 @@ defineExpose({
   }
 
   .campaign-participation--inline-form {
-    grid-template-columns: minmax(0, 1.05fr) minmax(22rem, 27.5rem);
-    grid-template-areas: 'wheel panel';
+    grid-template-columns: minmax(0, 1.05fr) minmax(22rem, 26rem);
+    grid-template-areas:
+      'wheel panel'
+      'wheel foot';
+    align-content: center;
+    row-gap: 0.75rem;
     padding-block: 3rem;
+    --campaign-wheel-size: 30rem;
   }
 
   .campaign-inline-panel {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
     grid-area: panel;
-    align-self: center;
+    align-self: end;
     min-inline-size: 0;
-  }
-
-  .campaign-participation--inline-form .campaign-headline {
-    font-size: clamp(2rem, 3.6cqw, 2.75rem);
   }
 
   .campaign-participation--inline-form .campaign-form-stage {
@@ -1874,8 +1928,27 @@ defineExpose({
     margin-inline: 0;
   }
 
+  .campaign-participation--inline-form .campaign-form {
+    gap: 0.625rem;
+  }
+
+  .campaign-participation--inline-form .campaign-fields {
+    gap: 0.625rem;
+  }
+
+  .campaign-participation--inline-form .campaign-control {
+    min-height: 3rem;
+  }
+
+  .campaign-participation--inline-form .campaign-contact-submit {
+    min-height: 3.25rem;
+  }
+
   .campaign-inline-note {
+    align-self: start;
     text-align: left;
+    font-size: var(--text-label);
+    line-height: var(--text-label--line-height);
   }
 
   .campaign-form-stage {
