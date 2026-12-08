@@ -288,7 +288,7 @@ const showTildaMockup = import.meta.dev
             v-if="showTildaMockup"
             :to="`/admin/tilda-playground?slug=${encodeURIComponent(slug)}`"
             external
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-control text-label font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-control text-label font-medium text-accent dense:min-h-9 hover:underline"
             @click="emit('update:open', false)"
           >
             <span>Проверить на макете страницы Tilda</span>

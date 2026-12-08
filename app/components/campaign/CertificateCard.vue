@@ -123,7 +123,7 @@ const statusBanner = computed(() => {
     return {
       icon: CalendarClock,
       title: 'Срок действия сертификата истёк',
-      detail: `Предложение действовало ${effectiveExpiresDisplay.value}.`,
+      detail: `Этот сертификат больше нельзя использовать.`,
       tone: 'bg-[var(--status-warning-bg)] text-[var(--status-warning-ink)] border-[var(--status-warning-border)]',
     }
   }
@@ -227,7 +227,10 @@ async function handleCopy() {
                     :style="{ color: 'var(--cmp-cert-face-accent)' }"
                     aria-hidden="true"
                   />
-                  <span>Действует {{ effectiveExpiresDisplay }}</span>
+                  <span
+                    >{{ isActiveVoucher ? 'Действует' : 'Срок действия' }}
+                    {{ effectiveExpiresDisplay }}</span
+                  >
                 </li>
                 <li v-if="minimumCheckText" class="flex items-start gap-2">
                   <Receipt
@@ -268,7 +271,7 @@ async function handleCopy() {
                 <button
                   v-if="isActiveVoucher"
                   type="button"
-                  class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-1.5 text-body font-medium transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-[var(--reme-porcelain)]"
+                  class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-1.5 text-body font-medium transition-colors duration-[var(--duration-fast)] hover:bg-[var(--reme-porcelain)]"
                   @click.stop="handleCopy"
                 >
                   <Check v-if="copied" class="animate-reme-mark size-4" aria-hidden="true" />
@@ -308,7 +311,7 @@ async function handleCopy() {
                 :href="effectiveSqnsUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="flex min-h-[3.25rem] w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-5 text-center text-body-lg font-medium text-[var(--cmp-cert-cta-ink)] transition-[background-color,transform] duration-[var(--duration-instant)] active:scale-[0.98] [@media(hover:hover)]:hover:bg-[var(--cmp-cert-cta-bg-hover)]"
+                class="flex min-h-[3.25rem] w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-5 text-center text-body-lg font-medium text-[var(--cmp-cert-cta-ink)] transition-[background-color,transform] duration-[var(--duration-instant)] active:scale-[0.98] hover:bg-[var(--cmp-cert-cta-bg-hover)]"
                 @click.stop="emit('sqnsClick')"
               >
                 <span>Записаться в Re’Me Clinic</span>

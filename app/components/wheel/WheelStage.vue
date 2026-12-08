@@ -52,46 +52,25 @@ watch([selectedIndex, sliceCount, pointerDeg], ([index, count]) => {
 const wheelProps = computed(() => {
   if (props.rimStyle === 'sculpted') {
     return {
-      dividerColor: '#CBBFA3',
       dividerWidth: 1.5,
       dividerOpacity: 0.88,
-      retainingRingColor: '#CBBFA3',
       retainingRingWidth: 1.6,
       retainingRingOpacity: 0.95,
-      highlightStrokeColor: '#362D24',
-      depletedFill: '#EAE3D6',
-      depletedInk: '#5F5447',
-      depletedHatchColor: '#B9AE9A',
-      shadow: '0 14px 28px -12px rgba(59, 49, 39, 0.18)',
     }
   }
   if (props.rimStyle === 'medallion') {
     return {
-      dividerColor: '#241F1A',
       dividerWidth: 1.6,
       dividerOpacity: 0.95,
-      retainingRingColor: '#CFB87C',
       retainingRingWidth: 1.4,
       retainingRingOpacity: 0.55,
-      highlightStrokeColor: '#CFB87C',
-      depletedFill: '#463F36',
-      depletedInk: '#D6CEBF',
-      depletedHatchColor: '#786F62',
-      shadow: '0 24px 60px -12px rgba(0, 0, 0, 0.52)',
     }
   }
   return {
-    dividerColor: '#9C8E70',
     dividerWidth: 1.2,
     dividerOpacity: 0.55,
-    retainingRingColor: '#8C7F60',
     retainingRingWidth: 1.4,
     retainingRingOpacity: 0.6,
-    highlightStrokeColor: '#5A5037',
-    depletedFill: '#F2EFE8',
-    depletedInk: '#59554C',
-    depletedHatchColor: '#C2B9A9',
-    shadow: '0 30px 56px -30px rgba(59, 49, 39, 0.5), 0 10px 22px -14px rgba(59, 49, 39, 0.24)',
   }
 })
 
@@ -107,14 +86,14 @@ defineExpose({
 </script>
 
 <template>
-  <div class="relative mx-auto" :class="sizeClass">
+  <div class="relative mx-auto" :class="sizeClass" :data-wheel-rim="rimStyle">
     <div class="relative isolate aspect-square w-full rounded-full">
       <!-- Warm light behind the wheel: it stands in the page instead of floating on it. -->
       <div aria-hidden="true" class="wheel-halo pointer-events-none absolute -inset-[14%] -z-10" />
       <div
         aria-hidden="true"
         class="pointer-events-none absolute inset-0 rounded-full"
-        :style="{ boxShadow: wheelProps.shadow }"
+        style="box-shadow: var(--wheel-shadow)"
       />
       <!-- POINTER 1: 12-o'clock Faceted Breguet Finial (Architectural) -->
       <div
@@ -126,7 +105,14 @@ defineExpose({
           <polygon points="13,44 3,13 13,4" fill="#22201D" />
           <polygon points="13,44 23,13 13,4" fill="#423C34" />
           <line x1="13" y1="14" x2="13" y2="40" stroke="#DDD5C7" stroke-width="0.9" />
-          <circle cx="13" cy="12" r="3.4" fill="#7B6F4B" stroke="#FFFFFF" stroke-width="1.3" />
+          <circle
+            cx="13"
+            cy="12"
+            r="3.4"
+            fill="var(--reme-olive-400)"
+            stroke="var(--reme-white)"
+            stroke-width="1.3"
+          />
         </svg>
       </div>
 
@@ -165,7 +151,14 @@ defineExpose({
         <svg class="h-auto w-full" viewBox="0 0 26 46" aria-hidden="true">
           <polygon points="13,44 3,14 13,3" fill="#F5EFE4" />
           <polygon points="13,44 23,14 13,3" fill="#D5C398" />
-          <circle cx="13" cy="13" r="3.4" fill="#241F1A" stroke="#CFB87C" stroke-width="1.4" />
+          <circle
+            cx="13"
+            cy="13"
+            r="3.4"
+            fill="#241F1A"
+            stroke="var(--reme-champagne)"
+            stroke-width="1.4"
+          />
         </svg>
       </div>
 
@@ -180,16 +173,16 @@ defineExpose({
           :rim-style="rimStyle"
           :text-mode="textMode"
           :pointer-position="pointerPosition"
-          :divider-color="wheelProps.dividerColor"
+          divider-color="var(--wheel-divider)"
           :divider-width="wheelProps.dividerWidth"
           :divider-opacity="wheelProps.dividerOpacity"
-          :retaining-ring-color="wheelProps.retainingRingColor"
+          retaining-ring-color="var(--wheel-ring)"
           :retaining-ring-width="wheelProps.retainingRingWidth"
           :retaining-ring-opacity="wheelProps.retainingRingOpacity"
-          :highlight-stroke-color="wheelProps.highlightStrokeColor"
-          :depleted-fill="wheelProps.depletedFill"
-          :depleted-ink="wheelProps.depletedInk"
-          :depleted-hatch-color="wheelProps.depletedHatchColor"
+          highlight-stroke-color="var(--wheel-highlight)"
+          depleted-fill="var(--wheel-depleted)"
+          depleted-ink="var(--wheel-depleted-ink)"
+          depleted-hatch-color="var(--wheel-hatch)"
           :selected-sector-id="selectedSectorId"
           :landed-sector-id="landedSectorId"
           :base-rotation-deg="currentDeg"
@@ -200,7 +193,7 @@ defineExpose({
       <div
         v-if="rimStyle === 'medallion'"
         aria-hidden="true"
-        class="wheel-hub-medallion pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-[#CFB87C]"
+        class="wheel-hub-medallion pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-[var(--wheel-ring)]"
       >
         <RemeMark
           variant="monogram"
@@ -212,7 +205,7 @@ defineExpose({
       <div
         v-else-if="rimStyle === 'sculpted'"
         aria-hidden="true"
-        class="wheel-hub-sculpted pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[22%] w-[22%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-[#D4C7A6] bg-[#FAF7F2]"
+        class="wheel-hub-sculpted pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[22%] w-[22%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-[#D4C7A6] bg-[var(--reme-alabaster)]"
       >
         <RemeMark
           variant="monogram"
@@ -224,7 +217,7 @@ defineExpose({
       <div
         v-else
         aria-hidden="true"
-        class="wheel-hub-arch pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#9C8E70]"
+        class="wheel-hub-arch pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[21%] w-[21%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--wheel-divider)]"
       >
         <RemeMark
           variant="monogram"

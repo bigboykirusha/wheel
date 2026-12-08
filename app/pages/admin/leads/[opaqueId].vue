@@ -115,6 +115,11 @@ interface LeadDetailDTO {
   }>
 }
 
+const returnQueue = useLeadQueueReturn()
+onBeforeRouteLeave((to) => {
+  if (to.name !== 'admin-leads') returnQueue.value = null
+})
+
 definePageMeta({
   layout: false,
   middleware: ['staff-auth'],
@@ -388,7 +393,7 @@ function printConsent() {
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <NuxtLink
         to="/admin/leads"
-        class="inline-flex min-h-11 items-center gap-1.5 text-body font-medium text-ink-secondary dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
+        class="inline-flex min-h-11 items-center gap-1.5 text-body font-medium text-ink-secondary dense:min-h-9 hover:text-ink"
       >
         <ArrowLeft aria-hidden="true" class="size-4" />
         <span>Все заявки</span>
@@ -445,7 +450,7 @@ function printConsent() {
               <a
                 v-if="!lead.isErased && lead.canonicalPhone"
                 :href="`tel:${lead.canonicalPhone}`"
-                class="inline-flex min-h-11 items-center gap-1.5 font-medium text-accent tabular-nums dense:min-h-9 [@media(hover:hover)]:hover:underline"
+                class="inline-flex min-h-11 items-center gap-1.5 font-medium text-accent tabular-nums dense:min-h-9 hover:underline"
               >
                 <Phone aria-hidden="true" class="size-4" />
                 <span>{{ lead.phoneFormatted }}</span>
@@ -466,7 +471,7 @@ function printConsent() {
               Акция:
               <NuxtLink
                 :to="`/admin/campaigns/${lead.campaignId}/edit`"
-                class="font-medium text-ink [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline"
+                class="font-medium text-ink hover:text-accent hover:underline"
               >
                 {{ lead.campaignName }}
               </NuxtLink>

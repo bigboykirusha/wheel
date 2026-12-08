@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
             :class="
               previewDevice === 'desktop'
                 ? 'border-accent bg-accent/10 text-ink'
-                : 'border-border bg-canvas text-ink-secondary [@media(hover:hover)]:hover:text-ink'
+                : 'border-border bg-canvas text-ink-secondary hover:text-ink'
             "
             @click="previewDevice = 'desktop'"
           >
@@ -292,7 +292,7 @@ onBeforeUnmount(() => {
             :class="
               previewDevice === 'mobile'
                 ? 'border-accent bg-accent/10 text-ink'
-                : 'border-border bg-canvas text-ink-secondary [@media(hover:hover)]:hover:text-ink'
+                : 'border-border bg-canvas text-ink-secondary hover:text-ink'
             "
             @click="previewDevice = 'mobile'"
           >
@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
               :href="directTargetUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#7B6F4B] px-6 text-body font-medium text-[#FFFFFF] transition-opacity [@media(hover:hover)]:hover:opacity-92"
+              class="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#7B6F4B] px-6 text-body font-medium text-[#FFFFFF] transition-opacity hover:opacity-92"
             >
               <span>Крутить колесо фортуны</span>
               <ExternalLink aria-hidden="true" class="size-4" />
@@ -366,7 +366,7 @@ onBeforeUnmount(() => {
             <a
               v-else
               href="#reme-wheel"
-              class="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#7B6F4B] px-6 text-body font-medium text-[#FFFFFF] transition-opacity [@media(hover:hover)]:hover:opacity-92"
+              class="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#7B6F4B] px-6 text-body font-medium text-[#FFFFFF] transition-opacity hover:opacity-92"
               @click.prevent="popupOpen = true"
             >
               <span>Открыть колесо во всплывающем окне</span>

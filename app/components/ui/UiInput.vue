@@ -98,11 +98,9 @@ function onBoxClick(event: MouseEvent) {
     </label>
 
     <div
-      class="flex cursor-text items-center overflow-hidden rounded-control border bg-surface shadow-[var(--shadow-control)] transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-within:border-focus focus-within:ring-2 focus-within:ring-focus/15"
+      class="flex cursor-text items-center overflow-hidden rounded-control border bg-surface shadow-[var(--shadow-control)] transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-within:border-focus focus-within:ring-2 focus-within:ring-focus"
       :class="[
-        error
-          ? 'border-status-danger'
-          : 'border-control-border [@media(hover:hover)]:hover:border-ink-muted',
+        error ? 'border-status-danger' : 'border-control-border hover:border-ink-muted',
         disabled ? 'bg-surface-elevated opacity-60' : '',
         // A fixed box: the clear button appearing with the first character must not grow it.
         size === 'md' ? 'h-11' : 'h-11 dense:h-9',
@@ -136,7 +134,7 @@ function onBoxClick(event: MouseEvent) {
         :aria-label="label ? undefined : ariaLabel"
         :aria-invalid="error ? 'true' : undefined"
         :aria-describedby="error ? errId : hint ? inputId + '-hint' : undefined"
-        class="min-w-0 flex-1 self-stretch bg-transparent text-body-lg text-ink placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed dense:text-body [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+        class="min-w-0 flex-1 self-stretch bg-transparent text-body-lg text-ink placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
         :class="[
           mono || type === 'number' || type === 'tel' ? 'tabular-nums' : '',
           mono ? 'font-mono' : '',
@@ -151,8 +149,8 @@ function onBoxClick(event: MouseEvent) {
         v-if="isSearch && hasValue && !disabled"
         type="button"
         aria-label="Очистить поиск"
-        class="inline-flex shrink-0 items-center justify-center self-stretch text-ink-muted transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus [@media(hover:hover)]:hover:text-ink"
-        :class="size === 'md' ? 'w-10' : 'w-10 dense:w-9'"
+        class="-my-px inline-flex shrink-0 items-center justify-center self-center text-ink-muted transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus hover:text-ink"
+        :class="size === 'md' ? 'size-target' : 'size-target dense:size-9'"
         @click="clear"
       >
         <X aria-hidden="true" class="size-4" />

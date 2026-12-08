@@ -38,3 +38,6 @@ Single-clinic, reusable Wheel of Fortune platform for Re'Me Clinic (`wheel.reme-
 - **Self-review & verification:** Before completing any task, inspect your diff against these rules, remove dead code/debug logs, and run `pnpm check` (`typecheck` + `lint` + `test`). For UI milestones, run Playwright + `@axe-core/playwright` across `360×640` and `390×844`.
 - **Selective subagents:** Main agent owns architecture and implementation. Use subagents only for genuinely independent reviews (security/integrity, competing visual concepts, browser visual QA) — never for routine edits.
 - **Docs & Git:** Keep `docs/` synchronized when contracts or ADRs change; never duplicate product specs. Write concise Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`).
+- **Language & honesty:** Write explanations and reports in Russian (keep code symbols, paths, and technical terms in English). Never omit blockers or skipped checks — explicitly list anything not verified live in a dedicated "Риски и непроверенное" section.
+- **Autonomous local checks:** Running `pnpm check`, dev server, and headless Playwright/axe-core is safe locally — execute them, fix regressions from your edits, and re-verify without pausing for confirmation.
+- **Cleanup:** Before finishing, stop any background dev servers/browsers you started and delete temporary screenshots or scratch files.

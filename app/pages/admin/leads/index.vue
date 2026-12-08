@@ -56,6 +56,7 @@ interface CampaignOptionItem {
 
 definePageMeta({
   layout: false,
+  scrollToTop: (_to, from) => from.name !== 'admin-leads-opaqueId',
   middleware: ['staff-auth'],
 })
 
@@ -65,16 +66,48 @@ useSeoMeta({
 
 const route = useRoute()
 
-const mobileFiltersOpen = ref(false)
-const search = ref(typeof route.query.search === 'string' ? route.query.search : '')
-const debouncedSearch = ref(search.value)
-const campaignId = ref(typeof route.query.campaignId === 'string' ? route.query.campaignId : 'ALL')
-const statusFilter = ref(typeof route.query.status === 'string' ? route.query.status : 'ALL')
-const followUpFilter = ref(
-  typeof route.query.followUpStatus === 'string' ? route.query.followUpStatus : 'ALL'
+const returnQueue = useLeadQueueReturn()
+const saved =
+  !Object.keys(route.query).length || route.fullPath === returnQueue.value?.sourcePath
+    ? returnQueue.value
+    : null
+returnQueue.value = null
+const mobileFiltersOpen = ref(saved?.filtersOpen ?? false)
+const search = ref(
+  saved?.search ?? (typeof route.query.search === 'string' ? route.query.search : '')
 )
-const onlyTgFailed = ref(route.query.tg === 'failed' || route.query.tgFailed === '1')
-const page = ref(1)
+const debouncedSearch = ref(search.value)
+const campaignId = ref(
+  saved?.campaignId ?? (typeof route.query.campaignId === 'string' ? route.query.campaignId : 'ALL')
+)
+const statusFilter = ref(
+  saved?.status ?? (typeof route.query.status === 'string' ? route.query.status : 'ALL')
+)
+const followUpFilter = ref(
+  saved?.followUp ??
+    (typeof route.query.followUpStatus === 'string' ? route.query.followUpStatus : 'ALL')
+)
+const onlyTgFailed = ref(
+  saved?.onlyTgFailed ?? (route.query.tg === 'failed' || route.query.tgFailed === '1')
+)
+const page = ref(saved?.page ?? 1)
+onBeforeRouteLeave((to) => {
+  if (to.name !== 'admin-leads-opaqueId') return
+  returnQueue.value = {
+    sourcePath: route.fullPath,
+    search: search.value,
+    campaignId: campaignId.value,
+    status: statusFilter.value,
+    followUp: followUpFilter.value,
+    onlyTgFailed: onlyTgFailed.value,
+    page: page.value,
+    filtersOpen: mobileFiltersOpen.value,
+    scrollY: window.scrollY,
+  }
+})
+onMounted(() => {
+  requestAnimationFrame(() => window.scrollTo({ top: saved?.scrollY ?? 0, behavior: 'instant' }))
+})
 const pageSize = 20
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -140,6 +173,15 @@ const {
 const leads = computed(() => leadsRes.value?.items ?? [])
 const total = computed(() => leadsRes.value?.total ?? 0)
 const totalPages = computed(() => leadsRes.value?.totalPages ?? 1)
+watch(
+  leadsRes,
+  (result) => {
+    if (result && result.page === page.value && page.value > Math.max(1, result.totalPages)) {
+      page.value = Math.max(1, result.totalPages)
+    }
+  },
+  { immediate: true }
+)
 const failedTelegramCount = computed(() => leadsRes.value?.failedTelegramCount ?? 0)
 
 const campaignOptions = computed(() => [
@@ -240,19 +282,19 @@ onBeforeUnmount(() => {
 
     <!-- Filters Toolbar -->
     <section aria-label="Фильтры заявок" class="border-y border-border py-3">
-      <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 md:grid-cols-12">
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 lg:grid-cols-12">
         <UiInput
           v-model="search"
           type="search"
           aria-label="Поиск по имени, телефону, коду или подарку"
           placeholder="Имя, телефон или код"
-          class="md:col-span-4"
+          class="lg:col-span-4"
         />
 
         <UiButton
           variant="secondary"
           size="sm"
-          class="md:hidden"
+          class="lg:hidden"
           :aria-expanded="mobileFiltersOpen"
           aria-controls="lead-filters"
           @click="mobileFiltersOpen = !mobileFiltersOpen"
@@ -261,7 +303,7 @@ onBeforeUnmount(() => {
         </UiButton>
         <div
           id="lead-filters"
-          class="col-span-2 min-w-0 gap-2 md:col-span-8 md:grid md:grid-cols-[1fr_1fr_1fr]"
+          class="col-span-2 min-w-0 gap-2 lg:col-span-8 lg:grid lg:grid-cols-3"
           :class="mobileFiltersOpen ? 'grid' : 'hidden'"
         >
           <div class="min-w-0">
@@ -305,7 +347,7 @@ onBeforeUnmount(() => {
               onlyTgFailed
             "
             type="button"
-            class="min-h-11 font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
+            class="min-h-11 font-medium text-accent dense:min-h-9 hover:underline"
             @click="resetFilters"
           >
             Сбросить фильтры
@@ -333,11 +375,7 @@ onBeforeUnmount(() => {
       <UiEmptyState
         title="Заявок по выбранным фильтрам нет"
         description="Измените параметры фильтра или дождитесь первых участий в активной акции."
-      >
-        <template #action>
-          <UiButton variant="secondary" size="sm" @click="resetFilters">Сбросить фильтры</UiButton>
-        </template>
-      </UiEmptyState>
+      />
     </div>
 
     <!-- Desktop Semantic Table -->
@@ -363,12 +401,12 @@ onBeforeUnmount(() => {
               <tr
                 v-for="lead in leads"
                 :key="lead.opaqueId"
-                class="transition-colors [@media(hover:hover)]:hover:bg-canvas"
+                class="transition-colors hover:bg-canvas"
               >
                 <td class="py-3 pr-3 pl-5">
                   <NuxtLink
                     :to="`/admin/leads/${lead.opaqueId}`"
-                    class="block font-medium wrap-anywhere text-ink [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline"
+                    class="block font-medium wrap-anywhere text-ink hover:text-accent hover:underline"
                   >
                     {{ lead.customerName }}
                   </NuxtLink>
@@ -440,8 +478,8 @@ onBeforeUnmount(() => {
                 {{ lead.phoneFormatted }}
               </p>
             </div>
-            <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="sm">
-              {{ formatEntitlementStatusRu(lead.status).label }}
+            <UiBadge tone="brand" size="sm">
+              {{ followUpLabel(lead.followUpStatus) }}
             </UiBadge>
           </div>
           <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-caption">
@@ -451,6 +489,9 @@ onBeforeUnmount(() => {
             <span class="text-caption text-ink-secondary tabular-nums">{{ lead.issuedAtMsk }}</span>
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-1.5">
+            <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="sm">{{
+              formatEntitlementStatusRu(lead.status).label
+            }}</UiBadge>
             <span
               class="rounded bg-surface-elevated px-1.5 py-0.5 text-caption wrap-anywhere text-ink-secondary"
             >

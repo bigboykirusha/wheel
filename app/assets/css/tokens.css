@@ -90,7 +90,7 @@
   --surface-accent-ink: var(--reme-white);
   --surface-border: #e5dfd3;
   --surface-border-strong: var(--reme-stone-400);
-  --surface-control-border: var(--reme-stone-500);
+  --surface-control-border: var(--reme-stone-600);
   --surface-focus: var(--reme-olive-600);
 
   --surface-status-success: var(--status-success-ink);
@@ -154,7 +154,7 @@
   --surface-accent-ink: var(--reme-white);
   --surface-border: var(--zinc-200);
   --surface-border-strong: var(--zinc-300);
-  --surface-control-border: var(--zinc-300);
+  --surface-control-border: var(--zinc-500);
   --surface-focus: var(--reme-olive-600);
 }
 
@@ -167,6 +167,8 @@
   --cmp-canvas: var(--reme-white);
   --cmp-header-bg: var(--reme-white);
   --cmp-header-border: #e5dfd3;
+  --cmp-input-border: var(--reme-stone-600);
+  --cmp-focus-halo: var(--cmp-panel-ink);
   --cmp-stage-glow: none;
   --cmp-panel-bg: var(--reme-stone-50);
   --cmp-panel-border: var(--cmp-header-border);
@@ -175,7 +177,6 @@
   --cmp-ink-muted: var(--cmp-ink-secondary);
   --cmp-panel-ink: var(--cmp-ink);
   --cmp-panel-ink-muted: var(--cmp-ink-secondary);
-  --cmp-input-border: #cbc2b3;
   --cmp-accent: var(--reme-olive-600);
   --cmp-accent-hover: var(--reme-olive-700);
   --cmp-accent-ink: var(--reme-white);
@@ -187,7 +188,7 @@
   --cmp-danger-ink: var(--status-danger-ink);
   --cmp-danger-bg: var(--status-danger-bg);
   /* Halo outside a focused field: it sits on the canvas, so it follows the canvas action. */
-  --cmp-focus-halo: color-mix(in srgb, var(--cmp-cta-bg) 28%, transparent);
+
   --cmp-cert-face-bg: var(--reme-alabaster);
   --cmp-cert-face-ink: var(--cmp-ink);
   --cmp-cert-face-muted: var(--cmp-ink-secondary);
@@ -236,7 +237,6 @@
   --cmp-panel-border: #e4dac8;
   --cmp-ink: #322920;
   --cmp-ink-secondary: #5c5145;
-  --cmp-input-border: #cabfa9;
   --cmp-accent: #5e5438;
   --cmp-accent-hover: #4b432c;
   --cmp-cert-face-bg: #f6f0e5;
@@ -261,7 +261,6 @@
   --cmp-ink-muted: #c6bcac;
   --cmp-panel-ink: #26211b;
   --cmp-panel-ink-muted: #5c5347;
-  --cmp-input-border: #ccc4b6;
   --cmp-accent: var(--reme-fig);
   --cmp-accent-hover: var(--reme-fig-hover);
   /* Fig sinks into the dark stage (1.9:1). The main action turns champagne with obsidian ink:
@@ -272,7 +271,6 @@
   --cmp-danger-ink: #f6b3ad;
   --cmp-danger-bg: #3d2120;
   --surface-focus: var(--cmp-cta-bg);
-  --cmp-focus-halo: color-mix(in srgb, var(--reme-champagne) 60%, transparent);
   --surface-elevated: #332c25;
   --cmp-cert-face-bg: var(--reme-obsidian-deep);
   --cmp-cert-face-ink: #f5efe4;
@@ -296,7 +294,6 @@
   --cmp-panel-border: #dce0d6;
   --cmp-ink: #1e241d;
   --cmp-ink-secondary: #4c554a;
-  --cmp-input-border: #bec7b9;
   --cmp-accent: var(--reme-sage);
   --cmp-accent-hover: var(--reme-sage-hover);
   --cmp-cert-face-bg: #f1f4ec;
@@ -312,12 +309,41 @@
   --cmp-panel-border: #e6d8c9;
   --cmp-ink: #2e221d;
   --cmp-ink-secondary: #624e45;
-  --cmp-input-border: #d0beaa;
   --cmp-accent: var(--reme-terracotta);
   --cmp-accent-hover: var(--reme-terracotta-hover);
   --cmp-cert-face-bg: #f9ede3;
   --cmp-cert-face-border: var(--cmp-panel-border);
   --cmp-result-stage-bg: var(--cmp-canvas);
+}
+
+[data-wheel-rim='sculpted'] {
+  --wheel-divider: #cbbfa3;
+  --wheel-ring: #cbbfa3;
+  --wheel-highlight: #362d24;
+  --wheel-depleted: #eae3d6;
+  --wheel-depleted-ink: #5f5447;
+  --wheel-hatch: #b9ae9a;
+  --wheel-shadow: 0 14px 28px -12px rgba(59, 49, 39, 0.18);
+}
+
+[data-wheel-rim='medallion'] {
+  --wheel-divider: #241f1a;
+  --wheel-ring: var(--reme-champagne);
+  --wheel-highlight: var(--reme-champagne);
+  --wheel-depleted: #463f36;
+  --wheel-depleted-ink: #d6cebf;
+  --wheel-hatch: #786f62;
+  --wheel-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.52);
+}
+
+[data-wheel-rim='architectural'] {
+  --wheel-divider: #9c8e70;
+  --wheel-ring: #8c7f60;
+  --wheel-highlight: var(--reme-olive-600);
+  --wheel-depleted: #f2efe8;
+  --wheel-depleted-ink: var(--reme-stone-700);
+  --wheel-hatch: #c2b9a9;
+  --wheel-shadow: 0 30px 56px -30px rgba(59, 49, 39, 0.5), 0 10px 22px -14px rgba(59, 49, 39, 0.24);
 }
 
 @theme inline {
@@ -357,11 +383,18 @@
   --color-badge-brand-border: var(--badge-brand-border);
   --color-badge-brand-dot: var(--badge-brand-dot);
   /* Operational neutrals used by switch tracks and overlays. */
-  --color-track: var(--zinc-300);
+  --color-track: var(--surface-control-border);
   --color-meter-idle: var(--zinc-400);
   --color-scrim: var(--zinc-900);
   --color-thumb: var(--reme-white);
   /* Cabinet frame: page header and content share one left edge; work pages cap the column. */
+  --z-index-header: 30;
+  --z-index-overlay: 40;
+  --z-index-dialog: 50;
+  --z-index-toast: 60;
+  --spacing-target: 2.75rem;
+  --spacing-frame-gutter: 1rem;
+  --spacing-frame-gutter-wide: 1.5rem;
   --container-frame: 75rem;
   --container-work: 57.5rem;
   --font-mono: var(--font-family-mono);
@@ -372,8 +405,8 @@
   --text-legal--line-height: 1.125rem;
   --text-label: 0.8125rem;
   --text-label--line-height: 1.125rem;
-  --text-body: 0.875rem;
-  --text-body--line-height: 1.25rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
   --text-body-lg: 1rem;
   --text-body-lg--line-height: 1.5rem;
   --text-section: 1.125rem;

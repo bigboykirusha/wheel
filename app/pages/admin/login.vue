@@ -124,7 +124,7 @@ async function submitCredentials() {
               <button
                 type="button"
                 :aria-label="showPassword ? 'Скрыть символы' : 'Показать символы'"
-                class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
+                class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
                 @click="showPassword = !showPassword"
               >
                 <EyeOff v-if="showPassword" aria-hidden="true" class="size-4" />

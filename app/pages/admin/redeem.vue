@@ -578,7 +578,7 @@ onBeforeUnmount(cancelLookup)
             <NuxtLink
               v-if="isAdmin"
               :to="`/admin/leads/${item.leadOpaqueId}`"
-              class="inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary [@media(hover:hover)]:hover:text-ink"
+              class="inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary hover:text-ink"
             >
               <span>Карточка заявки</span>
               <ArrowUpRight aria-hidden="true" class="size-4" />
@@ -591,7 +591,7 @@ onBeforeUnmount(cancelLookup)
       <div v-if="historicalMatches.length > 0" class="mt-5">
         <button
           type="button"
-          class="flex min-h-11 w-full items-center justify-between gap-3 rounded-control border border-border bg-surface px-4 py-2 text-left text-body font-medium text-ink-secondary dense:min-h-9 [@media(hover:hover)]:hover:bg-canvas"
+          class="flex min-h-11 w-full items-center justify-between gap-3 rounded-control border border-border bg-surface px-4 py-2 text-left text-body font-medium text-ink-secondary dense:min-h-9 hover:bg-canvas"
           :aria-expanded="showHistorical"
           :aria-controls="historicalListId"
           @click="showHistorical = !showHistorical"
@@ -802,7 +802,7 @@ onBeforeUnmount(cancelLookup)
             <NuxtLink
               v-if="isAdmin"
               :to="`/admin/leads/${item.leadOpaqueId}`"
-              class="inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary [@media(hover:hover)]:hover:text-ink"
+              class="inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary hover:text-ink"
             >
               <span>Карточка заявки</span>
               <ArrowUpRight aria-hidden="true" class="size-4" />
@@ -905,7 +905,7 @@ onBeforeUnmount(cancelLookup)
         <div>
           <button
             type="button"
-            class="flex min-h-11 w-full items-center justify-between gap-3 rounded-control text-left text-body font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
+            class="flex min-h-11 w-full items-center justify-between gap-3 rounded-control text-left text-body font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
             :aria-expanded="redeemNoteOpen"
             aria-controls="redeem-note-panel"
             @click="redeemNoteOpen = !redeemNoteOpen"

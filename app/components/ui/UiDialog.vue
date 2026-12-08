@@ -69,7 +69,8 @@ watch(
     if (!visible || !import.meta.client) return
     const active = document.activeElement
     const candidate =
-      active instanceof HTMLElement && active !== document.body ? active : getLastPressed()
+      getLastPressed() ??
+      (active instanceof HTMLElement && active !== document.body ? active : null)
     // Reopened while the previous dialog is still animating out: focus is inside the closing
     // panel, which is about to disappear. Keep the opener from the first opening.
     if (candidate?.closest('[role="dialog"][data-state="closed"]') && opener?.isConnected) return
@@ -102,9 +103,9 @@ const maxWidthClass = computed(() => {
 <template>
   <DialogRoot v-model:open="open">
     <DialogPortal to="body">
-      <DialogOverlay class="reme-overlay fixed inset-0 z-40 bg-scrim/45" />
+      <DialogOverlay class="reme-overlay fixed inset-0 z-overlay bg-scrim/45" />
       <DialogContent
-        class="dialog-panel fixed top-1/2 left-1/2 z-50 flex max-h-[88dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none sm:p-6"
+        class="dialog-panel fixed top-1/2 left-1/2 z-dialog flex max-h-[min(88dvh,calc(100dvh-2*max(1rem,env(safe-area-inset-top),env(safe-area-inset-bottom))))] w-[calc(100%-2*max(1rem,env(safe-area-inset-left),env(safe-area-inset-right)))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none sm:p-6"
         :class="maxWidthClass"
         @escape-key-down="guardDismiss"
         @interact-outside="guardDismiss"
@@ -123,7 +124,7 @@ const maxWidthClass = computed(() => {
             data-dialog-close
             aria-label="Закрыть диалог"
             :disabled="!dismissible"
-            class="-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] disabled:pointer-events-none disabled:opacity-45 dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
+            class="-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] disabled:pointer-events-none disabled:opacity-45 dense:size-9 hover:bg-surface-elevated hover:text-ink"
           >
             <X aria-hidden="true" class="size-4" />
           </DialogClose>

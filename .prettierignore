@@ -6,6 +6,7 @@ pnpm-lock.yaml
 docs/
 playwright-report/
 test-results/
+.github/modernize/.runtime/
 # Preserve pinned upstream skill snapshots byte for byte.
 .agents/skills/frontend-design/
 .agents/skills/web-design-guidelines/

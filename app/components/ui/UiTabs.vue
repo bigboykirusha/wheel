@@ -135,7 +135,7 @@ function handleKeyboard(event: KeyboardEvent) {
     :class="[
       variant === 'segmented'
         ? [
-            'h-11 gap-0.5 rounded-control border border-border bg-surface-elevated p-0.5 dense:h-9',
+            'gap-0.5 rounded-control bg-surface-elevated p-0.5 ring-1 ring-border ring-inset',
             stretch ? 'w-full' : 'w-fit',
           ]
         : wrap
@@ -163,16 +163,16 @@ function handleKeyboard(event: KeyboardEvent) {
         variant === 'segmented'
           ? [
               size === 'sm' ? 'px-2.5' : 'px-3',
-              'h-full rounded-[6px]',
+              'min-h-target min-w-target rounded-sm dense:min-h-8',
               modelValue === item.id
                 ? 'bg-surface text-ink shadow-[var(--shadow-control)]'
-                : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink',
+                : 'text-ink-secondary hover:text-ink',
             ]
           : [
-              size === 'sm' ? 'min-h-11 px-2.5 dense:min-h-9' : 'min-h-11 px-3 dense:min-h-9',
-              modelValue === item.id
-                ? 'text-ink'
-                : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink',
+              size === 'sm'
+                ? 'min-h-target px-2.5 dense:min-h-9'
+                : 'min-h-target px-3 dense:min-h-9',
+              modelValue === item.id ? 'text-ink' : 'text-ink-secondary hover:text-ink',
             ],
       ]"
       @click="emit('update:modelValue', item.id)"

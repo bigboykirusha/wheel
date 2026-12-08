@@ -38,6 +38,11 @@ const mobileMenuButton = ref<HTMLButtonElement | null>(null)
 const mobileMenuId = useId()
 const mainId = useId()
 
+function toggleMobileMenu() {
+  mobileMenuOpen.value = !mobileMenuOpen.value
+  mobileMenuButton.value?.focus()
+}
+
 function closeMobileMenu() {
   if (!mobileMenuOpen.value) return
   mobileMenuOpen.value = false
@@ -118,13 +123,15 @@ watch(
   <div data-surface="admin" class="flex min-h-dvh flex-col bg-canvas text-ink antialiased">
     <a
       :href="`#${mainId}`"
-      class="no-print sr-only z-40 rounded-control bg-surface px-4 py-3 font-medium focus:not-sr-only focus:absolute focus:top-2 focus:left-4"
+      class="no-print sr-only z-overlay rounded-control bg-surface px-frame-gutter py-3 font-medium focus:not-sr-only focus:absolute focus:top-2 focus:left-4"
     >
       К содержанию
     </a>
     <!-- Unified Single-Row Clinic Portal Topbar -->
-    <header class="no-print sticky top-0 z-30 border-b border-border bg-surface">
-      <div class="mx-auto flex h-15 max-w-frame items-center justify-between gap-4 px-4 md:px-6">
+    <header class="no-print sticky top-0 z-header border-b border-border bg-surface">
+      <div
+        class="mx-auto flex h-15 max-w-frame items-center justify-between gap-4 px-frame-gutter md:px-frame-gutter-wide"
+      >
         <div class="flex min-w-0 items-center gap-6">
           <NuxtLink
             :to="isReception ? '/admin/redeem' : '/admin/campaigns'"
@@ -141,11 +148,7 @@ watch(
               :to="item.to"
               :aria-current="activeSection === item.key ? 'page' : undefined"
               class="relative inline-flex h-full min-w-11 shrink-0 items-center justify-center gap-1.5 text-label font-medium transition-colors duration-[var(--duration-fast)]"
-              :class="
-                activeSection === item.key
-                  ? 'text-ink'
-                  : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink'
-              "
+              :class="activeSection === item.key ? 'text-ink' : 'text-ink-secondary hover:text-ink'"
             >
               <span>{{ item.label }}</span>
               <span
@@ -164,7 +167,7 @@ watch(
               <template #trigger>
                 <button
                   type="button"
-                  class="inline-flex min-h-11 items-center gap-2 rounded-control py-1 pr-2 pl-1 text-left transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated"
+                  class="inline-flex min-h-11 items-center gap-2 rounded-control py-1 pr-2 pl-1 text-left transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:bg-surface-elevated"
                 >
                   <span
                     aria-hidden="true"
@@ -196,7 +199,7 @@ watch(
             :aria-expanded="mobileMenuOpen"
             :aria-controls="mobileMenuId"
             class="inline-flex size-11 items-center justify-center rounded-control border border-border bg-surface text-ink md:hidden"
-            @click="mobileMenuOpen = !mobileMenuOpen"
+            @click="toggleMobileMenu"
             @keydown.esc="closeMobileMenu"
           >
             <X v-if="mobileMenuOpen" aria-hidden="true" class="size-4" />
@@ -209,7 +212,7 @@ watch(
       <div
         v-show="mobileMenuOpen"
         :id="mobileMenuId"
-        class="max-h-[calc(100dvh-3.75rem)] overflow-y-auto overscroll-contain border-t border-border bg-surface px-4 py-3 md:hidden"
+        class="max-h-[calc(100dvh-3.75rem)] overflow-y-auto overscroll-contain border-t border-border bg-surface px-frame-gutter py-3 md:hidden"
         @keydown.esc="closeMobileMenu"
       >
         <nav aria-label="Разделы портала клиники" class="space-y-1">
@@ -222,7 +225,7 @@ watch(
             :class="
               activeSection === item.key
                 ? 'bg-surface-elevated text-ink'
-                : 'text-ink-secondary [@media(hover:hover)]:hover:bg-canvas'
+                : 'text-ink-secondary hover:bg-canvas'
             "
           >
             <component :is="item.icon" aria-hidden="true" class="size-4 text-accent" />
@@ -237,7 +240,7 @@ watch(
             <button
               type="button"
               :disabled="signingOut"
-              class="flex min-h-11 w-full items-center gap-2.5 rounded-control px-3 text-left text-body font-medium text-ink-secondary disabled:opacity-50 [@media(hover:hover)]:hover:bg-canvas"
+              class="flex min-h-11 w-full items-center gap-2.5 rounded-control px-3 text-left text-body font-medium text-ink-secondary disabled:opacity-50 hover:bg-canvas"
               @click="handleSignOut"
             >
               <LogOut aria-hidden="true" class="size-4 text-accent" />
@@ -252,7 +255,7 @@ watch(
     <main
       :id="mainId"
       tabindex="-1"
-      class="@container mx-auto w-full max-w-frame flex-1 px-4 py-6 md:px-6 md:py-8"
+      class="@container mx-auto w-full max-w-frame flex-1 px-frame-gutter py-6 md:px-frame-gutter-wide md:py-8"
     >
       <div
         v-if="isReceptionBlocked"

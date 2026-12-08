@@ -716,7 +716,7 @@ defineExpose({
       </span>
       <button
         type="button"
-        class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border border-[var(--zinc-600)] px-3 text-caption text-[var(--reme-white)] dense:min-h-9 [@media(hover:hover)]:hover:bg-[var(--zinc-800)]"
+        class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border border-[var(--zinc-600)] px-3 text-caption text-[var(--reme-white)] dense:min-h-9 hover:bg-[var(--zinc-800)]"
         @click="emit('resetResult')"
       >
         <RotateCcw class="size-3.5" aria-hidden="true" />
@@ -926,7 +926,7 @@ defineExpose({
           </a>
           <a
             href="tel:+74993722797"
-            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-body font-medium whitespace-nowrap tabular-nums [@media(hover:hover)]:hover:underline"
+            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-body font-medium whitespace-nowrap tabular-nums hover:underline"
           >
             <Phone class="size-4" aria-hidden="true" />
             <span>+7 499 372 27 97</span>
@@ -935,7 +935,7 @@ defineExpose({
         <div v-if="screenState === 'already-participated' && mode === 'standalone'" class="mt-3">
           <button
             type="button"
-            class="inline-flex min-h-11 items-center justify-center rounded-control px-4 text-body font-medium text-[var(--cmp-ink-secondary)] underline underline-offset-4 [@media(hover:hover)]:hover:text-[var(--cmp-ink)]"
+            class="inline-flex min-h-11 items-center justify-center rounded-control px-4 text-body font-medium text-[var(--cmp-ink-secondary)] underline underline-offset-4 hover:text-[var(--cmp-ink)]"
             @click="retryWithAnotherPhone"
           >
             Ввести другой номер
@@ -1000,12 +1000,18 @@ defineExpose({
             :landed-sector-id="landedSectorId"
           />
 
-          <ul class="sr-only">
-            <li v-for="sec in visibleSectors" :key="sec.id">
-              {{ sec.fullTitle || sec.shortLabel }}
-              <span v-if="sec.isDepleted">(разобран)</span>
-            </li>
-          </ul>
+          <component
+            :is="visibleSectors.length >= 9 ? 'details' : 'div'"
+            :class="visibleSectors.length >= 9 ? 'campaign-prizes' : 'sr-only'"
+          >
+            <summary v-if="visibleSectors.length >= 9">Все призы</summary>
+            <ul>
+              <li v-for="sec in visibleSectors" :key="sec.id">
+                {{ sec.fullTitle || sec.shortLabel }}
+                <span v-if="sec.isDepleted">(разобран)</span>
+              </li>
+            </ul>
+          </component>
         </section>
 
         <div v-if="!showForm" class="campaign-intro-panel">
@@ -1202,6 +1208,7 @@ defineExpose({
                     name="pdn"
                     required
                     :aria-invalid="fieldErrors.pdn ? true : undefined"
+                    :aria-describedby="fieldErrors.pdn ? fieldErrorId('pdn') : undefined"
                     @change="clearFieldError('pdn')"
                   />
                   <span class="min-w-0">
@@ -1213,17 +1220,26 @@ defineExpose({
                       class="campaign-link"
                       @click.stop
                       >{{ PDN_CONSENT.consentLink }}</a
-                    >{{ PDN_CONSENT.betweenLinks
-                    }}<a
-                      :href="privacyUrl"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="campaign-link"
-                      @click.stop
-                      >{{ PDN_CONSENT.policyLink }}</a
-                    >{{ PDN_CONSENT.afterLink }}
+                    ><span class="inline-block"
+                      >{{ PDN_CONSENT.betweenLinks
+                      }}<a
+                        :href="privacyUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="campaign-link"
+                        @click.stop
+                        >{{ PDN_CONSENT.policyLink }}</a
+                      >{{ PDN_CONSENT.afterLink }}</span
+                    >
                   </span>
                 </label>
+                <p
+                  v-if="fieldErrors.pdn"
+                  :id="fieldErrorId('pdn')"
+                  class="campaign-error animate-reme-message"
+                >
+                  Отметьте согласие на обработку персональных данных
+                </p>
               </div>
 
               <p v-if="formError" role="alert" class="campaign-error animate-reme-message">
@@ -1432,7 +1448,7 @@ defineExpose({
   opacity: 0.82;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .campaign-cta:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--cmp-cta-bg-hover);
   }
@@ -1497,7 +1513,7 @@ defineExpose({
   outline-offset: -2px;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .campaign-form-close:hover:not(:disabled) {
     color: var(--cmp-panel-ink);
     background: color-mix(in srgb, var(--cmp-panel-ink) 6%, transparent);
@@ -1592,9 +1608,9 @@ defineExpose({
 .campaign-consent {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
-  gap: 0.5rem;
-  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: var(--spacing-target);
   padding-block: 0.375rem;
   font-size: var(--text-caption);
   line-height: var(--text-caption--line-height);
@@ -1608,26 +1624,44 @@ defineExpose({
   text-underline-offset: 2px;
 }
 
+@media (pointer: coarse) {
+  .campaign-consent .campaign-link,
+  .campaign-rules .campaign-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--spacing-target);
+    vertical-align: middle;
+  }
+}
+
 .campaign-checkbox {
   appearance: none;
   display: grid;
   flex: none;
   place-items: center;
+  inline-size: var(--spacing-target);
+  block-size: var(--spacing-target);
+  border-radius: var(--radius-control-token);
+  color: var(--cmp-accent-ink);
+  cursor: pointer;
+}
+.campaign-checkbox::before,
+.campaign-checkbox::after {
+  grid-area: 1 / 1;
+}
+.campaign-checkbox::before {
+  content: '';
   inline-size: 1rem;
   block-size: 1rem;
-  color: var(--cmp-accent-ink);
   background: var(--reme-white);
   border: 1px solid var(--cmp-input-border);
   border-radius: 0.25rem;
-  cursor: pointer;
 }
-
-.campaign-checkbox:checked {
+.campaign-checkbox:checked::before {
   background: var(--cmp-accent);
   border-color: var(--cmp-accent);
 }
-
-.campaign-checkbox:checked::before {
+.campaign-checkbox:checked::after {
   content: '';
   inline-size: 0.3125rem;
   block-size: 0.5625rem;
@@ -1635,15 +1669,13 @@ defineExpose({
   border-width: 0 2px 2px 0;
   transform: translateY(-1px) rotate(45deg);
 }
-
-.campaign-checkbox[aria-invalid='true'] {
+.campaign-checkbox[aria-invalid='true']::before {
   background: var(--status-danger-bg);
   border: 2px solid var(--status-danger-ink);
 }
-
 .campaign-checkbox:focus-visible {
   outline: 2px solid var(--cmp-panel-ink);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .campaign-contact-submit {
@@ -1719,16 +1751,15 @@ defineExpose({
     --campaign-wheel-size: min(82cqw, 20rem);
   }
 
-  .campaign-participation--inline-form .campaign-inline-header {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
+  .campaign-participation--inline-form .campaign-inline-headline {
+    font-size: var(--text-section);
+    line-height: var(--text-section--line-height);
+  }
+  .campaign-inline-header .campaign-form-subtitle {
+    display: none;
+  }
+  .campaign-inline-form-body {
+    margin-block-start: 0.75rem;
   }
 
   .campaign-participation--inline-form .campaign-form-stage {
@@ -1758,7 +1789,7 @@ defineExpose({
     border-color: var(--cmp-danger-ink);
   }
 
-  .campaign-participation--inline-form .campaign-checkbox[aria-invalid='true'] {
+  .campaign-participation--inline-form .campaign-checkbox[aria-invalid='true']::before {
     background: var(--cmp-danger-bg);
     border-color: var(--cmp-danger-ink);
   }
@@ -1781,6 +1812,9 @@ defineExpose({
   }
 
   .campaign-participation--inline-form .campaign-checkbox:checked {
+    color: var(--cmp-cta-ink);
+  }
+  .campaign-participation--inline-form .campaign-checkbox:checked::before {
     background: var(--cmp-cta-bg);
     border-color: var(--cmp-cta-bg);
     color: var(--cmp-cta-ink);
@@ -1924,6 +1958,49 @@ defineExpose({
   .campaign-note {
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
+  }
+}
+.campaign-prizes {
+  margin: 0.25rem auto 0;
+  max-inline-size: 26rem;
+  color: var(--cmp-ink);
+  font-size: var(--text-body);
+}
+.campaign-prizes summary {
+  align-content: center;
+  min-height: var(--spacing-target);
+  text-align: center;
+  cursor: pointer;
+}
+.campaign-prizes li {
+  padding-block: 0.375rem;
+  overflow-wrap: anywhere;
+}
+@media (orientation: landscape) and (max-height: 32rem) {
+  @container campaign-page (min-width: 34rem) {
+    .campaign-framed
+      .campaign-participation:not(
+        .campaign-participation--form,
+        .campaign-participation--inline-form
+      ) {
+      grid-template: 'wheel panel' auto / minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+      gap: 1rem;
+      padding-block: 0.75rem;
+      --campaign-wheel-size: min(100%, calc(100svh - 6.5rem));
+    }
+    .campaign-framed .campaign-intro-panel {
+      display: flex;
+      grid-area: panel;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .campaign-framed .campaign-intro-panel .campaign-start {
+      margin-block-start: 0;
+    }
+    .campaign-framed .campaign-headline {
+      font-size: var(--text-title);
+    }
   }
 }
 </style>

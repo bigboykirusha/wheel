@@ -71,11 +71,9 @@ function onChange(e: Event) {
         :aria-label="label ? undefined : ariaLabel"
         :aria-invalid="error ? 'true' : undefined"
         :aria-describedby="error || hint ? msgId : undefined"
-        class="ui-select block w-full appearance-none rounded-control border bg-surface pr-9 pl-3 text-body-lg text-ink shadow-[var(--shadow-control)] transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/15 disabled:cursor-not-allowed disabled:bg-surface-elevated disabled:opacity-60 dense:text-body"
+        class="ui-select block w-full appearance-none rounded-control border bg-surface pr-9 pl-3 text-body-lg text-ink shadow-[var(--shadow-control)] transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus disabled:cursor-not-allowed disabled:bg-surface-elevated disabled:opacity-60"
         :class="[
-          error
-            ? 'border-status-danger'
-            : 'border-control-border [@media(hover:hover)]:hover:border-ink-muted',
+          error ? 'border-status-danger' : 'border-control-border hover:border-ink-muted',
           size === 'md' ? 'h-11' : 'h-11 dense:h-9',
         ]"
         @change="onChange"

@@ -70,12 +70,8 @@ function onInput(e: Event) {
       :aria-label="label ? undefined : ariaLabel"
       :aria-describedby="error || hint ? areaId + '-message' : undefined"
       :aria-invalid="error ? 'true' : undefined"
-      class="w-full resize-none rounded-control border bg-surface px-3 py-2 text-body-lg leading-relaxed text-ink shadow-[var(--shadow-control)] placeholder:text-ink-muted transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/15 disabled:cursor-not-allowed disabled:bg-surface-elevated disabled:opacity-60 dense:text-body"
-      :class="
-        error
-          ? 'border-status-danger'
-          : 'border-control-border [@media(hover:hover)]:hover:border-ink-muted'
-      "
+      class="w-full resize-none rounded-control border bg-surface px-3 py-2 text-body-lg leading-relaxed text-ink shadow-[var(--shadow-control)] placeholder:text-ink-muted transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus disabled:cursor-not-allowed disabled:bg-surface-elevated disabled:opacity-60"
+      :class="error ? 'border-status-danger' : 'border-control-border hover:border-ink-muted'"
       @input="onInput"
     />
 

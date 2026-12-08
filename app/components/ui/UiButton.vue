@@ -39,13 +39,13 @@ const isLink = computed(() => Boolean(props.to || props.href))
 const variantClasses = computed(() => {
   switch (props.variant) {
     case 'secondary':
-      return 'border border-control-border bg-surface text-ink shadow-[var(--shadow-control)] [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated'
+      return 'border border-control-border bg-surface text-ink shadow-[var(--shadow-control)] hover:border-ink-muted hover:bg-surface-elevated'
     case 'ghost':
-      return 'bg-transparent text-ink-secondary [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink'
+      return 'bg-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink'
     case 'danger':
-      return 'border border-status-danger-border bg-status-danger-bg text-status-danger [@media(hover:hover)]:hover:bg-status-danger-bg-hover'
+      return 'border border-status-danger-border bg-status-danger-bg text-status-danger hover:bg-status-danger-bg-hover'
     default:
-      return 'bg-accent text-accent-ink [@media(hover:hover)]:hover:bg-accent-hover'
+      return 'bg-accent text-accent-ink hover:bg-accent-hover'
   }
 })
 

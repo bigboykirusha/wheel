@@ -60,14 +60,14 @@ useSeoMeta({
             href="https://app3.sqns.ru/booking/booking?orgid=15452"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-[var(--cmp-cta-bg)] px-6 text-body-lg font-semibold text-[var(--cmp-cta-ink)] shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-[var(--cmp-cta-bg-hover)]"
+            class="inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-[var(--cmp-cta-bg)] px-6 text-body-lg font-semibold text-[var(--cmp-cta-ink)] shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--cmp-cta-bg-hover)]"
           >
             <span>Записаться в Re’Me Clinic</span>
             <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
           </a>
           <a
             href="tel:+74993722797"
-            class="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-border-strong px-5 text-body font-medium whitespace-nowrap text-[var(--cmp-ink)] tabular-nums transition-colors duration-[var(--duration-fast)] [@media(hover:hover)]:hover:bg-[var(--reme-porcelain)]"
+            class="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-border-strong px-5 text-body font-medium whitespace-nowrap text-[var(--cmp-ink)] tabular-nums transition-colors duration-[var(--duration-fast)] hover:bg-[var(--reme-porcelain)]"
           >
             <Phone class="size-4 shrink-0" aria-hidden="true" />
             <span>+7 499 372 27 97</span>

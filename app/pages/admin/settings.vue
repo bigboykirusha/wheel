@@ -575,7 +575,7 @@ const showTildaMockup = import.meta.dev
               v-if="showTildaMockup"
               to="/admin/tilda-playground"
               external
-              class="inline-flex min-h-11 items-center gap-1 rounded-control text-label font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
+              class="inline-flex min-h-11 items-center gap-1 rounded-control text-label font-medium text-accent dense:min-h-9 hover:underline"
             >
               <span>Проверка интеграции с Tilda</span>
               <ArrowRight aria-hidden="true" class="size-4" />
@@ -621,7 +621,7 @@ const showTildaMockup = import.meta.dev
             <div class="border-t border-border pt-3">
               <button
                 type="button"
-                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
+                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
                 :aria-expanded="securityAdvancedOpen"
                 aria-controls="security-advanced-panel"
                 @click="securityAdvancedOpen = !securityAdvancedOpen"

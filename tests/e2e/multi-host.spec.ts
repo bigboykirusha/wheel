@@ -93,7 +93,7 @@ test.describe('Isolated production hosts and Tilda', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Проверка интеграции с Tilda' })).toHaveCount(0)
     const accessibility = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'])
       .analyze()
     expect(accessibility.violations).toEqual([])
     const mockup = await page.goto(adminOrigin + '/admin/tilda-playground')

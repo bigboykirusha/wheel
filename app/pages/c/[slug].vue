@@ -280,6 +280,10 @@ async function solveOptionalAltcha(): Promise<string | undefined> {
 const campaignContent = useTemplateRef<HTMLElement>('campaignContent')
 let embedResizeObserver: ResizeObserver | undefined
 let recoveryController: AbortController | undefined
+const recoveryFailed = ref(false)
+const recoveryNotice = ref<'expired' | 'revoked' | 'unavailable' | null>(null)
+let campaignController: AbortController | undefined
+const checkingRecovery = ref(false)
 let spinInFlight = false
 let spinSettled = false
 let deferredRecoveredEntitlement: EntitlementViewDTO | null = null
@@ -294,7 +298,64 @@ function requestEmbedClose(event: KeyboardEvent) {
   }
 }
 
+function requestRecovery() {
+  recoveryController?.abort()
+  const controller = new AbortController()
+  recoveryController = controller
+  checkingRecovery.value = true
+  void recoverCertificate(slug.value, controller.signal).finally(() => {
+    if (!controller.signal.aborted) checkingRecovery.value = false
+  })
+}
+
+async function recheckCampaign() {
+  campaignController?.abort()
+  const controller = new AbortController()
+  campaignController = controller
+  try {
+    const latest = await $fetch<PublicCampaignDTO>(`/api/public/campaigns/${slug.value}`, {
+      signal: controller.signal,
+    })
+    if (!controller.signal.aborted) publicDto.value = latest
+  } catch {
+    // A background refresh must preserve the displayed form or an ongoing issuance.
+  }
+}
+
+function syncVisibleState() {
+  if (document.hidden || spinInFlight) return
+  if (screenState.value === 'result' || hasRecoveryHint.value || recoveryFailed.value)
+    requestRecovery()
+  else if (!spinSettled) void recheckCampaign()
+}
+
 onMounted(() => {
+  document.addEventListener('visibilitychange', syncVisibleState)
+  watch(
+    () => {
+      if (screenState.value === 'result') {
+        const certificate = recoveredEntitlement.value
+        return certificate?.status === 'ISSUED' ? certificate.expiresAtMs : null
+      }
+      if (screenState.value === 'prestart') return publicDto.value?.startsAtMs
+      return screenState.value === 'wheel' ? publicDto.value?.endsAtMs : null
+    },
+    (deadline, _, onCleanup) => {
+      if (!deadline) return
+      let timer: number
+      const schedule = () => {
+        const remaining = deadline + 1 - Date.now()
+        if (remaining <= 0) {
+          syncVisibleState()
+          // Recheck if a device clock is ahead of the server or the network was unavailable.
+          timer = window.setTimeout(schedule, 60_000)
+        } else timer = window.setTimeout(schedule, Math.min(remaining, 2_147_483_647))
+      }
+      schedule()
+      onCleanup(() => window.clearTimeout(timer))
+    },
+    { immediate: true }
+  )
   watch(
     () =>
       screenState.value === 'wheel' && publicDto.value?.showCountdown && publicDto.value?.endsAtMs,
@@ -330,8 +391,7 @@ onMounted(() => {
       pixels.hydrateConsent()
       const readyMs = Math.min(60_000, Math.round(performance.now() - setupStartedAt))
       sendPublicEvent('wheel_open', readyMs)
-      recoveryController = new AbortController()
-      void recoverCertificate(campaign.slug, recoveryController.signal)
+      requestRecovery()
     },
     { immediate: true, flush: 'post' }
   )
@@ -344,6 +404,11 @@ function applyRecoveredEntitlement(entitlement: EntitlementViewDTO) {
   hasRecoveryHint.value = false
 }
 
+function endedLocally() {
+  const deadline = recoveredEntitlement.value?.expiresAtMs
+  return deadline !== undefined && Date.now() > deadline
+}
+
 async function recoverCertificate(campaignSlug: string, signal: AbortSignal) {
   try {
     // 204 (no cookie in this browser) resolves to an empty body.
@@ -351,7 +416,10 @@ async function recoverCertificate(campaignSlug: string, signal: AbortSignal) {
       `/api/public/campaigns/${campaignSlug}/recovery`,
       { method: 'POST', signal }
     )
-    if (rec?.entitlement && !signal.aborted && !spinSettled) {
+    if (signal.aborted || (spinSettled && screenState.value !== 'result')) return
+    recoveryFailed.value = false
+    if (rec?.entitlement) {
+      recoveryNotice.value = null
       if (spinInFlight) {
         deferredRecoveredEntitlement = rec.entitlement
       } else {
@@ -359,18 +427,34 @@ async function recoverCertificate(campaignSlug: string, signal: AbortSignal) {
       }
       return
     }
-  } catch {
-    // A failed or cancelled recovery must leave the campaign available.
-  }
-  if (!signal.aborted && !spinSettled && !spinInFlight && !recoveredEntitlement.value) {
-    hasRecoveryHint.value = false
-    if (publicDto.value?.publicState && screenState.value === 'loading') {
-      screenState.value = publicDto.value.publicState
+    if (!spinInFlight && (hasRecoveryHint.value || recoveredEntitlement.value)) {
+      recoveryNotice.value = endedLocally() ? 'expired' : 'unavailable'
     }
+  } catch (error) {
+    if (signal.aborted || (spinSettled && screenState.value !== 'result')) return
+    const status = (error as { statusCode?: number }).statusCode
+    if (status !== 404 && status !== 410 && (hasRecoveryHint.value || recoveredEntitlement.value)) {
+      recoveryFailed.value = true
+      return
+    }
+    if (!spinInFlight && (hasRecoveryHint.value || recoveredEntitlement.value)) {
+      recoveryNotice.value = status === 410 ? 'revoked' : endedLocally() ? 'expired' : 'unavailable'
+    }
+  }
+  if (spinInFlight || signal.aborted) return
+  recoveryFailed.value = false
+  hasRecoveryHint.value = false
+  if (screenState.value === 'loading' || screenState.value === 'result') {
+    recoveredEntitlement.value = null
+    wonSectorId.value = null
+    spinSettled = false
+    screenState.value = publicDto.value?.publicState ?? 'loading'
+    await refresh()
   }
 }
 
 async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitResult> {
+  campaignController?.abort()
   spinInFlight = true
   const idempotencyKey = getOrCreateIdempotencyKey()
   const altchaPayload = await solveOptionalAltcha()
@@ -436,22 +520,22 @@ async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitR
       return { ok: false, code, message, nextState: 'already-participated' }
     }
     if (code === 'CAMPAIGN_PAUSED') {
-      spinSettled = true
+      recoveryController?.abort()
       await refresh()
       return { ok: false, code, message, nextState: 'paused' }
     }
     if (code === 'CAMPAIGN_ENDED') {
-      spinSettled = true
+      recoveryController?.abort()
       await refresh()
       return { ok: false, code, message, nextState: 'ended' }
     }
     if (code === 'CAMPAIGN_NOT_STARTED') {
-      spinSettled = true
+      recoveryController?.abort()
       await refresh()
       return { ok: false, code, message, nextState: 'prestart' }
     }
     if (code === 'CAMPAIGN_EXHAUSTED') {
-      spinSettled = true
+      recoveryController?.abort()
       await refresh()
       return { ok: false, code, message, nextState: 'exhausted' }
     }
@@ -467,6 +551,8 @@ async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitR
 }
 
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', syncVisibleState)
+  campaignController?.abort()
   recoveryController?.abort()
   embedResizeObserver?.disconnect()
   window.removeEventListener('keydown', requestEmbedClose)
@@ -483,8 +569,36 @@ function handleSpinComplete(payload: { sectorId: string; entitlement?: Entitleme
 
 <template>
   <div ref="campaignContent" class="flow-root">
+    <main
+      v-if="recoveryFailed"
+      data-surface="campaign"
+      class="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas px-4 text-center text-ink"
+    >
+      <h1 class="text-title font-semibold">Не удалось загрузить сертификат</h1>
+      <p class="text-body">Проверьте подключение и попробуйте ещё раз.</p>
+      <UiButton size="lg" :loading="checkingRecovery" @click="requestRecovery">Повторить</UiButton>
+    </main>
+    <main
+      v-else-if="recoveryNotice"
+      data-surface="campaign"
+      class="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas px-4 text-center text-ink"
+    >
+      <h1 class="text-title font-semibold">
+        {{
+          recoveryNotice === 'expired'
+            ? 'Срок действия сертификата истёк'
+            : recoveryNotice === 'revoked'
+              ? 'Доступ к сертификату отозван'
+              : 'Срок сохранённого доступа истёк'
+        }}
+      </h1>
+      <p class="max-w-sm text-body">
+        По вопросам о сертификате обратитесь к администратору клиники.
+      </p>
+      <UiButton size="lg" @click="recoveryNotice = null">К акции</UiButton>
+    </main>
     <CampaignPage
-      v-if="viewModel"
+      v-else-if="viewModel"
       :campaign="viewModel"
       mode="standalone"
       :embedded="isEmbed"

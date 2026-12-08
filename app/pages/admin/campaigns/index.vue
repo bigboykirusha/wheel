@@ -136,7 +136,7 @@ const busyId = ref<string | null>(null)
 
 const nonArchived = computed(() => campaigns.value.filter((c) => !c.isArchived))
 const archivedCount = computed(() => campaigns.value.filter((c) => c.isArchived).length)
-const totalFailedTg = computed(() => recentFeed.value?.failedDeliveries.length ?? 0)
+const hasFailedDeliveries = computed(() => Boolean(recentFeed.value?.failedDeliveries.length))
 
 const filteredCampaigns = computed(() => {
   const base =
@@ -198,7 +198,7 @@ const filterTabs = computed(() =>
 )
 
 /** A short list needs no search; it appears once the list is long or a query is typed. */
-const showSearch = computed(() => nonArchived.value.length > 5 || searchQuery.value !== '')
+const showSearch = computed(() => campaigns.value.length > 5 || searchQuery.value !== '')
 
 /** Of the prizes at or under their own alert threshold, the one with the fewest left. */
 function lowStock(cmp: AdminCampaignItem) {
@@ -394,7 +394,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
 
     <!-- Operational attention. A prize running out shows on its row; here only when the row is hidden. -->
     <div
-      v-if="totalFailedTg || hiddenLowStock.length"
+      v-if="hasFailedDeliveries || hiddenLowStock.length"
       class="mb-4 flex flex-wrap items-center gap-x-5 rounded-control border border-status-warning-border bg-status-warning-bg px-3.5 text-body text-status-warning"
     >
       <NuxtLink
@@ -407,12 +407,12 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
         <template v-if="hiddenLowStock.length > 1"> и ещё {{ hiddenLowStock.length - 1 }}</template>
       </NuxtLink>
       <NuxtLink
-        v-if="totalFailedTg"
+        v-if="hasFailedDeliveries"
         to="/admin/leads?tg=failed"
         class="inline-flex min-h-11 items-center gap-2 font-medium underline underline-offset-4"
       >
         <AlertTriangle class="size-4 shrink-0" aria-hidden="true" /> Не отправлены уведомления в
-        Telegram: {{ totalFailedTg }}
+        Сбои Telegram
       </NuxtLink>
     </div>
 
@@ -496,7 +496,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
             v-for="cmp in group.list"
             :key="cmp.id"
             :data-campaign-row="cmp.id"
-            class="relative grid grid-cols-1 items-center gap-3 px-4 py-3.5 transition-colors duration-[var(--duration-fast)] lg:grid-cols-[minmax(0,1.4fr)_minmax(12rem,1fr)_auto] [@media(hover:hover)]:hover:bg-canvas"
+            class="relative grid grid-cols-1 items-center gap-3 px-4 py-3.5 transition-colors duration-[var(--duration-fast)] lg:grid-cols-[minmax(0,1.4fr)_minmax(12rem,1fr)_auto] hover:bg-canvas"
           >
             <div class="flex min-w-0 items-center gap-3 max-sm:pr-12">
               <div
@@ -508,7 +508,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                 <!-- Padding with a matching negative margin gives the name a 44px target without moving it. -->
                 <NuxtLink
                   :to="`/admin/campaigns/${cmp.id}/edit`"
-                  class="-my-2 block py-2 text-body font-semibold text-ink [@media(hover:hover)]:hover:text-accent"
+                  class="-my-2 block py-2 text-body font-semibold text-ink hover:text-accent"
                   :title="cmp.live.name"
                 >
                   <span class="line-clamp-2 break-words">{{ cmp.live.name }}</span>
@@ -592,7 +592,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
         <h2 class="text-body-lg font-semibold text-ink">Последние сертификаты</h2>
         <NuxtLink
           to="/admin/leads"
-          class="-my-2 inline-flex min-h-11 items-center text-body font-medium text-accent dense:min-h-9 [@media(hover:hover)]:hover:underline"
+          class="-my-2 inline-flex min-h-11 items-center text-body font-medium text-accent dense:min-h-9 hover:underline"
         >
           Все заявки →
         </NuxtLink>
@@ -606,7 +606,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
           <div class="min-w-0 wrap-anywhere">
             <NuxtLink
               :to="`/admin/leads/${w.opaqueId}`"
-              class="py-3.5 font-medium text-ink [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline"
+              class="py-3.5 font-medium text-ink hover:text-accent hover:underline"
             >
               {{ w.customerName }}
             </NuxtLink>
@@ -648,7 +648,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
               :class="
                 selectedPresetId === preset.id
                   ? 'border-accent bg-accent/8 ring-1 ring-accent'
-                  : 'border-border bg-surface [@media(hover:hover)]:hover:border-border-strong'
+                  : 'border-border bg-surface hover:border-border-strong'
               "
               @click="selectedPresetId = preset.id"
             >

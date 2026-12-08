@@ -621,7 +621,7 @@ watch(editingSectorId, async (next, prev) => {
 
 // The upload control is a label around a hidden file input: it looks like a secondary button.
 const uploadButton =
-  'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:border-ink-muted [@media(hover:hover)]:hover:bg-surface-elevated'
+  'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 hover:border-ink-muted hover:bg-surface-elevated'
 
 const pageMediaFields = [
   {
@@ -905,12 +905,12 @@ function segItem(active: boolean) {
     'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-sm px-2.5 text-label font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-45 dense:min-h-8',
     active
       ? 'bg-surface text-ink shadow-[var(--shadow-control)]'
-      : 'text-ink-secondary [@media(hover:hover)]:hover:text-ink',
+      : 'text-ink-secondary hover:text-ink',
   ]
 }
 // Small square tools beside a field or in the preview bar.
 const toolButton =
-  'inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-45 dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink'
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-45 dense:size-9 hover:bg-surface-elevated hover:text-ink'
 
 // Discarding drops the server draft and unsaved edits at once, so it confirms first.
 const discardConfirmOpen = ref(false)
@@ -1116,18 +1116,18 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
   >
     <a
       :href="`#${editorMainId}`"
-      class="sr-only z-40 rounded-control bg-surface px-4 py-3 font-medium focus:not-sr-only focus:absolute focus:top-2 focus:left-4"
+      class="sr-only z-overlay rounded-control bg-surface px-4 py-3 font-medium focus:not-sr-only focus:absolute focus:top-2 focus:left-4"
     >
       К содержанию
     </a>
     <!-- Command bar. Phones: back, name with a quiet status line and «Ещё» in one row, then Save
          and Publish side by side. From 640px it is one row; from 1024px rare actions come out. -->
     <header
-      class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 md:px-6"
+      class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-frame-gutter py-2 md:px-frame-gutter-wide [@media(orientation:landscape)_and_(max-height:32rem)]:py-1"
     >
       <NuxtLink
         to="/admin/campaigns"
-        class="-ml-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
+        class="-ml-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:bg-surface-elevated hover:text-ink"
       >
         <ArrowLeft aria-hidden="true" class="size-4" />
         <span class="max-lg:sr-only">Все акции</span>
@@ -1500,7 +1500,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             <div class="border-t border-border pt-4">
               <button
                 type="button"
-                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
+                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
                 :aria-expanded="campaignAdvancedOpen"
                 aria-controls="campaign-advanced-panel"
                 @click="campaignAdvancedOpen = !campaignAdvancedOpen"
@@ -1618,7 +1618,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               <div class="flex items-center justify-between gap-2 border-b border-border pb-3">
                 <button
                   type="button"
-                  class="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
+                  class="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
                   @click="editingSectorId = null"
                 >
                   <ChevronLeft class="size-4" aria-hidden="true" />
@@ -1658,10 +1658,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                     :aria-label="
                       (editingSector.issuedCount ?? 0) > 0 ? 'Убрать приз в архив' : 'Удалить приз'
                     "
-                    :class="[
-                      toolButton,
-                      '[@media(hover:hover)]:hover:bg-status-danger-bg [@media(hover:hover)]:hover:text-status-danger',
-                    ]"
+                    :class="[toolButton, 'hover:bg-status-danger-bg hover:text-status-danger']"
                     @click="removeOrArchiveSector(editingSector)"
                   >
                     <Trash2 class="size-4" aria-hidden="true" />
@@ -1838,7 +1835,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                       aria-label="Максимум выдач"
                       :aria-invalid="stockError ? 'true' : undefined"
                       :aria-describedby="stockError ? 'sector-stock-error' : undefined"
-                      class="h-11 w-0 min-w-16 flex-1 rounded-control border bg-surface px-2.5 text-body-lg text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/15 dense:h-9 dense:text-body [@media(hover:hover)]:hover:border-ink-muted"
+                      class="h-11 w-0 min-w-16 flex-1 rounded-control border bg-surface px-2.5 text-body-lg text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dense:h-9 dense:text-body hover:border-ink-muted"
                       :class="stockError ? 'border-status-danger' : 'border-control-border'"
                       @blur="
                         editingSector.stockCap = Math.max(
@@ -1889,7 +1886,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                     :class="
                       editingSector.colorHex.toUpperCase() === sw.hex
                         ? 'ring-2 ring-accent ring-offset-1'
-                        : 'border-ink/15 [@media(hover:hover)]:hover:scale-105'
+                        : 'border-ink/15 hover:scale-105'
                     "
                     :style="{ backgroundColor: sw.hex }"
                     @click="editingSector.colorHex = sw.hex"
@@ -1901,7 +1898,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               <div class="border-t border-border pt-3.5">
                 <button
                   type="button"
-                  class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
+                  class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
                   :aria-expanded="sectorAdvancedOpen"
                   aria-controls="sector-advanced-panel"
                   @click="sectorAdvancedOpen = !sectorAdvancedOpen"
@@ -2141,7 +2138,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   <div
                     v-for="sec in activeSectors"
                     :key="sec.id || sec.shortLabel"
-                    class="relative grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 px-2.5 py-1.5 text-body transition-colors duration-[var(--duration-fast)] @max-md:grid-cols-[repeat(3,minmax(0,1fr))_1rem] @max-md:gap-y-0 @max-md:px-3 @max-md:pb-3 xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3 [@media(hover:hover)]:hover:bg-canvas"
+                    class="relative grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 px-2.5 py-1.5 text-body transition-colors duration-[var(--duration-fast)] @max-md:grid-cols-[repeat(3,minmax(0,1fr))_1rem] @max-md:gap-y-0 @max-md:px-3 @max-md:pb-3 xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3 hover:bg-canvas"
                   >
                     <button
                       type="button"
@@ -2176,7 +2173,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                         min="1"
                         max="9999"
                         :aria-label="`Вес приза ${sec.shortLabel}`"
-                        class="h-11 w-full rounded-control border border-control-border bg-surface px-2 text-right text-body-lg font-medium text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/15 dense:h-9 dense:text-body [@media(hover:hover)]:hover:border-ink-muted"
+                        class="h-11 w-full rounded-control border border-control-border bg-surface px-2 text-right text-body-lg font-medium text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dense:h-9 dense:text-body hover:border-ink-muted"
                         @blur="
                           sec.weight = Math.max(
                             1,
@@ -2261,7 +2258,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   :class="
                     draft.themePreset === preset.id
                       ? 'border-accent bg-accent/8 ring-1 ring-accent'
-                      : 'border-border bg-surface [@media(hover:hover)]:hover:border-border-strong'
+                      : 'border-border bg-surface hover:border-border-strong'
                   "
                   :aria-pressed="draft.themePreset === preset.id"
                   @click="applyPreset(preset.id)"
@@ -2369,7 +2366,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             <div class="border-t border-border pt-4">
               <button
                 type="button"
-                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
+                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
                 :aria-expanded="appearanceAdvancedOpen"
                 aria-controls="appearance-advanced-panel"
                 @click="appearanceAdvancedOpen = !appearanceAdvancedOpen"
@@ -2533,7 +2530,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   class="group col-span-full min-w-0 border-t border-border"
                 >
                   <summary
-                    class="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-control text-label font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [&::-webkit-details-marker]:hidden [@media(hover:hover)]:hover:text-ink"
+                    class="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-control text-label font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [&::-webkit-details-marker]:hidden hover:text-ink"
                   >
                     <ChevronRight
                       aria-hidden="true"
@@ -2611,7 +2608,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             <div class="border-t border-border pt-4">
               <button
                 type="button"
-                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [@media(hover:hover)]:hover:text-ink"
+                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
                 :aria-expanded="legalAdvancedOpen"
                 aria-controls="legal-advanced-panel"
                 @click="legalAdvancedOpen = !legalAdvancedOpen"

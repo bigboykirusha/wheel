@@ -10,6 +10,13 @@ export function trackLastPressed(): void {
   if (listening || typeof document === 'undefined') return
   listening = true
   document.addEventListener(
+    'keydown',
+    () => {
+      lastPressed = null
+    },
+    true
+  )
+  document.addEventListener(
     'pointerdown',
     (event) => {
       const target = event.target instanceof Element ? event.target : null

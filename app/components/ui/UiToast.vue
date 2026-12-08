@@ -40,7 +40,7 @@ function toneStyle(tone: ToastTone) {
     name="reme-toast"
     aria-live="polite"
     aria-atomic="false"
-    class="no-print pointer-events-none fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
+    class="no-print pointer-events-none fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-toast flex w-[calc(100%-max(1rem,env(safe-area-inset-left))-max(1rem,env(safe-area-inset-right)))] max-w-sm flex-col gap-2"
   >
     <div
       v-for="item in toasts"
@@ -64,7 +64,7 @@ function toneStyle(tone: ToastTone) {
       <button
         type="button"
         aria-label="Скрыть уведомление"
-        class="-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] dense:size-9 [@media(hover:hover)]:hover:bg-surface-elevated [@media(hover:hover)]:hover:text-ink"
+        class="-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] dense:size-9 hover:bg-surface-elevated hover:text-ink"
         @click="dismiss(item.id)"
       >
         <X aria-hidden="true" class="size-4" />

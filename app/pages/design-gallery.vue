@@ -20,6 +20,8 @@ import UiCheckbox from '~/components/ui/UiCheckbox.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
 import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiInput from '~/components/ui/UiInput.vue'
+import UiPopover from '~/components/ui/UiPopover.vue'
+import QrCodeSvg from '~/components/ui/QrCodeSvg.vue'
 import UiMenu, { type MenuItem } from '~/components/ui/UiMenu.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import UiStockGauge from '~/components/ui/UiStockGauge.vue'
@@ -58,14 +60,19 @@ const dense = ref(false)
 onMounted(() => {
   const query = window.matchMedia('(min-width: 64rem) and (hover: hover) and (pointer: fine)')
   dense.value = query.matches
-  query.addEventListener('change', (event) => (dense.value = event.matches))
+  const update = (event: MediaQueryListEvent) => {
+    dense.value = event.matches
+  }
+  query.addEventListener('change', update)
+  onScopeDispose(() => query.removeEventListener('change', update))
+  if (window.innerWidth < 768) viewport.value = window.innerWidth <= 360 ? '360' : '390'
 })
 
 const typeScale = [
   { token: 'text-caption', spec: '12 / 16', use: 'Мета, бейджи, подсказки' },
   { token: 'text-legal', spec: '12 / 18', use: 'Юридический текст' },
   { token: 'text-label', spec: '13 / 18', use: 'Подписи полей, вкладки, колонки' },
-  { token: 'text-body', spec: '14 / 20', use: 'Текст кабинета, кнопки' },
+  { token: 'text-body', spec: '16 / 24', use: 'Текст кабинета, кнопки' },
   { token: 'text-body-lg', spec: '16 / 24', use: 'Текст акции, поля ввода, заголовки карточек' },
   { token: 'text-section', spec: '18 / 26', use: 'Заголовок диалога, одиночный подзаголовок' },
   { token: 'text-title', spec: '24 / 30', use: 'Заголовок страницы' },
@@ -82,10 +89,16 @@ const rowMenu: MenuItem[] = [
 
 const staffMenu: MenuItem[] = [{ id: 'signout', label: 'Выйти', icon: LogOut }]
 
-const viewMenu: MenuItem[] = [
-  { id: 'wheel', label: 'Колесо', checked: true, radio: true, heading: 'Экран пациента' },
-  { id: 'result', label: 'Сертификат', checked: false, radio: true },
-]
+const viewMenu = computed<MenuItem[]>(() => [
+  {
+    id: 'wheel',
+    label: 'Колесо',
+    checked: screenState.value === 'wheel',
+    radio: true,
+    heading: 'Экран пациента',
+  },
+  { id: 'result', label: 'Сертификат', checked: screenState.value === 'result', radio: true },
+])
 
 function onRowMenu(id: string) {
   lastMenuAction.value = rowMenu.find((item) => item.id === id)?.label ?? id
@@ -179,14 +192,14 @@ const campaign = computed<CampaignViewModel>(() => {
 
 <template>
   <main data-surface="admin" class="min-h-dvh bg-canvas py-8 text-ink">
-    <div class="mx-auto max-w-frame space-y-10 px-4 md:px-6">
+    <div class="mx-auto max-w-frame space-y-10 px-frame-gutter md:px-frame-gutter-wide">
       <header class="border-b border-border pb-5">
         <h1 class="text-title font-semibold md:text-title-lg">Компоненты Re’Me Clinic</h1>
         <p class="mt-2 max-w-2xl text-body text-ink-secondary">
           Одна линейка для страницы акции и кабинета: рамка, шкала текста и шкала контролов.
           Контролы 44 px; 36 px только при точном указателе от 1024 px. Пациент на странице акции
-          получает свою шкалу: поля 44 px, главная кнопка 56 px, у чекбокса согласия есть состояние
-          ошибки. На этом экране:
+          получает свою шкалу: поля 48 px, главная кнопка 52 px (в компактной форме 44 и 48 px), у
+          чекбокса согласия есть состояние ошибки. На этом экране:
           <strong class="font-semibold text-ink" data-testid="density"
             >{{ dense ? 'плотная шкала, 36 px' : 'сенсорная шкала, 44 px' }}.</strong
           >
@@ -410,7 +423,26 @@ const campaign = computed<CampaignViewModel>(() => {
                 icon-only
                 @select="onRowMenu"
               />
-              <UiMenu :items="viewMenu" label="Вид" :icon="SlidersHorizontal" @select="() => {}" />
+              <UiPopover align="start">
+                <template #trigger
+                  ><UiButton variant="secondary" size="sm">QR-код</UiButton></template
+                >
+                <QrCodeSvg
+                  seed="https://wheel.reme-clinic.ru"
+                  label="QR-код страницы акции"
+                  class="mx-auto size-32"
+                />
+              </UiPopover>
+              <UiMenu
+                :items="viewMenu"
+                label="Вид"
+                :icon="SlidersHorizontal"
+                @select="
+                  (id) => {
+                    if (id === 'wheel' || id === 'result') screenState = id
+                  }
+                "
+              />
               <UiMenu :items="staffMenu" label="Анна Петрова" variant="ghost" @select="() => {}">
                 <template #header>
                   <span class="block text-body font-semibold text-ink">Анна Петрова</span>

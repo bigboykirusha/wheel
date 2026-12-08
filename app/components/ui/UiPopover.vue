@@ -24,7 +24,7 @@ const open = defineModel<boolean>('open', { default: false })
       <PopoverContent
         :align="align"
         :side-offset="8"
-        class="reme-popover z-50 rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none"
+        class="reme-popover z-dialog max-h-[var(--reka-popover-content-available-height)] max-w-[var(--reka-popover-content-available-width)] overflow-y-auto overscroll-contain rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none"
         :class="widthClass"
       >
         <slot />

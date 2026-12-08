@@ -15,7 +15,7 @@ async function assertZeroAxeViolations(page: import('@playwright/test').Page) {
     )
   })
   const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'])
     .analyze()
   expect(results.violations).toEqual([])
 }
@@ -237,12 +237,14 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await spinBtn.click()
     await expect(pdnCheckbox).toBeFocused()
     await expect(pdnCheckbox).toBeInViewport({ ratio: 1 })
-    await expect(
-      contactForm.getByText('Отметьте согласие на обработку персональных данных')
-    ).toHaveCount(0)
-    await expect(pdnCheckbox).toHaveCSS('width', '16px')
-    await expect(pdnCheckbox).toHaveCSS('height', '16px')
-    await expect(pdnCheckbox).toHaveCSS('border-width', '2px')
+    await expect(pdnCheckbox).toHaveAccessibleDescription(
+      'Отметьте согласие на обработку персональных данных'
+    )
+    await expect(pdnCheckbox).toHaveCSS('width', '44px')
+    await expect(pdnCheckbox).toHaveCSS('height', '44px')
+    expect(await pdnCheckbox.evaluate((el) => getComputedStyle(el, '::before').borderWidth)).toBe(
+      '2px'
+    )
     await capture(page, 'consent-error', testInfo.project.name)
 
     // Check mandatory PDn checkbox
@@ -330,6 +332,16 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(page.locator(`text=${issuedCode}`).first()).toBeVisible({ timeout: 10_000 })
     // A recovered certificate does not pull focus: nothing was pressed on this load.
     await expect(page.getByRole('heading', { level: 1 })).not.toBeFocused()
+
+    const recoveryPath = '**/api/public/campaigns/bellarti-winter/recovery'
+    await page.route(recoveryPath, (route) => route.fulfill({ status: 503 }), { times: 1 })
+    await page.reload()
+    await expect(
+      page.getByRole('heading', { name: 'Не удалось загрузить сертификат' })
+    ).toBeVisible()
+    await expect(participate).toHaveCount(0)
+    await page.getByRole('button', { name: 'Повторить', exact: true }).click()
+    await expect(page.getByText(issuedCode, { exact: true })).toBeVisible()
 
     // 10. Clean context (different browser/device) with same phone -> already-participated with ZERO code leak (AT-08)
     const cleanContext = await browser.newContext({
@@ -634,7 +646,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await capture(adminPage, 'constructor-form-first-390')
     await adminPage.getByRole('button', { name: '360', exact: true }).click()
     await expect(preview.locator('[data-contact-form]')).toBeVisible()
-    const consentHeight = await preview.locator('.campaign-consent span').evaluate((el) => {
+    const consentHeight = await preview.locator('.campaign-consent > span').evaluate((el) => {
       const style = getComputedStyle(el)
       return el.getBoundingClientRect().height / parseFloat(style.lineHeight)
     })

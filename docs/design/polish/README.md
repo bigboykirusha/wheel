@@ -17,7 +17,7 @@ Tailwind tokens in `tokens.css` (`@theme inline`). Weights are 400, 500 and 600.
 | `text-caption` | 12 / 16 | Meta, badges, hints |
 | `text-legal` | 12 / 18 | Legal copy |
 | `text-label` | 13 / 18 | Field labels, tabs, column heads |
-| `text-body` | 14 / 20 | Workspace text, buttons |
+| `text-body` | 16 / 24 | Workspace text, buttons |
 | `text-body-lg` | 16 / 24 | Campaign text, every input, workspace card titles |
 | `text-section` | 18 / 26 | Dialog titles and single subheads (certificate line, wide campaign descriptor); not workspace cards |
 | `text-title` | 24 / 30 | Page titles |
@@ -27,11 +27,11 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 
 ## Control scale
 
-- Controls are 44px on touch and narrow screens, dropping to 36px on desktop (`dense:` — `(min-width: 64rem) and (hover: hover) and (pointer: fine)`). Inputs, selects, textareas, buttons and segmented tab tracks share one height (44px / 36px), one subtle border (`--surface-control-border`), and one desktop text size (14px; 16px on touch to prevent iOS zoom).
+- Controls are 44px on touch and narrow screens, dropping to 36px on desktop (`dense:` — `(min-width: 64rem) and (hover: hover) and (pointer: fine)`). Single-line workspace fields and buttons use the 44px / 36px scale. Body and field text is 16px. Interactive outlines use `--surface-control-border`; table rules use `--surface-border`.
 - `lg` buttons, every dialog footer button and the main action of a work screen stay 44px everywhere.
 - The campaign page uses one unified patient scale: primary actions («Участвовать в акции», «Крутить колесо», «Записаться в Re’Me Clinic») are 52px flat fills, form inputs and selects are 48px with 16px text and a unified custom chevron, and the consent checkbox shows an error outline and tint. Its other controls follow the 44px scale.
-- Measure a field by its bordered box, not by the inner `<input>`: `UiInput` draws a 44/36px box, and a press anywhere in it focuses the field. A segmented track matches the same 44/36px height.
-- Touch/mobile inputs, selects and textareas stay at 16px text (no iOS Safari zoom); desktop `dense:` workspace fields use 14px to match adjacent buttons and tables.
+- Measure a field by its bordered box, not by the inner `<input>`: `UiInput` draws a 44/36px box, and a press anywhere in it focuses the field. Segmented tabs have 44px touch targets inside a padded track. Wrapped tracks grow with the number of rows.
+- Touch/mobile inputs, selects and textareas stay at 16px text (no iOS Safari zoom); desktop workspace fields keep the same text size.
 - A switch keeps its 22px track; its hit area extends to 44px. A switch without a visible label (a table row) takes `ariaLabel`.
 - Toggle groups (preview width, prize type, stock limit, code mode) follow the segmented `UiTabs` scale: 44px on touch, 32px items in a 36px track with a mouse, `aria-pressed` on each button.
 - In a dense list a whole row can be one target (the constructor's prize rows). Only an inline field, such as the weight, sits above it.
@@ -74,7 +74,7 @@ Components use semantic tokens only. Status dots, neutral and brand badges, swit
 ## Forms
 
 - **Patient form.** One submit reports every invalid field. Each message is tied to its control with `aria-invalid` and `aria-describedby`, and one polite summary («Проверьте 3 поля») announces the count. Focus moves to the first invalid control and keeps its label in view. Inside a Tilda frame the field is focused at once, as before, and the label check runs against the host page. Measured with a cross-origin host page at 360×640: Chromium centres the field for both the inline block and the popup; Playwright WebKit centres it in the popup, but in the inline block the host page only scrolls the field to the viewport edge (−12…32px, under a 56px sticky host header).
-- **Contact step & page layout modes.** Campaigns support two layout modes (`appearance.pageLayout`): `wheel_first` (default) where clicking «Участвовать в акции» transitions to an in-flow contact step (`[data-contact-form]`), and `form_first` («Форма сразу») which places compact placeholder-labeled inputs (44px, 16px font, `sr-only` labels), the concise 2-line 152-FZ PDn consent checkbox (`text-caption`, always visible, no collapse toggle), and the primary spin CTA directly above the full wheel on mobile (hiding the headline visually below `48rem` while keeping `<h1>` accessible so form and wheel fit one mobile screen), and shows the headline + form inside the same right-hand card as `wheel_first` on desktop (with zero wheel jump when switching modes, and without the expiry footnote). The header stays transparent over the dark preset stage glow and solid (`--cmp-header-bg`) over custom background images, which support an optional scrim toggle (`appearance.backgroundOverlay`, default `true`).
+- **Contact step & page layout modes.** Campaigns support two layout modes (`appearance.pageLayout`): `wheel_first` (default) where clicking «Участвовать в акции» transitions to an in-flow contact step (`[data-contact-form]`), and `form_first` («Форма сразу») which places compact placeholder-labeled inputs (44px, 16px font, `sr-only` labels), the concise 2-line 152-FZ PDn consent checkbox (`text-caption`, always visible, no collapse toggle), and the primary spin CTA directly above the full wheel on mobile with a visible offer heading above the fields, and shows the headline + form inside the same right-hand card as `wheel_first` on desktop (with zero wheel jump when switching modes, and without the expiry footnote). The header stays transparent over the dark preset stage glow and solid (`--cmp-header-bg`) over custom background images, which support an optional scrim toggle (`appearance.backgroundOverlay`, default `true`).
 - **Offer terms.** The form keeps only the mandatory 152-FZ PDn consent and, when configured, the custom rules summary or full-rules link.
 - **Kit fields.** `UiInput` and `UiTextarea` keep `role="alert"` on their messages, because workspace forms do not move focus to the first invalid field.
 
