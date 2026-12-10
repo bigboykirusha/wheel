@@ -51,7 +51,7 @@ export function formatLeadWonTelegramText(params: {
   const lines = [
     'Новый сертификат Re’Me Clinic',
     '',
-    `Кампания: ${params.campaignName}`,
+    `Акция: ${params.campaignName}`,
     `Подарок: ${params.shortLabel} — ${params.prizeTitle}`,
     `Время: ${formatMskDateTimeRu(params.issuedAtMs)}`,
   ]
@@ -88,7 +88,7 @@ export function formatLowStockTelegramText(params: {
   return [
     heading,
     '',
-    `Кампания: ${params.campaignName}`,
+    `Акция: ${params.campaignName}`,
     `Остаток: ${params.remaining} из ${params.stockCap}`,
     '',
     `Настроить акцию: ${base}/admin/campaigns/${params.campaignId}/edit`,
@@ -104,7 +104,7 @@ export function formatExhaustedTelegramText(params: {
   return [
     'Призовой фонд акции исчерпан',
     '',
-    `Кампания: ${params.campaignName}`,
+    `Акция: ${params.campaignName}`,
     'Новые прокрутки остановлены до пополнения лимитов.',
     '',
     `Управление акцией: ${base}/admin/campaigns/${params.campaignId}/edit`,

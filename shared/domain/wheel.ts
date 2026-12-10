@@ -416,7 +416,64 @@ export function resolveWheelTextMode(params: {
   return 'tangential'
 }
 
-/** Campaign wheel width in CSS px on a 360px phone; the sculpted rim gives 2rem to its side pointer. */
+/**
+ * Every rim style shares one drawing with the pointer at 12 o'clock; the style picks only tones.
+ * The live wheel, the OG card and the constructor's label check all read the pointer from here.
+ */
+export function wheelPointerPosition(): 'top' | 'right' {
+  return 'top'
+}
+
+/**
+ * Rim tones for renderers that cannot read CSS tokens (the OG card). Keep in step with the
+ * [data-wheel-rim] blocks in app/assets/css/tokens.css.
+ */
+export const WHEEL_RIM_TONES = {
+  architectural: {
+    band: '#ECE5D8',
+    bandLine: '#A89A7B',
+    disc: '#FBF9F5',
+    divider: '#9C8E70',
+    hubBg: '#FBF9F5',
+    hubLine: '#A89A7B',
+    hubInk: '#1F1D1A',
+    pointerA: '#22201D',
+    pointerB: '#45403A',
+    pointerDot: '#7B6F4B',
+    depleted: '#F2EFE8',
+    depletedInk: '#59554C',
+  },
+  sculpted: {
+    band: '#75664F',
+    bandLine: '#D9CCAB',
+    disc: '#FAF7F2',
+    divider: '#B3A585',
+    hubBg: '#FAF7F2',
+    hubLine: '#B9A77F',
+    hubInk: '#322920',
+    pointerA: '#2B241D',
+    pointerB: '#4A3F33',
+    pointerDot: '#D6CCA6',
+    depleted: '#EAE3D6',
+    depletedInk: '#5F5447',
+  },
+  medallion: {
+    band: '#2C261F',
+    bandLine: '#B9A672',
+    disc: '#231E19',
+    divider: '#241F1A',
+    hubBg: '#231E19',
+    hubLine: '#B9A672',
+    hubInk: '#F5EFE4',
+    pointerA: '#F5EFE4',
+    pointerB: '#D5C398',
+    pointerDot: '#241F1A',
+    depleted: '#463F36',
+    depletedInk: '#D6CEBF',
+  },
+} as const
+
+/** Campaign wheel width in CSS px on a 360px phone; a side pointer would take 2rem of it. */
 export function phoneWheelWidthPx(pointerPosition: 'top' | 'right'): number {
   return pointerPosition === 'right' ? 270 : 302
 }

@@ -372,7 +372,7 @@ async function handleEraseLead() {
       method: 'POST',
     })
     eraseOpen.value = false
-    toast.info('Персональные данные удалены по 152-ФЗ', 'Открытые сертификаты аннулированы.')
+    toast.info('Персональные данные удалены по 152‑ФЗ', 'Открытые сертификаты аннулированы.')
     await refresh()
   } catch (err) {
     toast.error('Ошибка удаления ПДн', extractApiErrorMessage(err))
@@ -412,7 +412,7 @@ function printConsent() {
       class="rounded-card border border-border bg-surface p-8 text-center"
     >
       <p class="text-body-lg font-semibold text-ink">Заявка не найдена</p>
-      <p class="mt-1 text-caption text-ink-secondary">
+      <p class="mt-1 text-label text-ink-secondary">
         Проверьте ссылку или вернитесь в общий список заявок.
       </p>
       <div class="mt-4">
@@ -424,9 +424,9 @@ function printConsent() {
       <!-- 152-FZ Erased Notice -->
       <div
         v-if="lead.isErased"
-        class="rounded-card border border-status-warning-border bg-status-warning-bg p-4 text-caption text-status-warning"
+        class="rounded-card border border-status-warning-border bg-status-warning-bg p-4 text-label text-status-warning"
       >
-        <p class="font-semibold">Персональные данные удалены по 152-ФЗ ({{ lead.erasedAtMsk }})</p>
+        <p class="font-semibold">Персональные данные удалены по 152‑ФЗ ({{ lead.erasedAtMsk }})</p>
         <p class="mt-1 text-ink">
           Контактные данные, заметки, IP/User-Agent и тексты уведомлений очищены. Сохранены только
           обезличенные статистические показатели и запись аудита.
@@ -456,18 +456,16 @@ function printConsent() {
                 <span>{{ lead.phoneFormatted }}</span>
               </a>
               <span v-else class="text-ink-secondary">{{ lead.phoneFormatted }}</span>
-              <span v-if="lead.email" class="text-caption text-ink-secondary">{{
-                lead.email
-              }}</span>
-              <span v-if="lead.messenger" class="text-caption text-ink-secondary">
+              <span v-if="lead.email" class="text-label text-ink-secondary">{{ lead.email }}</span>
+              <span v-if="lead.messenger" class="text-label text-ink-secondary">
                 Мессенджер: {{ lead.messenger }}
               </span>
-              <span v-if="lead.visitType" class="text-caption text-ink-secondary">
+              <span v-if="lead.visitType" class="text-label text-ink-secondary">
                 Визит: {{ lead.visitType }}
               </span>
             </div>
 
-            <p class="mt-2 text-caption text-ink-secondary">
+            <p class="mt-2 text-label text-ink-secondary">
               Акция:
               <NuxtLink
                 :to="`/admin/campaigns/${lead.campaignId}/edit`"
@@ -482,11 +480,11 @@ function printConsent() {
           <div
             class="max-w-full rounded-control bg-surface-subtle px-3.5 py-2 text-right wrap-anywhere"
           >
-            <p class="text-caption text-ink-secondary">Код сертификата</p>
+            <p class="text-label text-ink-secondary">Код сертификата</p>
             <p class="font-mono text-body-lg font-semibold tracking-wider text-ink">
               {{ lead.code }}
             </p>
-            <p class="text-caption text-ink-secondary">
+            <p class="text-label text-ink-secondary">
               {{ lead.codeMode === 'STATIC' ? 'Общий статический' : 'Индивидуальный' }}
             </p>
           </div>
@@ -495,13 +493,14 @@ function printConsent() {
 
       <!-- Frozen Terms & Audited Entitlement Controls -->
       <section class="rounded-card border border-border bg-surface p-5">
-        <div class="flex flex-wrap items-start justify-between gap-3">
+        <!-- Actions always sit under the prize, whatever the status, so the eye finds them. -->
+        <div class="flex flex-col items-start gap-3">
           <div>
             <h2 class="text-body-lg font-semibold wrap-anywhere text-ink">
               {{ formatPrizeHeading(lead.prizeNominal, lead.prizeTitle) }}
             </h2>
-            <p class="mt-0.5 text-caption text-ink-secondary">
-              Условия зафиксированы на момент выдачи и не меняются при редактировании кампании.
+            <p class="mt-0.5 text-label text-ink-secondary">
+              Условия зафиксированы на момент выдачи и не меняются при редактировании акции.
             </p>
           </div>
 
@@ -532,7 +531,7 @@ function printConsent() {
             </UiButton>
             <UiButton
               v-if="lead.status === 'ISSUED' || lead.status === 'EXPIRED'"
-              variant="danger"
+              variant="danger-quiet"
               size="sm"
               @click="voidOpen = true"
             >
@@ -560,12 +559,14 @@ function printConsent() {
             <dd class="mt-0.5 font-medium text-ink">{{ lead.eligibleServices }}</dd>
           </div>
           <div>
-            <dt class="text-label text-ink-secondary">Действует до (МСК)</dt>
+            <dt class="text-label text-ink-secondary">
+              {{ lead.status === 'EXPIRED' ? 'Истёк (МСК)' : 'Действует до (МСК)' }}
+            </dt>
             <dd class="mt-0.5 font-medium text-ink tabular-nums">
               {{ lead.expiresAtMsk }}
               <span
                 v-if="lead.originalExpiresAtMsk !== lead.expiresAtMsk"
-                class="block text-caption font-normal text-ink-secondary"
+                class="block text-label font-normal text-ink-secondary"
               >
                 Исходно: {{ lead.originalExpiresAtMsk }}
               </span>
@@ -577,7 +578,7 @@ function printConsent() {
               <template v-if="lead.minCheckRub"
                 >Чек от {{ formatRuNumber(lead.minCheckRub) }} ₽ · </template
               >{{ lead.minAge }}+ · {{ lead.singleUse ? 'разовое применение' : 'многоразовый' }} ·
-              {{ lead.nonStackable ? 'не суммируется' : 'суммируется' }}
+              {{ lead.nonStackable ? 'не\u00A0суммируется' : 'суммируется' }}
             </dd>
           </div>
           <div v-if="lead.redeemedAtMsk">
@@ -591,7 +592,8 @@ function printConsent() {
           </div>
           <div v-if="lead.voidedAtMsk">
             <dt class="text-label text-ink-secondary">Аннулирование</dt>
-            <dd class="mt-0.5 text-status-danger tabular-nums">
+            <!-- The badge carries the status colour; the event's facts stay ink. -->
+            <dd class="mt-0.5 text-ink tabular-nums">
               {{ lead.voidedAtMsk }} ({{ lead.voidedBy || 'администратор' }})
               <span v-if="lead.voidReason" class="block text-ink"
                 >Причина: {{ lead.voidReason }}</span
@@ -620,7 +622,7 @@ function printConsent() {
               :rows="3"
               :maxlength="1000"
               :disabled="lead.isErased"
-              hint="Не вносите медицинские диагнозы и клинические сведения (152-ФЗ)."
+              hint="Не вносите медицинские диагнозы и клинические сведения (152‑ФЗ)."
             />
             <UiButton
               variant="secondary"
@@ -651,22 +653,22 @@ function printConsent() {
               </UiButton>
             </div>
 
-            <div v-if="lead.deliveries.length === 0" class="mt-3 text-caption text-ink-secondary">
+            <div v-if="lead.deliveries.length === 0" class="mt-3 text-label text-ink-secondary">
               Уведомления Telegram не формировались (канал был отключён или без Chat ID).
             </div>
-            <div v-else class="mt-3 divide-y divide-surface-subtle text-caption">
+            <div v-else class="mt-3 divide-y divide-surface-subtle text-label">
               <div v-for="d in lead.deliveries" :key="d.id" class="py-2.5 first:pt-0 last:pb-0">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-mono text-caption text-ink">Чат {{ d.chatId }}</span>
+                  <span class="font-mono text-label text-ink">Чат {{ d.chatId }}</span>
                   <UiBadge :tone="formatTelegramDeliveryStatusRu(d.status).tone" size="sm">
                     {{ formatTelegramDeliveryStatusRu(d.status).label }}
                   </UiBadge>
                 </div>
-                <p class="mt-1 text-caption text-ink-secondary tabular-nums">
+                <p class="mt-1 text-label text-ink-secondary tabular-nums">
                   Обновлено: {{ d.updatedAtMsk }} · попыток: {{ d.attemptCount }} из
                   {{ d.maxAttempts }}
                 </p>
-                <p v-if="d.lastError" class="mt-1 text-caption wrap-anywhere text-status-danger">
+                <p v-if="d.lastError" class="mt-1 text-label wrap-anywhere text-status-danger">
                   {{ d.lastError }}
                 </p>
               </div>
@@ -712,7 +714,12 @@ function printConsent() {
             <FileCheck2 aria-hidden="true" class="size-4" />
             <span>Подтверждение согласия</span>
           </UiButton>
-          <UiButton v-if="!lead.isErased" variant="danger" size="sm" @click="eraseOpen = true">
+          <UiButton
+            v-if="!lead.isErased"
+            variant="danger-quiet"
+            size="sm"
+            @click="eraseOpen = true"
+          >
             <Trash2 aria-hidden="true" class="size-4" />
             <span>Удалить персональные данные</span>
           </UiButton>
@@ -722,10 +729,10 @@ function printConsent() {
       <!-- Audit Trail Slice -->
       <section class="rounded-card border border-border bg-surface p-5">
         <h2 class="text-body-lg font-semibold text-ink">Журнал действий по сертификату</h2>
-        <p v-if="lead.audit.length === 0" class="mt-2 text-caption text-ink-secondary">
+        <p v-if="lead.audit.length === 0" class="mt-2 text-label text-ink-secondary">
           Событий по этому сертификату пока нет.
         </p>
-        <div v-else class="mt-3 divide-y divide-surface-subtle text-caption">
+        <div v-else class="mt-3 divide-y divide-surface-subtle text-label">
           <div
             v-for="a in lead.audit"
             :key="a.id"
@@ -738,7 +745,7 @@ function printConsent() {
               </p>
               <p v-if="a.reason" class="mt-0.5 text-ink-secondary">Причина: {{ a.reason }}</p>
             </div>
-            <span class="text-caption text-ink-secondary tabular-nums">{{ a.timestampMsk }}</span>
+            <span class="text-label text-ink-secondary tabular-nums">{{ a.timestampMsk }}</span>
           </div>
         </div>
       </section>
@@ -845,12 +852,12 @@ function printConsent() {
     <!-- 152-FZ / 156-FZ Consent Proof Dialog -->
     <UiDialog
       v-model:open="consentOpen"
-      title="Доказательство согласия (152-ФЗ / 156-ФЗ)"
+      title="Доказательство согласия (152‑ФЗ / 156-ФЗ)"
       size="md"
     >
-      <div v-if="lead" class="consent-proof space-y-2.5 text-caption">
+      <div v-if="lead" class="consent-proof space-y-2.5 text-label">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-ink-secondary">Согласие на обработку ПДн (152-ФЗ)</span>
+          <span class="text-ink-secondary">Согласие на обработку ПДн (152‑ФЗ)</span>
           <UiBadge :tone="lead.consentSnapshot.pdnAccepted ? 'success' : 'danger'" size="sm">
             {{ lead.consentSnapshot.pdnAccepted ? 'Получено' : 'Нет' }}
           </UiBadge>
@@ -908,12 +915,12 @@ function printConsent() {
     <!-- Single-Lead 152-FZ Erasure Dialog -->
     <UiDialog
       v-model:open="eraseOpen"
-      title="Удалить персональные данные по 152-ФЗ?"
+      title="Удалить персональные данные по 152‑ФЗ?"
       description="Действие необратимо. Все открытые сертификаты этой заявки будут аннулированы, контактные данные и тексты Telegram-сообщений будут полностью очищены."
       size="sm"
     >
       <div
-        class="rounded-control border border-status-danger-border bg-status-danger-bg p-3 text-caption text-status-danger"
+        class="rounded-control border border-status-danger-border bg-status-danger-bg p-3 text-label text-status-danger"
       >
         <div class="flex items-start gap-2">
           <ShieldAlert aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
@@ -926,7 +933,7 @@ function printConsent() {
       <template #footer>
         <UiButton variant="secondary" size="lg" @click="eraseOpen = false">Отмена</UiButton>
         <UiButton variant="danger" size="lg" :loading="actionBusy" @click="handleEraseLead">
-          Удалить ПДн безвозвратно
+          Удалить навсегда
         </UiButton>
       </template>
     </UiDialog>

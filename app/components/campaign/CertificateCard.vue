@@ -7,12 +7,13 @@ import {
   CheckCircle2,
   Copy,
   Phone,
-  Receipt,
+  ReceiptRussianRuble,
   RotateCcw,
 } from '@lucide/vue'
 import RemeMark from '~/components/brand/RemeMark.vue'
 import { useToast } from '~/composables/useToast'
 import { copyTextSafely } from '~/utils/clipboard'
+import { typo } from '~~/shared/domain/typography'
 import {
   formatRuNumber,
   type CampaignSectorView,
@@ -110,6 +111,9 @@ const minimumCheckText = computed(() => {
   return amount ? `При чеке от ${formatRuNumber(amount)} ₽` : ''
 })
 
+/** Only a fresh live win gets the title; a status banner or the test stub speaks for itself. */
+const hasResultTitle = computed(() => !statusBanner.value && !props.isTestMode)
+
 const statusBanner = computed(() => {
   if (effectiveStatus.value === 'REDEEMED') {
     return {
@@ -155,9 +159,25 @@ async function handleCopy() {
 
 <template>
   <div
-    class="@container mx-auto flex w-full max-w-[var(--cmp-certificate-width)] flex-1 flex-col justify-center"
+    class="@container mx-auto flex w-full max-w-[var(--cmp-certificate-width)] flex-1 flex-col justify-start @3xl:justify-center"
   >
-    <div class="flex w-full flex-col px-[var(--cmp-gutter)] py-6 @3xl:py-12">
+    <div class="flex w-full flex-col px-[var(--cmp-gutter)] pt-5 pb-8 @3xl:pt-12 @3xl:pb-16">
+      <!-- The peak of the page: a display title in the start screen's voice, then the ticket.
+           It is the screen's one h1, where focus lands after the spin. -->
+      <header v-if="hasResultTitle" class="mb-5 @3xl:mb-8">
+        <h1
+          tabindex="-1"
+          class="reme-display text-title-lg tracking-[-0.025em] text-[var(--cmp-ink)] focus:outline-none @3xl:text-[2.75rem] @3xl:leading-[1.08]"
+        >
+          Подарок ваш
+        </h1>
+        <p
+          class="mt-1.5 text-body text-pretty text-[var(--cmp-ink-secondary)] @3xl:mt-2 @3xl:text-body-lg"
+        >
+          {{ typo('Он закреплён за вашим номером телефона, промокод ниже.') }}
+        </p>
+      </header>
+
       <!-- Non-Active Entitlement Banner (REDEEMED / EXPIRED / VOIDED) -->
       <div
         v-if="statusBanner"
@@ -167,8 +187,8 @@ async function handleCopy() {
       >
         <component :is="statusBanner.icon" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <div>
-          <p class="font-semibold">{{ statusBanner.title }}</p>
-          <p class="mt-0.5 opacity-90">{{ statusBanner.detail }}</p>
+          <p class="font-semibold">{{ typo(statusBanner.title) }}</p>
+          <p class="mt-0.5">{{ typo(statusBanner.detail) }}</p>
         </div>
       </div>
 
@@ -180,20 +200,12 @@ async function handleCopy() {
           <div
             class="relative isolate flex flex-col gap-4 overflow-hidden bg-[var(--cmp-cert-face-bg)] p-5 text-[var(--cmp-cert-face-ink)] @3xl:gap-6 @3xl:p-8"
           >
-            <!-- The clinic monogram pressed into the paper. -->
-            <RemeMark
-              variant="monogram"
-              crop="trimmed"
-              aria-hidden="true"
-              class="pointer-events-none absolute -right-2 -bottom-3 -z-10 hidden h-28 w-auto opacity-[0.035] @3xl:block"
-            />
-
             <div class="flex items-center justify-between gap-4">
               <RemeMark variant="wordmark" crop="trimmed" class="h-5 w-auto" />
               <span
                 class="text-right text-label font-medium wrap-anywhere text-[var(--cmp-cert-face-accent)]"
               >
-                {{ effectiveHeadline }}
+                {{ typo(effectiveHeadline) }}
               </span>
             </div>
 
@@ -205,40 +217,44 @@ async function handleCopy() {
             />
 
             <div>
-              <h1
-                tabindex="-1"
-                class="reme-display text-[clamp(2rem,9cqw,3.5rem)] leading-[1.08] tracking-tight wrap-anywhere tabular-nums"
+              <component
+                :is="hasResultTitle ? 'h2' : 'h1'"
+                :tabindex="hasResultTitle ? undefined : -1"
+                class="reme-display text-[clamp(2.25rem,10cqw,3.75rem)] leading-[1.02] tracking-[-0.035em] wrap-break-word tabular-nums"
                 :class="effectiveStatus === 'VOIDED' ? 'line-through' : ''"
               >
-                {{ effectiveNominal }}
-              </h1>
+                {{ typo(effectiveNominal) }}
+              </component>
               <p
                 v-if="serviceSubtitle && serviceSubtitle !== effectiveNominal"
-                class="mt-2 text-body-lg font-medium wrap-anywhere @3xl:text-section"
+                class="mt-2 max-w-[34ch] text-body-lg font-medium text-pretty wrap-break-word @3xl:text-section"
               >
-                {{ serviceSubtitle }}
+                {{ typo(serviceSubtitle) }}
               </p>
 
               <!-- The two conditions a patient plans around: until when, and from what bill. -->
-              <ul class="mt-4 space-y-1 text-body font-medium tabular-nums">
+              <ul
+                class="mt-5 space-y-1.5 border-t border-[var(--cmp-cert-face-border)] pt-4 text-body tabular-nums"
+              >
                 <li class="flex items-start gap-2">
                   <CalendarClock
                     class="mt-0.5 size-4 shrink-0"
                     :style="{ color: 'var(--cmp-cert-face-accent)' }"
                     aria-hidden="true"
                   />
-                  <span
-                    >{{ isActiveVoucher ? 'Действует' : 'Срок действия' }}
-                    {{ effectiveExpiresDisplay }}</span
-                  >
+                  <span>{{
+                    typo(
+                      `${isActiveVoucher ? 'Действует' : 'Срок действия'} ${effectiveExpiresDisplay}`
+                    )
+                  }}</span>
                 </li>
                 <li v-if="minimumCheckText" class="flex items-start gap-2">
-                  <Receipt
+                  <ReceiptRussianRuble
                     class="mt-0.5 size-4 shrink-0"
                     :style="{ color: 'var(--cmp-cert-face-accent)' }"
                     aria-hidden="true"
                   />
-                  <span>{{ minimumCheckText }}</span>
+                  <span>{{ typo(minimumCheckText) }}</span>
                 </li>
               </ul>
             </div>
@@ -253,7 +269,7 @@ async function handleCopy() {
                 {{ isStaticCode ? 'Промокод акции (по номеру телефона)' : 'Персональный промокод' }}
               </span>
               <div
-                class="relative isolate flex flex-wrap items-center justify-between gap-x-2 gap-y-1 overflow-hidden rounded-control bg-[var(--cmp-cert-code-bg)] py-1 pe-1 ps-3"
+                class="@container/code relative isolate flex items-center justify-between gap-2 overflow-hidden rounded-control bg-[var(--cmp-cert-code-bg)] py-1 pe-1 ps-3.5"
               >
                 <!-- A brief light over the code confirms what was copied. -->
                 <span
@@ -263,7 +279,7 @@ async function handleCopy() {
                   class="certificate-code-flash pointer-events-none absolute inset-0 -z-10"
                 />
                 <span
-                  class="font-mono max-w-full min-w-0 [overflow-wrap:anywhere] select-all text-body-lg font-semibold tracking-wide tabular-nums"
+                  class="font-mono min-w-0 whitespace-nowrap select-all text-body-lg font-semibold tracking-[0.02em] tabular-nums @max-[17.5rem]/code:text-body @max-[17.5rem]/code:tracking-normal"
                   :class="!isActiveVoucher ? 'line-through' : ''"
                 >
                   {{ effectiveCode }}
@@ -271,13 +287,14 @@ async function handleCopy() {
                 <button
                   v-if="isActiveVoucher"
                   type="button"
-                  class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-1.5 text-body font-medium transition-colors duration-[var(--duration-fast)] hover:bg-[var(--reme-porcelain)]"
+                  class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-body font-medium transition-colors duration-[var(--duration-fast)] hover:bg-[color-mix(in_srgb,var(--cmp-cert-stub-ink)_7%,transparent)]"
                   @click.stop="handleCopy"
                 >
                   <Check v-if="copied" class="animate-reme-mark size-4" aria-hidden="true" />
                   <Copy v-else class="size-4" aria-hidden="true" />
-                  <!-- Both words keep the button's width; only the current one is read out. -->
-                  <span class="grid">
+                  <!-- Both words keep the button's width; only the current one is read out. In a
+                       narrow stub both step down a size, so the code keeps one line and the button its name. -->
+                  <span class="grid @max-[17.5rem]/code:text-label">
                     <span
                       class="certificate-copy-label col-start-1 row-start-1"
                       :class="{ 'opacity-0': copied }"
@@ -288,7 +305,7 @@ async function handleCopy() {
                       class="certificate-copy-label col-start-1 row-start-1"
                       :class="{ 'opacity-0': !copied }"
                       :aria-hidden="!copied || undefined"
-                      >Скопировано</span
+                      >Готово</span
                     >
                   </span>
                 </button>
@@ -300,8 +317,8 @@ async function handleCopy() {
               >
                 {{
                   isStaticCode
-                    ? 'Назовите промокод и номер телефона администратору при визите.'
-                    : effectiveDescription
+                    ? typo('Назовите промокод и номер телефона администратору при визите.')
+                    : typo(effectiveDescription)
                 }}
               </p>
             </div>

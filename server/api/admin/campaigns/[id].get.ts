@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 404,
       code: 'CAMPAIGN_NOT_FOUND',
-      message: 'Кампания не найдена.',
+      message: 'Акция не найдена.',
     })
   }
 
@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 404,
       code: 'CAMPAIGN_NOT_FOUND',
-      message: 'Кампания не найдена.',
+      message: 'Акция не найдена.',
     })
   }
   return { campaign }

@@ -52,12 +52,12 @@ describe('MSK inclusive date helpers (INV-7.1 / INV-7.2)', () => {
         validityRelativeDays: 21,
         redemptionHardCutoffDate: '2027-04-30',
       })
-    ).toBe('21 день (не позднее 30.04.2027 МСК)')
+    ).toBe('21 день, но не позднее 30 апреля 2027')
     expect(formatValidityRu({ validityMode: 'RELATIVE_DAYS', validityRelativeDays: 14 })).toBe(
-      '14 дней с даты получения (до 23:59 МСК)'
+      '14 дней с даты получения'
     )
     expect(formatValidityRu({ validityMode: 'FIXED_DATE', validityFixedDate: '2027-01-31' })).toBe(
-      'до 31.01.2027 23:59 МСК'
+      'до 31 января 2027 включительно'
     )
   })
 })

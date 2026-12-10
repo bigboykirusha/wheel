@@ -185,7 +185,7 @@ watch(
 const failedTelegramCount = computed(() => leadsRes.value?.failedTelegramCount ?? 0)
 
 const campaignOptions = computed(() => [
-  { value: 'ALL', label: 'Все кампании' },
+  { value: 'ALL', label: 'Все акции' },
   ...(campaignsRes.value?.campaigns ?? []).map((c) => ({
     value: c.id,
     label: c.live.name,
@@ -310,7 +310,7 @@ onBeforeUnmount(() => {
             <UiSelect
               v-model="campaignId"
               :options="campaignOptions"
-              aria-label="Фильтр по кампании"
+              aria-label="Фильтр по акции"
             />
           </div>
 
@@ -391,13 +391,13 @@ onBeforeUnmount(() => {
               >
                 <th class="py-2.5 pr-3 pl-5 font-medium">Пациент</th>
                 <th class="px-3 py-2.5 font-medium">Подарок и код</th>
-                <th class="px-3 py-2.5 font-medium">Кампания</th>
+                <th class="px-3 py-2.5 font-medium">Акция</th>
                 <th class="px-3 py-2.5 font-medium">Статус</th>
                 <th class="px-3 py-2.5 font-medium">Этап / Telegram</th>
                 <th class="py-2.5 pr-5 pl-3 text-right font-medium">Выдан (МСК)</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-surface-subtle text-label">
+            <tbody class="divide-y divide-surface-subtle text-data">
               <tr
                 v-for="lead in leads"
                 :key="lead.opaqueId"
@@ -410,21 +410,21 @@ onBeforeUnmount(() => {
                   >
                     {{ lead.customerName }}
                   </NuxtLink>
-                  <span class="text-caption text-ink-secondary tabular-nums">
+                  <span class="text-label text-ink-secondary tabular-nums">
                     {{ lead.phoneFormatted }}
                   </span>
                 </td>
                 <td class="px-3 py-3">
                   <p class="font-medium wrap-anywhere text-ink">{{ lead.prizeNominal }}</p>
-                  <p class="font-mono text-caption wrap-anywhere text-ink-secondary">
+                  <p class="font-mono text-label wrap-anywhere text-ink-secondary">
                     {{ lead.code }}
                   </p>
                 </td>
                 <td class="px-3 py-3">
-                  <p class="max-w-[200px] truncate text-caption font-medium text-ink">
+                  <p class="line-clamp-2 max-w-56 text-pretty text-ink" :title="lead.campaignName">
                     {{ lead.campaignName }}
                   </p>
-                  <p class="max-w-48 text-caption wrap-anywhere text-ink-secondary">
+                  <p class="max-w-56 text-label wrap-anywhere text-ink-secondary">
                     Источник: {{ lead.utmSource === 'direct' ? 'прямой переход' : lead.utmSource }}
                   </p>
                 </td>
@@ -432,15 +432,13 @@ onBeforeUnmount(() => {
                   <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="sm">
                     {{ formatEntitlementStatusRu(lead.status).label }}
                   </UiBadge>
-                  <p class="mt-0.5 text-caption text-ink-secondary tabular-nums">
+                  <p class="mt-1 text-label text-ink-secondary tabular-nums">
                     до {{ lead.expiresAtMsk.slice(0, 10) }}
                   </p>
                 </td>
                 <td class="px-3 py-3">
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <span
-                      class="rounded bg-surface-elevated px-1.5 py-0.5 text-caption text-ink-secondary"
-                    >
+                    <span class="text-label text-ink-secondary">
                       {{ followUpLabel(lead.followUpStatus) }}
                     </span>
                     <UiBadge
@@ -452,7 +450,7 @@ onBeforeUnmount(() => {
                     </UiBadge>
                   </div>
                 </td>
-                <td class="py-3 pr-5 pl-3 text-right text-caption text-ink-secondary tabular-nums">
+                <td class="py-3 pr-5 pl-3 text-right text-label text-ink-secondary tabular-nums">
                   <span>{{ lead.issuedAtMsk }}</span>
                 </td>
               </tr>
@@ -469,37 +467,37 @@ onBeforeUnmount(() => {
           :to="`/admin/leads/${lead.opaqueId}`"
           class="block rounded-card border border-border bg-surface p-4"
         >
-          <div class="flex items-start justify-between gap-2">
+          <!-- Same order as the table row: who, status; what and code; where from and when. -->
+          <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <p class="text-body-lg font-semibold wrap-anywhere text-ink">
                 {{ lead.customerName }}
               </p>
-              <p class="mt-0.5 text-caption text-ink-secondary tabular-nums">
+              <p class="mt-0.5 text-label text-ink-secondary tabular-nums">
                 {{ lead.phoneFormatted }}
               </p>
             </div>
-            <UiBadge tone="brand" size="sm">
-              {{ followUpLabel(lead.followUpStatus) }}
-            </UiBadge>
-          </div>
-          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-caption">
-            <span class="font-medium wrap-anywhere text-ink">
-              {{ lead.prizeNominal }} · <span class="font-mono">{{ lead.code }}</span>
-            </span>
-            <span class="text-caption text-ink-secondary tabular-nums">{{ lead.issuedAtMsk }}</span>
-          </div>
-          <div class="mt-2 flex flex-wrap items-center gap-1.5">
             <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="sm">{{
               formatEntitlementStatusRu(lead.status).label
             }}</UiBadge>
-            <span
-              class="rounded bg-surface-elevated px-1.5 py-0.5 text-caption wrap-anywhere text-ink-secondary"
-            >
-              {{ lead.campaignName }}
+          </div>
+          <p class="mt-3 font-medium wrap-anywhere text-ink">
+            {{ lead.prizeNominal }}
+            <span class="font-mono text-label font-normal text-ink-secondary">{{ lead.code }}</span>
+          </p>
+          <p class="mt-1 text-label text-pretty text-ink-secondary">
+            {{ lead.campaignName }}
+          </p>
+          <div
+            class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-2.5 text-label text-ink-secondary"
+          >
+            <span>
+              {{ followUpLabel(lead.followUpStatus) }}
+              <span v-if="lead.telegramStatus === 'FAILED'" class="text-status-danger">
+                · сбой Telegram</span
+              >
             </span>
-            <UiBadge v-if="lead.telegramStatus === 'FAILED'" tone="danger" size="sm">
-              Сбой Telegram
-            </UiBadge>
+            <span class="tabular-nums">{{ lead.issuedAtMsk }}</span>
           </div>
         </NuxtLink>
       </div>

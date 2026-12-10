@@ -171,7 +171,7 @@ const telegramPreviewText = computed(() => {
     return [
       'Новый сертификат Re’Me Clinic',
       '',
-      'Кампания: BELLARTI «Белая коза»',
+      'Акция: BELLARTI «Белая коза»',
       'Подарок: 5 000 ₽ — на биоревитализацию',
       'Пациент: Анна С.',
       'Телефон: +7 (926) 123-45-67',
@@ -183,7 +183,7 @@ const telegramPreviewText = computed(() => {
   return [
     'Новый сертификат Re’Me Clinic',
     '',
-    'Кампания: BELLARTI «Белая коза»',
+    'Акция: BELLARTI «Белая коза»',
     'Подарок: 5 000 ₽ — на биоревитализацию',
     ...(form.telegramIncludeUtm ? ['Источник: vk_ads / stories'] : []),
     '',
@@ -487,24 +487,26 @@ const showTildaMockup = import.meta.dev
                 Оповещения о новых выданных подарках и остатках тиража в рабочий чат клиники.
               </p>
             </div>
+            <!-- Without a token the callout below says it once; the badge only confirms success. -->
             <UiBadge
-              :tone="settingsRes?.settings.telegramBotConfigured ? 'success' : 'warning'"
+              v-if="settingsRes?.settings.telegramBotConfigured"
+              tone="success"
+              dot
               size="sm"
             >
-              {{
-                settingsRes?.settings.telegramBotConfigured
-                  ? 'Бот подключён'
-                  : 'Токен бота не задан'
-              }}
+              Бот подключён
             </UiBadge>
           </div>
           <p
             v-if="settingsRes && !settingsRes.settings.telegramBotConfigured"
-            class="mt-3 rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-caption text-status-warning"
+            class="mt-3 rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-label text-status-warning"
           >
-            Укажите <code class="font-mono">TELEGRAM_BOT_TOKEN</code> в файле окружения сервера
-            (<code class="font-mono">/etc/reme-wheel/reme-wheel.env</code> или локальном
-            <code class="font-mono">.env</code>) и перезапустите сервис.
+            <strong class="font-semibold">Токен бота не задан.</strong> Укажите
+            <code class="font-mono">TELEGRAM_BOT_TOKEN</code> в файле окружения сервера (<code
+              class="font-mono"
+              >/etc/reme-wheel/reme-wheel.env</code
+            >
+            или локальном <code class="font-mono">.env</code>) и перезапустите сервис.
           </p>
 
           <div class="mt-4 space-y-4">
@@ -589,9 +591,8 @@ const showTildaMockup = import.meta.dev
               inputmode="url"
               autocomplete="off"
               :spellcheck="false"
-              mono
               label="Основная ссылка онлайн-записи SQNS"
-              placeholder="https://app3.sqns.ru/booking/booking?orgid=15452"
+              placeholder="https://app3.sqns.ru/booking/…"
               size="sm"
             />
 
@@ -601,9 +602,8 @@ const showTildaMockup = import.meta.dev
                 inputmode="numeric"
                 autocomplete="off"
                 :spellcheck="false"
-                mono
                 label="Номер счётчика Яндекс.Метрики"
-                placeholder="94949330"
+                placeholder="Только цифры"
                 size="sm"
               />
               <UiInput
@@ -611,9 +611,8 @@ const showTildaMockup = import.meta.dev
                 inputmode="numeric"
                 autocomplete="off"
                 :spellcheck="false"
-                mono
                 label="ID пикселя VK Рекламы"
-                placeholder="3386239"
+                placeholder="Только цифры"
                 size="sm"
               />
             </div>
@@ -637,11 +636,7 @@ const showTildaMockup = import.meta.dev
                 </span>
               </button>
 
-              <div
-                v-if="securityAdvancedOpen"
-                id="security-advanced-panel"
-                class="mt-3 border-l-2 border-border pl-3.5"
-              >
+              <div v-if="securityAdvancedOpen" id="security-advanced-panel" class="mt-2">
                 <UiTextarea
                   v-model="form.clinicIpAllowlist"
                   label="Разрешённые IP-адреса для входа сотрудников"
@@ -657,14 +652,18 @@ const showTildaMockup = import.meta.dev
         </div>
 
         <!-- One form, one save: both cards above are saved together. -->
-        <UiButton variant="primary" size="lg" :loading="savingSettings" @click="saveSettings">
-          Сохранить настройки
-        </UiButton>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <UiButton variant="primary" size="lg" :loading="savingSettings" @click="saveSettings">
+            Сохранить настройки
+          </UiButton>
+          <p class="text-label text-ink-secondary">Сохраняет Telegram и онлайн-запись вместе.</p>
+        </div>
       </div>
 
       <!-- Telegram Live Preview -->
+      <!-- A side note, not a third card: the message itself is the only box here. -->
       <aside class="lg:col-span-5">
-        <div class="rounded-card border border-border bg-surface p-5">
+        <div class="lg:sticky lg:top-6 lg:pt-5">
           <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <h2 class="text-body-lg font-semibold text-ink">Пример сообщения в Telegram</h2>
             <UiBadge :tone="form.telegramIncludePii ? 'warning' : 'success'" size="sm">
@@ -672,7 +671,7 @@ const showTildaMockup = import.meta.dev
             </UiBadge>
           </div>
           <pre
-            class="mt-3 whitespace-pre-wrap rounded-control bg-surface-subtle p-4 font-sans text-caption leading-relaxed text-ink"
+            class="mt-3 whitespace-pre-wrap rounded-card border border-border bg-surface p-4 font-sans text-label leading-relaxed text-ink"
             >{{ telegramPreviewText }}</pre>
           <p class="mt-3 text-caption text-ink-secondary">
             По ссылке из сообщения сотрудник сразу попадает в карточку заявки, где видны телефон для
@@ -978,7 +977,7 @@ const showTildaMockup = import.meta.dev
             </ul>
 
             <div class="mt-4 flex justify-end">
-              <UiButton variant="danger" size="sm" @click="dsarConfirmOpen = true">
+              <UiButton variant="danger-quiet" size="sm" @click="dsarConfirmOpen = true">
                 <Trash2 aria-hidden="true" class="size-4" />
                 <span>Удалить данные по номеру</span>
               </UiButton>

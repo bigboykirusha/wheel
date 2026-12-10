@@ -87,7 +87,7 @@ definePageMeta({
 })
 
 useSeoMeta({
-  title: 'Кампании — Re’Me Clinic',
+  title: 'Акции — Re’Me Clinic',
 })
 
 const { publicOrigin } = useStaffAuth()
@@ -555,11 +555,12 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
             </div>
 
             <div class="flex flex-nowrap items-center gap-1.5 lg:justify-end">
-              <UiButton variant="secondary" size="sm" :to="`/admin/campaigns/${cmp.id}/edit`">
+              <!-- Repeated row actions stay quiet: text buttons, so names and results lead. -->
+              <UiButton variant="ghost" size="sm" :to="`/admin/campaigns/${cmp.id}/edit`">
                 Настроить
               </UiButton>
-              <UiButton variant="secondary" size="sm" @click="shareCampaign = cmp">
-                <QrCode aria-hidden="true" class="size-4 text-accent" />
+              <UiButton variant="ghost" size="sm" @click="shareCampaign = cmp">
+                <QrCode aria-hidden="true" class="size-4" />
                 <span>Ссылка и Tilda</span>
               </UiButton>
               <!-- Compact inline menu trigger on desktop, top-right corner on phones. -->
@@ -597,7 +598,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
           Все заявки →
         </NuxtLink>
       </div>
-      <div class="mt-2.5 divide-y divide-border text-body">
+      <div class="mt-2.5 divide-y divide-border text-body dense:text-data">
         <div
           v-for="w in (recentFeed?.recentWinners ?? []).slice(0, 4)"
           :key="w.opaqueId"
@@ -611,7 +612,9 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
               {{ w.customerName }}
             </NuxtLink>
             <span class="text-ink-secondary"> · {{ w.prizeNominal }} · </span>
-            <span class="font-mono text-caption text-ink tabular-nums">{{ w.code }}</span>
+            <span class="font-mono text-label text-ink tabular-nums dense:text-data">{{
+              w.code
+            }}</span>
           </div>
           <span class="text-label text-ink-secondary tabular-nums">{{ w.issuedAtMsk }}</span>
         </div>
@@ -630,7 +633,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
           v-model="newCampaignName"
           label="Название акции"
           optional-label="можно изменить позже"
-          placeholder="Например: Весеннее обновление Re’Me"
+          placeholder="Видят только сотрудники"
           size="md"
         />
 
@@ -647,7 +650,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
               class="flex items-start justify-between gap-3 rounded-card border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               :class="
                 selectedPresetId === preset.id
-                  ? 'border-accent bg-accent/8 ring-1 ring-accent'
+                  ? 'border-accent bg-surface ring-1 ring-accent'
                   : 'border-border bg-surface hover:border-border-strong'
               "
               @click="selectedPresetId = preset.id"
@@ -660,11 +663,15 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                   </UiBadge>
                 </div>
                 <p class="mt-0.5 text-label text-ink-secondary">{{ preset.subtitle }}</p>
-                <div class="mt-2.5 flex items-center gap-1.5" aria-hidden="true">
+                <!-- The palette as one paint-chip strip, as in the constructor. -->
+                <div
+                  class="mt-2.5 flex w-fit overflow-hidden rounded-[3px] border border-ink/15"
+                  aria-hidden="true"
+                >
                   <span
                     v-for="sw in preset.swatches"
                     :key="sw"
-                    class="h-3.5 w-3.5 rounded-full border border-ink/15"
+                    class="h-3.5 w-4"
                     :style="{ backgroundColor: sw }"
                   />
                 </div>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 const props = withDefaults(
   defineProps<{
-    variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
+    /** danger-quiet: an irreversible action offered in place; the loud danger fill is for its confirmation. */
+    variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-quiet'
     /**
      * sm / md: 44px, 36px with a precise pointer from 1024px (`dense:`).
      * lg: 44px everywhere — irreversible confirmations and the screen's main action.
@@ -36,14 +37,25 @@ const props = withDefaults(
 
 const isLink = computed(() => Boolean(props.to || props.href))
 
+const isInactive = computed(() => props.disabled && !props.loading)
+
 const variantClasses = computed(() => {
+  // Disabled reads as neutral paper, never as a faded brand colour.
+  if (isInactive.value) {
+    return props.variant === 'ghost' || props.variant === 'danger-quiet'
+      ? 'bg-transparent text-control-disabled-ink'
+      : 'border border-border bg-control-disabled text-control-disabled-ink'
+  }
   switch (props.variant) {
     case 'secondary':
       return 'border border-control-border bg-surface text-ink shadow-[var(--shadow-control)] hover:border-ink-muted hover:bg-surface-elevated'
     case 'ghost':
       return 'bg-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink'
     case 'danger':
-      return 'border border-status-danger-border bg-status-danger-bg text-status-danger hover:bg-status-danger-bg-hover'
+      // Loud only where it confirms: a solid terracotta fill, never a pale tint that reads as disabled.
+      return 'bg-status-danger text-white hover:bg-status-danger-strong'
+    case 'danger-quiet':
+      return 'bg-transparent text-status-danger hover:bg-status-danger-bg'
     default:
       return 'bg-accent text-accent-ink hover:bg-accent-hover'
   }
@@ -53,9 +65,9 @@ const sizeClasses = computed(() => {
   if (props.iconOnly) {
     return props.size === 'lg' ? 'size-11 p-0' : 'size-11 p-0 dense:size-9'
   }
-  if (props.size === 'sm') return 'min-h-11 px-3 text-body dense:min-h-9'
+  if (props.size === 'sm') return 'min-h-11 px-3 text-body dense:min-h-9 dense:text-data'
   if (props.size === 'lg') return 'min-h-11 px-5 text-body'
-  return 'min-h-11 px-3.5 text-body dense:min-h-9'
+  return 'min-h-11 px-3.5 text-body dense:min-h-9 dense:text-data'
 })
 
 const gapClass = computed(() => (props.size === 'sm' ? 'gap-1.5' : 'gap-2'))
@@ -65,7 +77,7 @@ const sharedClasses = computed(() => [
   variantClasses.value,
   sizeClasses.value,
   props.block ? 'w-full' : '',
-  props.disabled && !props.loading ? 'pointer-events-none opacity-50' : 'active:scale-[0.97]',
+  isInactive.value ? 'pointer-events-none' : 'active:scale-[0.97]',
 ])
 
 /**

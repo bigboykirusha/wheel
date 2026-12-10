@@ -179,6 +179,19 @@ const RU_MONTHS_GENITIVE = [
   'декабря',
 ]
 
+/** «31 декабря 2026» from YYYY-MM-DD: the one date format patient pages use. */
+export function formatMskDateYmdLongRu(dateYmd: string): string {
+  const match = DATE_ONLY_REGEX.exec(dateYmd)
+  if (!match) return dateYmd
+  return `${Number(match[3])} ${RU_MONTHS_GENITIVE[Number(match[2]) - 1]} ${match[1]}`
+}
+
+/** «31 декабря 2026» for an instant, read in Europe/Moscow. */
+export function formatMskDateLongRu(epochMs: number): string {
+  const [d, m, y] = formatMskDateRu(epochMs).split('.')
+  return formatMskDateYmdLongRu(`${y}-${m}-${d}`)
+}
+
 /**
  * Builds a concise Russian countdown badge label relative to Europe/Moscow.
  */
@@ -225,12 +238,13 @@ export function formatValidityRu(params: {
   validityRelativeDays?: number | null
   redemptionHardCutoffDate?: string | null
 }): string {
+  // Patient wording: a date in words, «включительно» instead of a clock time and a time zone.
   if (params.validityMode === 'FIXED_DATE' && params.validityFixedDate) {
-    return `до ${formatMskDateYmdToRu(params.validityFixedDate)} 23:59 МСК`
+    return `до ${formatMskDateYmdLongRu(params.validityFixedDate)} включительно`
   }
   const days = formatDaysRu(params.validityRelativeDays ?? 14)
   if (params.redemptionHardCutoffDate) {
-    return `${days} (не позднее ${formatMskDateYmdToRu(params.redemptionHardCutoffDate)} МСК)`
+    return `${days}, но не позднее ${formatMskDateYmdLongRu(params.redemptionHardCutoffDate)}`
   }
-  return `${days} с даты получения (до 23:59 МСК)`
+  return `${days} с даты получения`
 }

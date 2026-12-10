@@ -19,14 +19,14 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 404,
       code: 'CAMPAIGN_NOT_FOUND',
-      message: 'Кампания не найдена.',
+      message: 'Акция не найдена.',
     })
   }
   if (existing.status !== 'PAUSED') {
     throwApiError(event, {
       statusCode: 409,
       code: 'INVALID_STATUS_TRANSITION',
-      message: 'Возобновить можно только кампанию на паузе.',
+      message: 'Возобновить можно только акцию на паузе.',
     })
   }
 
@@ -38,8 +38,7 @@ export default defineEventHandler(async (event) => {
       statusCode: 422,
       code: 'RESUME_BLOCKED',
       message:
-        validation.issues[0]?.message ||
-        'Нельзя возобновить кампанию — проверьте сектора и правила.',
+        validation.issues[0]?.message || 'Нельзя возобновить акцию — проверьте сектора и правила.',
       details: validation.issues,
     })
   }

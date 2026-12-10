@@ -29,8 +29,6 @@
   --reme-olive-600: #5a5037; /* 7.9:1 on #FFFFFF — primary WCAG AA+ action color */
   --reme-olive-700: #473f2b;
   --reme-champagne: #cfb87c;
-  --reme-fig: #5e4955;
-  --reme-fig-hover: #4c3b45;
   --reme-sage: #435240;
   --reme-sage-hover: #354233;
   --reme-terracotta: #7a4735;
@@ -48,28 +46,44 @@
   --zinc-800: #27272a;
   --zinc-900: #18181b;
 
-  /* Semantic Status Primitives (WCAG AA Verified >= 4.5:1) */
-  --status-success-bg: #ecfdf3;
-  --status-success-border: #bbf7d0;
-  --status-success-ink: #166534;
-  --status-success-dot: #16a34a;
+  /* Warm workspace neutrals: stone paper instead of cold zinc. Contrast on --stone-50:
+     ink-600 7.1:1, ink-500 5.1:1; control border --stone-500 3.7:1 on white. */
+  --stone-0: #ffffff;
+  --stone-50: #f6f5f2;
+  --stone-100: #f0eeea;
+  --stone-150: #edeae4;
+  --stone-200: #e4e0d8;
+  --stone-300: #d3cec4;
+  --stone-400: #b3ada2;
+  --stone-500: #8a847a;
+  --stone-ink-500: #6e685f;
+  --stone-ink-600: #57524a;
+  --stone-ink-900: #1d1b18;
 
-  --status-warning-bg: #fffbeb;
-  --status-warning-border: #fde68a;
-  --status-warning-ink: #92400e;
-  --status-warning-dot: #d97706;
+  /* Warm status primitives: sage, ochre, terracotta (docs/product/06 §2).
+     Ink on its tint: success 6.8:1, warning 5.8:1, danger 6.3:1. */
+  --status-success-bg: #eef2ea;
+  --status-success-border: #d2dccb;
+  --status-success-ink: #3d5a36;
+  --status-success-dot: #5f7f55;
 
-  --status-danger-bg: #fef2f2;
-  --status-danger-bg-hover: #fee2e2;
-  --status-danger-border: #fecaca;
-  --status-danger-ink: #991b1b;
-  --status-danger-dot: #dc2626;
+  --status-warning-bg: #faf3e4;
+  --status-warning-border: #ebdab5;
+  --status-warning-ink: #84540f;
+  --status-warning-dot: #b98a35;
 
-  /* Neutral and brand badges (same values the kit used inline) */
-  --badge-neutral-bg: var(--zinc-100);
-  --badge-neutral-ink: var(--zinc-600);
-  --badge-neutral-border: var(--zinc-200);
-  --badge-neutral-dot: var(--zinc-500);
+  --status-danger-bg: #fbeeea;
+  --status-danger-bg-hover: #f7e2dc;
+  --status-danger-border: #efcfc7;
+  --status-danger-ink: #a02f22;
+  --status-danger-strong: #852418;
+  --status-danger-dot: #c0503a;
+
+  /* Neutral and brand badges */
+  --badge-neutral-bg: var(--stone-100);
+  --badge-neutral-ink: var(--stone-ink-600);
+  --badge-neutral-border: var(--stone-200);
+  --badge-neutral-dot: var(--stone-500);
   --badge-brand-bg: #f4efe4;
   --badge-brand-ink: var(--reme-olive-700);
   --badge-brand-border: #e2dac8;
@@ -142,36 +156,40 @@
  * SURFACE A — CLINIC ADMINISTRATIVE & RECEPTION PORTAL (/admin/*)
  * =========================================================================== */
 [data-surface='admin'] {
-  --surface-canvas: var(--zinc-50);
-  --surface-card: var(--reme-white);
-  --surface-elevated: var(--zinc-100);
-  --surface-subtle: var(--zinc-150);
-  --surface-ink: var(--zinc-900);
-  --surface-ink-secondary: var(--zinc-600);
-  --surface-ink-muted: var(--zinc-500);
+  --surface-canvas: var(--stone-50);
+  --surface-card: var(--stone-0);
+  --surface-elevated: var(--stone-100);
+  --surface-subtle: var(--stone-150);
+  --surface-ink: var(--stone-ink-900);
+  --surface-ink-secondary: var(--stone-ink-600);
+  --surface-ink-muted: var(--stone-ink-500);
   --surface-accent: var(--reme-olive-600);
   --surface-accent-hover: var(--reme-olive-700);
   --surface-accent-ink: var(--reme-white);
-  --surface-border: var(--zinc-200);
-  --surface-border-strong: var(--zinc-300);
-  --surface-control-border: var(--zinc-500);
+  --surface-border: var(--stone-200);
+  --surface-border-strong: var(--stone-300);
+  --surface-control-border: var(--stone-500);
   --surface-focus: var(--reme-olive-600);
 }
 
 /* ===========================================================================
  * SURFACE B — CUSTOMER CAMPAIGN (/c/:slug) WITH CURATED RE'ME PRESETS
- * Unified Concept 1 Typography + Concept 2 Warmth + Concept 3 Hierarchy
+ * One paper ground per preset for every step; white sheets for the form; hairlines for structure.
  * =========================================================================== */
 [data-surface='campaign'] {
-  /* Default: Architectural Re'Me (Brandbook Sans-Serif + Warm Stone Form Panel) */
-  --cmp-canvas: var(--reme-white);
-  --cmp-header-bg: var(--reme-white);
-  --cmp-header-border: #e5dfd3;
+  /* Default: Re'Me architecture — warm paper ground, white sheets, olive-bronze action. */
+  --cmp-canvas: #f7f5f1;
+  --cmp-header-bg: var(--cmp-canvas);
+  --cmp-hairline: #e3dccd;
+  --cmp-header-border: var(--cmp-hairline);
   --cmp-input-border: var(--reme-stone-600);
-  --cmp-focus-halo: var(--cmp-panel-ink);
+  /* Fields follow the preset: white paper on light pages, a raised obsidian step on the dark one. */
+  --cmp-field-bg: var(--reme-white);
+  --cmp-field-ink: var(--reme-ink-900);
+  --cmp-field-placeholder: var(--reme-stone-600);
   --cmp-stage-glow: none;
-  --cmp-panel-bg: var(--reme-stone-50);
-  --cmp-panel-border: var(--cmp-header-border);
+  --cmp-panel-bg: var(--reme-white);
+  --cmp-panel-border: #e5dfd3;
   --cmp-ink: var(--reme-ink-900);
   --cmp-ink-secondary: var(--reme-stone-700);
   --cmp-ink-muted: var(--cmp-ink-secondary);
@@ -187,9 +205,10 @@
   --cmp-cta-ink: var(--cmp-accent-ink);
   --cmp-danger-ink: var(--status-danger-ink);
   --cmp-danger-bg: var(--status-danger-bg);
-  /* Halo outside a focused field: it sits on the canvas, so it follows the canvas action. */
+  /* A soft bronze halo outside a focused field; an invalid border stays visible inside it. */
+  --cmp-focus-halo: color-mix(in srgb, var(--cmp-accent) 26%, transparent);
 
-  --cmp-cert-face-bg: var(--reme-alabaster);
+  --cmp-cert-face-bg: var(--reme-white);
   --cmp-cert-face-ink: var(--cmp-ink);
   --cmp-cert-face-muted: var(--cmp-ink-secondary);
   --cmp-cert-face-border: #e2dacb;
@@ -200,19 +219,20 @@
   --cmp-cert-stub-muted: var(--reme-stone-700);
   --cmp-cert-stub-border: #d4c9b6;
   --cmp-cert-stub-control-border: var(--reme-stone-300);
-  /* The promo code field: a tinted well with a hairline, visible on white and cream stubs. */
-  --cmp-cert-code-bg: #f1ebdf;
+  /* The promo code field: a tinted well, visible on white and cream stubs. */
+  --cmp-cert-code-bg: var(--cmp-canvas);
+  --cmp-form-danger-ink: var(--status-danger-ink);
   /* Booking on the stub: the stub is light paper in every preset. */
   --cmp-cert-cta-bg: var(--cmp-accent);
   --cmp-cert-cta-bg-hover: var(--cmp-accent-hover);
   --cmp-cert-cta-ink: var(--cmp-accent-ink);
-  --cmp-result-stage-bg: var(--reme-stone-50);
+  --cmp-result-stage-bg: transparent;
   /* One horizontal frame for the header and content on every preset. */
   --cmp-content-width: 73rem;
   --cmp-gutter: clamp(1.25rem, 4cqw, 2rem);
   /* Focus objects centred inside the frame. */
   --cmp-certificate-width: 57.5rem;
-  --cmp-message-width: 38.75rem;
+  --cmp-message-width: 36rem;
 
   --surface-canvas: var(--cmp-canvas);
   --surface-card: var(--cmp-panel-bg);
@@ -229,121 +249,155 @@
   --radius-card-token: 1rem;
 }
 
-/* Preset 2: Warm Travertine Atelier (Seamless reme-clinic.ru companion) */
+/* Preset 2: Warm travertine — deeper stone ground, espresso type. */
 [data-surface='campaign'][data-preset='warm-travertine'] {
-  --cmp-canvas: var(--reme-alabaster);
-  --cmp-header-bg: var(--reme-alabaster);
-  --cmp-panel-bg: #f2ece0;
+  --cmp-canvas: #f3eee5;
+  --cmp-hairline: #ddd2bf;
   --cmp-panel-border: #e4dac8;
   --cmp-ink: #322920;
   --cmp-ink-secondary: #5c5145;
   --cmp-accent: #5e5438;
   --cmp-accent-hover: #4b432c;
-  --cmp-cert-face-bg: #f6f0e5;
   --cmp-cert-face-border: #e2d8c7;
-  --cmp-result-stage-bg: var(--reme-alabaster);
 }
 
-/* Preset 3: Nocturne Mineral Fig (Two-Act Dark Stage -> Crisp Alabaster Form & Obsidian Certificate) */
+/* Preset 3: Obsidian and champagne — dark all the way through: ground, form sheet and ticket stub
+   are three steps of one obsidian; champagne is the one main action on every step. */
 [data-surface='campaign'][data-preset='mineral-fig'] {
-  --cmp-canvas: #241f1a;
-  --cmp-header-bg: #241f1a;
-  --cmp-stage-glow: radial-gradient(
-    circle at 28% 42%,
-    rgba(207, 184, 124, 0.12) 0%,
-    #312b24 36%,
-    #211c17 100%
-  );
-  --cmp-panel-bg: #faf8f4;
-  --cmp-panel-border: var(--cmp-cert-stub-border);
+  --cmp-canvas: #221d18;
+  --cmp-hairline: rgba(207, 184, 124, 0.22);
+  --cmp-panel-bg: #2b251f;
+  --cmp-panel-border: rgba(207, 184, 124, 0.24);
   --cmp-ink: #f5efe4;
   --cmp-ink-secondary: #cfc6b7;
   --cmp-ink-muted: #c6bcac;
-  --cmp-panel-ink: #26211b;
-  --cmp-panel-ink-muted: #5c5347;
-  --cmp-accent: var(--reme-fig);
-  --cmp-accent-hover: var(--reme-fig-hover);
-  /* Fig sinks into the dark stage (1.9:1). The main action turns champagne with obsidian ink:
-     8.6:1 for the text, 8.4:1 for the button against the canvas. */
+  --cmp-panel-ink: #f5efe4;
+  --cmp-panel-ink-muted: #c6bcac;
+  --cmp-form-danger-ink: #f0a69c;
+  --cmp-danger-ink: #f0a69c;
+  --cmp-field-bg: #372f28;
+  --cmp-field-ink: #f5efe4;
+  --cmp-field-placeholder: #a99e8d;
+  --cmp-input-border: rgba(207, 184, 124, 0.6);
+  --cmp-accent: var(--reme-champagne);
+  --cmp-accent-hover: #dcc896;
+  --cmp-accent-ink: var(--reme-obsidian);
+  /* On the dark ground the main action turns champagne with obsidian ink: 8.4:1. */
   --cmp-cta-bg: var(--reme-champagne);
   --cmp-cta-bg-hover: #dcc896;
   --cmp-cta-ink: var(--reme-obsidian);
-  --cmp-danger-ink: #f6b3ad;
   --cmp-danger-bg: #3d2120;
+  --cmp-focus-halo: rgba(207, 184, 124, 0.38);
   --surface-focus: var(--cmp-cta-bg);
   --surface-elevated: #332c25;
   --cmp-cert-face-bg: var(--reme-obsidian-deep);
   --cmp-cert-face-ink: #f5efe4;
   --cmp-cert-face-muted: #c6bcac;
   --cmp-cert-face-border: rgba(207, 184, 124, 0.36);
-  --cmp-cert-stub-bg: #faf8f4;
-  --cmp-cert-stub-border: #d8d0c2;
+  --cmp-cert-stub-bg: #2b251f;
+  --cmp-cert-stub-ink: #f5efe4;
+  --cmp-cert-stub-muted: #c6bcac;
+  --cmp-cert-stub-border: rgba(207, 184, 124, 0.3);
+  --cmp-cert-stub-control-border: rgba(207, 184, 124, 0.3);
+  --cmp-cert-code-bg: rgba(245, 239, 228, 0.07);
   --cmp-cert-face-accent: var(--reme-champagne);
-  /* Booking repeats the obsidian face with champagne type (8.6:1). */
-  --cmp-cert-cta-bg: var(--reme-obsidian);
-  --cmp-cert-cta-bg-hover: #3a322a;
-  --cmp-cert-cta-ink: var(--reme-champagne);
-  --cmp-result-stage-bg: transparent;
+  /* Booking keeps the page's one main action: champagne with obsidian ink. */
+  --cmp-cert-cta-bg: var(--cmp-cta-bg);
+  --cmp-cert-cta-bg-hover: var(--cmp-cta-bg-hover);
+  --cmp-cert-cta-ink: var(--cmp-cta-ink);
 }
 
-/* Preset 4: Botanical Sage (Calm Care & Diagnostics) */
+/* Preset 4: Botanical sage — mineral ivory, sage action. */
 [data-surface='campaign'][data-preset='botanical-sage'] {
-  --cmp-canvas: #fafaf7;
-  --cmp-header-bg: var(--reme-white);
-  --cmp-panel-bg: #f2f4ee;
+  --cmp-canvas: #f4f5f0;
+  --cmp-hairline: #d9ded2;
   --cmp-panel-border: #dce0d6;
   --cmp-ink: #1e241d;
   --cmp-ink-secondary: #4c554a;
   --cmp-accent: var(--reme-sage);
   --cmp-accent-hover: var(--reme-sage-hover);
-  --cmp-cert-face-bg: #f1f4ec;
   --cmp-cert-face-border: var(--cmp-panel-border);
-  --cmp-result-stage-bg: var(--cmp-canvas);
 }
 
-/* Preset 5: Warm Terracotta (Seasonal Gift Campaigns) */
+/* Preset 5: Warm clay — porcelain ground, terracotta action. */
 [data-surface='campaign'][data-preset='warm-terracotta'] {
-  --cmp-canvas: #fbf8f4;
-  --cmp-header-bg: #fbf8f4;
-  --cmp-panel-bg: #f5ede4;
+  --cmp-canvas: #f8f3ee;
+  --cmp-hairline: #e6d8c9;
   --cmp-panel-border: #e6d8c9;
   --cmp-ink: #2e221d;
   --cmp-ink-secondary: #624e45;
   --cmp-accent: var(--reme-terracotta);
   --cmp-accent-hover: var(--reme-terracotta-hover);
-  --cmp-cert-face-bg: #f9ede3;
   --cmp-cert-face-border: var(--cmp-panel-border);
-  --cmp-result-stage-bg: var(--cmp-canvas);
 }
 
-[data-wheel-rim='sculpted'] {
-  --wheel-divider: #cbbfa3;
-  --wheel-ring: #cbbfa3;
-  --wheel-highlight: #362d24;
-  --wheel-depleted: #eae3d6;
-  --wheel-depleted-ink: #5f5447;
-  --wheel-hatch: #b9ae9a;
-  --wheel-shadow: 0 14px 28px -12px rgba(59, 49, 39, 0.18);
-}
-
-[data-wheel-rim='medallion'] {
-  --wheel-divider: #241f1a;
-  --wheel-ring: var(--reme-champagne);
-  --wheel-highlight: var(--reme-champagne);
-  --wheel-depleted: #463f36;
-  --wheel-depleted-ink: #d6cebf;
-  --wheel-hatch: #786f62;
-  --wheel-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.52);
-}
-
+/*
+ * One wheel drawing, three tones. The rim is a flat band between two hairlines with a hairline
+ * tick at each divider; the hub is flat paper with a hairline ring; the pointer is one faceted
+ * finial at 12 o'clock. No pegs, gloss or glow.
+ */
 [data-wheel-rim='architectural'] {
+  --wheel-band: #ece5d8;
+  --wheel-band-line: #a89a7b;
+  --wheel-band-tick: #a89a7b;
+  --wheel-disc-edge: #8c7f60;
   --wheel-divider: #9c8e70;
   --wheel-ring: #8c7f60;
   --wheel-highlight: var(--reme-olive-600);
+  --wheel-hub-bg: #fbf9f5;
+  --wheel-hub-line: #a89a7b;
+  --wheel-hub-ink: var(--reme-ink-900);
+  --wheel-pointer-a: #22201d;
+  --wheel-pointer-b: #45403a;
+  --wheel-pointer-line: #ddd5c7;
+  --wheel-pointer-dot: var(--reme-olive-400);
   --wheel-depleted: #f2efe8;
   --wheel-depleted-ink: var(--reme-stone-700);
   --wheel-hatch: #c2b9a9;
-  --wheel-shadow: 0 30px 56px -30px rgba(59, 49, 39, 0.5), 0 10px 22px -14px rgba(59, 49, 39, 0.24);
+  --wheel-shadow: 0 26px 48px -28px rgba(59, 49, 39, 0.42), 0 6px 14px -10px rgba(59, 49, 39, 0.2);
+}
+
+/* A bronze band, not a black frame: the darkest thing on a light page stays the action. */
+[data-wheel-rim='sculpted'] {
+  --wheel-band: #75664f;
+  --wheel-band-line: #d9ccab;
+  --wheel-band-tick: #d9ccab;
+  --wheel-disc-edge: #75664f;
+  --wheel-divider: #b3a585;
+  --wheel-ring: #75664f;
+  --wheel-highlight: #6c5e49;
+  --wheel-hub-bg: #faf7f2;
+  --wheel-hub-line: #b9a77f;
+  --wheel-hub-ink: #322920;
+  --wheel-pointer-a: #2b241d;
+  --wheel-pointer-b: #4a3f33;
+  --wheel-pointer-line: #d6cca6;
+  --wheel-pointer-dot: #d6cca6;
+  --wheel-depleted: #eae3d6;
+  --wheel-depleted-ink: #5f5447;
+  --wheel-hatch: #b9ae9a;
+  --wheel-shadow: 0 26px 48px -28px rgba(59, 49, 39, 0.45), 0 6px 14px -10px rgba(59, 49, 39, 0.22);
+}
+
+[data-wheel-rim='medallion'] {
+  --wheel-band: #2c261f;
+  --wheel-band-line: rgba(207, 184, 124, 0.7);
+  --wheel-band-tick: rgba(207, 184, 124, 0.55);
+  --wheel-disc-edge: #15110d;
+  --wheel-divider: #241f1a;
+  --wheel-ring: var(--reme-champagne);
+  --wheel-highlight: var(--reme-champagne);
+  --wheel-hub-bg: #231e19;
+  --wheel-hub-line: rgba(207, 184, 124, 0.7);
+  --wheel-hub-ink: #f5efe4;
+  --wheel-pointer-a: #f5efe4;
+  --wheel-pointer-b: #d5c398;
+  --wheel-pointer-line: rgba(36, 31, 26, 0.35);
+  --wheel-pointer-dot: #241f1a;
+  --wheel-depleted: #463f36;
+  --wheel-depleted-ink: #d6cebf;
+  --wheel-hatch: #786f62;
+  --wheel-shadow: 0 30px 60px -24px rgba(0, 0, 0, 0.6);
 }
 
 @theme inline {
@@ -371,6 +425,7 @@
   --color-status-danger-bg: var(--surface-status-danger-bg);
   --color-status-danger-border: var(--surface-status-danger-border);
   --color-status-danger-bg-hover: var(--status-danger-bg-hover);
+  --color-status-danger-strong: var(--status-danger-strong);
   --color-status-success-dot: var(--status-success-dot);
   --color-status-warning-dot: var(--status-warning-dot);
   --color-status-danger-dot: var(--status-danger-dot);
@@ -382,9 +437,12 @@
   --color-badge-brand-ink: var(--badge-brand-ink);
   --color-badge-brand-border: var(--badge-brand-border);
   --color-badge-brand-dot: var(--badge-brand-dot);
-  /* Operational neutrals used by switch tracks and overlays. */
-  --color-track: var(--surface-control-border);
-  --color-meter-idle: var(--zinc-400);
+  /* Operational neutrals: a switch is off on a light track with a visible outline (3.7:1). */
+  --color-track: var(--stone-150);
+  --color-track-border: var(--stone-500);
+  --color-control-disabled: var(--stone-100);
+  --color-control-disabled-ink: var(--stone-500);
+  --color-meter-idle: var(--stone-400);
   --color-scrim: var(--zinc-900);
   --color-thumb: var(--reme-white);
   /* Cabinet frame: page header and content share one left edge; work pages cap the column. */
@@ -407,6 +465,9 @@
   --text-label--line-height: 1.125rem;
   --text-body: 1rem;
   --text-body--line-height: 1.5rem;
+  /* Workspace data and dense desktop controls (precise pointer from 1024px). */
+  --text-data: 0.875rem;
+  --text-data--line-height: 1.25rem;
   --text-body-lg: 1rem;
   --text-body-lg--line-height: 1.5rem;
   --text-section: 1.125rem;

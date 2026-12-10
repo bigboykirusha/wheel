@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   QrCode,
+  Save,
   RotateCcw,
   SlidersHorizontal,
   Smartphone,
@@ -21,6 +22,7 @@ import {
   Upload,
 } from '@lucide/vue'
 import CampaignShareDialog from '~/components/admin/CampaignShareDialog.vue'
+import SectorSwatch from '~/components/wheel/SectorSwatch.vue'
 import PreviewStageFrame, {
   type PreviewViewport,
 } from '~/components/campaign/PreviewStageFrame.vue'
@@ -1077,9 +1079,9 @@ function onPreviewView(id: string) {
 }
 
 const rimStyleOptions: Array<{ value: WheelRimStyle; label: string }> = [
-  { value: 'architectural', label: 'Архитектурный' },
-  { value: 'sculpted', label: 'Тёплый эспрессо' },
-  { value: 'medallion', label: 'Тёмный медальон' },
+  { value: 'architectural', label: 'Светлый камень' },
+  { value: 'sculpted', label: 'Бронза' },
+  { value: 'medallion', label: 'Обсидиан' },
 ]
 
 const textModeOptions = [
@@ -1120,8 +1122,8 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
     >
       К содержанию
     </a>
-    <!-- Command bar. Phones: back, name with a quiet status line and «Ещё» in one row, then Save
-         and Publish side by side. From 640px it is one row; from 1024px rare actions come out. -->
+    <!-- Command bar. Phones: back, name with a quiet status line, a save icon and «Ещё» in one row,
+         then the Settings/Preview switch beside Publish. From 640px it is one row; from 1024px rare actions come out. -->
     <header
       class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-frame-gutter py-2 md:px-frame-gutter-wide [@media(orientation:landscape)_and_(max-height:32rem)]:py-1"
     >
@@ -1155,7 +1157,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
       </div>
 
       <UiButton variant="ghost" size="sm" class="max-lg:hidden" @click="shareDialogOpen = true">
-        <QrCode aria-hidden="true" class="size-4 text-accent" />
+        <QrCode aria-hidden="true" class="size-4" />
         <span>Ссылка и Tilda</span>
       </UiButton>
       <UiButton
@@ -1167,6 +1169,21 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         @click="askDiscard"
       >
         Отменить правки
+      </UiButton>
+      <!-- Phones: saving is one icon in the name row; its state reads from the icon and the label. -->
+      <UiButton
+        v-if="serverMeta?.status !== 'ENDED'"
+        variant="ghost"
+        size="sm"
+        icon-only
+        class="sm:hidden"
+        :loading="saving"
+        :aria-label="hasUnsavedChanges ? 'Сохранить черновик' : 'Изменения сохранены'"
+        :aria-disabled="!hasUnsavedChanges || saving || publishing || undefined"
+        @click="handleSaveDraft"
+      >
+        <Save v-if="hasUnsavedChanges" aria-hidden="true" class="size-[18px] text-ink" />
+        <Check v-else aria-hidden="true" class="size-[18px]" />
       </UiButton>
       <div class="lg:hidden">
         <UiMenu
@@ -1180,22 +1197,34 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         />
       </div>
 
-      <div
-        class="grid w-full gap-2 sm:flex sm:w-auto"
-        :class="serverMeta?.status === 'ENDED' ? 'grid-cols-1' : 'grid-cols-2'"
-      >
+      <!-- Phones: a line break, then the view switch and Publish share the second row. -->
+      <div class="h-0 basis-full sm:hidden" aria-hidden="true" />
+      <div class="min-w-0 flex-1 sm:hidden">
+        <UiTabs
+          v-model="mobilePane"
+          variant="segmented"
+          stretch
+          :items="[
+            { id: 'settings', label: 'Настройки' },
+            { id: 'preview', label: 'Превью' },
+          ]"
+          aria-label="Рабочая область конструктора"
+        />
+      </div>
+      <div class="flex shrink-0 gap-2">
         <!-- Stays focusable when there is nothing to save, so focus is not lost after a save. -->
+        <!-- Saved reads as a quiet state, not as a second button; it turns into one on the first edit. -->
         <UiButton
           v-if="serverMeta?.status !== 'ENDED'"
-          variant="secondary"
+          :variant="hasUnsavedChanges || saving ? 'secondary' : 'ghost'"
           size="sm"
           :loading="saving"
           :aria-disabled="!hasUnsavedChanges || saving || publishing || undefined"
-          class="aria-disabled:cursor-default aria-disabled:text-ink-secondary max-sm:w-full"
+          class="aria-disabled:cursor-default aria-disabled:text-ink-secondary max-sm:hidden"
           @click="handleSaveDraft"
         >
           <template v-if="!hasUnsavedChanges">
-            <Check aria-hidden="true" class="size-4 text-status-success" />
+            <Check aria-hidden="true" class="size-4" />
             <span>Сохранено</span>
           </template>
           <template v-else-if="isLiveCampaign">
@@ -1209,7 +1238,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           v-if="serverMeta?.status === 'ENDED'"
           variant="primary"
           size="sm"
-          class="max-sm:w-full"
           @click="handleDuplicateEnded"
         >
           Дублировать в черновик
@@ -1221,7 +1249,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           width-class="w-80"
         >
           <template #trigger>
-            <UiButton variant="primary" size="sm" class="max-sm:w-full">
+            <UiButton variant="primary" size="sm">
               <span
                 >Опубликовать<span v-if="isLiveCampaign" class="max-lg:sr-only">
                   изменения</span
@@ -1265,7 +1293,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           v-else
           variant="primary"
           size="sm"
-          class="max-sm:w-full"
           :loading="publishing"
           :aria-disabled="saving || publishing || undefined"
           @click="handlePublishAttempt"
@@ -1277,8 +1304,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
       </div>
     </header>
 
-    <!-- A view switch, not navigation: segmented and full width, so it never reads as a tab row. -->
-    <div class="shrink-0 border-b border-border px-4 py-2 lg:hidden">
+    <!-- A view switch, not navigation: segmented and full width, so it never reads as a tab row.
+         Phones carry it in the command bar instead. -->
+    <div class="shrink-0 border-b border-border px-4 py-2 max-sm:hidden lg:hidden">
       <UiTabs
         v-model="mobilePane"
         variant="segmented"
@@ -1409,7 +1437,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
 
         <div
           role="region"
-          aria-label="Настройки кампании"
+          aria-label="Настройки акции"
           class="me-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 [scrollbar-gutter:stable] xl:px-6"
         >
           <!-- TAB 1: BASICS, DATES & CERTIFICATE VALIDITY -->
@@ -2146,11 +2174,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                       class="flex min-h-11 min-w-0 items-center gap-2 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus @max-md:col-span-3 dense:min-h-9"
                       @click="editingSectorId = sec.id || sec.shortLabel"
                     >
-                      <span
-                        aria-hidden="true"
-                        class="size-3.5 shrink-0 rounded-full border border-border-strong"
-                        :style="{ backgroundColor: sec.colorHex }"
-                      />
+                      <SectorSwatch :color="sec.colorHex" />
                       <span
                         class="min-w-0 truncate @max-md:whitespace-normal @max-md:[overflow-wrap:anywhere]"
                       >
@@ -2249,7 +2273,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               <p class="mt-0.5 text-caption text-ink-secondary">
                 Готовые цветовые решения по брендбуку клиники
               </p>
-              <div class="mt-2.5 grid grid-cols-1 gap-2 @sm:grid-cols-2">
+              <div class="mt-2.5 grid grid-cols-1 gap-2 @lg:grid-cols-2">
                 <button
                   v-for="preset in CURATED_PRESETS"
                   :key="preset.id"
@@ -2257,7 +2281,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   class="rounded-card border p-3 text-left transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                   :class="
                     draft.themePreset === preset.id
-                      ? 'border-accent bg-accent/8 ring-1 ring-accent'
+                      ? 'border-accent bg-surface ring-1 ring-accent'
                       : 'border-border bg-surface hover:border-border-strong'
                   "
                   :aria-pressed="draft.themePreset === preset.id"
@@ -2265,11 +2289,15 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 >
                   <div class="flex items-center justify-between gap-2">
                     <span class="text-body font-semibold text-ink">{{ preset.name }}</span>
-                    <div class="flex shrink-0 gap-1" aria-hidden="true">
+                    <!-- The palette as one sample strip, like a paint chip. -->
+                    <div
+                      class="flex shrink-0 overflow-hidden rounded-[3px] border border-ink/15"
+                      aria-hidden="true"
+                    >
                       <span
                         v-for="sw in preset.swatches"
                         :key="sw"
-                        class="size-3.5 rounded-full border border-ink/15"
+                        class="h-3.5 w-4"
                         :style="{ backgroundColor: sw }"
                       />
                     </div>
@@ -2387,23 +2415,11 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 id="appearance-advanced-panel"
                 class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5 text-label"
               >
-                <UiInput
-                  v-model="draft.appearance.eyebrow"
-                  data-field="appearance.eyebrow"
-                  :error="fieldError('appearance.eyebrow')"
-                  :maxlength="100"
-                  label="Короткая строка над заголовком"
-                />
-
                 <UiSelect
                   v-model="draft.appearance.rimStyle"
                   label="Обод колеса"
                   :options="rimStyleOptions"
-                  :hint="
-                    draft.appearance.rimStyle === 'sculpted'
-                      ? 'Стрелка справа от колеса.'
-                      : 'Стрелка сверху колеса.'
-                  "
+                  hint="Меняет только тон обода и ступицы. Стрелка всегда сверху."
                 />
 
                 <UiSwitch

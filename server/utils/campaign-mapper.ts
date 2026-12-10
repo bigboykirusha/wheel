@@ -11,6 +11,7 @@ import { CURATED_PRESETS, type PresetId } from '../../shared/constants/presets'
 import { getEffectiveEntitlementStatus } from '../../shared/domain/entitlement-state'
 import {
   formatCampaignCountdownMsk,
+  formatMskDateLongRu,
   formatMskDateRu,
   formatMskDateTimeRu,
   formatMskDateYmd,
@@ -479,7 +480,7 @@ export function buildEntitlementViewDTO(
     codeMode: entitlement.code_mode,
     status: effectiveStatus,
     expiresAtMs: entitlement.expires_at_ms,
-    expiresAtMskLabel: `до ${formatMskDateRu(entitlement.expires_at_ms)} 23:59 МСК`,
+    expiresAtMskLabel: `до ${formatMskDateLongRu(entitlement.expires_at_ms)} включительно`,
     originalExpiresAtMskLabel:
       snap.originalExpiresAtMsk || formatMskDateTimeRu(entitlement.expires_at_ms),
     redeemedAtMskLabel: entitlement.redeemed_at_ms

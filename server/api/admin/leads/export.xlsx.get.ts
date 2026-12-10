@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
 
   const headers = [
     'ID заявки',
-    'Кампания',
+    'Акция',
     'Имя',
     'Телефон',
     'Email',

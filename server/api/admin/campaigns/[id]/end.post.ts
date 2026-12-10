@@ -16,14 +16,14 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 404,
       code: 'CAMPAIGN_NOT_FOUND',
-      message: 'Кампания не найдена.',
+      message: 'Акция не найдена.',
     })
   }
   if (existing.status !== 'ACTIVE' && existing.status !== 'PAUSED') {
     throwApiError(event, {
       statusCode: 409,
       code: 'INVALID_STATUS_TRANSITION',
-      message: 'Завершить можно только активную или поставленную на паузу кампанию.',
+      message: 'Завершить можно только активную или поставленную на паузу акцию.',
     })
   }
 

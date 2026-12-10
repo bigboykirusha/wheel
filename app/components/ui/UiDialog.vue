@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { typo } from '~~/shared/domain/typography'
 import { X } from '@lucide/vue'
 import {
   DialogClose,
@@ -111,15 +112,13 @@ const maxWidthClass = computed(() => {
         @interact-outside="guardDismiss"
         @close-auto-focus="restoreFocus"
       >
-        <div class="flex shrink-0 items-start justify-between gap-4">
-          <div class="min-w-0 wrap-anywhere">
-            <DialogTitle class="text-section font-semibold text-ink">
-              {{ title }}
-            </DialogTitle>
-            <DialogDescription v-if="description" class="mt-1 text-body text-ink-secondary">
-              {{ description }}
-            </DialogDescription>
-          </div>
+        <!-- The close button owns the title row only; the description takes the full width. -->
+        <div class="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4">
+          <DialogTitle
+            class="min-w-0 pt-px text-section font-semibold text-pretty text-ink wrap-anywhere"
+          >
+            {{ title }}
+          </DialogTitle>
           <DialogClose
             data-dialog-close
             aria-label="Закрыть диалог"
@@ -128,6 +127,12 @@ const maxWidthClass = computed(() => {
           >
             <X aria-hidden="true" class="size-4" />
           </DialogClose>
+          <DialogDescription
+            v-if="description"
+            class="col-span-2 mt-1 text-body text-pretty text-ink-secondary wrap-anywhere dense:text-data"
+          >
+            {{ typo(description) }}
+          </DialogDescription>
         </div>
 
         <div

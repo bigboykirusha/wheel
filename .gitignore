@@ -32,3 +32,6 @@ Thumbs.db
 *.log
 __pycache__/
 *.pyc
+
+# Local scratch (screenshots, audits)
+.tmp/

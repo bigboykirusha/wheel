@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { BarChart3, Monitor, Smartphone, Tablet } from '@lucide/vue'
+import { Monitor, Smartphone, Tablet } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
+import SectorSwatch from '~/components/wheel/SectorSwatch.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiInput from '~/components/ui/UiInput.vue'
@@ -8,7 +9,7 @@ import UiSelect from '~/components/ui/UiSelect.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import UiStockGauge from '~/components/ui/UiStockGauge.vue'
 import UiTabs from '~/components/ui/UiTabs.vue'
-import { formatRuNumber } from '~~/shared/constants/presets'
+import { formatRuNumber, formatRuPercent } from '~~/shared/constants/presets'
 
 interface AnalyticsResponse {
   hasData: boolean
@@ -235,18 +236,18 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
           <p class="text-label font-medium text-ink-secondary">Конверсия в участие</p>
           <p
             :key="analytics.kpis.spinRatePct"
-            class="animate-reme-rise text-title font-semibold text-accent tabular-nums"
+            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
           >
-            {{ analytics.kpis.spinRatePct }}%
+            {{ formatRuPercent(analytics.kpis.spinRatePct) }}
           </p>
         </div>
         <div class="bg-surface px-4 py-4">
           <p class="text-label font-medium text-ink-secondary">Доля погашений</p>
           <p
             :key="analytics.kpis.redeemRatePct"
-            class="animate-reme-rise text-title font-semibold text-status-success tabular-nums"
+            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
           >
-            {{ analytics.kpis.redeemRatePct }}%
+            {{ formatRuPercent(analytics.kpis.redeemRatePct) }}
           </p>
         </div>
       </section>
@@ -256,7 +257,6 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
         <!-- 5-Stage Funnel -->
         <section class="rounded-card border border-border bg-surface p-5 lg:col-span-7">
           <div class="flex items-center gap-2">
-            <BarChart3 aria-hidden="true" class="size-4 text-accent" />
             <h2 class="text-body-lg font-semibold text-ink">Воронка участия</h2>
           </div>
 
@@ -267,7 +267,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 <span class="font-semibold text-ink tabular-nums">
                   {{ formatRuNumber(step.count) }}
                   <span class="font-normal text-ink-secondary">
-                    ({{ Math.round((step.count / funnelTop) * 100) }}%)
+                    ({{ formatRuPercent(Math.round((step.count / funnelTop) * 100)) }})
                   </span>
                 </span>
               </div>
@@ -302,8 +302,9 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 <span v-if="u.source === 'direct'" class="text-ink">Прямой переход</span>
                 <span v-else class="min-w-0 font-mono wrap-anywhere text-ink">{{ u.source }}</span>
                 <span class="shrink-0 text-right text-ink-secondary">
-                  <strong class="text-ink">{{ u.spins }}</strong> выд. ({{ u.sharePct }}%) ·
-                  {{ u.redeemed }} погаш.
+                  <strong class="text-ink">{{ u.spins }}</strong> выдано ({{
+                    formatRuPercent(u.sharePct)
+                  }}) · {{ u.redeemed }} погашено
                 </span>
               </div>
             </div>
@@ -326,7 +327,8 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                   <span>{{ d.label }}</span>
                 </span>
                 <span class="font-medium text-ink tabular-nums">
-                  {{ d.count }} <span class="text-ink-secondary">({{ d.pct }}%)</span>
+                  {{ d.count }}
+                  <span class="text-ink-secondary">({{ formatRuPercent(d.pct) }})</span>
                 </span>
               </div>
             </div>
@@ -358,11 +360,15 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 <th scope="col" role="columnheader" class="py-2.5 pr-3 pl-5 font-medium">
                   Подарок
                 </th>
-                <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">
+                <th scope="col" role="columnheader" class="px-3 py-2.5 text-right font-medium">
                   Выдано за период
                 </th>
-                <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">Доля</th>
-                <th scope="col" role="columnheader" class="px-3 py-2.5 font-medium">Погашено</th>
+                <th scope="col" role="columnheader" class="px-3 py-2.5 text-right font-medium">
+                  Доля
+                </th>
+                <th scope="col" role="columnheader" class="px-3 py-2.5 text-right font-medium">
+                  Погашено
+                </th>
                 <th scope="col" role="columnheader" class="py-2.5 pr-5 pl-3 font-medium">
                   Остаток тиража
                 </th>
@@ -380,35 +386,31 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
               >
                 <td role="cell" class="col-span-2 min-w-0 sm:py-3 sm:pr-3 sm:pl-5">
                   <div class="flex items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      class="size-3.5 shrink-0 rounded-full border border-border-strong"
-                      :style="{ backgroundColor: p.colorHex }"
-                    />
+                    <SectorSwatch :color="p.colorHex" />
                     <div class="min-w-0">
                       <p class="font-medium text-ink">{{ p.label }}</p>
-                      <p class="max-w-xs break-words text-caption text-ink-secondary">
+                      <p class="max-w-md text-label text-pretty text-ink-secondary">
                         {{ p.fullTitle }}
                       </p>
                     </div>
                   </div>
                 </td>
-                <td role="cell" class="font-medium text-ink sm:px-3 sm:py-3">
+                <td role="cell" class="font-medium text-ink sm:px-3 sm:py-3 sm:text-right">
                   <span aria-hidden="true" class="block text-caption text-ink-secondary sm:hidden"
                     >Выдано</span
                   >{{ p.issuedInPeriod }}
                 </td>
-                <td role="cell" class="text-label text-ink sm:px-3 sm:py-3">
+                <td role="cell" class="text-label text-ink sm:px-3 sm:py-3 sm:text-right">
                   <span aria-hidden="true" class="block text-ink-secondary sm:hidden"
                     >Доля выдач</span
-                  >{{ p.sharePct }}%
+                  >{{ formatRuPercent(p.sharePct) }}
                 </td>
-                <td role="cell" class="text-label text-ink sm:px-3 sm:py-3">
+                <td role="cell" class="text-label text-ink sm:px-3 sm:py-3 sm:text-right">
                   <span aria-hidden="true" class="block text-ink-secondary sm:hidden"
                     >Погашено</span
                   >
                   {{ p.redeemed }}
-                  <span class="text-ink-secondary">({{ p.redeemPct }}%)</span>
+                  <span class="text-ink-secondary">({{ formatRuPercent(p.redeemPct) }})</span>
                 </td>
                 <!-- The gauge names itself, so phones need no extra caption here. -->
                 <td role="cell" class="min-w-0 sm:w-44 sm:py-3 sm:pr-5 sm:pl-3">

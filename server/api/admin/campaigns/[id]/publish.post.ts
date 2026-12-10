@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 404,
       code: 'CAMPAIGN_NOT_FOUND',
-      message: 'Кампания не найдена.',
+      message: 'Акция не найдена.',
     })
   }
 
@@ -26,14 +26,14 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 404,
       code: 'CAMPAIGN_NOT_FOUND',
-      message: 'Кампания не найдена.',
+      message: 'Акция не найдена.',
     })
   }
   if (existing.status === 'ENDED') {
     throwApiError(event, {
       statusCode: 409,
       code: 'CAMPAIGN_ENDED',
-      message: 'Завершённую кампанию нельзя опубликовать повторно. Дублируйте её в черновик.',
+      message: 'Завершённую акцию нельзя опубликовать повторно. Дублируйте её в черновик.',
     })
   }
 
@@ -71,8 +71,7 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 422,
       code: 'PUBLISH_BLOCKED',
-      message:
-        res.validation.issues[0]?.message || 'Нельзя опубликовать кампанию — исправьте ошибки.',
+      message: res.validation.issues[0]?.message || 'Нельзя опубликовать акцию — исправьте ошибки.',
       details: res.validation.issues,
     })
   }

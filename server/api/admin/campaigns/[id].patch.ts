@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 404,
       code: 'CAMPAIGN_NOT_FOUND',
-      message: 'Кампания не найдена.',
+      message: 'Акция не найдена.',
     })
   }
 
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 404,
       code: 'CAMPAIGN_NOT_FOUND',
-      message: 'Кампания не найдена.',
+      message: 'Акция не найдена.',
     })
   }
 
@@ -39,7 +39,7 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 409,
       code: 'CAMPAIGN_ENDED',
-      message: 'Завершённую кампанию нельзя редактировать — продублируйте её в новый черновик.',
+      message: 'Завершённую акцию нельзя редактировать — продублируйте её в новый черновик.',
     })
   }
 
@@ -98,7 +98,7 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 422,
       code: 'INVARIANT_VIOLATION',
-      message: res.validation.issues[0]?.message || 'Исправьте ошибки конфигурации кампании.',
+      message: res.validation.issues[0]?.message || 'Исправьте ошибки настроек акции.',
       details: res.validation.issues,
     })
   }

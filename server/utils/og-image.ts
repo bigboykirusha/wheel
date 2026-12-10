@@ -10,6 +10,8 @@ import {
   resolveWheelTextMode,
   type WheelSectorDisplay,
   type WheelTextMode,
+  WHEEL_RIM_TONES,
+  wheelPointerPosition,
 } from '../../shared/domain/wheel'
 import { getAppEnv } from './env'
 
@@ -34,7 +36,7 @@ interface OgThemePalette {
 
 const OG_PALETTES: Record<PresetId, OgThemePalette> = {
   'brandbook-olive': {
-    bg: '#FAF8F4',
+    bg: '#F7F5F1',
     frameStroke: '#E5DFD3',
     ink: '#1F1D1A',
     muted: '#6B6456',
@@ -43,7 +45,7 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     dark: false,
   },
   'warm-travertine': {
-    bg: '#FAF7F2',
+    bg: '#F3EEE5',
     frameStroke: '#E4DAC8',
     ink: '#322920',
     muted: '#5C5145',
@@ -52,7 +54,7 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     dark: false,
   },
   'mineral-fig': {
-    bg: '#241F1A',
+    bg: '#221D18',
     frameStroke: '#3D352C',
     ink: '#F5EFE4',
     muted: '#CFC6B7',
@@ -61,7 +63,7 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     dark: true,
   },
   'botanical-sage': {
-    bg: '#FAFAF7',
+    bg: '#F4F5F0',
     frameStroke: '#DCE0D6',
     ink: '#1E241D',
     muted: '#4C554A',
@@ -70,7 +72,7 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     dark: false,
   },
   'warm-terracotta': {
-    bg: '#FBF8F4',
+    bg: '#F8F3EE',
     frameStroke: '#E6D8C9',
     ink: '#2E221D',
     muted: '#624E45',
@@ -149,14 +151,12 @@ function renderOgWheelSvg(params: {
   const cy = 250
   const outerRadius = 215
   const hubRadius = 47
-  const pointerPosition: 'top' | 'right' = params.rimStyle === 'sculpted' ? 'right' : 'top'
-  const isMedallion = params.rimStyle === 'medallion'
-  const isSculpted = params.rimStyle === 'sculpted'
-
-  const dividerColor = isMedallion ? '#CFB87C' : isSculpted ? '#3B3127' : '#2B2823'
-  const dividerOpacity = isMedallion ? 0.34 : isSculpted ? 0.24 : 0.28
-  const depletedFill = isMedallion ? '#2E2822' : '#EFECE5'
-  const depletedInk = isMedallion ? '#A69D8E' : '#59554C'
+  const pointerPosition = wheelPointerPosition()
+  const tone = WHEEL_RIM_TONES[params.rimStyle] ?? WHEEL_RIM_TONES.architectural
+  const dividerColor = tone.divider
+  const dividerOpacity = 0.6
+  const depletedFill = tone.depleted
+  const depletedInk = tone.depletedInk
 
   const offsetDeg = pointerPosition === 'right' ? 90 - step / 2 : -step / 2
   // The same layout choice as the live wheel (WheelSvg).
@@ -212,57 +212,32 @@ function renderOgWheelSvg(params: {
     })
     .join('')
 
-  const pegsMarkup = Array.from({ length: count }, (_, idx) => {
-    const p = polarToXY(cx, cy, 231.5, offsetDeg + idx * step)
-    const pegFill = isMedallion ? '#CFB87C' : isSculpted ? '#D6CCA6' : '#8C8168'
-    return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.8" fill="${pegFill}" />`
+  // One rim drawing for every style (see WheelSvg): flat band, two hairlines, a tick per divider.
+  const ticksMarkup = Array.from({ length: count }, (_, idx) => {
+    const a = polarToXY(cx, cy, 224.5, offsetDeg + idx * step)
+    const b = polarToXY(cx, cy, 238, offsetDeg + idx * step)
+    return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${tone.bandLine}" stroke-width="1.2" stroke-linecap="round" />`
   }).join('')
 
-  const rimMarkup = isMedallion
-    ? `
-      <circle cx="250" cy="250" r="244" fill="#322B23" />
-      <circle cx="250" cy="250" r="241" fill="none" stroke="#CFB87C" stroke-width="1.5" stroke-opacity="0.7" />
-      <circle cx="250" cy="250" r="222" fill="#211C17" />
-      ${pegsMarkup}`
-    : isSculpted
-      ? `
-      <circle cx="250" cy="250" r="244" fill="#463B2F" />
-      <circle cx="250" cy="250" r="239" fill="none" stroke="#D6CCA6" stroke-width="1.4" stroke-opacity="0.65" />
-      <circle cx="250" cy="250" r="222" fill="#2B241D" />
-      ${pegsMarkup}`
-      : `
-      <circle cx="250" cy="250" r="244" fill="#F2ECE0" stroke="#D6CCA6" stroke-width="1.6" />
-      <circle cx="250" cy="250" r="222" fill="#FFFFFF" stroke="#DDD3BA" stroke-width="1.2" />
-      ${pegsMarkup}`
+  const rimMarkup = `
+      <circle cx="250" cy="250" r="245" fill="${tone.band}" stroke="${tone.bandLine}" stroke-width="1.2" />
+      <circle cx="250" cy="250" r="221.5" fill="none" stroke="${tone.bandLine}" stroke-width="1" />
+      ${ticksMarkup}
+      <circle cx="250" cy="250" r="218" fill="${tone.disc}" />`
 
-  const hubBg = isMedallion ? '#26211B' : isSculpted ? '#FAF7F2' : '#FAF8F4'
-  const hubStroke = isMedallion ? '#CFB87C' : isSculpted ? '#D6CCA6' : '#DDD3BA'
-  const hubMarkFill = isMedallion ? '#F5EFE4' : '#1F1D1A'
-
-  const pointerMarkup = isSculpted
-    ? `<g transform="translate(454 236)">
-         <path d="M3 14 C13 11 22 4 31 4 C36.5 4 41 8.5 41 14 C41 19.5 36.5 24 31 24 C22 24 13 17 3 14 Z" fill="#362D24" stroke="#D6CCA6" stroke-width="1.5" />
-         <circle cx="31" cy="14" r="2.7" fill="#D6CCA6" />
+  const pointerMarkup = `<g transform="translate(237 -2)">
+         <polygon points="13,44 3,13 13,4" fill="${tone.pointerA}" />
+         <polygon points="13,44 23,13 13,4" fill="${tone.pointerB}" />
+         <circle cx="13" cy="12" r="3.4" fill="${tone.pointerDot}" stroke="${tone.hubBg}" stroke-width="1.3" />
        </g>`
-    : isMedallion
-      ? `<g transform="translate(237 -2)">
-           <polygon points="13,44 3,14 13,3" fill="#F5EFE4" />
-           <polygon points="13,44 23,14 13,3" fill="#D5C398" />
-           <circle cx="13" cy="13" r="3.4" fill="#241F1A" stroke="#CFB87C" stroke-width="1.4" />
-         </g>`
-      : `<g transform="translate(237 -2)">
-           <polygon points="13,44 3,13 13,4" fill="#22201D" />
-           <polygon points="13,44 23,13 13,4" fill="#423C34" />
-           <circle cx="13" cy="12" r="3.4" fill="#7B6F4B" stroke="#FFFFFF" stroke-width="1.3" />
-         </g>`
 
   return `
     <g transform="translate(646 70) scale(0.98)">
       ${rimMarkup}
       ${slicesMarkup}
-      <circle cx="250" cy="250" r="50" fill="${hubBg}" stroke="${hubStroke}" stroke-width="2" />
+      <circle cx="250" cy="250" r="50" fill="${tone.hubBg}" stroke="${tone.hubLine}" stroke-width="1.2" />
       <g transform="translate(226 236) scale(1.02)">
-        <path transform="translate(-21 -20.5)" d="${MONOGRAM_PATH}" fill="${hubMarkFill}" />
+        <path transform="translate(-21 -20.5)" d="${MONOGRAM_PATH}" fill="${tone.hubInk}" />
       </g>
       ${pointerMarkup}
     </g>`

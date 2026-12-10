@@ -27,6 +27,7 @@ import { formatPrizeHeading, formatRuNumber } from '~~/shared/constants/presets'
 import type { EntitlementEffectiveStatus } from '~~/shared/constants/domain'
 import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
 import { extractLookupPhoneDigits } from '~~/shared/domain/phone'
+import { typo } from '~~/shared/domain/typography'
 
 interface LookupMatchItem {
   entitlementId: string
@@ -158,6 +159,19 @@ const historicalMatches = computed(() =>
     (m) => m.status !== 'ISSUED' && !keptInPlace.value.includes(m.entitlementId)
   )
 )
+
+/** Nothing to give: the answer reception needs first, in words, before any detail. */
+const onlyHistorical = computed(
+  () => activeMatches.value.length === 0 && historicalMatches.value.length > 0
+)
+const historicalVerdict = computed(() => {
+  const statuses = new Set(historicalMatches.value.map((m) => m.status))
+  if (statuses.size !== 1) return 'Действующих сертификатов нет'
+  if (statuses.has('REDEEMED')) return 'Подарок уже погашен'
+  if (statuses.has('EXPIRED')) return 'Срок сертификата истёк'
+  if (statuses.has('VOIDED')) return 'Сертификат аннулирован'
+  return 'Действующих сертификатов нет'
+})
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined
 let lookupRequest: AbortController | undefined
@@ -588,8 +602,16 @@ onBeforeUnmount(cancelLookup)
       </div>
 
       <!-- Historical Vouchers (Collapsed if active exist) -->
-      <div v-if="historicalMatches.length > 0" class="mt-5">
+      <div v-if="onlyHistorical" role="status" class="mb-4">
+        <p class="text-title font-semibold text-ink">{{ historicalVerdict }}</p>
+        <p class="mt-1 text-body text-ink-secondary">
+          {{ typo('По этому запросу подарок выдавать нельзя. Подробности ниже.') }}
+        </p>
+      </div>
+
+      <div v-if="historicalMatches.length > 0" :class="onlyHistorical ? '' : 'mt-5'">
         <button
+          v-if="!onlyHistorical"
           type="button"
           class="flex min-h-11 w-full items-center justify-between gap-3 rounded-control border border-border bg-surface px-4 py-2 text-left text-body font-medium text-ink-secondary dense:min-h-9 hover:bg-canvas"
           :aria-expanded="showHistorical"
@@ -603,13 +625,19 @@ onBeforeUnmount(cancelLookup)
           <ChevronDown v-else aria-hidden="true" class="size-4 shrink-0" />
         </button>
 
-        <div v-if="showHistorical" :id="historicalListId" class="mt-2.5 space-y-2.5">
+        <div
+          v-if="showHistorical || onlyHistorical"
+          :id="historicalListId"
+          class="space-y-2.5"
+          :class="{ 'mt-2.5': !onlyHistorical }"
+        >
           <article
             v-for="item in historicalMatches"
             :key="item.entitlementId"
-            class="rounded-card border border-border bg-surface/80 p-4"
+            class="rounded-card border border-border bg-surface p-4"
           >
-            <div class="flex flex-wrap items-start justify-between gap-3">
+            <!-- Phones: details first at full width, the card link under them. -->
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
                   <UiBadge :tone="statusMeta(item.status).tone" dot size="sm">
@@ -624,7 +652,8 @@ onBeforeUnmount(cancelLookup)
                   {{ formatPrizeHeading(item.prizeNominal, item.prizeTitle) }}
                 </p>
                 <p class="mt-1 text-label text-ink-secondary tabular-nums">
-                  {{ item.customerName }} · {{ item.phoneFormatted }}
+                  {{ item.customerName }} ·
+                  <span class="whitespace-nowrap">{{ item.phoneFormatted }}</span>
                 </p>
 
                 <p
@@ -636,7 +665,7 @@ onBeforeUnmount(cancelLookup)
                     class="mt-0.5 size-3.5 shrink-0 text-ink-muted"
                   />
                   <span>
-                    Погашен {{ item.redeemedAtMsk }}
+                    Погашен <span class="whitespace-nowrap">{{ item.redeemedAtMsk }}</span>
                     <template v-if="item.redeemedBy"> ({{ item.redeemedBy }})</template>
                     <template v-if="item.redemptionNote"> · «{{ item.redemptionNote }}»</template>
                   </span>
@@ -664,7 +693,7 @@ onBeforeUnmount(cancelLookup)
                 variant="secondary"
                 size="md"
                 :to="`/admin/leads/${item.leadOpaqueId}`"
-                class="shrink-0"
+                class="shrink-0 self-start"
               >
                 <span>Карточка</span>
                 <ArrowUpRight aria-hidden="true" class="size-4" />

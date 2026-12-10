@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { typo } from '~~/shared/domain/typography'
 import { Search, X } from '@lucide/vue'
 
 const props = withDefaults(
@@ -134,7 +135,7 @@ function onBoxClick(event: MouseEvent) {
         :aria-label="label ? undefined : ariaLabel"
         :aria-invalid="error ? 'true' : undefined"
         :aria-describedby="error ? errId : hint ? inputId + '-hint' : undefined"
-        class="min-w-0 flex-1 self-stretch bg-transparent text-body-lg text-ink placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+        class="min-w-0 flex-1 self-stretch bg-transparent text-body-lg text-ink dense:text-data placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
         :class="[
           mono || type === 'number' || type === 'tel' ? 'tabular-nums' : '',
           mono ? 'font-mono' : '',
@@ -178,7 +179,7 @@ function onBoxClick(event: MouseEvent) {
       {{ error }}
     </p>
     <p v-else-if="hint" :id="inputId + '-hint'" class="mt-1.5 text-caption text-ink-muted">
-      {{ hint }}
+      {{ typo(hint) }}
     </p>
   </div>
 </template>

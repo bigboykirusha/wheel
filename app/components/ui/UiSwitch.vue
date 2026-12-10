@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { typo } from '~~/shared/domain/typography'
 import { SwitchRoot, SwitchThumb } from 'reka-ui'
 
 const props = withDefaults(
@@ -40,11 +41,11 @@ function handleUpdate(val: boolean) {
       class="min-w-0 flex-1 select-none"
       :class="disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'"
     >
-      <span class="block text-body font-medium text-ink">
+      <span class="block text-body font-medium text-ink dense:text-data">
         <slot>{{ label }}</slot>
       </span>
       <span v-if="description" class="mt-0.5 block text-label text-ink-muted">
-        {{ description }}
+        {{ typo(description) }}
       </span>
     </label>
 
@@ -53,13 +54,17 @@ function handleUpdate(val: boolean) {
       :model-value="modelValue"
       :disabled="disabled"
       :aria-label="label || $slots.default ? undefined : ariaLabel"
-      class="relative inline-flex h-[22px] w-10 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors before:absolute before:-inset-x-1 before:-inset-y-[11px] duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50"
-      :class="modelValue ? 'bg-accent' : 'bg-track'"
+      class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors before:absolute before:-inset-x-1 before:-inset-y-[10px] duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50"
+      :class="modelValue ? 'border-accent bg-accent' : 'border-track-border bg-track'"
       @update:model-value="handleUpdate"
     >
       <SwitchThumb
-        class="pointer-events-none block h-[18px] w-[18px] rounded-full bg-thumb shadow-xs transition-transform duration-[var(--duration-fast)]"
-        :class="modelValue ? 'translate-x-[19px]' : 'translate-x-[1px]'"
+        class="pointer-events-none block rounded-full transition-[transform,width,height,background-color] duration-[var(--duration-fast)]"
+        :class="
+          modelValue
+            ? 'size-[18px] translate-x-[22px] bg-thumb shadow-xs'
+            : 'size-3.5 translate-x-[4px] bg-track-border'
+        "
       />
     </SwitchRoot>
   </div>

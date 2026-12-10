@@ -30,7 +30,7 @@ function onChange(e: Event) {
 <template>
   <label
     :for="boxId"
-    class="flex gap-2.5 text-body"
+    class="flex gap-2.5 text-body dense:text-data"
     :class="[
       disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
       compact ? 'min-h-11 items-center dense:min-h-9' : 'min-h-11 items-start py-1',

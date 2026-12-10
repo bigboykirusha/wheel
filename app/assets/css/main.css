@@ -30,6 +30,11 @@
     scroll-padding-block-start: 4rem;
   }
 
+  /* The reserved lane shows the root's own background: paint it the workspace ground. */
+  html:has([data-surface='admin']) {
+    background-color: var(--stone-50);
+  }
+
   :focus-visible {
     outline: 2px solid var(--surface-focus);
     outline-offset: 2px;
@@ -66,6 +71,14 @@ select.ui-select::picker-icon {
   font-family: var(--font-family-display);
   font-variation-settings:
     'wght' 380,
+    'CRSV' 0,
+    'SHRP' 0;
+}
+
+/* On the patient pages display type is one light step: hero, nominal and status titles alike. */
+[data-surface='campaign'] .reme-display {
+  font-variation-settings:
+    'wght' 330,
     'CRSV' 0,
     'SHRP' 0;
 }

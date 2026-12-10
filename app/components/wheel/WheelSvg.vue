@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { WheelRimStyle } from '~~/shared/constants/presets'
 import {
   buildSlicePath,
   computeSliceLabelLayout,
@@ -13,7 +12,6 @@ import { pickAccessibleInk } from '~~/shared/domain/wcag'
 const props = withDefaults(
   defineProps<{
     sectors: WheelSectorDisplay[]
-    rimStyle?: WheelRimStyle
     textMode?: WheelTextMode
     pointerPosition?: 'top' | 'right'
     dividerColor?: string
@@ -32,7 +30,6 @@ const props = withDefaults(
     baseRotationDeg?: number
   }>(),
   {
-    rimStyle: 'architectural',
     textMode: 'auto',
     pointerPosition: 'top',
     dividerColor: '#2B2823',
@@ -53,12 +50,7 @@ const props = withDefaults(
 
 const uid = useId()
 const hatchId = `wheel-hatch-${uid}`
-const rimShadeId = `wheel-rim-shade-${uid}`
-const hubShadowId = `wheel-hub-shade-${uid}`
 const highlightClipId = `wheel-highlight-clip-${uid}`
-const espressoBezelId = `ws-espresso-${uid}`
-const bronzeBezelId = `ws-bronze-${uid}`
-const porcelainRimId = `ws-porcelain-${uid}`
 
 const cx = 250
 const cy = 250
@@ -88,11 +80,14 @@ function roundPoint<T extends { x: number; y: number }>(point: T): T {
   return { ...point, x: round2(point.x), y: round2(point.y) }
 }
 
-/** Brass pegs on the porcelain rim, one per divider: what the pointer ticks against. */
-const rimPegs = computed(() =>
-  Array.from({ length: sliceCount.value }, (_, index) =>
-    roundPoint(polarToXY(cx, cy, 231.5, (index * 360) / sliceCount.value))
-  )
+/** A hairline tick on the rim band at each divider: what the pointer reads against. */
+const rimTicks = computed(() =>
+  Array.from({ length: sliceCount.value }, (_, index) => {
+    const deg = (index * 360) / sliceCount.value
+    const from = roundPoint(polarToXY(cx, cy, 224.5, deg))
+    const to = roundPoint(polarToXY(cx, cy, 238, deg))
+    return { x1: from.x, y1: from.y, x2: to.x, y2: to.y }
+  })
 )
 
 const computedSlices = computed(() => {
@@ -194,115 +189,44 @@ const highlightedItem = computed(() => {
         />
       </pattern>
 
-      <radialGradient :id="rimShadeId" cx="50%" cy="50%" r="50%">
-        <!-- A lip under the rim, kept outside the label area (labels reach 95% of the radius). -->
-        <stop offset="0%" stop-color="#1E1914" stop-opacity="0" />
-        <stop offset="95.5%" stop-color="#1E1914" stop-opacity="0" />
-        <stop offset="100%" stop-color="#1E1914" stop-opacity="0.16" />
-      </radialGradient>
-
-      <radialGradient :id="hubShadowId" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="#1A1510" stop-opacity="0.11" />
-        <stop offset="68%" stop-color="#1A1510" stop-opacity="0.07" />
-        <stop offset="100%" stop-color="#1A1510" stop-opacity="0" />
-      </radialGradient>
-
-      <linearGradient
-        v-if="rimStyle === 'sculpted'"
-        :id="espressoBezelId"
-        x1="12%"
-        y1="8%"
-        x2="88%"
-        y2="92%"
-      >
-        <stop offset="0%" stop-color="#52463A" />
-        <stop offset="100%" stop-color="#2F2720" />
-      </linearGradient>
-
-      <linearGradient
-        v-else-if="rimStyle === 'medallion'"
-        :id="bronzeBezelId"
-        x1="12%"
-        y1="8%"
-        x2="88%"
-        y2="92%"
-      >
-        <stop offset="0%" stop-color="#544A3E" />
-        <stop offset="100%" stop-color="#28221C" />
-      </linearGradient>
-
-      <!-- Porcelain torus: a symmetric radial shade reads the same at any rotation. -->
-      <radialGradient v-else :id="porcelainRimId" cx="50%" cy="50%" r="50%">
-        <stop offset="87%" stop-color="#E9E1D1" />
-        <stop offset="92%" stop-color="#FFFFFF" />
-        <stop offset="96.5%" stop-color="#F4EFE5" />
-        <stop offset="100%" stop-color="#DDD3BF" />
-      </radialGradient>
-
       <clipPath v-if="highlightedItem" :id="highlightClipId">
         <path :d="highlightedItem.path" />
       </clipPath>
     </defs>
 
-    <!-- Sculpted Bezel / Rim (rendered inside SVG namespace to prevent SSR hydration mismatch) -->
-    <template v-if="rimStyle === 'sculpted'">
-      <circle cx="250" cy="250" r="245" :fill="`url(#${espressoBezelId})`" />
-      <circle cx="250" cy="250" r="230" fill="none" stroke="#D4C7A6" stroke-width="1.5" />
-      <circle cx="250" cy="250" r="220" fill="#FAF7F2" />
-    </template>
-
-    <template v-else-if="rimStyle === 'medallion'">
-      <circle
-        cx="250"
-        cy="250"
-        r="245"
-        :fill="`url(#${bronzeBezelId})`"
-        stroke="#6E6252"
+    <!-- Rim: a flat band between two hairlines, a tick at each divider. Tones come from
+         [data-wheel-rim] tokens, so every preset shares one drawing. -->
+    <circle cx="250" cy="250" r="245" fill="var(--wheel-band)" />
+    <circle
+      cx="250"
+      cy="250"
+      r="244.4"
+      fill="none"
+      stroke="var(--wheel-band-line)"
+      stroke-width="1.2"
+    />
+    <circle
+      cx="250"
+      cy="250"
+      r="221.5"
+      fill="none"
+      stroke="var(--wheel-band-line)"
+      stroke-width="1"
+    />
+    <g aria-hidden="true">
+      <line
+        v-for="(tick, index) in rimTicks"
+        :key="index"
+        :x1="tick.x1"
+        :y1="tick.y1"
+        :x2="tick.x2"
+        :y2="tick.y2"
+        stroke="var(--wheel-band-tick)"
         stroke-width="1.2"
+        stroke-linecap="round"
       />
-      <circle
-        cx="250"
-        cy="250"
-        r="235"
-        fill="none"
-        stroke="#CFB87C"
-        stroke-width="1"
-        stroke-opacity="0.7"
-      />
-      <circle
-        cx="250"
-        cy="250"
-        r="223"
-        fill="#241F1A"
-        stroke="#CFB87C"
-        stroke-width="1"
-        stroke-opacity="0.55"
-      />
-    </template>
-
-    <template v-else>
-      <circle
-        cx="250"
-        cy="250"
-        r="245"
-        :fill="`url(#${porcelainRimId})`"
-        stroke="#C3B699"
-        stroke-width="1.2"
-      />
-      <circle cx="250" cy="250" r="218.5" fill="#FFFFFF" />
-      <g aria-hidden="true">
-        <circle
-          v-for="(peg, index) in rimPegs"
-          :key="index"
-          :cx="peg.x"
-          :cy="peg.y"
-          r="3.4"
-          fill="#8C7F60"
-          stroke="#FFFFFF"
-          stroke-width="1"
-        />
-      </g>
-    </template>
+    </g>
+    <circle cx="250" cy="250" r="218" fill="var(--wheel-hub-bg)" />
 
     <!-- Rotating Wedges -->
     <g>
@@ -432,14 +356,7 @@ const highlightedItem = computed(() => {
       </g>
     </g>
 
-    <!-- Matte Physical Depth Layers -->
-    <circle
-      :cx="cx"
-      :cy="cy"
-      :r="outerRadius"
-      :fill="`url(#${rimShadeId})`"
-      pointer-events="none"
-    />
+    <!-- The disc edge -->
     <circle
       :cx="cx"
       :cy="cy"
@@ -450,14 +367,6 @@ const highlightedItem = computed(() => {
       :stroke-opacity="retainingRingOpacity"
       pointer-events="none"
     />
-    <circle
-      :cx="cx"
-      :cy="cy"
-      :r="hubRadius + 16"
-      :fill="`url(#${hubShadowId})`"
-      pointer-events="none"
-    />
-
     <!-- Clean Inner-Clipped Highlight for Selected / Winning Sector -->
     <path
       v-if="highlightedItem"

@@ -119,40 +119,40 @@ export const CURATED_PRESETS: CuratedPreset[] = [
   {
     id: 'brandbook-olive',
     name: 'Архитектура Re’Me',
-    subtitle: 'Спокойный белый и тёплый камень (брендбук 2023)',
+    subtitle: 'Белый, известняк и песочный камень брендбука',
     tone: 'light',
     accentColor: '#5A5037',
-    swatches: ['#FFFFFF', '#E5DEC9', '#5A5037'],
+    swatches: ['#FFFFFF', '#E9E2D2', '#5A5037'],
     rimStyle: 'architectural',
     pointerPosition: 'top',
-    wedgePalette: ['#FFFFFF', '#E5DEC9', '#FFFFFF', '#E5DEC9', '#FFFFFF', '#E5DEC9'],
+    wedgePalette: ['#FFFFFF', '#E9E2D2', '#D2C6A8', '#FFFFFF', '#E9E2D2', '#D2C6A8'],
   },
   {
     id: 'warm-travertine',
     name: 'Тёплый травертин',
-    subtitle: '3-тактный травертин, эспрессо-обод и мягкие формы reme-clinic.ru',
+    subtitle: 'Травертин, олива и тёмный обод, как на сайте клиники',
     tone: 'light',
     accentColor: '#5E5438',
     swatches: ['#FAF7F2', '#7B6F4B', '#DDD3BA'],
     rimStyle: 'sculpted',
-    pointerPosition: 'right',
+    pointerPosition: 'top',
     wedgePalette: ['#FAF7F2', '#7B6F4B', '#DDD3BA', '#FAF7F2', '#7B6F4B', '#DDD3BA'],
   },
   {
     id: 'mineral-fig',
-    name: 'Минеральный инжир',
-    subtitle: 'Тёмная камерная сцена + светлая форма и обсидиановый сертификат',
+    name: 'Обсидиан и шампань',
+    subtitle: 'Тёмный камень и шампань от первого экрана до сертификата',
     tone: 'dark',
-    accentColor: '#5E4955',
-    swatches: ['#241F1A', '#5E4955', '#CFB87C'],
+    accentColor: '#5A5037',
+    swatches: ['#221D18', '#CFB87C', '#EDE5D6'],
     rimStyle: 'medallion',
     pointerPosition: 'top',
-    wedgePalette: ['#E8DFCF', '#5E4955', '#CFB87C', '#E8DFCF', '#5E4955', '#CFB87C'],
+    wedgePalette: ['#EDE5D6', '#6E5E45', '#CFB87C', '#EDE5D6', '#6E5E45', '#CFB87C'],
   },
   {
     id: 'botanical-sage',
     name: 'Ботанический шалфей',
-    subtitle: 'Минеральный зелёный для уходовых программ и диагностики',
+    subtitle: 'Шалфей и светлый камень для уходовых программ',
     tone: 'light',
     accentColor: '#435240',
     swatches: ['#FAF8F4', '#4E5D4B', '#DDD6C4'],
@@ -163,12 +163,12 @@ export const CURATED_PRESETS: CuratedPreset[] = [
   {
     id: 'warm-terracotta',
     name: 'Тёплая глина',
-    subtitle: 'Сдержанный терракотовый акцент для сезонных подарков',
+    subtitle: 'Терракота и тёплый камень для сезонных подарков',
     tone: 'light',
     accentColor: '#7A4735',
     swatches: ['#FAF7F2', '#84513E', '#DFD5C0'],
     rimStyle: 'sculpted',
-    pointerPosition: 'right',
+    pointerPosition: 'top',
     wedgePalette: ['#FAF7F2', '#84513E', '#DFD5C0', '#FAF7F2', '#84513E', '#DFD5C0'],
   },
 ]
@@ -176,15 +176,15 @@ export const CURATED_PRESETS: CuratedPreset[] = [
 export const BRAND_SAFE_SWATCHES = [
   { hex: '#FFFFFF', name: 'Белый' },
   { hex: '#FAF7F2', name: 'Алебастр' },
+  { hex: '#E9E2D2', name: 'Известняк' },
   { hex: '#E8DFCF', name: 'Тёплый шёлк' },
-  { hex: '#E5DEC9', name: 'Известняк' },
-  { hex: '#DDD3BA', name: 'Песочный камень' },
+  { hex: '#D2C6A8', name: 'Песочный камень' },
   { hex: '#CFB87C', name: 'Матовое шампанское' },
   { hex: '#7B6F4B', name: 'Оливковая бронза' },
+  { hex: '#6E5E45', name: 'Бронзовая умбра' },
   { hex: '#5A5037', name: 'Глубокая олива' },
   { hex: '#43392E', name: 'Эспрессо' },
   { hex: '#2B2622', name: 'Графит' },
-  { hex: '#5E4955', name: 'Пыльный инжир' },
   { hex: '#4E5D4B', name: 'Шалфей' },
 ]
 
@@ -194,6 +194,14 @@ export function getPresetById(id: string): CuratedPreset {
 
 export function formatRuNumber(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+}
+
+/** Russian percent: decimal comma, at most one decimal, a non-breaking space before the sign. */
+export function formatRuPercent(value: number | string): string {
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n)) return '—'
+  const rounded = Math.round(n * 10) / 10
+  return `${String(rounded).replace('.', ',')}\u00A0%`
 }
 
 export function formatPrizeHeading(nominal: string, title: string): string {

@@ -28,7 +28,7 @@ async function assertNoHorizontalOverflow(page: import('@playwright/test').Page)
 }
 
 async function assertEditorScroll(page: import('@playwright/test').Page) {
-  const settings = page.getByRole('region', { name: 'Настройки кампании' })
+  const settings = page.getByRole('region', { name: 'Настройки акции' })
   await settings.hover()
   await page.mouse.wheel(0, 800)
   await expect.poll(() => settings.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
@@ -218,9 +218,20 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     // One submit reports every invalid field; focus lands on the first one.
     await expect(phoneInput).toBeFocused()
     await expect(phoneInput).toHaveAttribute('aria-invalid', 'true')
-    await expect(phoneInput).toHaveAccessibleDescription(/Введите корректный номер телефона/)
+    await expect(phoneInput).toHaveAccessibleDescription(
+      /Укажите номер телефона|Номер: \+7 и 10 цифр/
+    )
     await expect(pdnCheckbox).toHaveAttribute('aria-invalid', 'true')
     await assertZeroAxeViolations(page)
+    // Each consent link owns its own text: the 44px hit areas never cover the other link.
+    const consentLinkHits = await page.locator('.campaign-consent a').evaluateAll((links) =>
+      links.map((link) => {
+        const box = link.getBoundingClientRect()
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+        return hit === link || link.contains(hit)
+      })
+    )
+    expect(consentLinkHits).toEqual([true, true])
     await capture(page, 'validation', testInfo.project.name)
 
     // 7. Fill unique phone per project with paste-style RU format "8 (910) ..." & mandatory PDn consent
@@ -551,7 +562,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       await adminPage.setViewportSize({ width, height })
       await expect(adminPage.getByRole('heading', { level: 1 }).first()).toBeVisible()
       await assertNoHorizontalOverflow(adminPage)
-      await adminPage.getByRole('tab', { name: 'Предпросмотр' }).click()
+      await adminPage.getByRole('tab', { name: /^(Предпросмотр|Превью)$/ }).click()
       // A phone previews at its own width; the width switch appears from 640px.
       if (width >= 640) await adminPage.getByRole('button', { name: '390', exact: true }).click()
       await expect(adminPage.getByText(/390 × 664/)).toBeVisible()
@@ -561,7 +572,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       expect(bounds?.x).toBeGreaterThanOrEqual(0)
       expect((bounds?.x ?? 0) + (bounds?.width ?? Infinity)).toBeLessThanOrEqual(width)
       await capture(adminPage, 'constructor-' + name)
-      await adminPage.getByRole('tab', { name: 'Предпросмотр' }).press('ArrowLeft')
+      await adminPage.getByRole('tab', { name: /^(Предпросмотр|Превью)$/ }).press('ArrowLeft')
       await expect(adminPage.getByRole('tab', { name: 'Настройки' })).toHaveAttribute(
         'aria-selected',
         'true'
@@ -652,7 +663,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     })
     expect(consentHeight).toBeLessThanOrEqual(2.2)
     await capture(adminPage, 'constructor-form-first-360')
-    await adminPage.getByRole('button', { name: 'Минеральный инжир' }).click()
+    await adminPage.getByRole('button', { name: 'Обсидиан и шампань' }).click()
     await expect(preview.locator('header')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await assertZeroAxeViolations(adminPage)
     await capture(adminPage, 'constructor-form-first-dark-360')

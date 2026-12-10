@@ -544,7 +544,7 @@ const campaign = computed<CampaignViewModel>(() => {
 
     <UiDialog
       v-model:open="dialogOpen"
-      title="Публикация кампании"
+      title="Публикация акции"
       description="Пример окна подтверждения."
       size="sm"
     >

@@ -8,6 +8,7 @@ import {
   measurePhoneWedgeLabel,
   resolveVisibleWheelSectors,
   resolveWheelTextMode,
+  wheelPointerPosition,
 } from './wheel'
 import { campaignEditorPayloadSchema, type CampaignEditorPayload } from '../schemas/campaign'
 
@@ -103,7 +104,7 @@ export function validateCampaignConfig(
       tab: 'campaign',
       field: 'slug',
       severity: 'blocker',
-      message: `Адрес «/c/${cleanSlug}» уже используется другой кампанией.`,
+      message: `Адрес «/c/${cleanSlug}» уже используется другой акцией.`,
     })
   }
 
@@ -171,7 +172,7 @@ export function validateCampaignConfig(
       tab: 'campaign',
       field: 'cooldownDays',
       severity: 'blocker',
-      message: 'Укажите длительность межкампанийного ограничения (в днях).',
+      message: 'Укажите паузу между участиями в разных акциях (в днях).',
     })
   }
 
@@ -359,7 +360,7 @@ export function validateCampaignConfig(
     payload.exhaustedSectorMode
   )
   if (visibleWheelSectors.length >= 2 && visibleWheelSectors.length <= 12) {
-    const pointerPosition = payload.appearance.rimStyle === 'sculpted' ? 'right' : 'top'
+    const pointerPosition = wheelPointerPosition()
     // Measured in the layout the wheel will really use, including the admin's own choice.
     const textMode = resolveWheelTextMode({
       labels: visibleWheelSectors.map((sec) => sec.shortLabel),
