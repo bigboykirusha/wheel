@@ -9,6 +9,7 @@ import UiSelect from '~/components/ui/UiSelect.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import UiStockGauge from '~/components/ui/UiStockGauge.vue'
 import UiTabs from '~/components/ui/UiTabs.vue'
+import { placementName } from '~~/shared/constants/placements'
 import { formatRuNumber, formatRuPercent } from '~~/shared/constants/presets'
 
 interface AnalyticsResponse {
@@ -80,6 +81,11 @@ const campaignOptions = computed(() => [
     label: c.live.name,
   })),
 ])
+
+// Prizes differ between campaigns, so «Все акции» has no honest prize table once there are several.
+const prizeNeedsCampaign = computed(
+  () => campaignId.value === 'ALL' && (campaignsRes.value?.campaigns.length ?? 0) > 1
+)
 
 const periodTabs = [
   { id: 'today', label: 'Сегодня' },
@@ -177,9 +183,15 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
       </div>
     </div>
 
-    <UiEmptyState v-else-if="analyticsError" class="mt-6" title="Не удалось загрузить аналитику">
+    <UiEmptyState
+      v-else-if="analyticsError"
+      class="mt-6"
+      tone="danger"
+      title="Не удалось загрузить аналитику"
+      description="Проверьте соединение и попробуйте ещё раз."
+    >
       <template #action>
-        <UiButton variant="secondary" @click="refreshAnalytics()">Повторить</UiButton>
+        <UiButton variant="secondary" size="sm" @click="refreshAnalytics()">Повторить</UiButton>
       </template>
     </UiEmptyState>
 
@@ -253,7 +265,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
       </section>
 
       <!-- Funnel + UTM / Device Grid -->
-      <div class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div class="mt-6 grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         <!-- 5-Stage Funnel -->
         <section class="rounded-card border border-border bg-surface p-5 lg:col-span-7">
           <div class="flex items-center gap-2">
@@ -267,7 +279,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 <span class="font-semibold text-ink tabular-nums">
                   {{ formatRuNumber(step.count) }}
                   <span class="font-normal text-ink-secondary">
-                    ({{ formatRuPercent(Math.round((step.count / funnelTop) * 100)) }})
+                    ({{ formatRuPercent((step.count / funnelTop) * 100) }})
                   </span>
                 </span>
               </div>
@@ -286,28 +298,40 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
         <!-- UTM & Devices -->
         <div class="space-y-5 lg:col-span-5">
           <section class="rounded-card border border-border bg-surface p-5">
-            <h2 class="text-body-lg font-semibold text-ink">Источники переходов</h2>
-            <p
-              v-if="analytics.utmBreakdown.length === 0"
-              class="mt-3 text-caption text-ink-secondary"
-            >
+            <h2 class="text-body-lg font-semibold text-ink">Сертификаты по источникам</h2>
+            <p v-if="!analytics.utmBreakdown.length" class="mt-3 text-caption text-ink-secondary">
               Нет выдач за выбранный период.
             </p>
-            <div v-else class="mt-3 divide-y divide-surface-subtle text-label">
-              <div
-                v-for="u in analytics.utmBreakdown"
-                :key="u.source"
-                class="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 tabular-nums"
+            <template v-else>
+              <p class="mt-1 text-caption text-ink-secondary">
+                Из сертификатов, выданных за выбранный период.
+              </p>
+              <table
+                aria-label="Сертификаты по источникам"
+                class="mt-3 w-full text-label tabular-nums"
               >
-                <span v-if="u.source === 'direct'" class="text-ink">Прямой переход</span>
-                <span v-else class="min-w-0 font-mono wrap-anywhere text-ink">{{ u.source }}</span>
-                <span class="shrink-0 text-right text-ink-secondary">
-                  <strong class="text-ink">{{ u.spins }}</strong> выдано ({{
-                    formatRuPercent(u.sharePct)
-                  }}) · {{ u.redeemed }} погашено
-                </span>
-              </div>
-            </div>
+                <thead class="border-b border-border text-ink-secondary">
+                  <tr>
+                    <th scope="col" class="pb-2 text-left font-medium">Источник</th>
+                    <th scope="col" class="pb-2 text-right font-medium">Выдано</th>
+                    <th scope="col" class="pb-2 pl-2 text-right font-medium">Погашено</th>
+                    <th scope="col" class="pb-2 pl-2 text-right font-medium">Доля</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-surface-subtle">
+                  <tr v-for="u in analytics.utmBreakdown" :key="u.source">
+                    <th scope="row" class="py-2 pr-2 text-left font-medium wrap-anywhere">
+                      {{ placementName(u.source) }}
+                    </th>
+                    <td class="py-2 text-right">{{ formatRuNumber(u.spins) }}</td>
+                    <td class="py-2 text-right">{{ formatRuNumber(u.redeemed) }}</td>
+                    <td class="py-2 pl-2 text-right text-ink-secondary">
+                      {{ formatRuPercent(u.redeemPct) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </template>
           </section>
 
           <section class="rounded-card border border-border bg-surface p-5">
@@ -338,7 +362,20 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
 
       <!-- Per-Prize Distribution -->
       <section
-        v-if="analytics.prizeDistribution.length > 0"
+        v-if="prizeNeedsCampaign"
+        aria-labelledby="prize-scope-heading"
+        class="mt-6 rounded-card border border-border bg-surface px-5 py-4"
+      >
+        <h2 id="prize-scope-heading" class="text-body-lg font-semibold text-ink">
+          Выдача по призам
+        </h2>
+        <p class="mt-1 text-label text-pretty text-ink-secondary">
+          У каждой акции свои призы. Выберите акцию в фильтре выше, чтобы увидеть, сколько
+          сертификатов каждого вида выдано и погашено.
+        </p>
+      </section>
+      <section
+        v-else-if="analytics.prizeDistribution.length > 0"
         class="mt-6 overflow-hidden rounded-card border border-border bg-surface"
       >
         <div class="border-b border-border px-5 py-4">
@@ -382,9 +419,9 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 v-for="p in analytics.prizeDistribution"
                 :key="p.id"
                 role="row"
-                class="grid grid-cols-2 gap-3 px-4 py-4 sm:table-row sm:p-0"
+                class="grid grid-cols-3 gap-x-3 gap-y-2.5 px-4 py-4 sm:table-row sm:p-0"
               >
-                <td role="cell" class="col-span-2 min-w-0 sm:py-3 sm:pr-3 sm:pl-5">
+                <td role="cell" class="col-span-3 min-w-0 sm:py-3 sm:pr-3 sm:pl-5">
                   <div class="flex items-center gap-2.5">
                     <SectorSwatch :color="p.colorHex" />
                     <div class="min-w-0">
@@ -401,19 +438,19 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                   >{{ p.issuedInPeriod }}
                 </td>
                 <td role="cell" class="text-label text-ink sm:px-3 sm:py-3 sm:text-right">
-                  <span aria-hidden="true" class="block text-ink-secondary sm:hidden"
-                    >Доля выдач</span
+                  <span aria-hidden="true" class="block text-caption text-ink-secondary sm:hidden"
+                    >Доля</span
                   >{{ formatRuPercent(p.sharePct) }}
                 </td>
                 <td role="cell" class="text-label text-ink sm:px-3 sm:py-3 sm:text-right">
-                  <span aria-hidden="true" class="block text-ink-secondary sm:hidden"
+                  <span aria-hidden="true" class="block text-caption text-ink-secondary sm:hidden"
                     >Погашено</span
                   >
                   {{ p.redeemed }}
                   <span class="text-ink-secondary">({{ formatRuPercent(p.redeemPct) }})</span>
                 </td>
                 <!-- The gauge names itself, so phones need no extra caption here. -->
-                <td role="cell" class="min-w-0 sm:w-44 sm:py-3 sm:pr-5 sm:pl-3">
+                <td role="cell" class="col-span-3 min-w-0 sm:w-44 sm:py-3 sm:pr-5 sm:pl-3">
                   <UiStockGauge
                     v-if="p.stockCap !== null"
                     label="Остаток"

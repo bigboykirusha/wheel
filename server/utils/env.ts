@@ -72,7 +72,8 @@ export function getAppEnv(source: Record<string, string | undefined> = process.e
   const parsed = rawEnvSchema.parse(source)
   if (
     parsed.NODE_ENV === 'production' &&
-    parsed.BETTER_AUTH_SECRET.startsWith('dev-only-insecure-secret')
+    (parsed.BETTER_AUTH_SECRET.startsWith('dev-only-insecure-secret') ||
+      parsed.BETTER_AUTH_SECRET.startsWith('replace-with-'))
   ) {
     throw new Error('Refusing to start in production with default BETTER_AUTH_SECRET')
   }

@@ -4,6 +4,8 @@ import QrCodeSvg from '~/components/ui/QrCodeSvg.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
 import UiInput from '~/components/ui/UiInput.vue'
+import UiSelect from '~/components/ui/UiSelect.vue'
+import { CAMPAIGN_PLACEMENTS } from '~~/shared/constants/placements'
 import UiTabs from '~/components/ui/UiTabs.vue'
 import { useToast } from '~/composables/useToast'
 import { copyTextSafely } from '~/utils/clipboard'
@@ -29,6 +31,12 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const tab = ref<'link' | 'qr' | 'tilda'>('link')
+const placement = ref('tilda_banner')
+const placements = [
+  { value: 'tilda_banner', label: CAMPAIGN_PLACEMENTS.tilda_banner },
+  { value: 'telegram', label: CAMPAIGN_PLACEMENTS.telegram },
+  { value: 'custom', label: 'Своя ссылка' },
+]
 const linkUtmSource = ref('')
 const qrUtmSource = ref('')
 const tildaMode = ref<'popup' | 'inline' | 'utm'>('popup')
@@ -42,6 +50,7 @@ watch(
   () => props.campaignId,
   () => {
     tab.value = 'link'
+    placement.value = 'tilda_banner'
     linkUtmSource.value = ''
     qrUtmSource.value = ''
     tildaMode.value = 'popup'
@@ -51,8 +60,8 @@ watch(
 
 const shareTabs = [
   { id: 'link', label: 'Ссылка' },
-  { id: 'qr', label: 'QR-код' },
-  { id: 'tilda', label: 'Код T123' },
+  { id: 'qr', label: CAMPAIGN_PLACEMENTS.qr_clinic },
+  { id: 'tilda', label: 'Код для Tilda' },
 ]
 
 const tildaModeTabs = [
@@ -65,7 +74,7 @@ const directUrl = computed(() =>
   buildCampaignPublicUrl({
     publicOrigin: props.publicOrigin,
     slug: props.slug,
-    utmSource: linkUtmSource.value,
+    utmSource: placement.value === 'custom' ? linkUtmSource.value : placement.value,
   })
 )
 
@@ -91,6 +100,10 @@ function qrDownloadHref(format: 'svg' | 'png') {
   return `/api/admin/campaigns/${props.campaignId}/qr.${format}?utm_source=${encodeURIComponent(qrSource.value)}`
 }
 
+watch([tab, directUrl, qrUrl, activeSnippet], () => {
+  copiedKey.value = null
+})
+
 async function copyValue(key: string, text: string, label: string) {
   const ok = await copyTextSafely(text)
   if (ok) {
@@ -110,7 +123,7 @@ const showTildaMockup = import.meta.dev
 <template>
   <UiDialog
     :open="open"
-    title="Размещение на сайте Tilda и QR-код"
+    title="Размещение акции"
     :description="campaignName"
     size="lg"
     @update:open="emit('update:open', $event)"
@@ -134,11 +147,23 @@ const showTildaMockup = import.meta.dev
 
       <!-- TAB 1: DIRECT LINK & TILDA BUTTON (RECOMMENDED) -->
       <div v-if="tab === 'link'" class="space-y-4">
+        <UiSelect v-model="placement" :options="placements" label="Где разместить ссылку" />
+        <UiInput
+          v-if="placement === 'custom'"
+          v-model="linkUtmSource"
+          :maxlength="120"
+          label="Метка канала"
+          optional-label="необязательно"
+          placeholder="Например: tilda_banner"
+          hint="Позволяет видеть в разделе «Аналитика», откуда пришли участники."
+          autocomplete="off"
+          :spellcheck="false"
+        />
         <div>
-          <p class="text-label font-medium text-ink-secondary">
-            Прямая ссылка на акцию <span class="font-normal text-ink-muted">· рекомендуется</span>
-          </p>
-          <p class="mt-1 break-all font-mono text-body text-ink">
+          <p class="text-label font-medium text-ink-secondary">Ссылка на акцию</p>
+          <p
+            class="mt-1.5 rounded-control border border-border bg-canvas px-3 py-2.5 font-mono text-label break-all text-ink"
+          >
             {{ directUrl }}
           </p>
 
@@ -168,31 +193,17 @@ const showTildaMockup = import.meta.dev
           </div>
         </div>
 
-        <UiInput
-          v-model="linkUtmSource"
-          label="Метка канала"
-          optional-label="необязательно"
-          placeholder="Например: tilda_banner, telegram, vk_post"
-          hint="Позволяет видеть в разделе «Аналитика», откуда пришли участники."
-          autocomplete="off"
-          :spellcheck="false"
-        />
-
-        <div class="border-t border-border pt-4 text-label leading-relaxed">
-          <p class="font-semibold text-ink">
-            Как подключить к кнопке или баннеру на reme-clinic.ru:
-          </p>
+        <div
+          v-if="placement === 'tilda_banner'"
+          class="border-t border-border pt-4 text-label leading-relaxed"
+        >
+          <p class="font-semibold text-ink">Как поставить ссылку на кнопку или баннер в Tilda</p>
           <ol class="mt-2 list-decimal space-y-1 pl-4 text-ink-secondary">
+            <li>Откройте нужную страницу сайта в Tilda (например, «Специальные предложения»).</li>
             <li>
-              Откройте нужную страницу в Tilda (например, карточку «Специальные предложения»).
+              В настройках кнопки вставьте скопированную ссылку вместо старой ссылки GameLead.
             </li>
-            <li>
-              В настройках кнопки укажите скопированную ссылку выше вместо старой ссылки GameLead.
-            </li>
-            <li>
-              Нажмите «Опубликовать» в Tilda — в дальнейшем менять призы можно прямо здесь без
-              правок сайта.
-            </li>
+            <li>Опубликуйте страницу. Дальше призы меняются здесь, без правок сайта.</li>
           </ol>
         </div>
       </div>
@@ -201,9 +212,11 @@ const showTildaMockup = import.meta.dev
       <div v-else-if="tab === 'qr'" class="space-y-4">
         <UiInput
           v-model="qrUtmSource"
-          label="Метка для статистики"
+          :maxlength="64"
+          label="Метка канала"
           optional-label="по умолчанию qr_clinic"
           placeholder="qr_clinic"
+          hint="Так в «Аналитике» будут видны пациенты, отсканировавшие код."
           autocomplete="off"
           :spellcheck="false"
         />

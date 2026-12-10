@@ -38,6 +38,7 @@ const {
 if (loadError.value?.statusCode === 404) {
   throw createError({
     statusCode: 404,
+    statusMessage: 'Not Found',
     message: 'Акция не найдена',
     fatal: true,
   })
@@ -81,7 +82,9 @@ useSeoMeta({
 })
 
 // Mirror campaign preset onto <html> so fixed-height embeds/popups never expose a mismatched canvas band.
+// UTM and embed variants of one campaign point search engines at the one clean URL.
 useHead({
+  link: [{ rel: 'canonical', href: () => `${ogOrigin.value}/c/${slug.value}` }],
   htmlAttrs: {
     'data-surface': 'campaign',
     'data-preset': () => publicDto.value?.themePreset || 'brandbook-olive',
@@ -96,7 +99,6 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     slug: dto.slug,
     name: dto.name,
     status: dto.status,
-    isGuaranteedPrize: dto.isGuaranteedPrize,
     startsAtLabel: dto.startsAtLabel,
     countdownLabel:
       countdownNow.value === null
@@ -113,15 +115,12 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     rimStyle: dto.appearance.rimStyle,
     textMode: dto.appearance.textMode,
     pageLayout: dto.appearance.pageLayout,
-    eyebrow: dto.appearance.eyebrow,
     headline: dto.appearance.headline,
-    subtitle: dto.appearance.subtitle,
     ctaLabel: dto.appearance.ctaLabel,
     resultHeadline: dto.result.resultHeadline,
     resultDescription: dto.result.resultDescription,
     sqnsBookingUrl: dto.result.sqnsBookingUrl,
     showLogo: dto.appearance.showLogo,
-    showCelebration: dto.appearance.showCelebration,
     showResultQr: dto.result.showResultQr,
     showSaveCertificate: dto.result.showSaveCertificate,
     backgroundImagePath: dto.appearance.backgroundImagePath,

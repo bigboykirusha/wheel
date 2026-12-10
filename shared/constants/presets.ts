@@ -13,6 +13,8 @@ export const PRESET_IDS = [
   'mineral-fig',
   'botanical-sage',
   'warm-terracotta',
+  'new-year-fir',
+  'anime-sakura',
 ] as const
 export type PresetId = (typeof PRESET_IDS)[number]
 
@@ -55,6 +57,7 @@ export type CampaignSectorView = (WheelSectorInput | WheelSectorDisplay) & {
   resultHeadlineOverride?: string
   resultDescriptionOverride?: string
   resultImagePath?: string | null
+  bookingLabel?: string
   sqnsUrlOverride?: string
 }
 
@@ -62,7 +65,6 @@ export interface CampaignFormFieldView {
   id: string
   key: 'phone' | 'name' | 'messenger' | 'email' | 'visit_type'
   label: string
-  placeholder: string
   type: 'tel' | 'text' | 'email' | 'select'
   options?: string[]
   enabled: boolean
@@ -75,7 +77,6 @@ export interface CampaignViewModel {
   slug: string
   name: string
   status: CampaignStatus
-  isGuaranteedPrize: boolean
   startsAtLabel: string
   countdownLabel: string
   expiresDisplay: string
@@ -89,15 +90,12 @@ export interface CampaignViewModel {
   rimStyle: WheelRimStyle
   textMode?: 'auto' | 'tangential' | 'radial'
   pageLayout?: CampaignPageLayout
-  eyebrow: string
   headline: string
-  subtitle: string
   ctaLabel: string
   resultHeadline: string
   resultDescription: string
   sqnsBookingUrl: string
   showLogo: boolean
-  showCelebration: boolean
   showResultQr: boolean
   showSaveCertificate: boolean
   backgroundImagePath?: string | null
@@ -147,7 +145,7 @@ export const CURATED_PRESETS: CuratedPreset[] = [
     swatches: ['#221D18', '#CFB87C', '#EDE5D6'],
     rimStyle: 'medallion',
     pointerPosition: 'top',
-    wedgePalette: ['#EDE5D6', '#6E5E45', '#CFB87C', '#EDE5D6', '#6E5E45', '#CFB87C'],
+    wedgePalette: ['#EDE5D6', '#6E5E45', '#B59D65', '#EDE5D6', '#6E5E45', '#B59D65'],
   },
   {
     id: 'botanical-sage',
@@ -171,7 +169,31 @@ export const CURATED_PRESETS: CuratedPreset[] = [
     pointerPosition: 'top',
     wedgePalette: ['#FAF7F2', '#84513E', '#DFD5C0', '#FAF7F2', '#84513E', '#DFD5C0'],
   },
+  {
+    id: 'new-year-fir',
+    name: 'Новогодняя хвоя',
+    subtitle: 'Тёмная ель, клюква и матовое золото',
+    tone: 'dark',
+    accentColor: '#E3CA91',
+    swatches: ['#12352C', '#843D4C', '#E3CA91'],
+    rimStyle: 'medallion',
+    pointerPosition: 'top',
+    wedgePalette: ['#F5EFE2', '#31594D', '#DDC597', '#843D4C', '#F5EFE2', '#416D60'],
+  },
+  {
+    id: 'anime-sakura',
+    name: 'После титров',
+    subtitle: 'Цветущая сакура, морской закат и сливовые чернила',
+    tone: 'light',
+    accentColor: '#704763',
+    swatches: ['#F9EBEF', '#704763', '#E8B19E'],
+    rimStyle: 'architectural',
+    pointerPosition: 'top',
+    wedgePalette: ['#F9EBEF', '#704763', '#E8B19E', '#594E69'],
+  },
 ]
+
+export const STANDARD_PRESETS = CURATED_PRESETS.filter((preset) => preset.id !== 'anime-sakura')
 
 export const BRAND_SAFE_SWATCHES = [
   { hex: '#FFFFFF', name: 'Белый' },

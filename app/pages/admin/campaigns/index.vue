@@ -27,7 +27,7 @@ import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth
 import { useToast } from '~/composables/useToast'
 import { copyTextSafely } from '~/utils/clipboard'
 import {
-  CURATED_PRESETS,
+  STANDARD_PRESETS,
   formatDateRangeCompact,
   formatRuNumber,
   type CampaignStatus,
@@ -160,7 +160,7 @@ const groupedSections = computed(() => {
   }
   const sections = [
     {
-      title: 'Сейчас работают',
+      title: 'Активные',
       list: list.filter((c) => c.status === 'ACTIVE'),
     },
     { title: 'На паузе', list: list.filter((c) => c.status === 'PAUSED') },
@@ -179,14 +179,14 @@ const filterTabs = computed(() =>
       count: nonArchived.value.filter((c) => c.status === 'ACTIVE').length,
     },
     {
-      id: 'DRAFT',
-      label: 'Черновики',
-      count: nonArchived.value.filter((c) => c.status === 'DRAFT').length,
-    },
-    {
       id: 'PAUSED',
       label: 'На паузе',
       count: nonArchived.value.filter((c) => c.status === 'PAUSED').length,
+    },
+    {
+      id: 'DRAFT',
+      label: 'Черновики',
+      count: nonArchived.value.filter((c) => c.status === 'DRAFT').length,
     },
     {
       id: 'ENDED',
@@ -459,9 +459,15 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
       </div>
     </div>
 
-    <UiEmptyState v-else-if="campaignsError" class="mt-6" title="Не удалось загрузить список акций">
+    <UiEmptyState
+      v-else-if="campaignsError"
+      class="mt-6"
+      tone="danger"
+      title="Не удалось загрузить список акций"
+      description="Проверьте соединение и попробуйте ещё раз."
+    >
       <template #action>
-        <UiButton variant="secondary" @click="refreshCampaigns()">Повторить</UiButton>
+        <UiButton variant="secondary" size="sm" @click="refreshCampaigns()">Повторить</UiButton>
       </template>
     </UiEmptyState>
 
@@ -554,7 +560,8 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
               </p>
             </div>
 
-            <div class="flex flex-nowrap items-center gap-1.5 lg:justify-end">
+            <!-- The ghost padding hangs outside the column, so the labels align with the name. -->
+            <div class="-ms-3 flex flex-nowrap items-center gap-1.5 lg:ms-0 lg:justify-end">
               <!-- Repeated row actions stay quiet: text buttons, so names and results lead. -->
               <UiButton variant="ghost" size="sm" :to="`/admin/campaigns/${cmp.id}/edit`">
                 Настроить
@@ -593,9 +600,9 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
         <h2 class="text-body-lg font-semibold text-ink">Последние сертификаты</h2>
         <NuxtLink
           to="/admin/leads"
-          class="-my-2 inline-flex min-h-11 items-center text-body font-medium text-accent dense:min-h-9 hover:underline"
+          class="-my-2 inline-flex min-h-11 shrink-0 items-center text-body font-medium whitespace-nowrap text-accent dense:min-h-9 hover:underline"
         >
-          Все заявки →
+          Все заявки&nbsp;→
         </NuxtLink>
       </div>
       <div class="mt-2.5 divide-y divide-border text-body dense:text-data">
@@ -643,7 +650,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
           </span>
           <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <button
-              v-for="preset in CURATED_PRESETS"
+              v-for="preset in STANDARD_PRESETS"
               :key="preset.id"
               type="button"
               :aria-pressed="selectedPresetId === preset.id"

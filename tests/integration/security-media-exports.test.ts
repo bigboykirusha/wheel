@@ -8,7 +8,9 @@ import { writeAuditLog } from '../../server/utils/audit'
 import { sanitizeAndStoreImage } from '../../server/utils/media-sanitizer'
 import {
   checkAuthBackoff,
+  checkPublicEventRateLimit,
   checkSpinIpRateLimit,
+  PUBLIC_EVENTS_PER_HOUR_PER_IP,
   recordAuthFailure,
   resetRateLimitersForTest,
 } from '../../server/utils/rate-limit'
@@ -85,6 +87,36 @@ describe('Media sanitizer, rate limiting & audit PII scrubbing (AC-WHL-03, A4, A
     expect(checkSpinIpRateLimit('192.0.2.1', 2, now + 2000).allowed).toBe(false)
     // Different IP unaffected
     expect(checkSpinIpRateLimit('192.0.2.2', 2, now + 2000).allowed).toBe(true)
+    // The window slides: an hour after the first spin that IP may spin again
+    expect(checkSpinIpRateLimit('192.0.2.1', 2, now + 60 * 60 * 1000 + 1).allowed).toBe(true)
+  })
+
+  it('caps anonymous funnel events per IP so analytics cannot be inflated by a script', () => {
+    const now = Date.now()
+    for (let i = 0; i < PUBLIC_EVENTS_PER_HOUR_PER_IP; i++) {
+      expect(checkPublicEventRateLimit('192.0.2.9', now + i)).toBe(true)
+    }
+    expect(checkPublicEventRateLimit('192.0.2.9', now + PUBLIC_EVENTS_PER_HOUR_PER_IP)).toBe(false)
+    expect(checkPublicEventRateLimit('192.0.2.10', now)).toBe(true)
+    // Spins keep their own budget
+    expect(checkSpinIpRateLimit('192.0.2.9', 2, now).allowed).toBe(true)
+  })
+
+  it('stays linear under a flood of unique IPs and emails (no full sweep per request)', () => {
+    const now = Date.now()
+    const started = performance.now()
+    for (let i = 0; i < 60_000; i++) {
+      checkPublicEventRateLimit(`10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`, now + i)
+      recordAuthFailure(`stuffing-${i}@example.test`, '203.0.113.9', now + i)
+    }
+    // A quadratic sweep took ~10 s for 20 000 keys; bounded maps finish well under a second.
+    expect(performance.now() - started).toBeLessThan(3000)
+    // The newest lockouts survive the ceiling
+    for (let i = 0; i < 5; i++)
+      recordAuthFailure('admin@reme-clinic.ru', '203.0.113.9', now + 70_000)
+    expect(checkAuthBackoff('admin@reme-clinic.ru', '203.0.113.9', now + 70_000).allowed).toBe(
+      false
+    )
   })
 
   it('automatically scrubs prohibited PII keys in audit_logs diff payloads (A4)', () => {

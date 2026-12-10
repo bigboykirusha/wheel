@@ -236,6 +236,7 @@ export function sectorRowToEditorInput(row: DbSectorRow): SectorEditorInput {
     lowStockThreshold: row.low_stock_threshold,
     resultHeadlineOverride: override.headline ?? '',
     resultDescriptionOverride: override.description ?? '',
+    bookingLabel: override.bookingLabel,
     sqnsUrlOverride: override.sqnsUrl ?? '',
     resultImagePath: override.imagePath ?? null,
   }
@@ -366,12 +367,9 @@ export function buildPublicCampaignDTO(
       rimStyle: appearance.rimStyle,
       textMode: appearance.textMode,
       pageLayout: appearance.pageLayout,
-      eyebrow: appearance.eyebrow,
       headline: appearance.headline,
-      subtitle: appearance.subtitle,
       ctaLabel: appearance.ctaLabel,
       showLogo: appearance.showLogo,
-      showCelebration: appearance.showCelebration,
       accentColor: appearance.accentColor,
       backgroundImagePath: appearance.backgroundImagePath ?? null,
       backgroundOverlay: appearance.backgroundOverlay,
@@ -428,6 +426,7 @@ export interface FrozenTermsSnapshot {
   resultHeadline: string
   resultDescription: string
   resultImagePath: string | null
+  bookingLabel?: string
   sqnsBookingUrl: string
   medicalDisclaimerText: string
   rulesUrl: string
@@ -491,6 +490,7 @@ export function buildEntitlementViewDTO(
       snap.resultDescription ||
       'Покажите промокод или назовите ваш номер телефона администратору клиники при визите.',
     resultImagePath: snap.resultImagePath ?? null,
+    bookingLabel: snap.bookingLabel,
     sqnsBookingUrl: snap.sqnsBookingUrl || buildSqnsBookingUrl('', ''),
     minAge: snap.minAge ?? 18,
     singleUse: snap.singleUse ?? true,

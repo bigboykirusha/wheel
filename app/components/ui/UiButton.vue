@@ -93,12 +93,11 @@ function blockWhileLoading(event: MouseEvent) {
 
 <template>
   <NuxtLink
-    v-if="isLink"
+    v-if="isLink && !disabled && !loading"
     :to="to || href"
     :target="target"
     :rel="rel ?? (target === '_blank' ? 'noopener noreferrer' : undefined)"
     :external="external || Boolean(href)"
-    :aria-disabled="disabled || undefined"
     :class="sharedClasses"
   >
     <span class="inline-flex min-w-0 items-center justify-center" :class="gapClass">
@@ -107,7 +106,7 @@ function blockWhileLoading(event: MouseEvent) {
   </NuxtLink>
   <button
     v-else
-    :type="type"
+    :type="isLink ? 'button' : type"
     :disabled="disabled"
     :aria-disabled="loading || undefined"
     :aria-busy="loading || undefined"

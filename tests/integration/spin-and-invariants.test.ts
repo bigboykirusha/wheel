@@ -239,6 +239,14 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       }
 
       // AT-07 / A2: Double-tap with same idempotencyKey replays exact committed result
+      // Only the unlimited sector remains. Its booking destination freezes on issuance.
+      const booking = {
+        bookingLabel: 'Записаться на уход',
+        sqnsUrl: 'https://example.test/#/service/12',
+      }
+      handle.sqlite
+        .prepare("UPDATE campaign_sectors SET result_override_json = ? WHERE id = 'fall'")
+        .run(JSON.stringify(booking))
       const idempKey = randomUUID()
       const first = executeAtomicSpin(handle.sqlite, {
         campaignSlug: 'camp-a',
@@ -250,6 +258,9 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
+      handle.sqlite
+        .prepare("UPDATE campaign_sectors SET result_override_json = NULL WHERE id = 'fall'")
+        .run()
       const second = executeAtomicSpin(handle.sqlite, {
         campaignSlug: 'camp-a',
         idempotencyKey: idempKey,
@@ -265,6 +276,10 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         expect(first.replayed).toBe(false)
         expect(second.replayed).toBe(true)
         expect(second.entitlement.code).toBe(first.entitlement.code)
+        for (const spin of [first, second]) {
+          expect(spin.entitlement.bookingLabel).toBe(booking.bookingLabel)
+          expect(spin.entitlement.sqnsBookingUrl).toBe(booking.sqnsUrl + '?utm_source=wheel_camp-a')
+        }
       }
 
       // Past 15-minute idempotency window (A2, A3): same idempotencyKey MUST NOT replay code

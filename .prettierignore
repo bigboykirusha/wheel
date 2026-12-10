@@ -11,3 +11,5 @@ test-results/
 .agents/skills/frontend-design/
 .agents/skills/web-design-guidelines/
 .agents/skills/ui-ux-pro-max/
+# Impeccable tool output: audit reports and the design-hook cache, never committed.
+.impeccable/

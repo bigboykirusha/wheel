@@ -30,7 +30,7 @@ import UiTabs from '~/components/ui/UiTabs.vue'
 import UiTextarea from '~/components/ui/UiTextarea.vue'
 import { useToast } from '~/composables/useToast'
 import {
-  CURATED_PRESETS,
+  STANDARD_PRESETS,
   getPresetById,
   type CampaignViewModel,
   type EntitlementStatus,
@@ -65,7 +65,7 @@ onMounted(() => {
   }
   query.addEventListener('change', update)
   onScopeDispose(() => query.removeEventListener('change', update))
-  if (window.innerWidth < 768) viewport.value = window.innerWidth <= 360 ? '360' : '390'
+  if (window.innerWidth < 768) viewport.value = window.innerWidth <= 360 ? '360' : 'iphone'
 })
 
 const typeScale = [
@@ -109,7 +109,7 @@ const screenState = ref<PublicScreenState>('wheel')
 const resultStatus = ref<EntitlementStatus>('ISSUED')
 const viewport = ref<PreviewViewport>('desktop')
 const sectorCount = ref('6')
-const presetOptions = CURATED_PRESETS.map(({ id, name }) => ({ value: id, label: name }))
+const presetOptions = STANDARD_PRESETS.map(({ id, name }) => ({ value: id, label: name }))
 const sectorOptions = ['2', '6', '8', '12'].map((count) => ({ value: count, label: count }))
 const examplePrizes = [6000, 4000, 3000, 2000, 1500, 1000, 900, 800, 700, 600, 500, 300]
 // Real service names: the wheel shrinks a long word instead of breaking it.
@@ -136,7 +136,6 @@ const campaign = computed<CampaignViewModel>(() => {
     slug: 'example',
     name: 'Пример акции',
     status: 'ACTIVE',
-    isGuaranteedPrize: true,
     startsAtLabel: '01.12.2026',
     countdownLabel: 'Акция до 31 декабря',
     expiresDisplay: '21 день',
@@ -148,15 +147,12 @@ const campaign = computed<CampaignViewModel>(() => {
     nonStackable: true,
     presetId: preset.id,
     rimStyle: preset.rimStyle,
-    eyebrow: 'Подарки Re’Me Clinic',
     headline: 'Подарочный сертификат на уход',
-    subtitle: 'Оставьте номер телефона и узнайте, какой сертификат вам достанется.',
     ctaLabel: 'Крутить колесо',
     resultHeadline: 'Подарочный сертификат',
     resultDescription: 'Покажите код администратору при визите.',
     sqnsBookingUrl: '#',
     showLogo: true,
-    showCelebration: false,
     showResultQr: false,
     showSaveCertificate: false,
     sectors: examplePrizes.slice(0, Number(sectorCount.value)).map((amount, index) => ({
@@ -181,7 +177,6 @@ const campaign = computed<CampaignViewModel>(() => {
         key: 'phone',
         label: 'Номер телефона',
         type: 'tel',
-        placeholder: '+7 (900) 000-00-00',
         enabled: true,
         required: true,
       },
@@ -461,16 +456,16 @@ const campaign = computed<CampaignViewModel>(() => {
         <h2 id="gallery-empty" class="text-section font-semibold">Пустые состояния</h2>
         <div class="grid gap-4 md:grid-cols-2">
           <UiEmptyState
-            title="Заявки не найдены"
+            :icon="SearchX"
+            title="Заявок по выбранным фильтрам нет"
             description="Измените поиск или сбросьте фильтры."
           >
             <UiButton size="sm" variant="secondary">Сбросить фильтры</UiButton>
           </UiEmptyState>
           <UiEmptyState
-            :icon="SearchX"
             tone="danger"
-            title="Не удалось загрузить список"
-            description="Проверьте соединение и повторите."
+            title="Не удалось загрузить заявки"
+            description="Проверьте соединение и попробуйте ещё раз."
           >
             <UiButton size="sm" variant="secondary">Повторить</UiButton>
           </UiEmptyState>
@@ -485,8 +480,8 @@ const campaign = computed<CampaignViewModel>(() => {
             v-model="viewport"
             label="Экран"
             :options="[
-              { value: 'desktop', label: '1200 × 900' },
-              { value: '390', label: '390 × 664' },
+              { value: 'desktop', label: '1440 × 900' },
+              { value: 'iphone', label: 'iPhone 17 Pro Max' },
               { value: '360', label: '360 × 640' },
             ]"
           />
@@ -534,9 +529,7 @@ const campaign = computed<CampaignViewModel>(() => {
             :viewport="viewport"
             :screen-state="screenState"
             :result-status="resultStatus"
-            :is-test-mode="screenState === 'result'"
             @spin-complete="screenState = 'result'"
-            @reset-result="screenState = 'wheel'"
           />
         </div>
       </section>

@@ -36,7 +36,7 @@ useSeoMeta({
       <div
         class="mx-auto flex min-h-14 max-w-[var(--cmp-content-width)] items-center justify-between px-[var(--cmp-gutter)] sm:min-h-16"
       >
-        <RemeMark variant="wordmark" crop="trimmed" class="h-6 w-auto" />
+        <RemeMark variant="wordmark" crop="trimmed" class="h-6 w-auto md:h-7" />
       </div>
     </header>
 

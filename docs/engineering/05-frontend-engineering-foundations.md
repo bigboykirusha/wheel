@@ -43,7 +43,7 @@ One coherent Vue 3 component system with strict separation between customer-faci
 
 ### 3.2 Live Constructor Preview (`/admin/campaigns/:id/edit`)
 - Two-pane layout: sticky left preview wrapping `<CampaignExperience mode="preview" />` inside a CSS container-query frame (`container-type: size`) toggling `Desktop`, `Mobile 390×844`, and `Mobile 360×640` (with optional soft-keyboard & cookie-bar safe-area guide); right pane holds the 5 progressive-disclosure sections (`Basic` visible, `Дополнительно` collapsed).
-- **`Тестовый спин`** executes purely in preview memory with `TEST-0000` + persistent `"ТЕСТОВЫЙ РЕЖИМ"` banner (zero DB writes, zero pixels, zero Telegram).
+- **`Тестовый спин`** executes purely in preview memory with `TEST-0000` in the patient certificate (zero DB writes, zero pixels, zero Telegram).
 - Live WCAG 2.1 luminance helper (`shared/domain/wcag.ts`) flags unreadable color pairings (`<4.5:1` text, `<1.5:1` adjacent slices without high-contrast dividers) directly inside the Constructor.
 
 ---

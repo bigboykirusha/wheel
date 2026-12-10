@@ -80,6 +80,7 @@ export interface EntitlementViewDTO {
   resultHeadline: string
   resultDescription: string
   resultImagePath: string | null
+  bookingLabel?: string
   sqnsBookingUrl: string
   minAge: number
   singleUse: boolean
@@ -109,12 +110,9 @@ export interface PublicCampaignDTO {
     rimStyle: 'architectural' | 'sculpted' | 'medallion'
     textMode: 'auto' | 'tangential' | 'radial'
     pageLayout: 'wheel_first' | 'form_first'
-    eyebrow: string
     headline: string
-    subtitle: string
     ctaLabel: string
     showLogo: boolean
-    showCelebration: boolean
     accentColor: string
     backgroundImagePath: string | null
     backgroundOverlay: boolean
@@ -127,7 +125,6 @@ export interface PublicCampaignDTO {
     id: string
     key: 'phone' | 'name' | 'messenger' | 'email' | 'visit_type'
     label: string
-    placeholder: string
     type: 'tel' | 'text' | 'email' | 'select'
     options?: string[]
     enabled: boolean

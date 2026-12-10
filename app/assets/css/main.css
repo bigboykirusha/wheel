@@ -223,6 +223,6 @@ select.ui-select::picker-icon {
   }
   body {
     background: var(--reme-white) !important;
-    color: var(--zinc-900) !important;
+    color: var(--reme-ink-900) !important;
   }
 }

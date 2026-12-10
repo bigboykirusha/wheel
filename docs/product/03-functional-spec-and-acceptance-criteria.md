@@ -14,7 +14,7 @@
   - Campaign lifecycle uses **4 states** (`Draft → Active ↔ Paused → Ended`) + orthogonal `is_archived` flag.
 - **`FR-CMP-03` Live Preview & Zero-DB Test Spin:**
   - Synchronized live preview toggles across `Desktop`, `Mobile 390×844`, and `Mobile 360×640` with a soft-keyboard safe-area guide.
-  - **`Тестовый спин`** spins live inside the preview showing a persistent `"ТЕСТОВЫЙ РЕЖИМ"` banner and `TEST-0000` result screen **without** writing to production DB, consuming inventory, firing Metrica/VK pixels, sending live staff alerts, or blocking tester phones (`INV-10.1`–`INV-10.3`).
+  - **`Тестовый спин`** spins live inside the preview showing the patient result screen with the reserved code `TEST-0000` **without** writing to production DB, consuming inventory, firing Metrica/VK pixels, sending live staff alerts, or blocking tester phones (`INV-10.1`–`INV-10.3`).
 - **`FR-CMP-04` Safe Live Edits:** Active campaigns permit safe live edits (weights, `stock_cap >= issued_count`, adding/soft-archiving sectors, visual/copy tweaks, end-date extension) with confirmation that edits apply only to future participants while historical entitlements preserve their frozen `terms_snapshot` (`INV-8.1`, `INV-8.2`).
 
 ### Acceptance Criteria
@@ -52,10 +52,10 @@
 ## 3. Customer Participation, Forms, Validation & Consents
 
 ### Functional Requirements
-- **`FR-FRM-01` Pre-Spin Configurable Form:** Contact capture runs strictly **before spinning**. **`Телефон` is always enabled, required, and non-removable.** Operators toggle curated fields (`Имя`, `Email`, up to 2 short-text fields e.g. `ваш @ник в MAX или Telegram`, 1 select dropdown ≤10 options), customize labels/placeholders/required flags, and reorder via accessible up/down buttons.
+- **`FR-FRM-01` Pre-Spin Configurable Form:** Contact capture runs strictly **before spinning**. **`Телефон` is always enabled, required, and non-removable.** Operators toggle curated fields (`Имя`, `Email`, up to 2 short-text fields e.g. `ваш @ник в MAX или Telegram`, 1 select dropdown ≤10 options), edit each field name (used as both its accessible label and its placeholder) and required flag, and reorder via accessible up/down buttons.
 - **`FR-FRM-02` Paste-Safe Russian Phone Normalization:** Accepts typed, pasted, or iOS QuickType-autofilled `+7`, `8`, `7`, `9xx`, and formatted inputs, normalizing cleanly to canonical E.164 (`+7XXXXXXXXXX`) on client & server without truncating digits (plus clean international E.164 fallback).
 - **`FR-FRM-03` Pre-Spin Transparency & Unbundled Consents:**
-  - Displays certificate validity beside the participation button. The contact form displays the 38-FZ Art. 24(7) medical contraindications block and any configured additional terms or `Правила акции` link.
+  - Displays certificate validity on the result certificate. The contact form displays the 38-FZ Art. 24(7) medical contraindications block and any configured additional terms or `Правила акции` link.
   - Renders **two separate, unchecked-by-default checkboxes**: (1) Mandatory PDn Processing Consent linking Re'Me's `/personal-data-consent` & `/privacy-policy` (156-FZ compliant); (2) Optional Marketing/Advertising Consent linking `/advertising-consent`.
   - Persists immutable `consent_snapshot` (verbatim labels, checkbox states, policy URLs, SHA-256 of the displayed labels and configured legal terms, MSK timestamp, IP, UA) atomically with spin commit — saving **zero** PDn on rejected submissions (`INV-8.3`).
 - **`FR-FRM-04` Participation Integrity & Session Recovery:** Uses per-form `idempotency_key` for dropped-response replay (`INV-5.1`), a bounded, path-scoped `HttpOnly` cookie with a hashed opaque recovery token for same-browser win persistence (`INV-5.2`), canonical E.164 dedup + proportionate anti-abuse (evaluated in Phase 2, **never** misrepresenting an unverified phone as cryptographic identity proof), and privacy-safe duplicate-phone guidance (`INV-5.3`).

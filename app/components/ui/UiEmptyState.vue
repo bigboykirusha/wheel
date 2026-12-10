@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { Inbox } from '@lucide/vue'
+import { CloudOff, Inbox } from '@lucide/vue'
 
 withDefaults(
   defineProps<{
@@ -34,7 +34,11 @@ withDefaults(
           : 'bg-surface-elevated text-ink-secondary'
       "
     >
-      <component :is="icon || Inbox" aria-hidden="true" class="size-5" />
+      <component
+        :is="icon || (tone === 'danger' ? CloudOff : Inbox)"
+        aria-hidden="true"
+        class="size-5"
+      />
     </div>
     <h3 class="mt-3.5 text-body-lg font-semibold text-ink">{{ title }}</h3>
     <p v-if="description" class="mt-1 max-w-md text-body text-ink-secondary">

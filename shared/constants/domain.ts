@@ -38,11 +38,15 @@ export const CAMPAIGN_EVENT_TYPES = [
 ] as const
 export type CampaignEventType = (typeof CAMPAIGN_EVENT_TYPES)[number]
 
-// Keep the visible label, its links and the stored consent proof in sync.
+// Keep the visible label, its links and the stored consent proof in sync. The consent link stays
+// on the first line and the policy link on the second, so their tall hit areas never overlap.
 export const PDN_CONSENT = {
   beforeLink: 'Даю ',
-  consentLink: 'согласие на обработку ПДн',
-  betweenLinks: ' по\u00A0',
+  consentLink: 'согласие на обработку',
+  // The space before «по» stays outside the unbreakable policy group: a leading space inside an
+  // inline-block collapses when the group shares a line with the words before it.
+  afterConsentLink: ' персональных данных ',
+  betweenLinks: 'по\u00A0',
   policyLink: 'Политике конфиденциальности',
   afterLink: '.',
 } as const

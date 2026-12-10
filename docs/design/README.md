@@ -33,9 +33,9 @@ All presets share one wheel drawing (flat band, hairline ticks, flat hub, facete
 
 1. **Архитектура Re’Me (`brandbook-olive`)** — Paper `#F7F5F1`, olive-bronze `#5A5037` action, light stone rim.
 2. **Тёплый травертин (`warm-travertine`)** — Travertine `#F3EEE5`, olive `#5E5438` action, bronze rim.
-3. **Обсидиан и шампань (`mineral-fig`)** — Obsidian `#221D18` ground, form sheet and ticket stub `#2B251F`, champagne `#CFB87C` action on every step, obsidian rim. The id is kept for stored campaigns.
+3. **Обсидиан и шампань (`mineral-fig`)** — Obsidian `#221D18` ground, form sheet and ticket stub `#2B251F`, champagne `#CFB87C` action on every step, obsidian rim; gold wedges are the deeper `#B59D65`, so the action stays the one bright gold. The id is kept for stored campaigns.
 4. **Ботанический шалфей (`botanical-sage`)** — Mineral ivory `#F4F5F0` + sage `#435240`, light stone rim.
-5. **Тёплая глина (`warm-terracotta`)** — Porcelain `#F8F3EE` + terracotta `#7A4735`, bronze rim.
+5. **Тёплая глина (`warm-terracotta`)** — Porcelain `#F8F3EE` + terracotta `#7A4735`, umber-clay rim `#5E4034`.
 
 ## 4. Production-Bound Component Inventory
 

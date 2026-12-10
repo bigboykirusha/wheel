@@ -1,6 +1,8 @@
 import { publicEventRequestSchema } from '../../../../../shared/schemas/public'
 import { getSqlite } from '../../../../db/client'
+import { getClientIp } from '../../../../utils/client-ip'
 import { parseBodyOrThrow, throwApiError } from '../../../../utils/errors'
+import { checkPublicEventRateLimit } from '../../../../utils/rate-limit'
 
 /**
  * Records non-PII client funnel events (wheel_open, wheel_spin, sqns_booking_click).
@@ -17,6 +19,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await parseBodyOrThrow(event, publicEventRequestSchema)
+
+  // Over the limit the event is dropped quietly: the visitor's page must never notice.
+  if (!checkPublicEventRateLimit(getClientIp(event))) {
+    setResponseStatus(event, 204)
+    return null
+  }
+
   const sqlite = getSqlite()
   const campaign = sqlite
     .prepare("SELECT id FROM campaigns WHERE slug = ? AND status != 'DRAFT'")

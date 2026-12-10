@@ -24,6 +24,7 @@ import { extractApiErrorMessage } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
 import { formatPrizeHeading, formatRuNumber } from '~~/shared/constants/presets'
 import type { EntitlementEffectiveStatus, FollowUpStatus } from '~~/shared/constants/domain'
+import { mediumName, placementName } from '~~/shared/constants/placements'
 import {
   formatAuditActionRu,
   formatDeviceTypeRu,
@@ -560,7 +561,7 @@ function printConsent() {
           </div>
           <div>
             <dt class="text-label text-ink-secondary">
-              {{ lead.status === 'EXPIRED' ? 'Истёк (МСК)' : 'Действует до (МСК)' }}
+              {{ lead.status === 'EXPIRED' ? 'Истёк' : 'Действует до' }}
             </dt>
             <dd class="mt-0.5 font-medium text-ink tabular-nums">
               {{ lead.expiresAtMsk }}
@@ -681,16 +682,12 @@ function printConsent() {
               <div>
                 <dt class="text-label text-ink-secondary">Источник</dt>
                 <dd class="font-medium text-ink">
-                  {{
-                    lead.attribution.utmSource === 'direct'
-                      ? 'Прямой переход'
-                      : lead.attribution.utmSource
-                  }}
+                  {{ placementName(lead.attribution.utmSource) }}
                 </dd>
               </div>
               <div>
                 <dt class="text-label text-ink-secondary">Канал</dt>
-                <dd class="font-medium text-ink">{{ lead.attribution.utmMedium }}</dd>
+                <dd class="font-medium text-ink">{{ mediumName(lead.attribution.utmMedium) }}</dd>
               </div>
               <div>
                 <dt class="text-label text-ink-secondary">Рекламная кампания</dt>

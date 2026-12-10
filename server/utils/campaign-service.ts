@@ -149,11 +149,13 @@ function buildSectorDbValues(sec: SectorEditorInput) {
   const resultOverride =
     sec.resultHeadlineOverride ||
     sec.resultDescriptionOverride ||
+    sec.bookingLabel ||
     sec.sqnsUrlOverride ||
     sec.resultImagePath
       ? JSON.stringify({
           headline: sec.resultHeadlineOverride || undefined,
           description: sec.resultDescriptionOverride || undefined,
+          bookingLabel: sec.bookingLabel || undefined,
           sqnsUrl: sec.sqnsUrlOverride || undefined,
           imagePath: sec.resultImagePath ?? null,
         })

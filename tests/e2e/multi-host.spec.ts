@@ -66,12 +66,18 @@ test.describe('Isolated production hosts and Tilda', () => {
     expect(dashboard?.headers()['content-security-policy']).not.toContain('mc.yandex.ru')
 
     await page.getByRole('button', { name: 'Ссылка и Tilda' }).first().click()
-    const share = page.getByRole('dialog', { name: 'Размещение на сайте Tilda и QR-код' })
-    await expect(share.getByText(campaignUrl, { exact: true })).toBeVisible()
+    const share = page.getByRole('dialog', { name: 'Размещение акции' })
+    await expect(
+      share.getByText(campaignUrl + '?utm_source=tilda_banner', { exact: true })
+    ).toBeVisible()
+    await share.getByLabel('Где разместить ссылку').selectOption('telegram')
+    await expect(
+      share.getByText(campaignUrl + '?utm_source=telegram', { exact: true })
+    ).toBeVisible()
     await share.getByRole('button', { name: 'Копировать ссылку' }).click()
     await expect(share.getByRole('button', { name: 'Скопировано' })).toBeVisible()
     await capture(page, 'campaign-share')
-    await share.getByRole('tab', { name: 'QR-код', exact: true }).click()
+    await share.getByRole('tab', { name: 'QR на стойке', exact: true }).click()
     await expect(share.getByRole('img', { name: 'QR-код' })).toBeVisible()
     await expect(
       share.getByText(campaignUrl + '?utm_source=qr_clinic', { exact: true })
@@ -84,7 +90,7 @@ test.describe('Isolated production hosts and Tilda', () => {
       expect(download.suggestedFilename()).toMatch(new RegExp('\\.' + format.toLowerCase() + '$'))
       expect(await download.failure()).toBeNull()
     }
-    await share.getByRole('tab', { name: 'Код T123', exact: true }).click()
+    await share.getByRole('tab', { name: 'Код для Tilda', exact: true }).click()
     await expect(share.locator('pre')).toContainText(campaignUrl + '?embed=1')
     await share.getByRole('button', { name: 'Закрыть диалог' }).click()
 
@@ -209,6 +215,64 @@ test.describe('Isolated production hosts and Tilda', () => {
     }
   })
 
+  test('discovers the hidden theme, uploads a background and publishes the chosen illustration', async ({
+    page,
+  }) => {
+    await signIn(page)
+    await page.getByRole('button', { name: 'Новая акция' }).click()
+    const create = page.getByRole('dialog', { name: 'Новая акция Re’Me Clinic' })
+    await expect(create.getByText('После титров')).toHaveCount(0)
+    await create.getByLabel(/Название акции/).fill('Станция у моря')
+    await create.getByRole('button', { name: 'Создать черновик' }).click()
+    await page.getByRole('tab', { name: 'Оформление' }).click()
+    const secret = page.getByRole('button', { name: /После титров/ })
+    await expect(secret).toHaveCount(0)
+    const library = page.getByRole('region', { name: 'Фон страницы' })
+    await library.locator('button[aria-pressed]').last().click()
+    const trigger = page.getByRole('button', { name: 'Фирменное оформление Re’Me' })
+    for (let i = 0; i < 5; i++) await trigger.press('Enter')
+    await secret.click()
+    await expect(library.locator('button[aria-pressed]')).toHaveCount(4)
+    await expect(library.getByRole('button', { name: 'Флирт у бассейна' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await library
+      .getByLabel('Загрузить фон')
+      .setInputFiles('public/campaign-art/seaside-evening-thumb.webp')
+    await expect(library.getByText('Выбран свой фон')).toBeVisible()
+    await expect(page.locator('.campaign-page-root')).toHaveCSS('background-image', /uploads/)
+    await library.getByRole('button', { name: 'Без изображения' }).click()
+    await page.getByRole('button', { name: 'iPhone 17 Pro Max', exact: true }).click()
+    for (const [name, id] of [
+      ['Флирт у бассейна', 'poolside-peach'],
+      ['Поцелуй за кулисами', 'backstage-rose'],
+    ] as const) {
+      await library.getByRole('button', { name }).click()
+      await expect(page.locator('.campaign-page-root')).toHaveCSS(
+        'background-image',
+        new RegExp(id)
+      )
+      await capture(page, id)
+    }
+    const [published] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/publish')),
+      page.getByRole('button', { name: 'Опубликовать', exact: true }).click(),
+    ])
+    expect(published.ok()).toBe(true)
+    const { campaign } = await published.json()
+    await page.reload()
+    await page.getByRole('tab', { name: 'Оформление' }).click()
+    await expect(secret).toHaveAttribute('aria-pressed', 'true')
+    await page.goto(publicOrigin + '/c/' + campaign.live.slug)
+    const root = page.locator('.campaign-page-root')
+    await expect(root).toHaveAttribute('data-preset', 'anime-sakura')
+    await expect(root).toHaveCSS('background-image', /backstage-rose\.webp/)
+    expect(
+      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations
+    ).toEqual([])
+  })
+
   test('creates, publishes, pauses, resumes, ends, archives and clones a campaign', async ({
     page,
   }, testInfo) => {
@@ -236,6 +300,24 @@ test.describe('Isolated production hosts and Tilda', () => {
     await advanced.click()
     await expect(page.getByLabel('Короткий адрес страницы')).toBeVisible()
     await expect(campaignNameInput).toHaveValue(campaignName)
+    await page.getByRole('tab', { name: 'Оформление' }).click()
+    const library = page.getByRole('region', { name: 'Фон страницы' })
+    await expect(library.locator('button[aria-pressed]')).toHaveCount(4)
+    await library.locator('button[aria-pressed]').nth(2).click()
+    await page.getByRole('button', { name: /Новогодняя хвоя/ }).click()
+    await expect(library.locator('button[aria-pressed]')).toHaveCount(4)
+    await expect(library.getByRole('button', { name: 'Свет свечей' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await library.getByRole('button', { name: 'Иней на хвое' }).click()
+    const preview = page.locator('.campaign-page-root')
+    await expect(preview).toHaveCSS('background-image', /fir\.webp/)
+    await expect(preview.getByRole('img', { name: 'Re’Me Clinic', exact: true })).toHaveAttribute(
+      'src',
+      '/campaign-art/wordmark-holiday.png'
+    )
+
     const [publication] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/publish')),
       publish.click(),
@@ -243,6 +325,20 @@ test.describe('Isolated production hosts and Tilda', () => {
     expect(publication.ok()).toBe(true)
     const { campaign } = (await publication.json()) as { campaign: { live: { slug: string } } }
     const publishedUrl = publicOrigin + '/c/' + campaign.live.slug
+    const seasonal = await page.context().newPage()
+    await seasonal.goto(publishedUrl)
+    const brand = seasonal.getByRole('img', { name: 'Re’Me Clinic', exact: true })
+    await expect(brand).toBeVisible()
+    await brand.evaluate((img) => (img as HTMLImageElement).decode())
+    for (const [width, height] of [
+      [360, 640],
+      [390, 844],
+      [1440, 900],
+    ] as const) {
+      await seasonal.setViewportSize({ width, height })
+      await capture(seasonal, 'seasonal-campaign', String(width))
+    }
+    await seasonal.close()
 
     await page.goto(adminOrigin + '/admin/campaigns')
     const row = page.locator('[data-campaign-row]').filter({
@@ -264,11 +360,18 @@ test.describe('Isolated production hosts and Tilda', () => {
     await expect(row.getByRole('button', { name: 'Ссылка и Tilda' })).toBeVisible()
 
     await rowAction('Поставить на паузу')
+    await expect(page.getByText('Акция поставлена на паузу', { exact: true })).toBeVisible()
     await expectMenuItem('Возобновить')
     const patient = await page.context().newPage()
     await patient.goto(publishedUrl)
+    await expect(patient.locator('.campaign-page-root')).toHaveCSS('background-image', /fir\.webp/)
+    await expect(patient.locator('.campaign-page-root')).toHaveAttribute(
+      'data-preset',
+      'new-year-fir'
+    )
     await expect(patient.getByRole('heading', { name: /Обновляем условия акции/ })).toBeVisible()
     await rowAction('Возобновить')
+    await expect(page.getByText('Акция возобновлена', { exact: true })).toBeVisible()
     await expectMenuItem('Поставить на паузу')
 
     await rowAction('Завершить…')

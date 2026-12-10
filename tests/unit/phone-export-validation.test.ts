@@ -6,6 +6,7 @@ import {
   buildDefaultResult,
   buildStarterSectors,
   defaultFormFields,
+  formConfigSchema,
   resultConfigSchema,
   type CampaignEditorPayload,
 } from '../../shared/schemas/campaign'
@@ -224,6 +225,18 @@ describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.
     expect(res.issues.some((i) => i.code === 'FORBIDDEN_TEST_PREFIX')).toBe(true)
     expect(res.issues.some((i) => i.code === 'STOCK_BELOW_ISSUED')).toBe(true)
     expect(res.issues.some((i) => i.code === 'CANNOT_DELETE_ISSUED_SECTOR')).toBe(true)
+  })
+
+  it('reads legacy campaign copy while keeping one field name in the form', () => {
+    const fields = defaultFormFields()
+    expect(
+      formConfigSchema.parse({
+        fields: fields.map((field) => ({ ...field, placeholder: 'Пример' })),
+      }).fields
+    ).toEqual(fields)
+    const appearance = appearanceConfigSchema.parse({ eyebrow: 'Архив', subtitle: 'Обложка' })
+    expect(appearance).not.toHaveProperty('eyebrow')
+    expect(appearance.subtitle).toBe('Обложка')
   })
 
   it('defaults pageLayout to wheel_first, accepts form_first, and defaults QR/save flags off', () => {

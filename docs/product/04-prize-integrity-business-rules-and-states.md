@@ -70,7 +70,7 @@ $$P(i) = \frac{w_i}{\sum_{j \in E} w_j}, \quad w_i \in \mathbb{Z} \cap [1, 9999]
 ### Pillar 10: Zero-DB Preview & Test-Spin Isolation
 - **`INV-10.1` (Staff-Only Access):** Initiated strictly by authenticated `Administrator / Marketer` inside the editor/preview (works on `Draft`, `Paused`, and `Active` campaigns). Public URLs can never toggle test spin.
 - **`INV-10.2` (Zero Production Side Effects & No DB Writes):** Preview test spins run without creating database leads/entitlements, without decrementing stock, without firing Metrica/VK pixels, without mutating anti-repeat state, and without sending live staff Telegram alerts. *(Isolated backend & Telegram integration verification uses the dedicated `Отправить тест` action plus Phase 2 automated E2E tests against isolated test databases — no standalone sandbox platform.)*
-- **`INV-10.3` (Reserved `TEST-` Prefix & Redemption Rejection):** Preview win screens display persistent banner `"ТЕСТОВЫЙ РЕЖИМ — ПРОМОКОД НЕДЕЙСТВИТЕЛЕН"` and placeholder code `TEST-0000`; production custom prefixes reject `TEST-`, and `/admin/redeem` hard-rejects any `TEST-*` input (`"Тестовый промокод — погашение невозможно"`).
+- **`INV-10.3` (Reserved `TEST-` Prefix & Redemption Rejection):** Preview win screens display the reserved placeholder code `TEST-0000`; production custom prefixes reject `TEST-`, and `/admin/redeem` hard-rejects any `TEST-*` input (`"Тестовый промокод — погашение невозможно"`).
 
 ---
 

@@ -8,9 +8,8 @@ import {
   Copy,
   Phone,
   ReceiptRussianRuble,
-  RotateCcw,
 } from '@lucide/vue'
-import RemeMark from '~/components/brand/RemeMark.vue'
+import CampaignBrand from './CampaignBrand.vue'
 import { useToast } from '~/composables/useToast'
 import { copyTextSafely } from '~/utils/clipboard'
 import { typo } from '~~/shared/domain/typography'
@@ -29,23 +28,19 @@ const props = withDefaults(
     code: string
     entitlement?: EntitlementViewDTO | null
     entitlementStatus?: EntitlementStatus
-    isTestMode?: boolean
+
     /** Arrived from a spin just now: the card rises in and its parts follow in turn. */
     arriving?: boolean
-    showDemoReset?: boolean
   }>(),
   {
     entitlement: null,
     sector: undefined,
     entitlementStatus: 'ISSUED',
-    isTestMode: false,
     arriving: false,
-    showDemoReset: false,
   }
 )
 
 const emit = defineEmits<{
-  resetDemo: []
   sqnsClick: []
 }>()
 
@@ -61,12 +56,7 @@ const effectiveStatus = computed<EntitlementStatus>(
 )
 const isActiveVoucher = computed(() => effectiveStatus.value === 'ISSUED')
 const effectiveCodeMode = computed(() => props.entitlement?.codeMode ?? props.sector?.codeMode)
-const isStaticCode = computed(() => effectiveCodeMode.value === 'STATIC' && !props.isTestMode)
-
-const effectiveCode = computed(() => {
-  if (props.isTestMode) return 'TEST-0000'
-  return props.entitlement?.code ?? props.code
-})
+const isStaticCode = computed(() => effectiveCodeMode.value === 'STATIC')
 
 const effectiveNominal = computed(
   () => props.entitlement?.shortLabel ?? props.sector?.shortLabel ?? ''
@@ -111,9 +101,6 @@ const minimumCheckText = computed(() => {
   return amount ? `При чеке от ${formatRuNumber(amount)} ₽` : ''
 })
 
-/** Only a fresh live win gets the title; a status banner or the test stub speaks for itself. */
-const hasResultTitle = computed(() => !statusBanner.value && !props.isTestMode)
-
 const statusBanner = computed(() => {
   if (effectiveStatus.value === 'REDEEMED') {
     return {
@@ -143,7 +130,7 @@ const statusBanner = computed(() => {
 })
 
 async function handleCopy() {
-  const ok = await copyTextSafely(effectiveCode.value)
+  const ok = await copyTextSafely(props.code)
   if (!ok) {
     toast.error('Не удалось скопировать промокод', 'Выделите код и скопируйте его вручную.')
     return
@@ -164,7 +151,7 @@ async function handleCopy() {
     <div class="flex w-full flex-col px-[var(--cmp-gutter)] pt-5 pb-8 @3xl:pt-12 @3xl:pb-16">
       <!-- The peak of the page: a display title in the start screen's voice, then the ticket.
            It is the screen's one h1, where focus lands after the spin. -->
-      <header v-if="hasResultTitle" class="mb-5 @3xl:mb-8">
+      <header v-if="!statusBanner" class="mb-5 @3xl:mb-8">
         <h1
           tabindex="-1"
           class="reme-display text-title-lg tracking-[-0.025em] text-[var(--cmp-ink)] focus:outline-none @3xl:text-[2.75rem] @3xl:leading-[1.08]"
@@ -201,7 +188,10 @@ async function handleCopy() {
             class="relative isolate flex flex-col gap-4 overflow-hidden bg-[var(--cmp-cert-face-bg)] p-5 text-[var(--cmp-cert-face-ink)] @3xl:gap-6 @3xl:p-8"
           >
             <div class="flex items-center justify-between gap-4">
-              <RemeMark variant="wordmark" crop="trimmed" class="h-5 w-auto" />
+              <CampaignBrand
+                :campaign="campaign"
+                class="h-5 w-auto max-w-[45%] [&.holiday-wordmark]:brightness-0 [&.holiday-wordmark]:invert"
+              />
               <span
                 class="text-right text-label font-medium wrap-anywhere text-[var(--cmp-cert-face-accent)]"
               >
@@ -218,8 +208,8 @@ async function handleCopy() {
 
             <div>
               <component
-                :is="hasResultTitle ? 'h2' : 'h1'"
-                :tabindex="hasResultTitle ? undefined : -1"
+                :is="statusBanner ? 'h1' : 'h2'"
+                :tabindex="statusBanner ? -1 : undefined"
                 class="reme-display text-[clamp(2.25rem,10cqw,3.75rem)] leading-[1.02] tracking-[-0.035em] wrap-break-word tabular-nums"
                 :class="effectiveStatus === 'VOIDED' ? 'line-through' : ''"
               >
@@ -279,22 +269,25 @@ async function handleCopy() {
                   class="certificate-code-flash pointer-events-none absolute inset-0 -z-10"
                 />
                 <span
-                  class="font-mono min-w-0 whitespace-nowrap select-all text-body-lg font-semibold tracking-[0.02em] tabular-nums @max-[17.5rem]/code:text-body @max-[17.5rem]/code:tracking-normal"
+                  class="font-mono min-w-0 wrap-anywhere select-all text-body-lg font-semibold tracking-[0.02em] tabular-nums @max-[17.5rem]/code:text-body @max-[17.5rem]/code:tracking-normal"
                   :class="!isActiveVoucher ? 'line-through' : ''"
                 >
-                  {{ effectiveCode }}
+                  {{ code }}
                 </span>
                 <button
                   v-if="isActiveVoucher"
                   type="button"
-                  class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-body font-medium transition-colors duration-[var(--duration-fast)] hover:bg-[color-mix(in_srgb,var(--cmp-cert-stub-ink)_7%,transparent)]"
+                  class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-control px-2.5 text-body font-medium transition-colors duration-[var(--duration-fast)] hover:bg-[color-mix(in_srgb,var(--cmp-cert-stub-ink)_7%,transparent)]"
                   @click.stop="handleCopy"
                 >
                   <Check v-if="copied" class="animate-reme-mark size-4" aria-hidden="true" />
                   <Copy v-else class="size-4" aria-hidden="true" />
                   <!-- Both words keep the button's width; only the current one is read out. In a
-                       narrow stub both step down a size, so the code keeps one line and the button its name. -->
-                  <span class="grid @max-[17.5rem]/code:text-label">
+                       narrow stub (320px phones, the two-column ticket on tablets) the code steps down
+                       a size and the button keeps only its icon, so a generated code stays on one line (a long
+                       static code may still wrap rather than overflow);
+                       the word remains the button's accessible name. -->
+                  <span class="grid @max-[17.5rem]/code:sr-only">
                     <span
                       class="certificate-copy-label col-start-1 row-start-1"
                       :class="{ 'opacity-0': copied }"
@@ -331,7 +324,12 @@ async function handleCopy() {
                 class="flex min-h-[3.25rem] w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-5 text-center text-body-lg font-medium text-[var(--cmp-cert-cta-ink)] transition-[background-color,transform] duration-[var(--duration-instant)] active:scale-[0.98] hover:bg-[var(--cmp-cert-cta-bg-hover)]"
                 @click.stop="emit('sqnsClick')"
               >
-                <span>Записаться в Re’Me Clinic</span>
+                <span class="min-w-0 text-center text-balance wrap-break-word">{{
+                  typo(
+                    (entitlement ? entitlement.bookingLabel : sector?.bookingLabel) ||
+                      'Записаться в Re’Me Clinic'
+                  )
+                }}</span>
                 <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
               </a>
 
@@ -348,19 +346,6 @@ async function handleCopy() {
           </div>
         </div>
       </article>
-
-      <!-- Quiet Demo Reset Control (Preview / Test Mode Only) -->
-      <div v-if="showDemoReset" class="no-print mt-4 text-center">
-        <button
-          type="button"
-          class="inline-flex min-h-11 items-center gap-1.5 px-3 text-body"
-          :style="{ color: 'var(--cmp-ink-muted)' }"
-          @click.stop="emit('resetDemo')"
-        >
-          <RotateCcw class="size-3.5" aria-hidden="true" />
-          <span>Вернуться к колесу (тест)</span>
-        </button>
-      </div>
     </div>
   </div>
 </template>

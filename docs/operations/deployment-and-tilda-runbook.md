@@ -9,8 +9,8 @@ Single-process production deployment, operations, and Tilda integration guide fo
 | Hostname (Configurable) | Surface & Role | Routing & Cookie Isolation |
 | :--- | :--- | :--- |
 | **`reme-clinic.ru`** | Existing Tilda clinic website | **Unchanged.** Hosted on Tilda (`project7012411`). Links out or embeds `/c/<slug>?embed=1`. |
-| **`wheel.reme-clinic.ru`** | Public campaigns & certificates (`PUBLIC_APP_ORIGIN`) | `/` redirects `302` to active `/c/<slug>` (preserving UTM); `/admin*`, `/api/admin*`, `/api/auth*` return **`404`** at both Caddy and Nitro. Host-only recovery cookies (`Path=/api/public/campaigns/<slug>`). |
-| **`admin-wheel.reme-clinic.ru`** | Staff workspace (`ADMIN_APP_ORIGIN`) | `/` redirects `302` to `/admin` (`/admin/campaigns` for admin, `/admin/redeem` for reception, `/admin/login` when signed out); `X-Robots-Tag: noindex, nofollow`. Host-only, HttpOnly session cookie with the Secure attribute over HTTPS. |
+| **`wheel.reme-clinic.ru`** | Public campaigns & certificates (`PUBLIC_APP_ORIGIN`) | `/` redirects `302` to active `/c/<slug>` (preserving UTM); `/admin*`, `/api/admin*`, `/api/auth*` return **`404`** at both Caddy and Nitro. Host-only recovery cookies (`Path=/api/public/campaigns/<slug>`). `robots.txt` closes `/admin` and `/api/` (except the share image `og.png`); each campaign page, including the `?embed=1` copy, carries a canonical URL without UTM. |
+| **`admin-wheel.reme-clinic.ru`** | Staff workspace (`ADMIN_APP_ORIGIN`) | `/` redirects `302` to `/admin` (`/admin/campaigns` for admin, `/admin/redeem` for reception, `/admin/login` when signed out); `X-Robots-Tag: noindex, nofollow`, `robots.txt` disallows everything. Host-only, HttpOnly session cookie with the Secure attribute over HTTPS. |
 
 **Local development & verification URLs (single process on port `3000`):**
 - Public host simulation: `http://wheel.localhost:3000` (`/admin/*` blocked `404`)
@@ -128,7 +128,7 @@ curl -fsS http://127.0.0.1:3000/api/healthz
 
 ## 4. Tilda Integration Guide (For Non-Technical Clinic Staff)
 
-Open **`Акции → Ссылка и Tilda`** (or the **`Сертификат и Tilda`** tab in the campaign constructor) to copy ready-made links, QR codes, and Tilda `T123` snippets for any campaign.
+Open **`Акции → Ссылка и Tilda`** (or the **`Ссылка и Tilda`** button in the campaign constructor header) to copy ready-made links, QR codes, and Tilda `T123` snippets for any campaign.
 
 1. **Direct Link & Tilda Button/Banner (Recommended Primary Replacement for GameLead):**
    - Today `reme-clinic.ru` links out from the `Специальные предложения Re’Me` slider (`t1196`) to `game-lead.ru/...`.

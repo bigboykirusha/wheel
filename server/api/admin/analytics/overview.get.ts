@@ -157,8 +157,7 @@ export default defineEventHandler(async (event) => {
       sharePct: Math.round((val.spins / totalLeadsInPeriod) * 100),
       redeemPct: val.spins > 0 ? Math.round((val.redeemed / val.spins) * 100) : 0,
     }))
-    .sort((a, b) => b.spins - a.spins)
-    .slice(0, 12)
+    .sort((a, b) => b.spins - a.spins || a.source.localeCompare(b.source, 'ru'))
 
   const deviceLabels: Record<string, string> = {
     mobile: 'Мобильные устройства',

@@ -9,8 +9,20 @@ const props = defineProps<{
   error: NuxtError
 }>()
 
-const url = useRequestURL()
-const isAdminSurface = computed(() => url.pathname.startsWith('/admin'))
+// Nuxt renders errors through an internal `/__nuxt_error` request, so the request URL on the
+// server is not the page the visitor opened. The route keeps the original path on both sides.
+const route = useRoute()
+// The security middleware resolves the host once; the state carries it to the client unchanged.
+// On the split public host a staff path is just a missing page, never a way into the workspace.
+const hostSurface = useState<string>(
+  'error-host-surface',
+  () => useRequestEvent()?.context.hostSurface ?? 'combined'
+)
+const isAdminSurface = computed(
+  () =>
+    hostSurface.value === 'admin' ||
+    (hostSurface.value !== 'public' && route.path.startsWith('/admin'))
+)
 const isNotFound = computed(() => props.error?.statusCode === 404)
 
 const heading = computed(() => {
@@ -48,7 +60,7 @@ function handleBack() {
   >
     <header>
       <div class="error-header-inner">
-        <RemeMark variant="wordmark" crop="trimmed" class="h-6 w-auto" />
+        <RemeMark variant="wordmark" crop="trimmed" class="h-6 w-auto md:h-7" />
       </div>
     </header>
     <main class="flex flex-1 flex-col justify-center px-5 py-10 text-center">

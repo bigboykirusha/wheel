@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { AlertTriangle, ChevronLeft, ChevronRight, Download, FileSpreadsheet } from '@lucide/vue'
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  SearchX,
+} from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
@@ -9,6 +16,7 @@ import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import type { EntitlementEffectiveStatus, FollowUpStatus } from '~~/shared/constants/domain'
+import { placementName } from '~~/shared/constants/placements'
 import { formatTelegramDeliveryStatusRu } from '~~/shared/domain/audit-labels'
 import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
 
@@ -220,6 +228,15 @@ function buildExportUrl(ext: 'csv' | 'xlsx') {
   return `/api/admin/leads/export.${ext}${qs ? `?${qs}` : ''}`
 }
 
+const hasActiveFilters = computed(
+  () =>
+    Boolean(search.value) ||
+    campaignId.value !== 'ALL' ||
+    statusFilter.value !== 'ALL' ||
+    followUpFilter.value !== 'ALL' ||
+    onlyTgFailed.value
+)
+
 function resetFilters() {
   search.value = ''
   debouncedSearch.value = ''
@@ -329,23 +346,24 @@ onBeforeUnmount(() => {
               aria-label="Фильтр по этапу обработки"
             />
           </div>
+
+          <!-- On phones the Telegram filter lives with the other filters. -->
+          <UiCheckbox v-model="onlyTgFailed" compact class="lg:hidden">
+            Только сбои Telegram
+          </UiCheckbox>
         </div>
       </div>
 
       <div
-        class="mt-2 flex flex-wrap items-center justify-between gap-2 text-caption text-ink-secondary"
+        class="mt-2 flex flex-wrap items-center justify-between gap-2 text-label text-ink-secondary"
       >
         <span class="tabular-nums">Найдено заявок: {{ total }}</span>
         <div class="flex items-center gap-3">
-          <UiCheckbox v-model="onlyTgFailed" compact>Только сбои Telegram</UiCheckbox>
+          <UiCheckbox v-model="onlyTgFailed" compact class="max-lg:hidden">
+            Только сбои Telegram
+          </UiCheckbox>
           <button
-            v-if="
-              search ||
-              campaignId !== 'ALL' ||
-              statusFilter !== 'ALL' ||
-              followUpFilter !== 'ALL' ||
-              onlyTgFailed
-            "
+            v-if="hasActiveFilters"
             type="button"
             class="min-h-11 font-medium text-accent dense:min-h-9 hover:underline"
             @click="resetFilters"
@@ -364,18 +382,33 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <UiEmptyState v-else-if="leadsError" class="mt-5" title="Не удалось загрузить заявки">
+    <UiEmptyState
+      v-else-if="leadsError"
+      class="mt-5"
+      tone="danger"
+      title="Не удалось загрузить заявки"
+      description="Проверьте соединение и попробуйте ещё раз."
+    >
       <template #action>
-        <UiButton variant="secondary" @click="refreshLeads()">Повторить</UiButton>
+        <UiButton variant="secondary" size="sm" @click="refreshLeads()">Повторить</UiButton>
       </template>
     </UiEmptyState>
 
     <!-- Empty State -->
     <div v-else-if="leads.length === 0" class="mt-5">
       <UiEmptyState
-        title="Заявок по выбранным фильтрам нет"
-        description="Измените параметры фильтра или дождитесь первых участий в активной акции."
-      />
+        :icon="hasActiveFilters ? SearchX : undefined"
+        :title="hasActiveFilters ? 'Заявок по выбранным фильтрам нет' : 'Заявок пока нет'"
+        :description="
+          hasActiveFilters
+            ? 'Измените поиск или сбросьте фильтры.'
+            : 'Они появятся здесь, как только пациенты примут участие в активной акции.'
+        "
+      >
+        <template v-if="hasActiveFilters" #action>
+          <UiButton variant="secondary" size="sm" @click="resetFilters">Сбросить фильтры</UiButton>
+        </template>
+      </UiEmptyState>
     </div>
 
     <!-- Desktop Semantic Table -->
@@ -394,7 +427,7 @@ onBeforeUnmount(() => {
                 <th class="px-3 py-2.5 font-medium">Акция</th>
                 <th class="px-3 py-2.5 font-medium">Статус</th>
                 <th class="px-3 py-2.5 font-medium">Этап / Telegram</th>
-                <th class="py-2.5 pr-5 pl-3 text-right font-medium">Выдан (МСК)</th>
+                <th class="py-2.5 pr-5 pl-3 text-right font-medium">Выдан</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-surface-subtle text-data">
@@ -421,14 +454,14 @@ onBeforeUnmount(() => {
                   </p>
                 </td>
                 <td class="px-3 py-3">
-                  <p class="line-clamp-2 max-w-56 text-pretty text-ink" :title="lead.campaignName">
+                  <p class="line-clamp-2 max-w-80 text-pretty text-ink" :title="lead.campaignName">
                     {{ lead.campaignName }}
                   </p>
-                  <p class="max-w-56 text-label wrap-anywhere text-ink-secondary">
-                    Источник: {{ lead.utmSource === 'direct' ? 'прямой переход' : lead.utmSource }}
+                  <p class="max-w-80 text-label wrap-anywhere text-ink-secondary">
+                    Источник: {{ placementName(lead.utmSource) }}
                   </p>
                 </td>
-                <td class="px-3 py-3">
+                <td class="px-3 py-3 whitespace-nowrap">
                   <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="sm">
                     {{ formatEntitlementStatusRu(lead.status).label }}
                   </UiBadge>
@@ -450,7 +483,9 @@ onBeforeUnmount(() => {
                     </UiBadge>
                   </div>
                 </td>
-                <td class="py-3 pr-5 pl-3 text-right text-label text-ink-secondary tabular-nums">
+                <td
+                  class="py-3 pr-5 pl-3 text-right text-label whitespace-nowrap text-ink-secondary tabular-nums"
+                >
                   <span>{{ lead.issuedAtMsk }}</span>
                 </td>
               </tr>

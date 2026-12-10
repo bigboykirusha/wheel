@@ -21,12 +21,10 @@ const EDITOR_FIELDS: Record<string, { tab: ValidationTab; label: string }> = {
   cooldownDays: { tab: 'campaign', label: 'Пауза между акциями' },
   'appearance.metaTitle': { tab: 'campaign', label: 'Заголовок при отправке ссылки' },
   'appearance.metaDescription': { tab: 'campaign', label: 'Описание при отправке ссылки' },
-  'appearance.eyebrow': { tab: 'appearance', label: 'Короткая строка над заголовком' },
   'appearance.headline': { tab: 'appearance', label: 'Заголовок страницы' },
-  'appearance.subtitle': { tab: 'appearance', label: 'Описание на первом экране' },
+  'appearance.subtitle': { tab: 'appearance', label: 'Описание на автоматической обложке ссылки' },
   'appearance.ctaLabel': { tab: 'appearance', label: 'Текст кнопки запуска колеса' },
-  'form.fields.label': { tab: 'form', label: 'Подпись поля' },
-  'form.fields.placeholder': { tab: 'form', label: 'Подсказка в поле' },
+  'form.fields.label': { tab: 'form', label: 'Название поля' },
   'form.fields.options': { tab: 'form', label: 'Варианты ответа' },
   'legal.pdnConsentUrl': {
     tab: 'form',
@@ -61,6 +59,7 @@ const EDITOR_FIELDS: Record<string, { tab: ValidationTab; label: string }> = {
   'sectors.staticCode': { tab: 'sectors', label: 'Общий промокод' },
   'sectors.resultHeadlineOverride': { tab: 'sectors', label: 'Свой надзаголовок сертификата' },
   'sectors.resultDescriptionOverride': { tab: 'sectors', label: 'Своё описание сертификата' },
+  'sectors.bookingLabel': { tab: 'sectors', label: 'Текст кнопки записи' },
   'sectors.sqnsUrlOverride': { tab: 'sectors', label: 'Отдельная ссылка онлайн-записи' },
   'sectors.lowStockThreshold': { tab: 'sectors', label: 'Предупреждать об остатке' },
 }

@@ -93,7 +93,6 @@ const previewCampaignModel = computed<CampaignViewModel | null>(() => {
     slug: d.slug,
     name: d.name,
     status: cmp.status,
-    isGuaranteedPrize: d.isGuaranteedPrize,
     startsAtLabel: d.startsAtDate ? formatMskDateYmdToRu(d.startsAtDate) : 'Открыта',
     countdownLabel: d.endsAtDate
       ? formatCampaignCountdownMsk(mskDateEndInclusiveMs(d.endsAtDate))
@@ -109,15 +108,12 @@ const previewCampaignModel = computed<CampaignViewModel | null>(() => {
     rimStyle: d.appearance.rimStyle,
     textMode: d.appearance.textMode,
     pageLayout: d.appearance.pageLayout,
-    eyebrow: d.appearance.eyebrow,
     headline: d.appearance.headline,
-    subtitle: d.appearance.subtitle,
     ctaLabel: d.appearance.ctaLabel,
     resultHeadline: d.result.resultHeadline,
     resultDescription: d.result.resultDescription,
     sqnsBookingUrl: buildSqnsBookingUrl(d.result.sqnsBookingUrl, d.slug),
     showLogo: d.appearance.showLogo,
-    showCelebration: d.appearance.showCelebration,
     showResultQr: d.result.showResultQr,
     showSaveCertificate: d.result.showSaveCertificate,
     backgroundImagePath: d.appearance.backgroundImagePath ?? null,
@@ -150,7 +146,10 @@ const previewCampaignModel = computed<CampaignViewModel | null>(() => {
       resultHeadlineOverride: s.resultHeadlineOverride || undefined,
       resultDescriptionOverride: s.resultDescriptionOverride || undefined,
       resultImagePath: s.resultImagePath,
-      sqnsUrlOverride: s.sqnsUrlOverride || undefined,
+      bookingLabel: s.bookingLabel,
+      sqnsUrlOverride: s.sqnsUrlOverride
+        ? buildSqnsBookingUrl(s.sqnsUrlOverride, d.slug)
+        : undefined,
     })),
     formFields: d.form.fields,
   }
@@ -310,6 +309,15 @@ onBeforeUnmount(() => {
           size="sm"
           aria-label="Режим интеграции с Tilda"
         />
+        <UiButton
+          v-if="embedScreenState === 'result' && integrationMode === 'inline'"
+          size="sm"
+          variant="secondary"
+          class="mt-2"
+          @click="embedScreenState = 'wheel'"
+        >
+          Повторить предпросмотр
+        </UiButton>
       </div>
     </section>
 
@@ -398,15 +406,12 @@ onBeforeUnmount(() => {
               :embedded="true"
               :screen-state="embedScreenState"
               :won-sector-id="embedWonId"
-              won-code="TEST-0000"
-              :is-test-mode="embedScreenState === 'result'"
               @spin-complete="
                 (p) => {
                   embedWonId = p.sectorId
                   embedScreenState = 'result'
                 }
               "
-              @reset-result="embedScreenState = 'wheel'"
             />
           </div>
           <p class="break-all font-mono text-caption text-[#6B6257]">
@@ -435,15 +440,12 @@ onBeforeUnmount(() => {
           :embedded="true"
           :screen-state="embedScreenState"
           :won-sector-id="embedWonId"
-          won-code="TEST-0000"
-          :is-test-mode="embedScreenState === 'result'"
           @spin-complete="
             (p) => {
               embedWonId = p.sectorId
               embedScreenState = 'result'
             }
           "
-          @reset-result="embedScreenState = 'wheel'"
         />
       </div>
     </UiDialog>

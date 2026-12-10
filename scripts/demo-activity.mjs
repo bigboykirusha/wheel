@@ -1,0 +1,277 @@
+// Fills a running development server with believable synthetic activity through the real API:
+// page opens, spins, booking clicks, redemptions at the desk, one voided certificate and the
+// marketer's follow-up stages. Every phone is in the synthetic +7 900 000-xx-xx range.
+//
+//   pnpm db:seed -- --reset && pnpm dev     (fresh campaigns, server on :3000)
+//   pnpm db:demo                             (or DEMO_BASE_URL=http://localhost:3210 pnpm db:demo)
+//
+// The server must run the seeded campaigns. Spins go through the per-IP limit
+// (SPIN_RATE_LIMIT_PER_HOUR_PER_IP, 45 by default), so run it once per hour at most.
+import { randomUUID } from 'node:crypto'
+
+const BASE = (process.env.DEMO_BASE_URL || 'http://localhost:3000').replace(/\/$/, '')
+const host = new URL(BASE).hostname
+const isLocal =
+  host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost')
+if (!isLocal) {
+  console.error(`ERROR: demo activity only runs against a local server, not ${BASE}.`)
+  process.exit(1)
+}
+
+const adminEmail = process.env.SEED_ADMIN_EMAIL || 'admin@reme-clinic.ru'
+const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'RemeAdmin!2026#'
+const receptionEmail = process.env.SEED_RECEPTION_EMAIL || 'reception@reme-clinic.ru'
+const receptionPassword = process.env.SEED_RECEPTION_PASSWORD || 'RemeReception!2026#'
+
+const USER_AGENTS = {
+  mobile:
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+  tablet:
+    'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+  desktop:
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36',
+}
+
+// A small deterministic generator, so two runs on fresh databases look the same.
+let state = 20261210
+function rand() {
+  state = (state * 1103515245 + 12345) % 2 ** 31
+  return state / 2 ** 31
+}
+const pick = (items) => items[Math.floor(rand() * items.length)]
+const weighted = (pairs) => {
+  const total = pairs.reduce((sum, [, w]) => sum + w, 0)
+  let roll = rand() * total
+  for (const [value, w] of pairs) {
+    roll -= w
+    if (roll <= 0) return value
+  }
+  return pairs[pairs.length - 1][0]
+}
+
+const PATIENTS = [
+  ['Мария Соколова', '@maria_sokol'],
+  ['Ольга Ветрова', ''],
+  ['Ирина Белова', '@irina.belova'],
+  ['Вера Лаптева', ''],
+  ['Нина Орлова', '@ninaorlova'],
+  ['Дарья Миронова', ''],
+  ['Елена Кузнецова', '@lena_k'],
+  ['Анастасия Громова', ''],
+  ['Светлана Яковлева', ''],
+  ['Татьяна Белкина', '@tanya_b'],
+  ['Юлия Смирнова', ''],
+  ['Ксения Морозова', '@ksu_moroz'],
+  ['Полина Зайцева', ''],
+  ['Алина Фёдорова', ''],
+  ['Виктория Павлова', '@vika.pavlova'],
+  ['Екатерина Лебедева', ''],
+  ['Наталья Комарова', ''],
+  ['Валерия Никитина', '@lera_nik'],
+  ['Александра Ершова', ''],
+  ['Марина Тихонова', ''],
+  ['Софья Андреева', '@sonya_a'],
+]
+
+const CHANNELS = {
+  'bellarti-winter': [
+    ['tilda_banner', 5],
+    ['direct', 3],
+    ['telegram', 3],
+    ['vk_post', 2],
+    ['yandex_direct', 2],
+  ],
+  'first-visit': [
+    ['qr_clinic', 6],
+    ['direct', 2],
+    ['telegram', 1],
+  ],
+  'evening-glow': [
+    ['telegram', 3],
+    ['direct', 1],
+  ],
+  'morpheus-autumn': [
+    ['tilda_banner', 3],
+    ['vk_post', 2],
+    ['direct', 2],
+  ],
+}
+
+const deviceFor = () =>
+  weighted([
+    ['mobile', 8],
+    ['desktop', 2],
+    ['tablet', 1],
+  ])
+
+async function request(path, { method = 'GET', body, cookie, device = 'desktop' } = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      origin: BASE,
+      'user-agent': USER_AGENTS[device],
+      ...(cookie ? { cookie } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    redirect: 'manual',
+  })
+  const json = await res.json().catch(() => null)
+  return { res, json }
+}
+
+async function event(slug, eventType, device, utmSource) {
+  await request(`/api/public/campaigns/${slug}/events`, {
+    method: 'POST',
+    device,
+    body: {
+      eventType,
+      sessionHash: randomUUID().replaceAll('-', ''),
+      deviceType: device,
+      utmSource: utmSource === 'direct' ? undefined : utmSource,
+    },
+  })
+}
+
+let phoneSeq = 0
+function nextPhone() {
+  phoneSeq += 1
+  const n = String(100 + phoneSeq).padStart(4, '0')
+  return `+7 (900) 000-${n.slice(0, 2)}-${n.slice(2)}`
+}
+
+async function signIn(email, password) {
+  const { res } = await request('/api/auth/sign-in/email', {
+    method: 'POST',
+    body: { email, password },
+  })
+  if (!res.ok) throw new Error(`Sign-in failed for ${email}: HTTP ${res.status}`)
+  return res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ')
+}
+
+const { res: health } = await request('/api/public/campaigns/first-visit')
+if (!health.ok) {
+  console.error(
+    `ERROR: ${BASE} does not serve the demo campaigns (HTTP ${health.status}). Run \`pnpm db:seed -- --reset\` against the database this server uses.`
+  )
+  process.exit(1)
+}
+
+// 1. Visitors: page opens on every published campaign, a spin for some of them.
+const plan = [
+  { slug: 'bellarti-winter', opens: 46, spins: 14, bookings: 4 },
+  { slug: 'first-visit', opens: 24, spins: 7, bookings: 2 },
+  { slug: 'evening-glow', opens: 15, spins: 0, bookings: 0 },
+  { slug: 'morpheus-autumn', opens: 31, spins: 0, bookings: 0 },
+]
+
+const issued = []
+let patientIndex = 0
+for (const { slug, opens, spins, bookings } of plan) {
+  for (let i = 0; i < opens; i += 1) {
+    await event(slug, 'wheel_open', deviceFor(), weighted(CHANNELS[slug]))
+  }
+  for (let i = 0; i < spins; i += 1) {
+    const [name, messenger] = PATIENTS[patientIndex % PATIENTS.length]
+    patientIndex += 1
+    const device = deviceFor()
+    const utmSource = weighted(CHANNELS[slug])
+    const { res, json } = await request(`/api/public/campaigns/${slug}/spin`, {
+      method: 'POST',
+      device,
+      body: {
+        idempotencyKey: randomUUID(),
+        phone: nextPhone(),
+        name,
+        messenger,
+        pdnConsent: true,
+        marketingConsent: rand() < 0.45,
+        attribution: {
+          ...(utmSource === 'direct'
+            ? {}
+            : { utmSource, utmMedium: utmSource === 'qr_clinic' ? 'offline' : 'social' }),
+          entryUrl: `${BASE}/c/${slug}`,
+          deviceType: device,
+        },
+      },
+    })
+    if (!res.ok) {
+      console.warn(`  spin ${slug} for ${name}: HTTP ${res.status} ${json?.error?.code ?? ''}`)
+      continue
+    }
+    await event(slug, 'wheel_spin', device, utmSource)
+    issued.push({ slug, name })
+  }
+  for (let i = 0; i < bookings; i += 1) {
+    await event(slug, 'sqns_booking_click', deviceFor(), weighted(CHANNELS[slug]))
+  }
+  console.log(`  ${slug}: ${opens} opens, ${spins} spins`)
+}
+
+// 2. Staff: the desk redeems, the marketer works the list.
+const adminCookie = await signIn(adminEmail, adminPassword)
+const receptionCookie = await signIn(receptionEmail, receptionPassword)
+const { json: list } = await request('/api/admin/leads?pageSize=200', { cookie: adminCookie })
+const leads = (list?.items ?? list?.leads ?? []).filter((l) => l.status === 'ISSUED')
+
+const REDEEM_NOTES = [
+  'Применён на процедуре, пациентка записалась на курс',
+  'Применён на первом визите',
+  '',
+  'Пришла с подругой, обе записаны',
+  '',
+]
+let redeemed = 0
+let voided = 0
+let followed = 0
+for (const [index, lead] of leads.entries()) {
+  if (index % 3 === 0 && redeemed < 7) {
+    const { res } = await request(`/api/admin/entitlements/${lead.entitlementId}/redeem`, {
+      method: 'POST',
+      cookie: receptionCookie,
+      body: { note: REDEEM_NOTES[redeemed % REDEEM_NOTES.length] },
+    })
+    if (res.ok) {
+      redeemed += 1
+      await request(`/api/admin/leads/${lead.opaqueId}/followup`, {
+        method: 'PATCH',
+        cookie: adminCookie,
+        body: { followUpStatus: 'WON' },
+      })
+      continue
+    }
+  }
+  if (index === 4 && voided === 0) {
+    const { res } = await request(`/api/admin/entitlements/${lead.entitlementId}/void`, {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { reason: 'Повторное участие с другого номера' },
+    })
+    if (res.ok) {
+      voided += 1
+      continue
+    }
+  }
+  const stage = pick(['NEW', 'NEW', 'CONTACTED', 'CONTACTED', 'BOOKED', 'LOST'])
+  if (stage !== 'NEW') {
+    const note =
+      stage === 'BOOKED'
+        ? 'Записана на консультацию'
+        : stage === 'LOST'
+          ? 'Не отвечает на звонки'
+          : 'Позвонили, думает над датой'
+    const { res } = await request(`/api/admin/leads/${lead.opaqueId}/followup`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { followUpStatus: stage, followUpNote: note },
+    })
+    if (res.ok) followed += 1
+  }
+}
+
+console.log(
+  `Demo activity on ${BASE}: ${issued.length} certificates issued, ${redeemed} redeemed, ${voided} voided, ${followed} follow-ups.`
+)

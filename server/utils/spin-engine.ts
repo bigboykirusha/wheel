@@ -424,6 +424,7 @@ export function executeAtomicSpin(
       resultHeadline: sectorOverride.headline || result.resultHeadline,
       resultDescription: sectorOverride.description || result.resultDescription,
       resultImagePath: sectorOverride.imagePath ?? null,
+      bookingLabel: sectorOverride.bookingLabel || undefined,
       sqnsBookingUrl,
       medicalDisclaimerText: legal.medicalDisclaimerText,
       rulesUrl: legal.rulesUrl || '',

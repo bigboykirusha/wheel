@@ -61,14 +61,14 @@ All contrast ratios below are mathematically verified against WCAG 2.1 Level AA 
 
 The hardest Phase 2 design challenge is fitting all mandatory elements on small mobile screens (including Telegram/VK/Instagram in-app WebViews and open soft keyboards) without reproducing GameLead's clipped wheel or unreadable truncated consents:
 
-- **Must Coexist Cleanly on `360×640` (`100dvh`):**
+- **Participation steps on `360×640` (`100dvh`):**
   1. Compact Re'Me header + headline + optional MSK countdown.
   2. Crisp responsive Wheel (100% inside viewport, zero right-edge pointer clipping; **separate short wedge labels** ≤20 chars; automatic 180° left-half upright flip; clean muted state for depleted wedges if `MARK_DEPLETED` selected).
   3. Curated form inputs (`>=16px` font size to prevent iOS auto-zoom, `>=44px` height) with auto-panning above virtual keyboard.
   4. **Two separate, readable, unbundled unchecked checkboxes** (PDn Consent + optional Marketing Consent) linking directly to `reme-clinic.ru` policies (no 1-line mid-word truncation).
-  5. Certificate validity beside the participation button, with optional additional terms, a `Правила акции` link and the **38-FZ Art. 24(7) medical contraindications warning** in the contact form (if lawyer confirms ≥5% area applies to own wheel, Phase 2 must prototype this exact vertical budget first before approving visual mockups!).
+  5. Certificate validity on the issued certificate. The form supports optional additional terms, a `Правила акции` link and the **38-FZ Art. 24(7) medical contraindications warning** in the contact form (if lawyer confirms ≥5% area applies to own wheel, Phase 2 must prototype this exact vertical budget first before approving visual mockups!).
   6. Analytics consent uses the [shared clinic-site cookie](./05-clinic-workflows-integrations-and-cutover.md#3-standalone-distribution--cookie-consent-behavior).
-- **Recommended Layout Exploration for Phase 2:** Compare a clean stacked editorial flow (compact top wheel / half-wheel peek + crisp form card below) vs. a two-panel desktop card, validating soft-keyboard ergonomics on real iOS Safari and Android Chrome.
+- **Layout:** On phones, wheel_first opens an in-flow contact step with the wheel hidden. In form_first the wheel sits below the form. Submission brings the wheel into view. Desktop keeps the wheel on the left in both layouts.
 
 ---
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CAMPAIGN_BACKDROPS, backdropPath, findBackdrop } from '~~/shared/constants/campaign-art'
 import {
   AlertTriangle,
   ArrowDown,
@@ -8,7 +9,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Monitor,
   MoreHorizontal,
   Play,
@@ -39,10 +39,10 @@ import UiTabs from '~/components/ui/UiTabs.vue'
 import UiTextarea from '~/components/ui/UiTextarea.vue'
 import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
-import { copyTextSafely } from '~/utils/clipboard'
 import {
   BRAND_SAFE_SWATCHES,
   CURATED_PRESETS,
+  STANDARD_PRESETS,
   type CampaignStatus,
   type CampaignViewModel,
   type EntitlementStatus,
@@ -73,7 +73,7 @@ import {
   formatValidityRu,
   mskDateEndInclusiveMs,
 } from '~~/shared/domain/msk'
-import { buildSqnsBookingUrl } from '~~/shared/domain/sqns'
+import { buildSqnsBookingUrl, isSafeHttpUrl } from '~~/shared/domain/sqns'
 import { evaluateContrast, pickAccessibleInk } from '~~/shared/domain/wcag'
 import { resolveVisibleWheelSectors } from '~~/shared/domain/wheel'
 import {
@@ -146,6 +146,7 @@ const viewport = ref<PreviewViewport>('desktop')
 // Below 640px the preview is the phone itself: its width follows the window, not the switch.
 const phoneViewport = ref<PreviewViewport | null>(null)
 const previewViewport = computed(() => phoneViewport.value ?? viewport.value)
+const contactOpen = ref(false)
 const screenState = ref<PublicScreenState>('wheel')
 const previewResultStatus = ref<EntitlementStatus>('ISSUED')
 const simulateDepleted = ref(false)
@@ -173,9 +174,8 @@ const draftStatus = computed(() => {
 const saving = ref(false)
 const publishing = ref(false)
 const uploadingMedia = ref(false)
+const uploadSection = ref<'background' | 'branding' | 'sector'>()
 const uploadError = ref<string | null>(null)
-const copiedUrl = ref(false)
-let copyUrlTimer: number | undefined
 
 /**
  * Saving and publishing rename new prizes (`sec-new-*` → `sec_*`): with `keepOpenPrize` the open
@@ -218,7 +218,7 @@ function handleBeforeUnload(e: BeforeUnloadEvent) {
 let phoneQuery: MediaQueryList | null = null
 let narrowPhoneQuery: MediaQueryList | null = null
 function syncPhoneViewport() {
-  phoneViewport.value = phoneQuery?.matches ? (narrowPhoneQuery?.matches ? '360' : '390') : null
+  phoneViewport.value = phoneQuery?.matches ? (narrowPhoneQuery?.matches ? '360' : 'iphone') : null
 }
 
 onMounted(() => {
@@ -231,7 +231,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  window.clearTimeout(copyUrlTimer)
   phoneQuery?.removeEventListener('change', syncPhoneViewport)
   narrowPhoneQuery?.removeEventListener('change', syncPhoneViewport)
   window.removeEventListener('beforeunload', handleBeforeUnload)
@@ -394,7 +393,6 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     slug: d.slug,
     name: d.name,
     status: serverMeta.value?.status ?? 'DRAFT',
-    isGuaranteedPrize: d.isGuaranteedPrize,
     startsAtLabel: d.startsAtDate ? formatMskDateYmdToRu(d.startsAtDate) : 'Открыта',
     // The same words the public page puts in its header.
     countdownLabel: d.endsAtDate
@@ -411,15 +409,12 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     rimStyle: d.appearance.rimStyle,
     textMode: d.appearance.textMode,
     pageLayout: d.appearance.pageLayout,
-    eyebrow: d.appearance.eyebrow,
     headline: d.appearance.headline,
-    subtitle: d.appearance.subtitle,
     ctaLabel: d.appearance.ctaLabel,
     resultHeadline: d.result.resultHeadline,
     resultDescription: d.result.resultDescription,
     sqnsBookingUrl: buildSqnsBookingUrl(d.result.sqnsBookingUrl, d.slug),
     showLogo: d.appearance.showLogo,
-    showCelebration: d.appearance.showCelebration,
     showResultQr: d.result.showResultQr,
     showSaveCertificate: d.result.showSaveCertificate,
     backgroundImagePath: d.appearance.backgroundImagePath ?? null,
@@ -452,7 +447,10 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
       resultHeadlineOverride: s.resultHeadlineOverride || undefined,
       resultDescriptionOverride: s.resultDescriptionOverride || undefined,
       resultImagePath: s.resultImagePath,
-      sqnsUrlOverride: s.sqnsUrlOverride || undefined,
+      bookingLabel: s.bookingLabel,
+      sqnsUrlOverride: s.sqnsUrlOverride
+        ? buildSqnsBookingUrl(s.sqnsUrlOverride, d.slug)
+        : undefined,
     })),
     formFields: d.form.fields,
   }
@@ -472,19 +470,48 @@ function stepSector(delta: number) {
 
 function onTabChange(val: string) {
   const next = val as ValidationTab
+  contactOpen.value = next === 'form'
   activeTab.value = next
   editingSectorId.value = null
   if (next === 'result') {
     screenState.value = 'result'
-  } else if (screenState.value === 'result' && !isTestMode.value) {
+  } else if (next === 'form' || (screenState.value === 'result' && !isTestMode.value)) {
     screenState.value = 'wheel'
   }
+}
+
+const animeUnlocked = ref(draft.value.themePreset === 'anime-sakura')
+const availablePresets = computed(() =>
+  animeUnlocked.value || draft.value.themePreset === 'anime-sakura'
+    ? CURATED_PRESETS
+    : STANDARD_PRESETS
+)
+let discoveryTaps = 0
+function discoverTheme() {
+  if (animeUnlocked.value || ++discoveryTaps < 5) return
+  animeUnlocked.value = true
+  toast.success('После титров', 'В палитре открылась секретная тема.')
+}
+
+const selectedBackdrop = computed(() => findBackdrop(draft.value.appearance.backgroundImagePath))
+
+function chooseBackdrop(id: string) {
+  draft.value.appearance.backgroundImagePath = backdropPath(id)
+  draft.value.appearance.backgroundOverlay = true
 }
 
 function applyPreset(presetId: PresetId) {
   const preset = CURATED_PRESETS.find((p) => p.id === presetId)
   // A second tap on the chosen theme changes nothing, so it must not mark the draft unsaved.
   if (!preset || draft.value.themePreset === preset.id) return
+  if (draft.value.themePreset === 'anime-sakura') animeUnlocked.value = true
+  const previous = selectedBackdrop.value
+  if (previous && previous.preset !== preset.id) {
+    const index = CAMPAIGN_BACKDROPS[previous.preset].findIndex((item) => item.id === previous.id)
+    draft.value.appearance.backgroundImagePath = backdropPath(
+      CAMPAIGN_BACKDROPS[preset.id][index]!.id
+    )
+  }
   draft.value.themePreset = preset.id
   draft.value.appearance.rimStyle = preset.rimStyle
   draft.value.appearance.accentColor = preset.accentColor
@@ -627,13 +654,6 @@ const uploadButton =
 
 const pageMediaFields = [
   {
-    field: 'backgroundImagePath',
-    target: 'background',
-    label: 'Фон страницы',
-    upload: 'Загрузить фон',
-    remove: 'Убрать фон',
-  },
-  {
     field: 'logoImagePath',
     target: 'logo',
     label: 'Логотип в шапке',
@@ -672,6 +692,8 @@ async function handleMediaUpload(
   input.value = ''
   if (!file) return
 
+  uploadSection.value =
+    typeof target === 'object' ? 'sector' : target === 'background' ? 'background' : 'branding'
   uploadError.value = null
   uploadingMedia.value = true
   try {
@@ -743,7 +765,6 @@ const sectorAdvancedFields = new Set([
   'sectors.staticCode',
   'sectors.resultHeadlineOverride',
   'sectors.resultDescriptionOverride',
-  'sectors.sqnsUrlOverride',
   'sectors.lowStockThreshold',
 ])
 let jumpingToField = false
@@ -755,7 +776,7 @@ async function focusIssue(issue: EditorIssue) {
   if (activeTab.value !== issue.tab) onTabChange(issue.tab)
   const target = issue.target ?? ''
   if (campaignAdvancedFields.has(target)) campaignAdvancedOpen.value = true
-  if (target === 'appearance.eyebrow') appearanceAdvancedOpen.value = true
+  if (target === 'appearance.subtitle') appearanceAdvancedOpen.value = true
   if (target.startsWith('legal.')) legalAdvancedOpen.value = true
   if (sectorAdvancedFields.has(target)) sectorAdvancedOpen.value = true
   const sector =
@@ -1030,52 +1051,50 @@ function restoreEmptyIntInput(e: FocusEvent, fallback: number) {
   }
 }
 
-async function copyCanonicalUrl() {
-  const full = `${publicOrigin.value}/c/${draft.value.slug}`
-  const ok = await copyTextSafely(full)
-  if (ok) {
-    copiedUrl.value = true
-    toast.success('Ссылка скопирована', full)
-    window.clearTimeout(copyUrlTimer)
-    copyUrlTimer = window.setTimeout(() => {
-      copiedUrl.value = false
-    }, 1800)
-  }
-}
-
 const workbenchTabs = computed(() => [
   { id: 'campaign', label: 'Основное' },
   { id: 'sectors', label: 'Призы', count: activeSectors.value.length },
   { id: 'appearance', label: 'Оформление' },
   { id: 'form', label: 'Форма' },
-  { id: 'result', label: 'Сертификат и Tilda' },
+  { id: 'result', label: 'Сертификат' },
 ])
 
-const lifecycleOptions: Array<{ id: PublicScreenState; label: string }> = [
-  { id: 'wheel', label: 'Колесо' },
-  { id: 'result', label: 'Сертификат' },
-  { id: 'prestart', label: 'До старта' },
-  { id: 'paused', label: 'Пауза' },
-  { id: 'ended', label: 'Завершена' },
-]
-
-const screenLabel = computed(
-  () => lifecycleOptions.find((o) => o.id === screenState.value)?.label ?? ''
+const formFirstPreview = computed(() => draft.value.appearance.pageLayout === 'form_first')
+const lifecycleOptions = computed<Array<{ id: PublicScreenState | 'contacts'; label: string }>>(
+  () => [
+    ...(formFirstPreview.value
+      ? [{ id: 'wheel' as const, label: 'Форма с колесом' }]
+      : [
+          { id: 'wheel' as const, label: 'Старт' },
+          { id: 'contacts' as const, label: 'Контакты' },
+        ]),
+    { id: 'result', label: 'Сертификат' },
+    { id: 'prestart', label: 'До старта' },
+    { id: 'paused', label: 'Пауза' },
+    { id: 'ended', label: 'Завершена' },
+  ]
 )
-
+const currentView = computed(() =>
+  screenState.value === 'wheel' && !formFirstPreview.value && contactOpen.value
+    ? 'contacts'
+    : screenState.value
+)
+const screenLabel = computed(
+  () => lifecycleOptions.value.find((o) => o.id === currentView.value)?.label
+)
 const previewViewItems = computed<MenuItem[]>(() =>
-  lifecycleOptions.map((option, index) => ({
-    id: option.id,
-    label: option.label,
-    checked: screenState.value === option.id,
+  lifecycleOptions.value.map((option, index) => ({
+    ...option,
+    checked: currentView.value === option.id,
     radio: true,
     heading: index === 0 ? 'Экран пациента' : undefined,
   }))
 )
-
 function onPreviewView(id: string) {
-  const option = lifecycleOptions.find((item) => item.id === id)
-  if (option) screenState.value = option.id
+  const option = lifecycleOptions.value.find((item) => item.id === id)
+  if (!option) return
+  contactOpen.value = option.id === 'contacts'
+  screenState.value = option.id === 'contacts' ? 'wheel' : option.id
 }
 
 const rimStyleOptions: Array<{ value: WheelRimStyle; label: string }> = [
@@ -1345,12 +1364,12 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             </button>
             <button
               type="button"
-              :class="[segItem(viewport === '390'), 'tabular-nums']"
-              :aria-pressed="viewport === '390'"
-              @click="viewport = '390'"
+              :class="[segItem(viewport === 'iphone'), 'tabular-nums']"
+              :aria-pressed="viewport === 'iphone'"
+              @click="viewport = 'iphone'"
             >
               <Smartphone class="size-4" aria-hidden="true" />
-              390
+              iPhone 17 Pro Max
             </button>
             <button
               type="button"
@@ -1384,7 +1403,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               <UiButton variant="secondary" size="sm">
                 <SlidersHorizontal aria-hidden="true" class="size-4" />
                 <span
-                  >Вид<span v-if="screenState !== 'wheel'" class="max-sm:sr-only"
+                  >Вид<span v-if="currentView !== 'wheel'" class="max-sm:sr-only"
                     >: {{ screenLabel }}</span
                   ></span
                 >
@@ -1396,18 +1415,15 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         <div class="min-h-0 flex-1 overflow-hidden bg-surface-elevated p-2 sm:p-4">
           <PreviewStageFrame
             ref="previewRef"
+            v-model:contact-open="contactOpen"
             :campaign="previewCampaignModel"
             :viewport="previewViewport"
             :screen-state="screenState"
             :result-status="previewResultStatus"
             :won-sector-id="testSpinWonId"
-            won-code="TEST-0000"
-            :is-test-mode="isTestMode"
             :simulate-depleted="simulateDepleted"
             :selected-sector-id="editingSectorId"
-            :preview-step="activeTab === 'form' ? 'form' : 'intro'"
             @spin-complete="handleSpinComplete"
-            @reset-result="handleResetResult"
           />
         </div>
 
@@ -1922,6 +1938,41 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 </div>
               </div>
 
+              <div class="space-y-3 border-t border-border pt-3.5">
+                <h3 class="text-body font-semibold">Запись по сертификату</h3>
+                <UiInput
+                  v-model="editingSector.sqnsUrlOverride"
+                  data-field="sectors.sqnsUrlOverride"
+                  :error="fieldError('sectors.sqnsUrlOverride', editingSectorIndex)"
+                  :maxlength="500"
+                  type="url"
+                  inputmode="url"
+                  autocomplete="off"
+                  :spellcheck="false"
+                  label="Ссылка на процедуру в SQNS"
+                  optional-label="необяз."
+                  hint="Если оставить поле пустым, откроется запись по общей ссылке акции."
+                  mono
+                />
+                <UiInput
+                  v-model="editingSector.bookingLabel"
+                  label="Текст кнопки записи"
+                  placeholder="Записаться в Re’Me Clinic"
+                  hint="Например, «Записаться на BELLARTI»."
+                  :maxlength="60"
+                  data-field="sectors.bookingLabel"
+                  :error="fieldError('sectors.bookingLabel', editingSectorIndex)"
+                />
+                <UiButton
+                  v-if="isSafeHttpUrl(editingSector.sqnsUrlOverride)"
+                  :href="buildSqnsBookingUrl(editingSector.sqnsUrlOverride, draft.slug)"
+                  target="_blank"
+                  variant="secondary"
+                  size="sm"
+                  >Проверить ссылку SQNS</UiButton
+                >
+              </div>
+
               <!-- ADVANCED SECTOR SETTINGS -->
               <div class="border-t border-border pt-3.5">
                 <button
@@ -1938,7 +1989,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                       aria-hidden="true"
                     />
                     <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
-                    Расширенные настройки приза (промокод, подпись, своя ссылка записи)
+                    Расширенные настройки приза (промокод, подпись, изображение)
                   </span>
                 </button>
                 <div
@@ -2077,26 +2128,22 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                         </UiButton>
                       </div>
                     </div>
-                    <p v-if="uploadingMedia" role="status" class="text-label text-ink-secondary">
+                    <p
+                      v-if="uploadingMedia && uploadSection === 'sector'"
+                      role="status"
+                      class="text-label text-ink-secondary"
+                    >
                       Загрузка изображения…
                     </p>
-                    <p v-if="uploadError" role="alert" class="text-label text-status-danger">
+                    <p
+                      v-if="uploadError && uploadSection === 'sector'"
+                      role="alert"
+                      class="text-label text-status-danger"
+                    >
                       {{ uploadError }}
                     </p>
                   </div>
-                  <UiInput
-                    v-model="editingSector.sqnsUrlOverride"
-                    data-field="sectors.sqnsUrlOverride"
-                    :error="fieldError('sectors.sqnsUrlOverride', editingSectorIndex)"
-                    :maxlength="500"
-                    type="url"
-                    inputmode="url"
-                    autocomplete="off"
-                    :spellcheck="false"
-                    label="Отдельная ссылка онлайн-записи SQNS для этого приза"
-                    optional-label="необяз."
-                    mono
-                  />
+
                   <UiInput
                     v-if="editingSector.stockCap !== null"
                     :model-value="editingSector.lowStockThreshold"
@@ -2269,13 +2316,19 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           <!-- TAB 3: APPEARANCE & CURATED RE'ME PRESETS -->
           <div v-else-if="activeTab === 'appearance'" class="space-y-5">
             <div>
-              <p class="text-body font-semibold text-ink">Фирменное оформление Re’Me</p>
+              <button
+                type="button"
+                class="min-h-11 rounded-control text-left text-body font-semibold text-ink focus-visible:outline-2 focus-visible:outline-focus"
+                @click="discoverTheme"
+              >
+                Фирменное оформление Re’Me
+              </button>
               <p class="mt-0.5 text-caption text-ink-secondary">
                 Готовые цветовые решения по брендбуку клиники
               </p>
               <div class="mt-2.5 grid grid-cols-1 gap-2 @lg:grid-cols-2">
                 <button
-                  v-for="preset in CURATED_PRESETS"
+                  v-for="preset in availablePresets"
                   :key="preset.id"
                   type="button"
                   class="rounded-card border p-3 text-left transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
@@ -2309,6 +2362,82 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               </div>
             </div>
 
+            <section aria-labelledby="library-title" class="space-y-3 border-t border-border pt-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="library-title" class="text-body font-semibold">Фон страницы</h3>
+                <UiButton
+                  v-if="draft.appearance.backgroundImagePath"
+                  variant="ghost"
+                  size="sm"
+                  :disabled="uploadingMedia"
+                  @click="draft.appearance.backgroundImagePath = null"
+                  >Без изображения</UiButton
+                >
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  v-for="item in CAMPAIGN_BACKDROPS[draft.themePreset]"
+                  :key="item.id"
+                  type="button"
+                  :aria-pressed="selectedBackdrop?.id === item.id"
+                  class="overflow-hidden rounded-control border border-border bg-surface text-left focus-visible:outline-2 focus-visible:outline-focus aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent"
+                  :disabled="uploadingMedia"
+                  @click="chooseBackdrop(item.id)"
+                >
+                  <img
+                    :src="backdropPath(item.id, true)"
+                    alt=""
+                    width="220"
+                    height="124"
+                    loading="lazy"
+                    class="h-16 w-full object-cover"
+                  />
+                  <span class="block px-2.5 py-2 text-label font-medium">{{ item.name }}</span>
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label :class="uploadButton">
+                  <Upload class="size-4" aria-hidden="true" />
+                  <span>Загрузить фон</span>
+                  <input
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.webp"
+                    class="sr-only"
+                    :disabled="uploadingMedia"
+                    @change="handleMediaUpload($event, 'background')"
+                  />
+                </label>
+                <span class="text-caption text-ink-secondary">PNG, JPG или WebP до 5 МБ</span>
+              </div>
+              <p v-if="uploadingMedia && uploadSection === 'background'" role="status">
+                Загрузка фона…
+              </p>
+              <p
+                v-if="uploadError && uploadSection === 'background'"
+                role="alert"
+                class="text-status-danger"
+              >
+                {{ uploadError }}
+              </p>
+              <p
+                v-if="draft.appearance.backgroundImagePath && !selectedBackdrop"
+                class="text-caption text-ink-secondary"
+              >
+                Выбран свой фон
+              </p>
+              <p
+                v-if="selectedBackdrop && selectedBackdrop.preset !== draft.themePreset"
+                class="text-caption text-ink-secondary"
+              >
+                Текущий фон: {{ selectedBackdrop.name }}
+              </p>
+              <UiSwitch
+                v-if="draft.appearance.backgroundImagePath"
+                v-model="draft.appearance.backgroundOverlay"
+                label="Приглушить фон под текстом"
+              />
+            </section>
+
             <div class="space-y-3 border-t border-border pt-4">
               <div>
                 <span
@@ -2334,9 +2463,8 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   </button>
                 </div>
                 <p class="mt-1.5 text-caption text-ink-secondary">
-                  «Форма сразу» открывает поля и кнопку сразу над колесом на телефоне (скрывая
-                  заголовок и описание, чтобы всё поместилось на один экран) и в карточке с
-                  заголовком рядом с колесом на ПК.
+                  На телефоне «Сначала колесо» открывает контакты отдельным шагом. В режиме «Форма
+                  сразу» колесо видно под формой. На компьютере колесо всегда слева.
                 </p>
               </div>
 
@@ -2373,14 +2501,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 label="Заголовок страницы"
                 :rows="2"
               />
-              <UiTextarea
-                v-model="draft.appearance.subtitle"
-                data-field="appearance.subtitle"
-                :error="fieldError('appearance.subtitle')"
-                :maxlength="320"
-                label="Описание на первом экране"
-                :rows="2"
-              />
+
               <UiInput
                 v-model="draft.appearance.ctaLabel"
                 data-field="appearance.ctaLabel"
@@ -2406,7 +2527,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                     aria-hidden="true"
                   />
                   <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
-                  Дополнительное оформление (стрелка, надзаголовок, фон, свой логотип)
+                  Дополнительное оформление (обод, логотип и обложка)
                 </span>
               </button>
 
@@ -2427,6 +2548,14 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                   label="Показывать логотип RE’ME в шапке"
                 />
 
+                <UiTextarea
+                  v-model="draft.appearance.subtitle"
+                  data-field="appearance.subtitle"
+                  :error="fieldError('appearance.subtitle')"
+                  :maxlength="320"
+                  label="Описание на автоматической обложке ссылки"
+                  :rows="2"
+                />
                 <div class="space-y-3 border-t border-border pt-3">
                   <p class="text-caption text-ink-secondary">
                     PNG, JPG или WebP до 5 МБ. Без своей обложки превью 1200×630 для Telegram и VK
@@ -2456,18 +2585,19 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                         {{ media.remove }}
                       </UiButton>
                     </div>
-                    <UiSwitch
-                      v-if="media.target === 'background' && draft.appearance.backgroundImagePath"
-                      v-model="draft.appearance.backgroundOverlay"
-                      class="pt-1.5"
-                      label="Затемнять / приглушать фон"
-                      description="Выключите, чтобы показать загруженное фото без вуали поверх."
-                    />
                   </div>
-                  <p v-if="uploadingMedia" role="status" class="text-ink-secondary">
+                  <p
+                    v-if="uploadingMedia && uploadSection === 'branding'"
+                    role="status"
+                    class="text-ink-secondary"
+                  >
                     Загрузка изображения…
                   </p>
-                  <p v-if="uploadError" role="alert" class="font-medium text-status-danger">
+                  <p
+                    v-if="uploadError && uploadSection === 'branding'"
+                    role="alert"
+                    class="font-medium text-status-danger"
+                  >
                     {{ uploadError }}
                   </p>
                 </div>
@@ -2499,9 +2629,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                     <p class="truncate text-body font-medium text-ink">{{ field.label }}</p>
                     <UiBadge v-if="field.locked" tone="brand" size="sm">Всегда включено</UiBadge>
                   </div>
-                  <p class="mt-0.5 text-caption text-ink-secondary">
-                    {{ field.placeholder || 'Выпадающий список' }}
-                  </p>
                 </div>
 
                 <div class="flex items-center justify-end gap-1">
@@ -2560,16 +2687,10 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                       v-model="field.label"
                       :data-field="`form.fields.${idx}.label`"
                       :error="fieldError(`form.fields.${idx}.label`)"
-                      label="Подпись поля"
+                      label="Название в поле"
                       :maxlength="80"
                     />
-                    <UiInput
-                      v-model="field.placeholder"
-                      :data-field="`form.fields.${idx}.placeholder`"
-                      :error="fieldError(`form.fields.${idx}.placeholder`)"
-                      label="Подсказка в поле"
-                      :maxlength="120"
-                    />
+
                     <div
                       v-if="field.type === 'select'"
                       :data-field="`form.fields.${idx}.options`"
@@ -2779,27 +2900,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 >
                   {{ st.label }}
                 </button>
-              </div>
-            </div>
-
-            <!-- Compact Canonical URL & Share Dialog Trigger -->
-            <div class="space-y-2.5 border-t border-border pt-4">
-              <div class="min-w-0">
-                <p class="text-body font-semibold text-ink">Размещение на сайте Tilda и QR-код</p>
-                <p class="mt-0.5 truncate font-mono text-caption text-ink-secondary">
-                  {{ publicOrigin }}/c/{{ draft.slug }}
-                </p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <UiButton variant="secondary" size="sm" @click="copyCanonicalUrl">
-                  <Check v-if="copiedUrl" class="size-4 text-status-success" aria-hidden="true" />
-                  <Copy v-else class="size-4" aria-hidden="true" />
-                  <span>{{ copiedUrl ? 'Скопировано' : 'Копировать ссылку' }}</span>
-                </UiButton>
-                <UiButton variant="secondary" size="sm" @click="shareDialogOpen = true">
-                  <QrCode class="size-4 text-accent" aria-hidden="true" />
-                  <span>QR-код и вставка в Tilda</span>
-                </UiButton>
               </div>
             </div>
           </div>

@@ -6,7 +6,7 @@ import type {
   PublicScreenState,
 } from '~~/shared/constants/presets'
 
-export type PreviewViewport = 'desktop' | '390' | '360'
+export type PreviewViewport = 'desktop' | 'iphone' | '360'
 
 const props = withDefaults(
   defineProps<{
@@ -15,26 +15,21 @@ const props = withDefaults(
     screenState: PublicScreenState
     resultStatus?: EntitlementStatus
     wonSectorId?: string | null
-    wonCode?: string
-    isTestMode?: boolean
+
     simulateDepleted?: boolean
     selectedSectorId?: string | null
-    previewStep?: 'intro' | 'form'
   }>(),
   {
     resultStatus: 'ISSUED',
     wonSectorId: null,
-    wonCode: 'REME-8K4P9M2N',
-    isTestMode: false,
     simulateDepleted: false,
     selectedSectorId: null,
-    previewStep: undefined,
   }
 )
 
+const contactOpen = defineModel<boolean>('contactOpen', { default: false })
 const emit = defineEmits<{
   spinComplete: [payload: { sectorId: string }]
-  resetResult: []
 }>()
 
 const hostRef = ref<HTMLElement | null>(null)
@@ -42,10 +37,6 @@ const scrollRegion = ref<HTMLElement | null>(null)
 const hostWidth = ref(840)
 const hostHeight = ref(680)
 const campaignRef = ref<InstanceType<typeof CampaignPage> | null>(null)
-
-const DESKTOP_VIRTUAL_W = 1200
-const DESKTOP_VIRTUAL_H = 900
-const CHROME_HEIGHT = 28
 
 let observer: ResizeObserver | null = null
 onMounted(() => {
@@ -65,39 +56,21 @@ onBeforeUnmount(() => {
   observer?.disconnect()
 })
 
-const dimensions = computed(() => {
-  if (props.viewport === 'desktop') return { width: DESKTOP_VIRTUAL_W, height: DESKTOP_VIRTUAL_H }
-  if (props.viewport === '360') return { width: 360, height: 640 }
-  // Real visible iOS Safari / in-app browser viewport on a 390×844 iPhone (~180px browser chrome).
-  return { width: 390, height: 664 }
-})
-
-const scale = computed(() => {
-  const { width, height } = dimensions.value
-  const widthScale = Math.min(1, Math.max(1, hostWidth.value - 2) / width)
-  // On narrow screens readable text matters more than fitting the whole mockup at once.
-  return props.viewport === 'desktop'
-    ? Math.min(widthScale, availableHeight.value / height)
-    : widthScale
-})
-
-const availableHeight = computed(() => Math.max(1, hostHeight.value - CHROME_HEIGHT - 2))
-const displayedHeight = computed(() =>
-  Math.min(dimensions.value.height * scale.value, availableHeight.value)
+// Dimensions are logical screen pixels. Reserve device chrome outside the interactive page.
+const devices = {
+  desktop: { width: 1440, height: 900, top: 48, bottom: 0, bezel: 14, stand: 96 },
+  iphone: { width: 440, height: 956, top: 60, bottom: 28, bezel: 10, stand: 0 },
+  '360': { width: 360, height: 640, top: 28, bottom: 16, bezel: 8, stand: 0 },
+} as const
+const device = computed(() => devices[props.viewport])
+const pageHeight = computed(() => device.value.height - device.value.top - device.value.bottom)
+const frame = computed(() => ({
+  width: device.value.width + 2 * device.value.bezel,
+  height: device.value.height + 2 * device.value.bezel + device.value.stand,
+}))
+const scale = computed(() =>
+  Math.min(1, hostWidth.value / frame.value.width, hostHeight.value / frame.value.height)
 )
-
-const shellStyle = computed(() => ({
-  width: dimensions.value.width * scale.value + 2 + 'px',
-  height: displayedHeight.value + CHROME_HEIGHT + 2 + 'px',
-}))
-
-const viewportStyle = computed(() => ({
-  width: dimensions.value.width + 'px',
-  height: displayedHeight.value / scale.value + 'px',
-  containerType: 'inline-size' as const,
-  transform: 'scale(' + scale.value + ')',
-  transformOrigin: 'top left',
-}))
 
 watch(
   [() => props.screenState, () => props.viewport],
@@ -115,43 +88,161 @@ defineExpose({
 <template>
   <div ref="hostRef" class="flex h-full w-full items-center justify-center">
     <div
-      class="relative shrink-0 overflow-hidden rounded-control border border-border-strong bg-surface"
-      :style="shellStyle"
+      class="relative shrink-0"
+      :style="{ width: frame.width * scale + 'px', height: frame.height * scale + 'px' }"
     >
       <div
-        class="flex h-7 items-center justify-between gap-3 border-b border-border bg-canvas px-2.5 text-caption text-ink-secondary"
+        class="device absolute left-0 top-0 origin-top-left"
+        :class="'device--' + viewport"
+        :style="{
+          width: frame.width + 'px',
+          height: device.height + 2 * device.bezel + 'px',
+          padding: device.bezel + 'px',
+          transform: 'scale(' + scale + ')',
+        }"
       >
-        <span class="truncate font-mono">/c/{{ campaign.slug }}</span>
-        <span class="shrink-0 tabular-nums"
-          >{{ dimensions.width }} × {{ dimensions.height }} · {{ Math.round(scale * 100) }}%</span
-        >
-      </div>
-      <div
-        class="absolute top-7 left-0 overflow-hidden bg-[var(--reme-white)]"
-        :style="viewportStyle"
-      >
-        <div
-          ref="scrollRegion"
-          class="size-full overflow-x-hidden overflow-y-auto overscroll-contain"
-        >
-          <CampaignPage
-            ref="campaignRef"
-            :style="{ minHeight: `${dimensions.height}px` }"
-            :campaign="campaign"
-            mode="preview"
-            :screen-state="screenState"
-            :result-status="resultStatus"
-            :won-sector-id="wonSectorId"
-            :won-code="wonCode"
-            :is-test-mode="isTestMode"
-            :simulate-depleted="simulateDepleted"
-            :selected-sector-id="selectedSectorId"
-            :preview-step="previewStep"
-            @spin-complete="emit('spinComplete', $event)"
-            @reset-result="emit('resetResult')"
-          />
+        <div class="device-screen">
+          <div class="device-bar" :style="{ height: device.top + 'px' }" aria-hidden="true">
+            <template v-if="viewport === 'desktop'"
+              ><span class="window-dots">● ● ●</span
+              ><span class="address">/c/{{ campaign.slug }}</span></template
+            >
+            <template v-else
+              ><span>9:41</span><span v-if="viewport === 'iphone'" class="island" /><span
+                class="battery"
+            /></template>
+          </div>
+          <div
+            ref="scrollRegion"
+            class="overflow-x-hidden overflow-y-auto overscroll-contain"
+            :style="{ height: pageHeight + 'px', '--campaign-viewport-height': pageHeight + 'px' }"
+          >
+            <CampaignPage
+              ref="campaignRef"
+              v-model:contact-open="contactOpen"
+              :style="{ minHeight: `${pageHeight}px` }"
+              :campaign="campaign"
+              mode="preview"
+              :screen-state="screenState"
+              :result-status="resultStatus"
+              :won-sector-id="wonSectorId"
+              :simulate-depleted="simulateDepleted"
+              :selected-sector-id="selectedSectorId"
+              @spin-complete="emit('spinComplete', $event)"
+            />
+          </div>
+          <div
+            v-if="device.bottom"
+            class="device-bottom"
+            :style="{ height: device.bottom + 'px' }"
+            aria-hidden="true"
+          >
+            <span />
+          </div>
         </div>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.device {
+  border-radius: 58px;
+  background: var(--reme-ink-900);
+  box-shadow:
+    inset 0 0 0 2px var(--reme-stone-500),
+    inset 0 0 0 5px var(--reme-obsidian-deep);
+}
+.device-screen {
+  height: 100%;
+  overflow: hidden;
+  border-radius: 48px;
+  background: var(--reme-porcelain);
+}
+.device-bar,
+.device-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  padding-inline: 36px;
+  font-weight: 600;
+  color: var(--reme-ink-900);
+}
+.island {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 122px;
+  height: 34px;
+  background: var(--reme-ink-900);
+  border-radius: 999px;
+}
+.battery {
+  width: 24px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  background: currentColor;
+  background-clip: content-box;
+  padding: 1px;
+}
+.device-bottom {
+  justify-content: center;
+}
+.device-bottom span {
+  width: 30%;
+  height: 5px;
+  border-radius: 4px;
+  background: var(--reme-ink-900);
+}
+.device--360 {
+  border-radius: 28px;
+}
+.device--360 .device-screen {
+  border-radius: 20px;
+}
+.device--desktop {
+  border-radius: 22px;
+}
+.device--desktop .device-screen {
+  border-radius: 10px;
+}
+.device--desktop::before,
+.device--desktop::after {
+  position: absolute;
+  content: '';
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(var(--reme-stone-500), var(--reme-stone-400));
+}
+.device--desktop::before {
+  top: 100%;
+  width: 10%;
+  height: 80px;
+}
+.device--desktop::after {
+  top: calc(100% + 80px);
+  width: 25%;
+  height: 16px;
+  border-radius: 12px 12px 4px 4px;
+}
+.device--desktop .device-bar {
+  justify-content: center;
+  border-bottom: 1px solid var(--reme-stone-400);
+}
+.window-dots {
+  position: absolute;
+  left: 20px;
+  color: var(--reme-stone-500);
+}
+.address {
+  font-size: 16px;
+  font-weight: 400;
+  background: var(--reme-stone-50);
+  border: 1px solid var(--reme-stone-300);
+  border-radius: 8px;
+  width: 45%;
+  text-align: center;
+}
+</style>

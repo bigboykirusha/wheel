@@ -70,7 +70,7 @@ describe('Russian error messages: no library English reaches staff', () => {
     [
       'empty field label',
       (p) => (p.form.fields[2]!.label = ''),
-      /^Форма → поле анкеты 3 → Подпись/,
+      /^Форма → поле анкеты 3 → Название поля/,
     ],
     ['long CTA', (p) => (p.appearance.ctaLabel = 'к'.repeat(61)), /до 60 символов/],
   ]

@@ -1,7 +1,7 @@
 /*
  * Re'Me Clinic Wheel of Fortune — Unified 3-Tier Design Token System (Tailwind CSS v4 @theme inline)
  *
- * Tier 1: Primitives (Re'Me warm brandbook palette + operational neutral zinc + WCAG AA semantics)
+ * Tier 1: Primitives (Re'Me warm brandbook palette + warm stone workspace neutrals + WCAG AA semantics)
  * Tier 2: Surface semantics ([data-surface="admin"] and [data-surface="campaign"] w/ curated presets)
  * Tier 3: Component, radius, elevation, typography, and motion scales
  */
@@ -33,18 +33,6 @@
   --reme-sage-hover: #354233;
   --reme-terracotta: #7a4735;
   --reme-terracotta-hover: #64392a;
-
-  /* Operational Admin Zinc Neutrals (Linear / Stripe / Cal.com clarity) */
-  --zinc-50: #fafafa;
-  --zinc-100: #f4f4f5;
-  --zinc-150: #f1f1f3;
-  --zinc-200: #e4e4e7;
-  --zinc-300: #d4d4d8;
-  --zinc-400: #a1a1aa;
-  --zinc-500: #71717a;
-  --zinc-600: #52525b;
-  --zinc-800: #27272a;
-  --zinc-900: #18181b;
 
   /* Warm workspace neutrals: stone paper instead of cold zinc. Contrast on --stone-50:
      ink-600 7.1:1, ink-500 5.1:1; control border --stone-500 3.7:1 on white. */
@@ -136,9 +124,9 @@
   --radius-control-token: 0.5rem; /* 8px */
   --radius-card-token: 0.75rem; /* 12px */
 
-  --shadow-control: 0 1px 2px rgba(24, 24, 27, 0.05);
-  --shadow-card: 0 1px 3px rgba(24, 24, 27, 0.04), 0 1px 2px rgba(24, 24, 27, 0.02);
-  --shadow-popover: 0 12px 32px -8px rgba(24, 24, 27, 0.16);
+  --shadow-control: 0 1px 2px rgba(31, 29, 26, 0.05);
+  --shadow-card: 0 1px 3px rgba(31, 29, 26, 0.04), 0 1px 2px rgba(31, 29, 26, 0.02);
+  --shadow-popover: 0 12px 32px -8px rgba(31, 29, 26, 0.16);
   --shadow-certificate: 0 12px 32px -16px rgba(31, 29, 26, 0.16);
 
   /* Motion rhythm: a press answers at once (instant), menus and exits are fast, dialogs open at
@@ -182,11 +170,13 @@
   --cmp-header-bg: var(--cmp-canvas);
   --cmp-hairline: #e3dccd;
   --cmp-header-border: var(--cmp-hairline);
-  --cmp-input-border: var(--reme-stone-600);
+  /* A hairline the eye still finds (3.7:1 on white, ≥3.2:1 on every light ground), not a frame. */
+  --cmp-input-border: var(--stone-500);
   /* Fields follow the preset: white paper on light pages, a raised obsidian step on the dark one. */
   --cmp-field-bg: var(--reme-white);
   --cmp-field-ink: var(--reme-ink-900);
-  --cmp-field-placeholder: var(--reme-stone-600);
+  /* A hint, not a value: 5.0:1 on white, well apart from typed ink. */
+  --cmp-field-placeholder: #766f61;
   --cmp-stage-glow: none;
   --cmp-panel-bg: var(--reme-white);
   --cmp-panel-border: #e5dfd3;
@@ -214,7 +204,7 @@
   --cmp-cert-face-border: #e2dacb;
   --cmp-cert-stub-bg: var(--reme-white);
   --cmp-cert-face-accent: var(--cmp-cert-face-muted);
-  /* The redemption stub is always light paper, whatever the preset tone. */
+  /* The redemption stub: light paper on light presets; mineral-fig repaints it below. */
   --cmp-cert-stub-ink: var(--reme-ink-900);
   --cmp-cert-stub-muted: var(--reme-stone-700);
   --cmp-cert-stub-border: #d4c9b6;
@@ -222,7 +212,7 @@
   /* The promo code field: a tinted well, visible on white and cream stubs. */
   --cmp-cert-code-bg: var(--cmp-canvas);
   --cmp-form-danger-ink: var(--status-danger-ink);
-  /* Booking on the stub: the stub is light paper in every preset. */
+  /* Booking on the stub uses the panel accent; mineral-fig repaints it below. */
   --cmp-cert-cta-bg: var(--cmp-accent);
   --cmp-cert-cta-bg-hover: var(--cmp-accent-hover);
   --cmp-cert-cta-ink: var(--cmp-accent-ink);
@@ -263,7 +253,7 @@
 
 /* Preset 3: Obsidian and champagne — dark all the way through: ground, form sheet and ticket stub
    are three steps of one obsidian; champagne is the one main action on every step. */
-[data-surface='campaign'][data-preset='mineral-fig'] {
+[data-surface='campaign']:is([data-preset='mineral-fig'], [data-preset='new-year-fir']) {
   --cmp-canvas: #221d18;
   --cmp-hairline: rgba(207, 184, 124, 0.22);
   --cmp-panel-bg: #2b251f;
@@ -307,6 +297,33 @@
   --cmp-cert-cta-ink: var(--cmp-cta-ink);
 }
 
+[data-surface='campaign'][data-preset='new-year-fir'] {
+  --cmp-canvas: #12352c;
+  --cmp-header-bg: #ddc597;
+  --cmp-header-ink: #132d25;
+  --cmp-stage-glow: radial-gradient(ellipse at top right, #214a3e, transparent 55%);
+  --cmp-panel-bg: #193e34;
+  --cmp-field-bg: #102d26;
+  --cmp-field-placeholder: #bebfb0;
+  --cmp-ink-secondary: #dadbc9;
+  --cmp-accent: #e3ca91;
+  --cmp-accent-hover: #f2dfae;
+  --cmp-accent-ink: #132d25;
+  --cmp-cta-bg: var(--cmp-accent);
+  --cmp-cta-bg-hover: var(--cmp-accent-hover);
+  --cmp-cta-ink: var(--cmp-accent-ink);
+  --cmp-cert-face-bg: #102d26;
+  --cmp-cert-stub-bg: #193e34;
+  --cmp-cert-face-accent: var(--cmp-accent);
+  --surface-elevated: #214a3e;
+}
+
+[data-preset='new-year-fir'] [data-wheel-rim='medallion'] {
+  --wheel-band: #193e34;
+  --wheel-hub-bg: #193e34;
+  --wheel-pointer-dot: #843d4c;
+}
+
 /* Preset 4: Botanical sage — mineral ivory, sage action. */
 [data-surface='campaign'][data-preset='botanical-sage'] {
   --cmp-canvas: #f4f5f0;
@@ -317,6 +334,22 @@
   --cmp-accent: var(--reme-sage);
   --cmp-accent-hover: var(--reme-sage-hover);
   --cmp-cert-face-border: var(--cmp-panel-border);
+}
+
+[data-surface='campaign'][data-preset='anime-sakura'] {
+  --cmp-canvas: #f9ebef;
+  --cmp-hairline: #dfccd6;
+  --cmp-panel-border: var(--cmp-hairline);
+  --cmp-ink: #342431;
+  --cmp-ink-secondary: #614b59;
+  --cmp-accent: #704763;
+  --cmp-accent-hover: #5c3952;
+  --cmp-cert-face-border: var(--cmp-panel-border);
+}
+[data-preset='anime-sakura'] [data-wheel-rim='architectural'] {
+  --wheel-band: #efdae3;
+  --wheel-hub-bg: #fff5f8;
+  --wheel-highlight: #704763;
 }
 
 /* Preset 5: Warm clay — porcelain ground, terracotta action. */
@@ -354,7 +387,8 @@
   --wheel-depleted: #f2efe8;
   --wheel-depleted-ink: var(--reme-stone-700);
   --wheel-hatch: #c2b9a9;
-  --wheel-shadow: 0 26px 48px -28px rgba(59, 49, 39, 0.42), 0 6px 14px -10px rgba(59, 49, 39, 0.2);
+  /* Flat stationery: the rim's hairlines carry the edge, no cast shadow on the paper. */
+  --wheel-shadow: none;
 }
 
 /* A bronze band, not a black frame: the darkest thing on a light page stays the action. */
@@ -376,7 +410,26 @@
   --wheel-depleted: #eae3d6;
   --wheel-depleted-ink: #5f5447;
   --wheel-hatch: #b9ae9a;
-  --wheel-shadow: 0 26px 48px -28px rgba(59, 49, 39, 0.45), 0 6px 14px -10px rgba(59, 49, 39, 0.22);
+  --wheel-shadow: none;
+}
+
+/* Warm clay: the sculpted band turns umber clay instead of olive bronze, so the rim, the
+   terracotta wedges and the action read as one family. */
+[data-preset='warm-terracotta'] [data-wheel-rim='sculpted'] {
+  --wheel-band: #5e4034;
+  --wheel-band-line: #e3cbb5;
+  --wheel-band-tick: #e3cbb5;
+  --wheel-disc-edge: #5e4034;
+  --wheel-divider: #b89a86;
+  --wheel-ring: #5e4034;
+  --wheel-highlight: #6e4232;
+  --wheel-hub-line: #c4a690;
+  --wheel-hub-ink: #2e221d;
+  --wheel-pointer-a: #2e221d;
+  --wheel-pointer-b: #4a3329;
+  --wheel-pointer-line: #e3cbb5;
+  --wheel-pointer-dot: #e3cbb5;
+  --wheel-hatch: #c2ab9a;
 }
 
 [data-wheel-rim='medallion'] {
@@ -443,7 +496,7 @@
   --color-control-disabled: var(--stone-100);
   --color-control-disabled-ink: var(--stone-500);
   --color-meter-idle: var(--stone-400);
-  --color-scrim: var(--zinc-900);
+  --color-scrim: var(--reme-ink-900);
   --color-thumb: var(--reme-white);
   /* Cabinet frame: page header and content share one left edge; work pages cap the column. */
   --z-index-header: 30;

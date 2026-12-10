@@ -666,7 +666,7 @@ const showTildaMockup = import.meta.dev
         <div class="lg:sticky lg:top-6 lg:pt-5">
           <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <h2 class="text-body-lg font-semibold text-ink">Пример сообщения в Telegram</h2>
-            <UiBadge :tone="form.telegramIncludePii ? 'warning' : 'success'" size="sm">
+            <UiBadge :tone="form.telegramIncludePii ? 'warning' : 'success'" dot size="sm">
               {{ form.telegramIncludePii ? 'С контактами' : 'Без личных данных' }}
             </UiBadge>
           </div>
@@ -817,9 +817,14 @@ const showTildaMockup = import.meta.dev
       >
         <UiSkeleton v-for="n in 4" :key="n" height-class="h-9" />
       </div>
-      <UiEmptyState v-else-if="auditError" title="Не удалось загрузить журнал действий">
+      <UiEmptyState
+        v-else-if="auditError"
+        tone="danger"
+        title="Не удалось загрузить журнал действий"
+        description="Проверьте соединение и попробуйте ещё раз."
+      >
         <template #action>
-          <UiButton variant="secondary" @click="refreshAudit()">Повторить</UiButton>
+          <UiButton variant="secondary" size="sm" @click="refreshAudit()">Повторить</UiButton>
         </template>
       </UiEmptyState>
       <UiEmptyState

@@ -21,6 +21,7 @@
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:provision-admin": "node scripts/provision-admin.mjs",
     "db:seed": "node scripts/seed.mjs",
+    "db:demo": "node scripts/demo-activity.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

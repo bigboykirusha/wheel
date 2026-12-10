@@ -138,7 +138,9 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     const phoneInput = contactForm.locator('input[type="tel"]')
     const spinBtn = contactForm.getByRole('button', { name: 'Крутить колесо' })
     const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
-    const pdnCheckbox = contactForm.getByRole('checkbox', { name: /согласие на обработку ПДн/ })
+    const pdnCheckbox = contactForm.getByRole('checkbox', {
+      name: /согласие на обработку персональных данных/,
+    })
     const viewport = page.viewportSize()!
     if (testInfo.project.name === 'desktop-1440') {
       for (const [width, height] of [
@@ -165,6 +167,15 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
         )
         .toBeLessThanOrEqual(1)
     }
+    if (viewport.width < 640) {
+      await page.setViewportSize({
+        width: viewport.width,
+        height: Math.floor((viewport.height * 2) / 3),
+      })
+      await expect(page.getByLabel('Колесо подарков')).toBeInViewport({ ratio: 1 })
+      await expect(participate).toBeInViewport({ ratio: 1 })
+      await page.setViewportSize(viewport)
+    }
     const wheelBefore =
       testInfo.project.name === 'desktop-1440'
         ? (await page.getByRole('region', { name: 'Колесо подарков' }).boundingBox())!
@@ -173,6 +184,10 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(participate).toBeInViewport({ ratio: 1 })
     await participate.click()
     await expect(contactForm).toBeVisible()
+    await expect(phoneInput).toHaveAttribute(
+      'placeholder',
+      await phoneInput.evaluate((el) => (el as HTMLInputElement).labels![0]!.textContent!.trim())
+    )
     await expect(closeBtn).toBeVisible()
     await expect(touch ? formHeading : phoneInput).toBeFocused()
     await expect(spinBtn).toBeInViewport({ ratio: 1 })
@@ -184,6 +199,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       expect(Math.abs(wheelAfter.x - wheelBefore.x)).toBeLessThanOrEqual(1)
     }
     if (viewport.width < 640) {
+      await expect(page.getByLabel('Колесо подарков')).toBeHidden()
       // In-flow form: never position:fixed and must fill the phone width cleanly (no right-edge squish).
       expect(await contactForm.evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed')
       const formBox = (await contactForm.boundingBox())!
@@ -249,7 +265,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(pdnCheckbox).toBeFocused()
     await expect(pdnCheckbox).toBeInViewport({ ratio: 1 })
     await expect(pdnCheckbox).toHaveAccessibleDescription(
-      'Отметьте согласие на обработку персональных данных'
+      'Отметьте согласие, чтобы получить подарок'
     )
     await expect(pdnCheckbox).toHaveCSS('width', '44px')
     await expect(pdnCheckbox).toHaveCSS('height', '44px')
@@ -267,10 +283,10 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       await page.emulateMedia({ reducedMotion: 'no-preference' })
     }
     await spinBtn.click()
-    await expect(contactForm).toHaveCount(0)
     if (fullMotion || switchToReducedMotion) {
+      await expect(pdnCheckbox).toBeDisabled()
       await expect(page.locator('p[aria-live="polite"]')).toHaveText('Колесо вращается…')
-      await expect(page.getByRole('button', { name: 'Колесо вращается…' })).toBeDisabled()
+      await expect(page.getByLabel('Колесо подарков')).toBeInViewport({ ratio: 1 })
     }
     if (switchToReducedMotion) {
       await expect
@@ -316,7 +332,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     if (testInfo.project.name === 'desktop-1440') {
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
       await page.getByRole('button', { name: 'Копировать', exact: true }).click()
-      await expect(page.getByRole('button', { name: 'Скопировано', exact: true })).toBeFocused()
+      await expect(page.getByRole('button', { name: 'Готово', exact: true })).toBeFocused()
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(issuedCode)
     }
 
@@ -376,6 +392,34 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     // Verify issued promo code is NOT disclosed to unauthenticated re-submission!
     await expect(cleanPage.locator(`text=${issuedCode}`)).toHaveCount(0)
     await cleanContext.close()
+  })
+
+  test('form_first shows the wheel beside or below the same form, then spins in view', async ({
+    page,
+  }, testInfo) => {
+    await page.goto('/c/first-visit')
+    const form = page.locator('[data-contact-form]')
+    const wheel = page.getByRole('region', { name: 'Колесо подарков' })
+    await expect(form.getByRole('heading', { name: 'Подарок к первому визиту' })).toBeVisible()
+    const wheelBox = (await wheel.boundingBox())!
+    const formBox = (await form.boundingBox())!
+    if (page.viewportSize()!.width < 768) {
+      expect(wheelBox.y).toBeGreaterThanOrEqual(formBox.y + formBox.height)
+    } else {
+      expect(wheelBox.x + wheelBox.width).toBeLessThanOrEqual(formBox.x)
+    }
+    await assertNoHorizontalOverflow(page)
+    await assertZeroAxeViolations(page)
+    await capture(page, 'form-first', testInfo.project.name)
+    const phone = '+7916555' + String(page.viewportSize()!.width).padStart(4, '0')
+    await form.getByLabel('Номер телефона').fill(phone)
+    await form.getByLabel('Ваше имя').fill('Тест')
+    await form.getByRole('checkbox').check()
+    await form.getByRole('button', { name: 'Крутить колесо' }).click()
+    await expect(form.getByRole('button', { name: 'Колесо вращается…' })).toBeVisible()
+    await expect(form.getByLabel('Номер телефона')).toBeDisabled()
+    await expect(wheel).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('article')).toBeVisible({ timeout: 15000 })
   })
 
   test('loads the external counters with existing clinic consent', async ({ page }) => {
@@ -531,14 +575,13 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await capture(adminPage, 'constructor')
     await adminPage.setViewportSize({ width: 360, height: 640 })
     await expect(adminPage.getByRole('main')).toBeVisible()
-    // Nothing to save yet: the button says so and stays focusable without acting.
-    await expect(adminPage.getByRole('button', { name: 'Сохранено', exact: true })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    )
+    // Nothing to save yet: on a phone the save icon says so and stays focusable without acting.
+    await expect(
+      adminPage.getByRole('button', { name: 'Изменения сохранены', exact: true })
+    ).toHaveAttribute('aria-disabled', 'true')
     await adminPage.getByRole('tab', { name: 'Оформление' }).click()
     await adminPage.getByLabel('Заголовок страницы').fill('Заголовок в черновике')
-    const saveDraft = adminPage.getByRole('button', { name: 'В черновик', exact: true })
+    const saveDraft = adminPage.getByRole('button', { name: 'Сохранить черновик', exact: true })
     await expect(saveDraft).toBeVisible()
     await assertEditorScroll(adminPage)
     await saveDraft.click()
@@ -549,7 +592,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await assertNoHorizontalOverflow(adminPage)
     await capture(adminPage, 'constructor-mobile-draft-360')
     // Five tabs scroll in one row on a phone; choosing one brings it fully into view.
-    const resultTab = adminPage.getByRole('tab', { name: 'Сертификат и Tilda' })
+    const resultTab = adminPage.getByRole('tab', { name: 'Сертификат', exact: true })
     await resultTab.click()
     await expect(resultTab).toBeInViewport({ ratio: 1 })
     await adminPage.getByRole('tab', { name: /^Призы/ }).click()
@@ -564,10 +607,11 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       await assertNoHorizontalOverflow(adminPage)
       await adminPage.getByRole('tab', { name: /^(Предпросмотр|Превью)$/ }).click()
       // A phone previews at its own width; the width switch appears from 640px.
-      if (width >= 640) await adminPage.getByRole('button', { name: '390', exact: true }).click()
-      await expect(adminPage.getByText(/390 × 664/)).toBeVisible()
-      const preview = adminPage.getByText(/390 × 664/)
-      await expect(preview).toBeInViewport()
+      if (width >= 640)
+        await adminPage.getByRole('button', { name: 'iPhone 17 Pro Max', exact: true }).click()
+      const preview = adminPage.locator('.device--iphone .device-screen')
+      await expect(preview).toBeInViewport({ ratio: 0.99 })
+      expect(await preview.evaluate((el) => [el.clientWidth, el.clientHeight])).toEqual([440, 956])
       const bounds = await adminPage.locator('[data-surface="campaign"]').boundingBox()
       expect(bounds?.x).toBeGreaterThanOrEqual(0)
       expect((bounds?.x ?? 0) + (bounds?.width ?? Infinity)).toBeLessThanOrEqual(width)
@@ -630,12 +674,13 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     const preview = adminPage.locator('[data-surface="campaign"]')
     await adminPage.emulateMedia({ reducedMotion: 'no-preference' })
     await testSpin.click()
-    await expect(preview.getByRole('button', { name: 'Колесо вращается…' })).toBeDisabled()
+    await expect(preview.getByText('Тестовая прокрутка колеса…')).toBeAttached()
+    await expect(preview.locator('[data-contact-form], .campaign-start')).toHaveCount(0)
     await viewMenu.click()
     await adminPage.getByRole('menuitemradio', { name: 'Пауза' }).click()
     await expect(preview.getByRole('heading', { name: /Обновляем условия/ })).toBeVisible()
     await adminPage.getByRole('button', { name: 'Вид: Пауза' }).click()
-    await adminPage.getByRole('menuitemradio', { name: 'Колесо' }).click()
+    await adminPage.getByRole('menuitemradio', { name: 'Старт', exact: true }).click()
     await expect(preview.getByRole('button', { name: 'Участвовать в акции' })).toBeEnabled()
 
     await adminPage.getByRole('tab', { name: 'Оформление' }).click()
@@ -651,7 +696,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(preview.getByRole('heading', { level: 1 })).toBeVisible()
     await assertZeroAxeViolations(adminPage)
     await capture(adminPage, 'constructor-form-first-desktop')
-    await adminPage.getByRole('button', { name: '390', exact: true }).click()
+    await adminPage.getByRole('button', { name: 'iPhone 17 Pro Max', exact: true }).click()
     await expect(preview.locator('[data-contact-form]')).toBeVisible()
     await expect(preview.getByLabel('Колесо подарков')).toBeVisible()
     await capture(adminPage, 'constructor-form-first-390')
@@ -664,18 +709,25 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     expect(consentHeight).toBeLessThanOrEqual(2.2)
     await capture(adminPage, 'constructor-form-first-360')
     await adminPage.getByRole('button', { name: 'Обсидиан и шампань' }).click()
-    await expect(preview.locator('header')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(preview.locator('header')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await assertZeroAxeViolations(adminPage)
     await capture(adminPage, 'constructor-form-first-dark-360')
     await adminPage.getByRole('button', { name: 'Десктоп' }).click()
     await assertZeroAxeViolations(adminPage)
     await capture(adminPage, 'constructor-form-first-dark-desktop')
+    await adminPage.getByRole('button', { name: /Новогодняя хвоя/ }).click()
+    await expect(preview).toHaveAttribute('data-preset', 'new-year-fir')
+    await assertZeroAxeViolations(adminPage)
+    await capture(adminPage, 'constructor-new-year')
     await adminPage.getByRole('button', { name: 'Архитектура Re’Me' }).click()
     await adminPage.getByRole('button', { name: 'Сначала колесо', exact: true }).click()
 
     await adminPage.emulateMedia({ reducedMotion: 'reduce' })
     await testSpin.click()
     await expect(adminPage.locator('text=TEST-0000').first()).toBeVisible({ timeout: 10_000 })
+    await expect(preview.getByRole('heading', { name: 'Подарок ваш' })).toBeVisible()
+    await expect(preview.getByText(/Тестовый режим:|Вернуться к колесу/)).toHaveCount(0)
+    await expect(adminPage.getByRole('button', { name: 'Сбросить тест' })).toBeVisible()
     await capture(adminPage, 'constructor-test')
     const leadsAfterTestSpin = (await (await adminCtx.request.get('/api/admin/leads')).json())
       .total as number
@@ -731,6 +783,9 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(adminPage.getByRole('heading', { name: 'Аналитика' })).toBeVisible()
     await expect(adminPage.getByRole('heading', { name: 'Воронка участия' })).toBeVisible()
     await assertZeroAxeViolations(adminPage)
+    const bySource = adminPage.getByRole('table', { name: 'Сертификаты по источникам' })
+    await expect(bySource.getByRole('columnheader', { name: 'Погашено' })).toBeVisible()
+    await expect(bySource.getByRole('rowheader', { name: /newsletter_reme_/ })).toBeVisible()
     await capture(adminPage, 'analytics')
     await adminPage.setViewportSize({ width: 360, height: 640 })
     await adminPage.getByRole('combobox', { name: 'Период' }).selectOption('custom')

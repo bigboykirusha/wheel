@@ -37,9 +37,8 @@ const campaignFormFieldSchema = z.object({
   label: z
     .string()
     .trim()
-    .min(1, 'Укажите подпись поля.')
-    .max(80, 'Подпись поля — до 80 символов.'),
-  placeholder: z.string().trim().max(120).default(''),
+    .min(1, 'Укажите название поля.')
+    .max(80, 'Название поля — до 80 символов.'),
   type: z.enum(['tel', 'text', 'email', 'select']),
   options: z
     .preprocess(
@@ -60,7 +59,6 @@ export const appearanceConfigSchema = z.object({
   rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
   textMode: z.enum(['auto', 'tangential', 'radial']).default('auto'),
   pageLayout: z.enum(CAMPAIGN_PAGE_LAYOUTS).default('wheel_first'),
-  eyebrow: z.string().trim().max(100).default(''),
   headline: z
     .string()
     .trim()
@@ -75,7 +73,6 @@ export const appearanceConfigSchema = z.object({
     .max(60, 'Текст кнопки — до 60 символов.')
     .default('Крутить колесо'),
   showLogo: z.boolean().default(true),
-  showCelebration: z.boolean().default(true),
   accentColor: z.string().regex(HEX_COLOR_RE).default('#5A5037'),
   backgroundImagePath: z.string().trim().max(260).nullable().optional(),
   backgroundOverlay: z.boolean().default(true),
@@ -171,6 +168,7 @@ export type OfferRules = z.infer<typeof offerRulesSchema>
 export const resultOverrideSchema = z.object({
   headline: z.string().trim().max(120).optional(),
   description: z.string().trim().max(500).optional(),
+  bookingLabel: z.string().trim().max(60).optional(),
   sqnsUrl: z.string().trim().max(500).optional(),
   imagePath: z.string().trim().max(260).nullable().optional(),
 })
@@ -216,6 +214,7 @@ export const sectorInputSchema = z.object({
   lowStockThreshold: z.number().int().min(1).max(1000).default(5),
   resultHeadlineOverride: z.string().trim().max(120).optional().default(''),
   resultDescriptionOverride: z.string().trim().max(500).optional().default(''),
+  bookingLabel: z.string().trim().max(60).optional(),
   sqnsUrlOverride: z.string().trim().max(500).optional().default(''),
   resultImagePath: z.string().trim().max(260).nullable().optional(),
 })
@@ -267,7 +266,6 @@ export function defaultFormFields(): CampaignFormField[] {
       id: 'fld-phone',
       key: 'phone',
       label: 'Номер телефона',
-      placeholder: '+7 (900) 000-00-00',
       type: 'tel',
       enabled: true,
       required: true,
@@ -277,7 +275,6 @@ export function defaultFormFields(): CampaignFormField[] {
       id: 'fld-name',
       key: 'name',
       label: 'Ваше имя',
-      placeholder: 'Как к вам обращаться',
       type: 'text',
       enabled: true,
       required: true,
@@ -286,7 +283,6 @@ export function defaultFormFields(): CampaignFormField[] {
       id: 'fld-messenger',
       key: 'messenger',
       label: 'Telegram или MAX',
-      placeholder: 'Ник или номер телефона',
       type: 'text',
       enabled: true,
       required: false,
@@ -295,7 +291,6 @@ export function defaultFormFields(): CampaignFormField[] {
       id: 'fld-email',
       key: 'email',
       label: 'Электронная почта',
-      placeholder: 'name@example.ru',
       type: 'email',
       enabled: false,
       required: false,
@@ -304,7 +299,6 @@ export function defaultFormFields(): CampaignFormField[] {
       id: 'fld-visit',
       key: 'visit_type',
       label: 'Вы уже были в Re’Me Clinic?',
-      placeholder: '',
       type: 'select',
       options: ['Первичный визит', 'Постоянный пациент'],
       enabled: false,
