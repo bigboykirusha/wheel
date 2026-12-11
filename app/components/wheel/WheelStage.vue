@@ -105,30 +105,32 @@ defineExpose({
         </svg>
       </div>
 
-      <!-- HTML WAAPI ROTOR WRAPPER (WebKit/Safari safe) -->
-      <div
-        ref="rotorRef"
-        class="h-full w-full rounded-full"
-        :style="{ transform: 'rotate(' + currentDeg + 'deg)' }"
-      >
-        <WheelSvg
-          :sectors="sectors"
-          :text-mode="textMode"
-          :pointer-position="pointerPosition"
-          divider-color="var(--wheel-divider)"
-          :divider-width="wheelProps.dividerWidth"
-          :divider-opacity="wheelProps.dividerOpacity"
-          retaining-ring-color="var(--wheel-ring)"
-          :retaining-ring-width="wheelProps.retainingRingWidth"
-          :retaining-ring-opacity="wheelProps.retainingRingOpacity"
-          highlight-stroke-color="var(--wheel-highlight)"
-          depleted-fill="var(--wheel-depleted)"
-          depleted-ink="var(--wheel-depleted-ink)"
-          depleted-hatch-color="var(--wheel-hatch)"
-          :selected-sector-id="selectedSectorId"
-          :landed-sector-id="landedSectorId"
-          :base-rotation-deg="currentDeg"
-        />
+      <!-- Clip the rotating square to keep it from adding document overflow. -->
+      <div class="absolute inset-0 overflow-hidden rounded-full">
+        <div
+          ref="rotorRef"
+          class="h-full w-full"
+          :style="{ transform: 'rotate(' + currentDeg + 'deg)' }"
+        >
+          <WheelSvg
+            :sectors="sectors"
+            :text-mode="textMode"
+            :pointer-position="pointerPosition"
+            divider-color="var(--wheel-divider)"
+            :divider-width="wheelProps.dividerWidth"
+            :divider-opacity="wheelProps.dividerOpacity"
+            retaining-ring-color="var(--wheel-ring)"
+            :retaining-ring-width="wheelProps.retainingRingWidth"
+            :retaining-ring-opacity="wheelProps.retainingRingOpacity"
+            highlight-stroke-color="var(--wheel-highlight)"
+            depleted-fill="var(--wheel-depleted)"
+            depleted-ink="var(--wheel-depleted-ink)"
+            depleted-hatch-color="var(--wheel-hatch)"
+            :selected-sector-id="selectedSectorId"
+            :landed-sector-id="landedSectorId"
+            :base-rotation-deg="currentDeg"
+          />
+        </div>
       </div>
 
       <!-- Stationary upright hub: flat paper, a hairline ring, the RE’ monogram. -->

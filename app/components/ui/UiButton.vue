@@ -53,11 +53,12 @@ const variantClasses = computed(() => {
       return 'bg-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink'
     case 'danger':
       // Loud only where it confirms: a solid terracotta fill, never a pale tint that reads as disabled.
-      return 'bg-status-danger text-white hover:bg-status-danger-strong'
+      return 'border border-transparent bg-status-danger text-status-danger-ink hover:bg-status-danger-strong'
     case 'danger-quiet':
       return 'bg-transparent text-status-danger hover:bg-status-danger-bg'
     default:
-      return 'bg-accent text-accent-ink hover:bg-accent-hover'
+      // The transparent border keeps the button's edge in forced-colors mode.
+      return 'border border-transparent bg-accent text-accent-ink hover:bg-accent-hover'
   }
 })
 
@@ -77,7 +78,7 @@ const sharedClasses = computed(() => [
   variantClasses.value,
   sizeClasses.value,
   props.block ? 'w-full' : '',
-  isInactive.value ? 'pointer-events-none' : 'active:scale-[0.97]',
+  isInactive.value ? 'pointer-events-none' : 'motion-safe:active:scale-[0.97]',
 ])
 
 /**
@@ -110,7 +111,7 @@ function blockWhileLoading(event: MouseEvent) {
     :disabled="disabled"
     :aria-disabled="loading || undefined"
     :aria-busy="loading || undefined"
-    class="disabled:cursor-not-allowed aria-busy:cursor-wait aria-busy:active:scale-100"
+    class="disabled:cursor-not-allowed aria-busy:cursor-wait aria-busy:motion-safe:active:scale-100"
     :class="sharedClasses"
     @click.capture="blockWhileLoading"
   >

@@ -20,6 +20,11 @@ export function useToast() {
     tone?: ToastTone
     durationMs?: number
   }) {
+    // The same message twice in a row (a repeated click) shows once instead of stacking copies.
+    const same = toasts.value.find(
+      (t) => t.title === opts.title && t.description === opts.description
+    )
+    if (same) return same.id
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     const item: ToastItem = {
       id,

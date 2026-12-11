@@ -561,7 +561,9 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
             </div>
 
             <!-- The ghost padding hangs outside the column, so the labels align with the name. -->
-            <div class="-ms-3 flex flex-nowrap items-center gap-1.5 lg:ms-0 lg:justify-end">
+            <div
+              class="-ms-3 flex flex-wrap items-center gap-x-1.5 lg:ms-0 lg:flex-nowrap lg:justify-end"
+            >
               <!-- Repeated row actions stay quiet: text buttons, so names and results lead. -->
               <UiButton variant="ghost" size="sm" :to="`/admin/campaigns/${cmp.id}/edit`">
                 Настроить

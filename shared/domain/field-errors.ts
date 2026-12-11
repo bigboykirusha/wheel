@@ -6,7 +6,7 @@ const EDITOR_TAB_LABELS: Record<ValidationTab, string> = {
   sectors: 'Призы',
   appearance: 'Оформление',
   form: 'Форма',
-  result: 'Сертификат и Tilda',
+  result: 'Сертификат',
 }
 
 /** Where each constructor field lives and the label staff see on it (list positions dropped). */

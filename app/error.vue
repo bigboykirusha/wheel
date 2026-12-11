@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { NuxtError } from '#app'
-import { ArrowLeft, ArrowUpRight, Phone } from '@lucide/vue'
+import { ArrowLeft } from '@lucide/vue'
 import RemeMark from '~/components/brand/RemeMark.vue'
+import CampaignNotice from '~/components/campaign/CampaignNotice.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import { typo } from '~~/shared/domain/typography'
 
@@ -52,50 +53,12 @@ function handleBack() {
 
 <template>
   <!-- Public errors use the campaign's lifecycle template; staff errors keep the workspace frame. -->
-  <div
+  <CampaignNotice
     v-if="!isAdminSurface"
-    data-surface="campaign"
-    data-preset="brandbook-olive"
-    class="flex min-h-dvh flex-col bg-[var(--cmp-canvas)] text-[var(--cmp-ink)] antialiased"
-  >
-    <header>
-      <div class="error-header-inner">
-        <RemeMark variant="wordmark" crop="trimmed" class="h-6 w-auto md:h-7" />
-      </div>
-    </header>
-    <main class="flex flex-1 flex-col justify-center px-5 py-10 text-center">
-      <div class="mx-auto w-full max-w-[36rem]">
-        <h1
-          class="reme-display mx-auto max-w-[22ch] text-title-lg text-balance tracking-[-0.025em] md:text-[2.75rem] md:leading-[1.08]"
-        >
-          {{ typo(heading) }}
-        </h1>
-        <p
-          class="mx-auto mt-3 max-w-[40ch] text-body-lg text-pretty text-[var(--cmp-ink-secondary)]"
-        >
-          {{ typo(description) }}
-        </p>
-        <div class="mx-auto mt-7 flex flex-col gap-2 sm:flex-row sm:justify-center">
-          <a
-            href="https://app3.sqns.ru/booking/booking?orgid=15452"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="error-cta"
-          >
-            <span>Записаться в Re’Me Clinic</span>
-            <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
-          </a>
-          <a
-            href="tel:+74993722797"
-            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-body font-medium whitespace-nowrap tabular-nums hover:underline"
-          >
-            <Phone class="size-4" aria-hidden="true" />
-            <span>+7 499 372 27 97</span>
-          </a>
-        </div>
-      </div>
-    </main>
-  </div>
+    :title="heading"
+    :description="description"
+    :embedded="route.query.embed === '1'"
+  />
 
   <div v-else data-surface="admin" class="flex min-h-dvh flex-col bg-canvas text-ink antialiased">
     <header class="border-b border-border bg-surface">
@@ -106,7 +69,7 @@ function handleBack() {
 
     <main class="mx-auto flex w-full max-w-frame flex-1 items-center px-4 py-12 md:px-6">
       <div class="max-w-lg space-y-4">
-        <h1 class="reme-display text-title text-balance md:text-title-lg">
+        <h1 class="text-title font-semibold text-balance">
           {{ typo(heading) }}
         </h1>
         <p class="text-body-lg text-pretty text-ink-secondary">
@@ -122,49 +85,3 @@ function handleBack() {
     </main>
   </div>
 </template>
-
-<style scoped>
-.error-header-inner {
-  display: flex;
-  align-items: center;
-  max-inline-size: var(--cmp-content-width);
-  min-block-size: 3.5rem;
-  margin-inline: auto;
-  padding-inline: var(--cmp-gutter);
-  background: linear-gradient(var(--cmp-hairline), var(--cmp-hairline)) bottom center /
-    calc(100% - 2 * var(--cmp-gutter)) 1px no-repeat;
-}
-
-/* Same header height as the campaign page from 768px, so the brand does not jump. */
-@media (min-width: 48rem) {
-  .error-header-inner {
-    min-block-size: 4.5rem;
-  }
-}
-
-.error-cta {
-  display: flex;
-  min-height: 3.25rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding-inline: 1.25rem;
-  color: var(--cmp-cta-ink);
-  background: var(--cmp-cta-bg);
-  border-radius: var(--radius-control-token);
-  font-size: var(--text-body-lg);
-  font-weight: 500;
-  transition: background-color var(--duration-fast) var(--ease-out-standard);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .error-cta:hover {
-    background: var(--cmp-cta-bg-hover);
-  }
-}
-
-.error-cta:focus-visible {
-  outline: 2px solid var(--cmp-ink);
-  outline-offset: 3px;
-}
-</style>

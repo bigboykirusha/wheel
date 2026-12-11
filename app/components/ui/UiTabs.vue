@@ -3,6 +3,8 @@ export interface TabItem {
   id: string
   label: string
   count?: number | string
+  /** Something on this tab needs fixing: a small dot, named for screen readers. */
+  attention?: boolean
   disabled?: boolean
 }
 
@@ -182,6 +184,12 @@ function handleKeyboard(event: KeyboardEvent) {
         {{ item.count }}
       </span>
       <span
+        v-if="item.attention"
+        class="size-1.5 shrink-0 rounded-full bg-status-danger forced-colors:bg-[CanvasText]"
+      >
+        <span class="sr-only">, нужно исправить</span>
+      </span>
+      <span
         v-if="variant === 'underline' && modelValue === item.id"
         aria-hidden="true"
         class="tab-indicator absolute inset-x-1.5 bottom-0 h-[2px] rounded-t-full bg-accent"
@@ -201,5 +209,11 @@ function handleKeyboard(event: KeyboardEvent) {
 
 .tab-indicator {
   animation: tab-indicator-in var(--duration-fast) var(--ease-out-standard) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-indicator {
+    animation-name: reme-fade-in;
+  }
 }
 </style>

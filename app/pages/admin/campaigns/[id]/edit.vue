@@ -20,6 +20,7 @@ import {
   Smartphone,
   Trash2,
   Upload,
+  X,
 } from '@lucide/vue'
 import CampaignShareDialog from '~/components/admin/CampaignShareDialog.vue'
 import SectorSwatch from '~/components/wheel/SectorSwatch.vue'
@@ -146,10 +147,10 @@ const viewport = ref<PreviewViewport>('desktop')
 // Below 640px the preview is the phone itself: its width follows the window, not the switch.
 const phoneViewport = ref<PreviewViewport | null>(null)
 const previewViewport = computed(() => phoneViewport.value ?? viewport.value)
-const contactOpen = ref(false)
 const screenState = ref<PublicScreenState>('wheel')
 const previewResultStatus = ref<EntitlementStatus>('ISSUED')
 const simulateDepleted = ref(false)
+
 const testSpinWonId = ref<string | null>(null)
 const isTestMode = ref(false)
 
@@ -320,7 +321,11 @@ watch(publishPopoverOpen, (open) => {
 const activeSectors = computed(() => draft.value.sectors.filter((s) => s.status !== 'ARCHIVED'))
 
 /** Sector-level advisory warnings shown calmly above the prize list. */
-const sectorWarnings = computed(() => readiness.value.warnings.filter((w) => w.tab === 'sectors'))
+/** Advisory warnings of the open tab, shown above its settings. */
+const tabWarnings = computed(() =>
+  readiness.value.warnings.filter((w) => w.tab === activeTab.value).map(toEditorIssue)
+)
+const tabsNeedingFixes = computed(() => new Set(publishBlockers.value.map((issue) => issue.tab)))
 
 const visibleSectors = computed(() =>
   resolveVisibleWheelSectors(
@@ -408,7 +413,6 @@ const previewCampaignModel = computed<CampaignViewModel>(() => {
     presetId: d.themePreset,
     rimStyle: d.appearance.rimStyle,
     textMode: d.appearance.textMode,
-    pageLayout: d.appearance.pageLayout,
     headline: d.appearance.headline,
     ctaLabel: d.appearance.ctaLabel,
     resultHeadline: d.result.resultHeadline,
@@ -470,7 +474,6 @@ function stepSector(delta: number) {
 
 function onTabChange(val: string) {
   const next = val as ValidationTab
-  contactOpen.value = next === 'form'
   activeTab.value = next
   editingSectorId.value = null
   if (next === 'result') {
@@ -494,6 +497,34 @@ function discoverTheme() {
 }
 
 const selectedBackdrop = computed(() => findBackdrop(draft.value.appearance.backgroundImagePath))
+
+/** The page ground the "no image" card shows: the active preset's paper. */
+const presetCanvas = computed(
+  () => CURATED_PRESETS.find((p) => p.id === draft.value.themePreset)?.swatches[0]
+)
+
+// The uploaded background stays offered as a card, so trying a library backdrop and coming
+// back does not lose it while the campaign is open.
+const customBackground = ref<string | null>(null)
+watch(
+  () => draft.value.appearance.backgroundImagePath,
+  (path) => {
+    if (path && !findBackdrop(path)) customBackground.value = path
+  },
+  { immediate: true }
+)
+
+const noBackdropCard = ref<HTMLButtonElement | null>(null)
+
+/** Forgets the uploaded background in this editor; the saved campaign changes on Save. */
+function removeCustomBackground() {
+  if (draft.value.appearance.backgroundImagePath === customBackground.value) {
+    draft.value.appearance.backgroundImagePath = null
+  }
+  customBackground.value = null
+  // The remove button unmounts with its card: keep focus in the picker.
+  void nextTick(() => noBackdropCard.value?.focus())
+}
 
 function chooseBackdrop(id: string) {
   draft.value.appearance.backgroundImagePath = backdropPath(id)
@@ -648,6 +679,12 @@ watch(editingSectorId, async (next, prev) => {
   row?.focus()
 })
 
+// Background choices are equal cards; the chosen one carries the accent ring.
+const backdropCard =
+  'block overflow-hidden rounded-control border border-border bg-surface text-left transition-colors duration-[var(--duration-fast)] hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent'
+const backdropCaption =
+  'block px-2.5 py-2 text-label leading-snug font-medium text-balance text-ink'
+
 // The upload control is a label around a hidden file input: it looks like a secondary button.
 const uploadButton =
   'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 hover:border-ink-muted hover:bg-surface-elevated'
@@ -704,6 +741,7 @@ async function handleMediaUpload(
       body: fd,
     })
     if (target === 'background') {
+      customBackground.value = res.path
       draft.value.appearance.backgroundImagePath = res.path
     } else if (target === 'logo') {
       draft.value.appearance.logoImagePath = res.path
@@ -1051,50 +1089,36 @@ function restoreEmptyIntInput(e: FocusEvent, fallback: number) {
   }
 }
 
-const workbenchTabs = computed(() => [
-  { id: 'campaign', label: 'Основное' },
-  { id: 'sectors', label: 'Призы', count: activeSectors.value.length },
-  { id: 'appearance', label: 'Оформление' },
-  { id: 'form', label: 'Форма' },
-  { id: 'result', label: 'Сертификат' },
-])
-
-const formFirstPreview = computed(() => draft.value.appearance.pageLayout === 'form_first')
-const lifecycleOptions = computed<Array<{ id: PublicScreenState | 'contacts'; label: string }>>(
-  () => [
-    ...(formFirstPreview.value
-      ? [{ id: 'wheel' as const, label: 'Форма с колесом' }]
-      : [
-          { id: 'wheel' as const, label: 'Старт' },
-          { id: 'contacts' as const, label: 'Контакты' },
-        ]),
+const workbenchTabs = computed(() =>
+  [
+    { id: 'campaign', label: 'Основное' },
+    { id: 'sectors', label: 'Призы', count: activeSectors.value.length },
+    { id: 'appearance', label: 'Оформление' },
+    { id: 'form', label: 'Форма' },
     { id: 'result', label: 'Сертификат' },
-    { id: 'prestart', label: 'До старта' },
-    { id: 'paused', label: 'Пауза' },
-    { id: 'ended', label: 'Завершена' },
-  ]
+  ].map((tab) => ({ ...tab, attention: tabsNeedingFixes.value.has(tab.id as ValidationTab) }))
 )
-const currentView = computed(() =>
-  screenState.value === 'wheel' && !formFirstPreview.value && contactOpen.value
-    ? 'contacts'
-    : screenState.value
-)
-const screenLabel = computed(
-  () => lifecycleOptions.value.find((o) => o.id === currentView.value)?.label
-)
+
+const lifecycleOptions: Array<{ id: PublicScreenState; label: string }> = [
+  { id: 'wheel', label: 'Старт' },
+  { id: 'result', label: 'Сертификат' },
+  { id: 'prestart', label: 'До старта' },
+  { id: 'paused', label: 'Пауза' },
+  { id: 'ended', label: 'Завершена' },
+]
+const screenLabel = computed(() => lifecycleOptions.find((o) => o.id === screenState.value)?.label)
 const previewViewItems = computed<MenuItem[]>(() =>
-  lifecycleOptions.value.map((option, index) => ({
+  lifecycleOptions.map((option, index) => ({
     ...option,
-    checked: currentView.value === option.id,
+    checked: screenState.value === option.id,
     radio: true,
     heading: index === 0 ? 'Экран пациента' : undefined,
   }))
 )
 function onPreviewView(id: string) {
-  const option = lifecycleOptions.value.find((item) => item.id === id)
+  const option = lifecycleOptions.find((item) => item.id === id)
   if (!option) return
-  contactOpen.value = option.id === 'contacts'
-  screenState.value = option.id === 'contacts' ? 'wheel' : option.id
+  screenState.value = option.id
 }
 
 const rimStyleOptions: Array<{ value: WheelRimStyle; label: string }> = [
@@ -1107,11 +1131,6 @@ const textModeOptions = [
   { value: 'auto', label: 'Авто' },
   { value: 'tangential', label: 'По дуге' },
   { value: 'radial', label: 'По радиусу' },
-] as const
-
-const pageLayoutOptions = [
-  { value: 'wheel_first', label: 'Сначала колесо' },
-  { value: 'form_first', label: 'Форма сразу' },
 ] as const
 
 const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
@@ -1403,7 +1422,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               <UiButton variant="secondary" size="sm">
                 <SlidersHorizontal aria-hidden="true" class="size-4" />
                 <span
-                  >Вид<span v-if="currentView !== 'wheel'" class="max-sm:sr-only"
+                  >Вид<span v-if="screenState !== 'wheel'" class="max-sm:sr-only"
                     >: {{ screenLabel }}</span
                   ></span
                 >
@@ -1415,7 +1434,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         <div class="min-h-0 flex-1 overflow-hidden bg-surface-elevated p-2 sm:p-4">
           <PreviewStageFrame
             ref="previewRef"
-            v-model:contact-open="contactOpen"
             :campaign="previewCampaignModel"
             :viewport="previewViewport"
             :screen-state="screenState"
@@ -1456,650 +1474,1143 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           aria-label="Настройки акции"
           class="me-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 [scrollbar-gutter:stable] xl:px-6"
         >
-          <!-- TAB 1: BASICS, DATES & CERTIFICATE VALIDITY -->
-          <div v-if="activeTab === 'campaign'" class="space-y-5">
-            <UiInput
-              v-model="draft.name"
-              data-field="name"
-              label="Название акции (для сотрудников)"
-              :maxlength="120"
-              :error="fieldError('name')"
-              required
-            />
-
-            <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
-              <UiInput
-                :model-value="draft.startsAtDate ?? ''"
-                data-field="startsAtDate"
-                type="date"
-                label="Дата начала (МСК)"
-                :error="fieldError('startsAtDate')"
-                optional-label="сразу при пустом"
-                @update:model-value="(v) => (draft.startsAtDate = v ? String(v) : null)"
-              />
-              <UiInput
-                :model-value="draft.endsAtDate ?? ''"
-                data-field="endsAtDate"
-                type="date"
-                label="Дата окончания (до 23:59 МСК)"
-                :error="fieldError('endsAtDate')"
-                optional-label="бессрочно"
-                @update:model-value="(v) => (draft.endsAtDate = v ? String(v) : null)"
-              />
-            </div>
-
-            <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
-              <UiSelect
-                v-model="draft.validityMode"
-                label="Срок действия сертификата"
-                :options="[
-                  { value: 'RELATIVE_DAYS', label: 'Дней с момента выигрыша' },
-                  { value: 'FIXED_DATE', label: 'До конкретной даты' },
-                ]"
-              />
-              <UiInput
-                v-if="draft.validityMode === 'FIXED_DATE'"
-                :model-value="draft.validityFixedDate ?? ''"
-                data-field="validityFixedDate"
-                type="date"
-                label="Действует до (23:59 МСК)"
-                :error="fieldError('validityFixedDate')"
-                @update:model-value="(v) => (draft.validityFixedDate = v ? String(v) : null)"
-              />
-              <UiInput
-                v-else
-                :model-value="String(draft.validityRelativeDays ?? 14)"
-                data-field="validityRelativeDays"
-                :error="fieldError('validityRelativeDays')"
-                type="number"
-                inputmode="numeric"
-                min="1"
-                max="365"
-                label="Сколько дней действует"
-                @update:model-value="
-                  (v) => updateIntField(v, 1, 365, (n) => (draft.validityRelativeDays = n))
-                "
-                @blur="(e) => restoreEmptyIntInput(e, draft.validityRelativeDays ?? 14)"
-              />
-            </div>
-
-            <div class="space-y-3 border-t border-border pt-4">
-              <p class="text-body font-semibold text-ink">Основные условия</p>
-              <UiSwitch
-                v-model="draft.isGuaranteedPrize"
-                label="Гарантированный подарок каждому участнику"
-                description="Требуется хотя бы один приз без ограничения количества"
-              />
-              <UiSwitch
-                v-model="draft.showCountdown"
-                label="Показывать дату окончания акции в шапке"
-              />
-              <UiSwitch
-                v-model="draft.legal.nonStackable"
-                label="Не суммируется с другими акциями клиники"
-              />
-            </div>
-
-            <!-- ADVANCED CAMPAIGN SETTINGS -->
-            <div class="border-t border-border pt-4">
-              <button
-                type="button"
-                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
-                :aria-expanded="campaignAdvancedOpen"
-                aria-controls="campaign-advanced-panel"
-                @click="campaignAdvancedOpen = !campaignAdvancedOpen"
+          <!-- An ended campaign is history: its settings stay visible but cannot be changed. -->
+          <p
+            v-if="serverMeta?.status === 'ENDED'"
+            class="mb-5 rounded-control border border-border bg-canvas px-3 py-2.5 text-label text-ink-secondary"
+          >
+            Акция завершена, её настройки только для просмотра. Чтобы провести похожую, нажмите
+            «Дублировать в черновик».
+          </p>
+          <fieldset :disabled="serverMeta?.status === 'ENDED'" class="m-0 min-w-0 border-0 p-0">
+            <!-- Advisory warnings of the open tab; they never block saving or publishing. -->
+            <ul v-if="tabWarnings.length > 0" class="mb-5 space-y-1.5" aria-label="Предупреждения">
+              <li
+                v-for="warn in tabWarnings"
+                :key="warn.code + warn.text"
+                class="flex items-start gap-2 rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-label text-status-warning"
               >
-                <span class="inline-flex items-center gap-1.5">
-                  <ChevronDown
-                    v-if="campaignAdvancedOpen"
-                    class="size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
-                  Расширенные настройки (адрес ссылки, повторное участие, превью в соцсетях)
-                </span>
-              </button>
+                <AlertTriangle aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
+                <span>{{ warn.text }}</span>
+              </li>
+            </ul>
 
-              <div
-                v-if="campaignAdvancedOpen"
-                id="campaign-advanced-panel"
-                class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5"
-              >
-                <UiInput
-                  v-model="draft.slug"
-                  data-field="slug"
-                  :error="fieldError('slug')"
-                  :maxlength="64"
-                  label="Короткий адрес страницы"
-                  mono
-                  autocomplete="off"
-                  :spellcheck="false"
-                  hint="Латинские буквы, цифры и дефис. Менять адрес уже запущенной акции не рекомендуется."
-                >
-                  <template #prefix>/c/</template>
-                </UiInput>
-
-                <div v-if="draft.validityMode === 'RELATIVE_DAYS'">
-                  <UiInput
-                    :model-value="draft.redemptionHardCutoffDate ?? ''"
-                    data-field="redemptionHardCutoffDate"
-                    :error="fieldError('redemptionHardCutoffDate')"
-                    type="date"
-                    label="Крайняя дата погашения для всех сертификатов"
-                    optional-label="необяз."
-                    @update:model-value="
-                      (v) => (draft.redemptionHardCutoffDate = v ? String(v) : null)
-                    "
-                  />
-                </div>
-
-                <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
-                  <UiSelect
-                    v-model="draft.cooldownMode"
-                    label="Повторное участие по номеру"
-                    :options="[
-                      { value: 'INDEPENDENT', label: '1 раз в этой акции' },
-                      { value: 'CLINIC_COOLDOWN_DAYS', label: 'Пауза между всеми акциями' },
-                    ]"
-                  />
-                  <UiInput
-                    v-if="draft.cooldownMode === 'CLINIC_COOLDOWN_DAYS'"
-                    :model-value="String(draft.cooldownDays ?? 30)"
-                    data-field="cooldownDays"
-                    :error="fieldError('cooldownDays')"
-                    type="number"
-                    inputmode="numeric"
-                    min="1"
-                    max="365"
-                    label="Пауза между акциями (дней)"
-                    @update:model-value="
-                      (v) => updateIntField(v, 1, 365, (n) => (draft.cooldownDays = n))
-                    "
-                    @blur="(e) => restoreEmptyIntInput(e, draft.cooldownDays ?? 30)"
-                  />
-                </div>
-
-                <UiSelect
-                  v-model="draft.legal.transferability"
-                  label="Передача сертификата другому человеку"
-                  :options="[
-                    { value: 'PHONE_BOUND', label: 'Только по номеру участника' },
-                    { value: 'TRANSFERABLE', label: 'Можно передать другому' },
-                  ]"
-                />
-
-                <UiSelect
-                  v-model="draft.exhaustedSectorMode"
-                  label="Когда закончился тираж приза"
-                  :options="[
-                    { value: 'MARK_DEPLETED', label: 'Оставить с пометкой «Разобран»' },
-                    { value: 'AUTO_HIDE', label: 'Убрать с колеса' },
-                  ]"
-                />
-
-                <UiInput
-                  v-model="draft.appearance.metaTitle"
-                  data-field="appearance.metaTitle"
-                  :error="fieldError('appearance.metaTitle')"
-                  :maxlength="120"
-                  label="Заголовок при отправке ссылки в мессенджере"
-                />
-                <UiTextarea
-                  v-model="draft.appearance.metaDescription"
-                  data-field="appearance.metaDescription"
-                  :error="fieldError('appearance.metaDescription')"
-                  :maxlength="260"
-                  label="Описание при отправке ссылки"
-                  :rows="2"
-                />
-              </div>
-            </div>
-          </div>
-
-          <!-- TAB 2: SECTORS, WEIGHTS & STOCK -->
-          <div v-else-if="activeTab === 'sectors'">
-            <div v-if="editingSector" class="space-y-4">
-              <div class="flex items-center justify-between gap-2 border-b border-border pb-3">
-                <button
-                  type="button"
-                  class="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
-                  @click="editingSectorId = null"
-                >
-                  <ChevronLeft class="size-4" aria-hidden="true" />
-                  <span>Все призы</span>
-                </button>
-                <div class="flex items-center gap-1">
-                  <h2
-                    ref="sectorHeading"
-                    tabindex="-1"
-                    class="mr-1 rounded-sm text-label font-medium text-ink tabular-nums focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                  >
-                    <span class="sr-only">Приз «{{ editingSector.shortLabel }}», </span>
-                    {{ editingActiveSectorIndex + 1 }} / {{ activeSectors.length }}
-                  </h2>
-                  <button
-                    type="button"
-                    aria-label="Предыдущий приз"
-                    :class="toolButton"
-                    @click="stepSector(-1)"
-                  >
-                    <ChevronLeft class="size-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Следующий приз"
-                    :class="toolButton"
-                    @click="stepSector(1)"
-                  >
-                    <ChevronRight class="size-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    :disabled="
-                      activeSectors.length <= 2 ||
-                      isLastUnlimited(editingSector.id || editingSector.shortLabel)
-                    "
-                    :aria-label="
-                      (editingSector.issuedCount ?? 0) > 0 ? 'Убрать приз в архив' : 'Удалить приз'
-                    "
-                    :class="[toolButton, 'hover:bg-status-danger-bg hover:text-status-danger']"
-                    @click="removeOrArchiveSector(editingSector)"
-                  >
-                    <Trash2 class="size-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-
-              <!-- Prize Type -->
-              <div>
-                <span
-                  id="sector-prize-type"
-                  class="mb-1.5 block text-label font-medium text-ink-secondary"
-                >
-                  Вид подарка
-                </span>
-                <div
-                  :class="[segTrack, 'grid w-full grid-cols-3']"
-                  role="group"
-                  aria-labelledby="sector-prize-type"
-                >
-                  <button
-                    v-for="pt in prizeTypeOptions"
-                    :key="pt.k"
-                    type="button"
-                    :class="segItem(editingSector.prizeType === pt.k)"
-                    :aria-pressed="editingSector.prizeType === pt.k"
-                    @click="editingSector.prizeType = pt.k"
-                  >
-                    {{ pt.l }}
-                  </button>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
-                <UiInput
-                  v-model="editingSector.shortLabel"
-                  data-field="sectors.shortLabel"
-                  :error="fieldError('sectors.shortLabel', editingSectorIndex)"
-                  label="Надпись на колесе"
-                  :maxlength="20"
-                >
-                  <template #label-right>
-                    <span class="text-caption font-normal text-ink-secondary tabular-nums">
-                      {{ editingSector.shortLabel.length }}/20
-                    </span>
-                  </template>
-                </UiInput>
-
-                <UiInput
-                  v-model="editingSector.prizeValue"
-                  data-field="sectors.prizeValue"
-                  :error="fieldError('sectors.prizeValue', editingSectorIndex)"
-                  :inputmode="
-                    editingSector.prizeType === 'FREE_SERVICE_OR_GIFT' ? undefined : 'numeric'
-                  "
-                  :maxlength="160"
-                  :label="
-                    editingSector.prizeType === 'FIXED_DISCOUNT'
-                      ? 'Сумма скидки (₽)'
-                      : editingSector.prizeType === 'PERCENT_DISCOUNT'
-                        ? 'Размер скидки (%)'
-                        : 'Краткое название подарка'
-                  "
-                />
-              </div>
-
+            <!-- TAB 1: BASICS, DATES & CERTIFICATE VALIDITY -->
+            <div v-if="activeTab === 'campaign'" class="space-y-5">
               <UiInput
-                v-model="editingSector.fullTitle"
-                data-field="sectors.fullTitle"
-                :error="fieldError('sectors.fullTitle', editingSectorIndex)"
-                :maxlength="200"
-                label="Полное описание подарка"
-                placeholder="Сертификат 6 000 ₽ на процедуру BELLARTI"
+                v-model="draft.name"
+                data-field="name"
+                label="Название акции (для сотрудников)"
+                :maxlength="120"
+                :error="fieldError('name')"
+                required
               />
 
               <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
                 <UiInput
-                  v-model="editingSector.eligibleServices"
-                  data-field="sectors.eligibleServices"
-                  :error="fieldError('sectors.eligibleServices', editingSectorIndex)"
-                  :maxlength="240"
-                  label="На какие услуги действует"
-                  placeholder="BELLARTI «Белая коза»"
+                  :model-value="draft.startsAtDate ?? ''"
+                  data-field="startsAtDate"
+                  type="date"
+                  label="Дата начала (МСК)"
+                  :error="fieldError('startsAtDate')"
+                  optional-label="сразу при пустом"
+                  @update:model-value="(v) => (draft.startsAtDate = v ? String(v) : null)"
                 />
                 <UiInput
-                  :model-value="editingSector.minCheckRub ?? ''"
-                  data-field="sectors.minCheckRub"
-                  :error="fieldError('sectors.minCheckRub', editingSectorIndex)"
-                  type="number"
-                  inputmode="numeric"
-                  label="Минимальный чек (₽)"
-                  optional-label="необяз."
-                  placeholder="Без ограничения"
-                  @update:model-value="(v) => (editingSector!.minCheckRub = v ? Number(v) : null)"
+                  :model-value="draft.endsAtDate ?? ''"
+                  data-field="endsAtDate"
+                  type="date"
+                  label="Дата окончания (до 23:59 МСК)"
+                  :error="fieldError('endsAtDate')"
+                  optional-label="бессрочно"
+                  @update:model-value="(v) => (draft.endsAtDate = v ? String(v) : null)"
                 />
               </div>
 
-              <p
-                v-if="
-                  editingSector.prizeType === 'FIXED_DISCOUNT' &&
-                  Number(editingSector.prizeValue) > 4000
-                "
-                class="rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-caption text-status-warning"
-              >
-                Сумма свыше 4 000 ₽ — рекомендуется согласовать формулировку акции с юристом
-                клиники.
-              </p>
-
-              <!-- Weight and stock: stacked on a phone, side by side from a 512px pane. -->
-              <div class="grid grid-cols-1 gap-3 @lg:grid-cols-2">
+              <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
+                <UiSelect
+                  v-model="draft.validityMode"
+                  label="Срок действия сертификата"
+                  :options="[
+                    { value: 'RELATIVE_DAYS', label: 'Дней с момента выигрыша' },
+                    { value: 'FIXED_DATE', label: 'До конкретной даты' },
+                  ]"
+                />
                 <UiInput
-                  :model-value="editingSector.weight"
-                  data-field="sectors.weight"
-                  :error="fieldError('sectors.weight', editingSectorIndex)"
+                  v-if="draft.validityMode === 'FIXED_DATE'"
+                  :model-value="draft.validityFixedDate ?? ''"
+                  data-field="validityFixedDate"
+                  type="date"
+                  label="Действует до (23:59 МСК)"
+                  :error="fieldError('validityFixedDate')"
+                  @update:model-value="(v) => (draft.validityFixedDate = v ? String(v) : null)"
+                />
+                <UiInput
+                  v-else
+                  :model-value="String(draft.validityRelativeDays ?? 14)"
+                  data-field="validityRelativeDays"
+                  :error="fieldError('validityRelativeDays')"
                   type="number"
                   inputmode="numeric"
                   min="1"
-                  max="9999"
-                  label="Частота (вес)"
+                  max="365"
+                  label="Сколько дней действует"
                   @update:model-value="
-                    (v) => updateIntField(v, 1, 9999, (n) => (editingSector!.weight = n))
+                    (v) => updateIntField(v, 1, 365, (n) => (draft.validityRelativeDays = n))
                   "
-                  @blur="(e) => restoreEmptyIntInput(e, editingSector?.weight ?? 1)"
-                >
-                  <template #suffix>
-                    <span class="font-mono font-medium tabular-nums">
-                      {{
-                        Math.round(probMap.get(editingSector.id || editingSector.shortLabel) ?? 0)
-                      }}%
-                    </span>
-                  </template>
-                </UiInput>
-
-                <div data-field="sectors.stockCap">
-                  <span
-                    id="sector-stock-mode"
-                    class="mb-1.5 flex items-baseline justify-between gap-2 text-label font-medium text-ink-secondary"
-                  >
-                    Количество
-                    <span class="text-caption font-normal text-ink-muted tabular-nums">
-                      выдано {{ editingSector.issuedCount ?? 0 }}
-                    </span>
-                  </span>
-                  <div class="flex items-center gap-1.5">
-                    <div
-                      :class="[segTrack, 'inline-flex shrink-0']"
-                      role="group"
-                      aria-labelledby="sector-stock-mode"
-                    >
-                      <button
-                        type="button"
-                        :class="segItem(editingSector.stockCap === null)"
-                        :aria-pressed="editingSector.stockCap === null"
-                        @click="setSectorUnlimited"
-                      >
-                        Без лимита
-                      </button>
-                      <button
-                        type="button"
-                        :disabled="isLastUnlimited(editingSector.id || editingSector.shortLabel)"
-                        :class="segItem(editingSector.stockCap !== null)"
-                        :aria-pressed="editingSector.stockCap !== null"
-                        @click="setSectorLimited"
-                      >
-                        Лимит
-                      </button>
-                    </div>
-                    <input
-                      v-if="editingSector.stockCap !== null"
-                      v-model.number="editingSector.stockCap"
-                      type="number"
-                      inputmode="numeric"
-                      :min="Math.max(1, editingSector.issuedCount ?? 0)"
-                      aria-label="Максимум выдач"
-                      :aria-invalid="stockError ? 'true' : undefined"
-                      :aria-describedby="stockError ? 'sector-stock-error' : undefined"
-                      class="h-11 w-0 min-w-16 flex-1 rounded-control border bg-surface px-2.5 text-body-lg text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dense:h-9 dense:text-body hover:border-ink-muted"
-                      :class="stockError ? 'border-status-danger' : 'border-control-border'"
-                      @blur="
-                        editingSector.stockCap = Math.max(
-                          1,
-                          editingSector.issuedCount ?? 0,
-                          Math.round(Number(editingSector.stockCap) || 1)
-                        )
-                      "
-                    />
-                  </div>
-                  <p
-                    v-if="stockError"
-                    id="sector-stock-error"
-                    role="alert"
-                    class="animate-reme-message mt-1.5 text-label font-medium text-status-danger"
-                  >
-                    {{ stockError }}
-                  </p>
-                </div>
-              </div>
-
-              <!-- Swatch Picker -->
-              <div>
-                <div class="flex items-center justify-between">
-                  <span id="sector-colour" class="text-label font-medium text-ink-secondary">
-                    Цвет на колесе
-                  </span>
-                  <span
-                    v-if="editingContrast && !editingContrast.passesAA"
-                    class="text-label font-medium text-status-danger"
-                  >
-                    Низкий контраст
-                  </span>
-                </div>
-                <div
-                  class="mt-2 grid grid-cols-6 gap-2"
-                  role="group"
-                  aria-labelledby="sector-colour"
-                >
-                  <button
-                    v-for="sw in BRAND_SAFE_SWATCHES"
-                    :key="sw.hex"
-                    type="button"
-                    :title="sw.name"
-                    :aria-label="`Цвет ${sw.name}`"
-                    :aria-pressed="editingSector.colorHex.toUpperCase() === sw.hex"
-                    class="h-11 w-full rounded-control border transition-transform duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:h-8"
-                    :class="
-                      editingSector.colorHex.toUpperCase() === sw.hex
-                        ? 'ring-2 ring-accent ring-offset-1'
-                        : 'border-ink/15 hover:scale-105'
-                    "
-                    :style="{ backgroundColor: sw.hex }"
-                    @click="editingSector.colorHex = sw.hex"
-                  />
-                </div>
-              </div>
-
-              <div class="space-y-3 border-t border-border pt-3.5">
-                <h3 class="text-body font-semibold">Запись по сертификату</h3>
-                <UiInput
-                  v-model="editingSector.sqnsUrlOverride"
-                  data-field="sectors.sqnsUrlOverride"
-                  :error="fieldError('sectors.sqnsUrlOverride', editingSectorIndex)"
-                  :maxlength="500"
-                  type="url"
-                  inputmode="url"
-                  autocomplete="off"
-                  :spellcheck="false"
-                  label="Ссылка на процедуру в SQNS"
-                  optional-label="необяз."
-                  hint="Если оставить поле пустым, откроется запись по общей ссылке акции."
-                  mono
+                  @blur="(e) => restoreEmptyIntInput(e, draft.validityRelativeDays ?? 14)"
                 />
-                <UiInput
-                  v-model="editingSector.bookingLabel"
-                  label="Текст кнопки записи"
-                  placeholder="Записаться в Re’Me Clinic"
-                  hint="Например, «Записаться на BELLARTI»."
-                  :maxlength="60"
-                  data-field="sectors.bookingLabel"
-                  :error="fieldError('sectors.bookingLabel', editingSectorIndex)"
-                />
-                <UiButton
-                  v-if="isSafeHttpUrl(editingSector.sqnsUrlOverride)"
-                  :href="buildSqnsBookingUrl(editingSector.sqnsUrlOverride, draft.slug)"
-                  target="_blank"
-                  variant="secondary"
-                  size="sm"
-                  >Проверить ссылку SQNS</UiButton
-                >
               </div>
 
-              <!-- ADVANCED SECTOR SETTINGS -->
-              <div class="border-t border-border pt-3.5">
+              <div class="space-y-3 border-t border-border pt-4">
+                <p class="text-body font-semibold text-ink">Основные условия</p>
+                <UiSwitch
+                  v-model="draft.isGuaranteedPrize"
+                  label="Гарантированный подарок каждому участнику"
+                  description="Требуется хотя бы один приз без ограничения количества"
+                />
+                <UiSwitch
+                  v-model="draft.showCountdown"
+                  label="Показывать дату окончания акции в шапке"
+                />
+                <UiSwitch
+                  v-model="draft.legal.nonStackable"
+                  label="Не суммируется с другими акциями клиники"
+                />
+              </div>
+
+              <!-- ADVANCED CAMPAIGN SETTINGS -->
+              <div class="border-t border-border pt-4">
                 <button
                   type="button"
                   class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
-                  :aria-expanded="sectorAdvancedOpen"
-                  aria-controls="sector-advanced-panel"
-                  @click="sectorAdvancedOpen = !sectorAdvancedOpen"
+                  :aria-expanded="campaignAdvancedOpen"
+                  aria-controls="campaign-advanced-panel"
+                  @click="campaignAdvancedOpen = !campaignAdvancedOpen"
                 >
                   <span class="inline-flex items-center gap-1.5">
                     <ChevronDown
-                      v-if="sectorAdvancedOpen"
+                      v-if="campaignAdvancedOpen"
                       class="size-4 shrink-0"
                       aria-hidden="true"
                     />
                     <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
-                    Расширенные настройки приза (промокод, подпись, изображение)
+                    Расширенные настройки (адрес ссылки, повторное участие, превью в соцсетях)
                   </span>
                 </button>
+
                 <div
-                  v-if="sectorAdvancedOpen"
-                  id="sector-advanced-panel"
+                  v-if="campaignAdvancedOpen"
+                  id="campaign-advanced-panel"
                   class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5"
                 >
                   <UiInput
-                    v-model="editingSector.shortSublabel"
-                    data-field="sectors.shortSublabel"
-                    :error="fieldError('sectors.shortSublabel', editingSectorIndex)"
-                    label="Вторая строка на колесе (при 2–6 призах)"
-                    :maxlength="18"
-                    optional-label="необяз."
-                    placeholder="BELLARTI"
-                  />
+                    v-model="draft.slug"
+                    data-field="slug"
+                    :error="fieldError('slug')"
+                    :maxlength="64"
+                    label="Короткий адрес страницы"
+                    mono
+                    autocomplete="off"
+                    :spellcheck="false"
+                    hint="Латинские буквы, цифры и дефис. Менять адрес уже запущенной акции не рекомендуется."
+                  >
+                    <template #prefix>/c/</template>
+                  </UiInput>
 
-                  <UiInput
-                    v-model="editingSector.serviceLine"
-                    data-field="sectors.serviceLine"
-                    :error="fieldError('sectors.serviceLine', editingSectorIndex)"
-                    :maxlength="180"
-                    label="Подзаголовок крупно на сертификате"
-                    optional-label="необяз."
-                    placeholder="на процедуру BELLARTI «Белая коза»"
-                  />
-
-                  <div class="space-y-2 pt-1">
-                    <span
-                      id="sector-code-mode"
-                      class="block text-label font-medium text-ink-secondary"
-                    >
-                      Вид промокода
-                    </span>
-                    <div
-                      :class="[segTrack, 'grid grid-cols-2']"
-                      role="group"
-                      aria-labelledby="sector-code-mode"
-                    >
-                      <button
-                        type="button"
-                        :class="segItem(editingSector.codeMode === 'AUTO_GENERATED')"
-                        :aria-pressed="editingSector.codeMode === 'AUTO_GENERATED'"
-                        @click="setSectorCodeMode('AUTO_GENERATED')"
-                      >
-                        Уникальный
-                      </button>
-                      <button
-                        type="button"
-                        :class="segItem(editingSector.codeMode === 'STATIC')"
-                        :aria-pressed="editingSector.codeMode === 'STATIC'"
-                        @click="setSectorCodeMode('STATIC')"
-                      >
-                        Общий
-                      </button>
-                    </div>
-
+                  <div v-if="draft.validityMode === 'RELATIVE_DAYS'">
                     <UiInput
-                      v-if="editingSector.codeMode === 'AUTO_GENERATED'"
-                      v-model="editingSector.codePrefix"
-                      data-field="sectors.codePrefix"
-                      label="Префикс кода"
-                      mono
-                      autocomplete="off"
-                      :spellcheck="false"
-                      :maxlength="16"
-                      hint="Каждый участник получит свой код с этим началом."
-                      :error="
-                        editingSector.codePrefix.toUpperCase().startsWith('TEST')
-                          ? 'Префикс TEST- зарезервирован для тестового режима.'
-                          : fieldError('sectors.codePrefix', editingSectorIndex)
-                      "
-                    />
-                    <UiInput
-                      v-else
-                      :model-value="editingSector.staticCode ?? ''"
-                      data-field="sectors.staticCode"
-                      :error="fieldError('sectors.staticCode', editingSectorIndex)"
-                      :maxlength="32"
-                      label="Общий промокод"
-                      mono
-                      autocomplete="off"
-                      :spellcheck="false"
-                      placeholder="WELCOME15"
-                      hint="При проверке на ресепшн понадобится уточнить телефон пациента."
+                      :model-value="draft.redemptionHardCutoffDate ?? ''"
+                      data-field="redemptionHardCutoffDate"
+                      :error="fieldError('redemptionHardCutoffDate')"
+                      type="date"
+                      label="Крайняя дата погашения для всех сертификатов"
+                      optional-label="необяз."
                       @update:model-value="
-                        (v) => (editingSector!.staticCode = String(v).toUpperCase())
+                        (v) => (draft.redemptionHardCutoffDate = v ? String(v) : null)
                       "
                     />
                   </div>
 
+                  <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
+                    <UiSelect
+                      v-model="draft.cooldownMode"
+                      label="Повторное участие по номеру"
+                      :options="[
+                        { value: 'INDEPENDENT', label: '1 раз в этой акции' },
+                        { value: 'CLINIC_COOLDOWN_DAYS', label: 'Пауза между всеми акциями' },
+                      ]"
+                    />
+                    <UiInput
+                      v-if="draft.cooldownMode === 'CLINIC_COOLDOWN_DAYS'"
+                      :model-value="String(draft.cooldownDays ?? 30)"
+                      data-field="cooldownDays"
+                      :error="fieldError('cooldownDays')"
+                      type="number"
+                      inputmode="numeric"
+                      min="1"
+                      max="365"
+                      label="Пауза между акциями (дней)"
+                      @update:model-value="
+                        (v) => updateIntField(v, 1, 365, (n) => (draft.cooldownDays = n))
+                      "
+                      @blur="(e) => restoreEmptyIntInput(e, draft.cooldownDays ?? 30)"
+                    />
+                  </div>
+
+                  <UiSelect
+                    v-model="draft.legal.transferability"
+                    label="Передача сертификата другому человеку"
+                    :options="[
+                      { value: 'PHONE_BOUND', label: 'Только по номеру участника' },
+                      { value: 'TRANSFERABLE', label: 'Можно передать другому' },
+                    ]"
+                  />
+
+                  <UiSelect
+                    v-model="draft.exhaustedSectorMode"
+                    label="Когда закончился тираж приза"
+                    :options="[
+                      { value: 'MARK_DEPLETED', label: 'Оставить с пометкой «Разобран»' },
+                      { value: 'AUTO_HIDE', label: 'Убрать с колеса' },
+                    ]"
+                  />
+
                   <UiInput
-                    v-model="editingSector.resultHeadlineOverride"
-                    data-field="sectors.resultHeadlineOverride"
-                    :error="fieldError('sectors.resultHeadlineOverride', editingSectorIndex)"
+                    v-model="draft.appearance.metaTitle"
+                    data-field="appearance.metaTitle"
+                    :error="fieldError('appearance.metaTitle')"
                     :maxlength="120"
-                    label="Свой надзаголовок сертификата"
-                    optional-label="необяз."
+                    label="Заголовок при отправке ссылки в мессенджере"
                   />
                   <UiTextarea
-                    v-model="editingSector.resultDescriptionOverride"
-                    data-field="sectors.resultDescriptionOverride"
-                    :error="fieldError('sectors.resultDescriptionOverride', editingSectorIndex)"
-                    label="Своё описание сертификата"
+                    v-model="draft.appearance.metaDescription"
+                    data-field="appearance.metaDescription"
+                    :error="fieldError('appearance.metaDescription')"
+                    :maxlength="260"
+                    label="Описание при отправке ссылки"
                     :rows="2"
-                    :maxlength="500"
                   />
-                  <div class="space-y-3">
-                    <div v-for="media in sectorMediaFields" :key="media.field" class="space-y-1">
-                      <p class="text-label font-medium text-ink">{{ media.label }}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 2: SECTORS, WEIGHTS & STOCK -->
+            <div v-else-if="activeTab === 'sectors'">
+              <div v-if="editingSector" class="space-y-4">
+                <div class="flex items-center justify-between gap-2 border-b border-border pb-3">
+                  <button
+                    type="button"
+                    class="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
+                    @click="editingSectorId = null"
+                  >
+                    <ChevronLeft class="size-4" aria-hidden="true" />
+                    <span>Все призы</span>
+                  </button>
+                  <div class="flex items-center gap-1">
+                    <h2
+                      ref="sectorHeading"
+                      tabindex="-1"
+                      class="mr-1 rounded-sm text-label font-medium text-ink tabular-nums focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    >
+                      <span class="sr-only">Приз «{{ editingSector.shortLabel }}», </span>
+                      {{ editingActiveSectorIndex + 1 }} / {{ activeSectors.length }}
+                    </h2>
+                    <button
+                      type="button"
+                      aria-label="Предыдущий приз"
+                      :class="toolButton"
+                      @click="stepSector(-1)"
+                    >
+                      <ChevronLeft class="size-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Следующий приз"
+                      :class="toolButton"
+                      @click="stepSector(1)"
+                    >
+                      <ChevronRight class="size-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      :disabled="
+                        activeSectors.length <= 2 ||
+                        isLastUnlimited(editingSector.id || editingSector.shortLabel)
+                      "
+                      :aria-label="
+                        (editingSector.issuedCount ?? 0) > 0
+                          ? 'Убрать приз в архив'
+                          : 'Удалить приз'
+                      "
+                      :class="[toolButton, 'hover:bg-status-danger-bg hover:text-status-danger']"
+                      @click="removeOrArchiveSector(editingSector)"
+                    >
+                      <Trash2 class="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Prize Type -->
+                <div>
+                  <span
+                    id="sector-prize-type"
+                    class="mb-1.5 block text-label font-medium text-ink-secondary"
+                  >
+                    Вид подарка
+                  </span>
+                  <div
+                    :class="[segTrack, 'grid w-full grid-cols-3']"
+                    role="group"
+                    aria-labelledby="sector-prize-type"
+                  >
+                    <button
+                      v-for="pt in prizeTypeOptions"
+                      :key="pt.k"
+                      type="button"
+                      :class="segItem(editingSector.prizeType === pt.k)"
+                      :aria-pressed="editingSector.prizeType === pt.k"
+                      @click="editingSector.prizeType = pt.k"
+                    >
+                      {{ pt.l }}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
+                  <UiInput
+                    v-model="editingSector.shortLabel"
+                    data-field="sectors.shortLabel"
+                    :error="fieldError('sectors.shortLabel', editingSectorIndex)"
+                    label="Надпись на колесе"
+                    :maxlength="20"
+                  >
+                    <template #label-right>
+                      <span class="text-caption font-normal text-ink-secondary tabular-nums">
+                        {{ editingSector.shortLabel.length }}/20
+                      </span>
+                    </template>
+                  </UiInput>
+
+                  <UiInput
+                    v-model="editingSector.prizeValue"
+                    data-field="sectors.prizeValue"
+                    :error="fieldError('sectors.prizeValue', editingSectorIndex)"
+                    :inputmode="
+                      editingSector.prizeType === 'FREE_SERVICE_OR_GIFT' ? undefined : 'numeric'
+                    "
+                    :maxlength="160"
+                    :label="
+                      editingSector.prizeType === 'FIXED_DISCOUNT'
+                        ? 'Сумма скидки (₽)'
+                        : editingSector.prizeType === 'PERCENT_DISCOUNT'
+                          ? 'Размер скидки (%)'
+                          : 'Краткое название подарка'
+                    "
+                  />
+                </div>
+
+                <UiInput
+                  v-model="editingSector.fullTitle"
+                  data-field="sectors.fullTitle"
+                  :error="fieldError('sectors.fullTitle', editingSectorIndex)"
+                  :maxlength="200"
+                  label="Полное описание подарка"
+                  placeholder="Сертификат 6 000 ₽ на процедуру BELLARTI"
+                />
+
+                <div class="grid grid-cols-1 gap-3 @md:grid-cols-2">
+                  <UiInput
+                    v-model="editingSector.eligibleServices"
+                    data-field="sectors.eligibleServices"
+                    :error="fieldError('sectors.eligibleServices', editingSectorIndex)"
+                    :maxlength="240"
+                    label="На какие услуги действует"
+                    placeholder="BELLARTI «Белая коза»"
+                  />
+                  <UiInput
+                    :model-value="editingSector.minCheckRub ?? ''"
+                    data-field="sectors.minCheckRub"
+                    :error="fieldError('sectors.minCheckRub', editingSectorIndex)"
+                    type="number"
+                    inputmode="numeric"
+                    label="Минимальный чек (₽)"
+                    optional-label="необяз."
+                    placeholder="Без ограничения"
+                    @update:model-value="(v) => (editingSector!.minCheckRub = v ? Number(v) : null)"
+                  />
+                </div>
+
+                <p
+                  v-if="
+                    editingSector.prizeType === 'FIXED_DISCOUNT' &&
+                    Number(editingSector.prizeValue) > 4000
+                  "
+                  class="rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-caption text-status-warning"
+                >
+                  Сумма свыше 4 000 ₽ — рекомендуется согласовать формулировку акции с юристом
+                  клиники.
+                </p>
+
+                <!-- Weight and stock: stacked on a phone, side by side from a 512px pane. -->
+                <div class="grid grid-cols-1 gap-3 @lg:grid-cols-2">
+                  <UiInput
+                    :model-value="editingSector.weight"
+                    data-field="sectors.weight"
+                    :error="fieldError('sectors.weight', editingSectorIndex)"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="9999"
+                    label="Частота (вес)"
+                    @update:model-value="
+                      (v) => updateIntField(v, 1, 9999, (n) => (editingSector!.weight = n))
+                    "
+                    @blur="(e) => restoreEmptyIntInput(e, editingSector?.weight ?? 1)"
+                  >
+                    <template #suffix>
+                      <span class="font-mono font-medium tabular-nums">
+                        {{
+                          Math.round(
+                            probMap.get(editingSector.id || editingSector.shortLabel) ?? 0
+                          )
+                        }}%
+                      </span>
+                    </template>
+                  </UiInput>
+
+                  <div data-field="sectors.stockCap">
+                    <span
+                      id="sector-stock-mode"
+                      class="mb-1.5 flex items-baseline justify-between gap-2 text-label font-medium text-ink-secondary"
+                    >
+                      Количество
+                      <span class="text-caption font-normal text-ink-muted tabular-nums">
+                        выдано {{ editingSector.issuedCount ?? 0 }}
+                      </span>
+                    </span>
+                    <div class="flex items-center gap-1.5">
+                      <div
+                        :class="[segTrack, 'inline-flex shrink-0']"
+                        role="group"
+                        aria-labelledby="sector-stock-mode"
+                      >
+                        <button
+                          type="button"
+                          :class="segItem(editingSector.stockCap === null)"
+                          :aria-pressed="editingSector.stockCap === null"
+                          @click="setSectorUnlimited"
+                        >
+                          Без лимита
+                        </button>
+                        <button
+                          type="button"
+                          :disabled="isLastUnlimited(editingSector.id || editingSector.shortLabel)"
+                          :class="segItem(editingSector.stockCap !== null)"
+                          :aria-pressed="editingSector.stockCap !== null"
+                          @click="setSectorLimited"
+                        >
+                          Лимит
+                        </button>
+                      </div>
+                      <input
+                        v-if="editingSector.stockCap !== null"
+                        v-model.number="editingSector.stockCap"
+                        type="number"
+                        inputmode="numeric"
+                        :min="Math.max(1, editingSector.issuedCount ?? 0)"
+                        aria-label="Максимум выдач"
+                        :aria-invalid="stockError ? 'true' : undefined"
+                        :aria-describedby="stockError ? 'sector-stock-error' : undefined"
+                        class="h-11 w-0 min-w-16 flex-1 rounded-control border bg-surface px-2.5 text-body-lg text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dense:h-9 dense:text-body hover:border-ink-muted"
+                        :class="stockError ? 'border-status-danger' : 'border-control-border'"
+                        @blur="
+                          editingSector.stockCap = Math.max(
+                            1,
+                            editingSector.issuedCount ?? 0,
+                            Math.round(Number(editingSector.stockCap) || 1)
+                          )
+                        "
+                      />
+                    </div>
+                    <p
+                      v-if="stockError"
+                      id="sector-stock-error"
+                      role="alert"
+                      class="animate-reme-message mt-1.5 text-label font-medium text-status-danger"
+                    >
+                      {{ stockError }}
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Swatch Picker -->
+                <div>
+                  <div class="flex items-center justify-between">
+                    <span id="sector-colour" class="text-label font-medium text-ink-secondary">
+                      Цвет на колесе
+                    </span>
+                    <span
+                      v-if="editingContrast && !editingContrast.passesAA"
+                      class="text-label font-medium text-status-danger"
+                    >
+                      Низкий контраст
+                    </span>
+                  </div>
+                  <div
+                    class="mt-2 grid grid-cols-6 gap-2"
+                    role="group"
+                    aria-labelledby="sector-colour"
+                  >
+                    <button
+                      v-for="sw in BRAND_SAFE_SWATCHES"
+                      :key="sw.hex"
+                      type="button"
+                      :title="sw.name"
+                      :aria-label="`Цвет ${sw.name}`"
+                      :aria-pressed="editingSector.colorHex.toUpperCase() === sw.hex"
+                      class="h-11 w-full rounded-control border transition-transform duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:h-8"
+                      :class="
+                        editingSector.colorHex.toUpperCase() === sw.hex
+                          ? 'ring-2 ring-accent ring-offset-1'
+                          : 'border-ink/15 hover:scale-105'
+                      "
+                      :style="{ backgroundColor: sw.hex }"
+                      @click="editingSector.colorHex = sw.hex"
+                    />
+                  </div>
+                </div>
+
+                <div class="space-y-3 border-t border-border pt-3.5">
+                  <h3 class="text-body font-semibold">Запись по сертификату</h3>
+                  <UiInput
+                    v-model="editingSector.sqnsUrlOverride"
+                    data-field="sectors.sqnsUrlOverride"
+                    :error="fieldError('sectors.sqnsUrlOverride', editingSectorIndex)"
+                    :maxlength="500"
+                    type="url"
+                    inputmode="url"
+                    autocomplete="off"
+                    :spellcheck="false"
+                    label="Ссылка на процедуру в SQNS"
+                    optional-label="необяз."
+                    hint="Пусто — общая ссылка акции. Промокод пациента добавится в ссылку сам и будет виден в отчёте SQNS по UTM."
+                    mono
+                  />
+                  <UiInput
+                    v-model="editingSector.bookingLabel"
+                    label="Текст кнопки записи"
+                    placeholder="Записаться в Re’Me Clinic"
+                    hint="Например, «Записаться на BELLARTI»."
+                    :maxlength="60"
+                    data-field="sectors.bookingLabel"
+                    :error="fieldError('sectors.bookingLabel', editingSectorIndex)"
+                  />
+                  <UiButton
+                    v-if="isSafeHttpUrl(editingSector.sqnsUrlOverride)"
+                    :href="buildSqnsBookingUrl(editingSector.sqnsUrlOverride, draft.slug)"
+                    target="_blank"
+                    variant="secondary"
+                    size="sm"
+                    >Проверить ссылку SQNS</UiButton
+                  >
+                </div>
+
+                <!-- ADVANCED SECTOR SETTINGS -->
+                <div class="border-t border-border pt-3.5">
+                  <button
+                    type="button"
+                    class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
+                    :aria-expanded="sectorAdvancedOpen"
+                    aria-controls="sector-advanced-panel"
+                    @click="sectorAdvancedOpen = !sectorAdvancedOpen"
+                  >
+                    <span class="inline-flex items-center gap-1.5">
+                      <ChevronDown
+                        v-if="sectorAdvancedOpen"
+                        class="size-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
+                      Расширенные настройки приза (промокод, подпись, изображение)
+                    </span>
+                  </button>
+                  <div
+                    v-if="sectorAdvancedOpen"
+                    id="sector-advanced-panel"
+                    class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5"
+                  >
+                    <UiInput
+                      v-model="editingSector.shortSublabel"
+                      data-field="sectors.shortSublabel"
+                      :error="fieldError('sectors.shortSublabel', editingSectorIndex)"
+                      label="Вторая строка на колесе (при 2–6 призах)"
+                      :maxlength="18"
+                      optional-label="необяз."
+                      placeholder="BELLARTI"
+                    />
+
+                    <UiInput
+                      v-model="editingSector.serviceLine"
+                      data-field="sectors.serviceLine"
+                      :error="fieldError('sectors.serviceLine', editingSectorIndex)"
+                      :maxlength="180"
+                      label="Подзаголовок крупно на сертификате"
+                      optional-label="необяз."
+                      placeholder="на процедуру BELLARTI «Белая коза»"
+                    />
+
+                    <div class="space-y-2 pt-1">
+                      <span
+                        id="sector-code-mode"
+                        class="block text-label font-medium text-ink-secondary"
+                      >
+                        Вид промокода
+                      </span>
+                      <div
+                        :class="[segTrack, 'grid grid-cols-2']"
+                        role="group"
+                        aria-labelledby="sector-code-mode"
+                      >
+                        <button
+                          type="button"
+                          :class="segItem(editingSector.codeMode === 'AUTO_GENERATED')"
+                          :aria-pressed="editingSector.codeMode === 'AUTO_GENERATED'"
+                          @click="setSectorCodeMode('AUTO_GENERATED')"
+                        >
+                          Уникальный
+                        </button>
+                        <button
+                          type="button"
+                          :class="segItem(editingSector.codeMode === 'STATIC')"
+                          :aria-pressed="editingSector.codeMode === 'STATIC'"
+                          @click="setSectorCodeMode('STATIC')"
+                        >
+                          Общий
+                        </button>
+                      </div>
+
+                      <UiInput
+                        v-if="editingSector.codeMode === 'AUTO_GENERATED'"
+                        v-model="editingSector.codePrefix"
+                        data-field="sectors.codePrefix"
+                        label="Префикс кода"
+                        mono
+                        autocomplete="off"
+                        :spellcheck="false"
+                        :maxlength="16"
+                        hint="Каждый участник получит свой код с этим началом."
+                        :error="
+                          editingSector.codePrefix.toUpperCase().startsWith('TEST')
+                            ? 'Префикс TEST- зарезервирован для тестового режима.'
+                            : fieldError('sectors.codePrefix', editingSectorIndex)
+                        "
+                      />
+                      <UiInput
+                        v-else
+                        :model-value="editingSector.staticCode ?? ''"
+                        data-field="sectors.staticCode"
+                        :error="fieldError('sectors.staticCode', editingSectorIndex)"
+                        :maxlength="32"
+                        label="Общий промокод"
+                        mono
+                        autocomplete="off"
+                        :spellcheck="false"
+                        placeholder="WELCOME15"
+                        hint="При проверке на ресепшн понадобится уточнить телефон пациента."
+                        @update:model-value="
+                          (v) => (editingSector!.staticCode = String(v).toUpperCase())
+                        "
+                      />
+                    </div>
+
+                    <UiInput
+                      v-model="editingSector.resultHeadlineOverride"
+                      data-field="sectors.resultHeadlineOverride"
+                      :error="fieldError('sectors.resultHeadlineOverride', editingSectorIndex)"
+                      :maxlength="120"
+                      label="Свой надзаголовок сертификата"
+                      optional-label="необяз."
+                    />
+                    <UiTextarea
+                      v-model="editingSector.resultDescriptionOverride"
+                      data-field="sectors.resultDescriptionOverride"
+                      :error="fieldError('sectors.resultDescriptionOverride', editingSectorIndex)"
+                      label="Своё описание сертификата"
+                      :rows="2"
+                      :maxlength="500"
+                    />
+                    <div class="space-y-3">
+                      <div v-for="media in sectorMediaFields" :key="media.field" class="space-y-1">
+                        <p class="text-label font-medium text-ink">{{ media.label }}</p>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <label :class="uploadButton">
+                            <Upload class="size-4" aria-hidden="true" />
+                            <span>{{ media.upload }}</span>
+                            <input
+                              type="file"
+                              accept=".png,.jpg,.jpeg,.webp"
+                              class="sr-only"
+                              :disabled="uploadingMedia"
+                              @change="
+                                handleMediaUpload($event, {
+                                  sector: editingSector,
+                                  field: media.field,
+                                })
+                              "
+                            />
+                          </label>
+                          <UiButton
+                            v-if="editingSector[media.field]"
+                            variant="ghost"
+                            size="sm"
+                            :disabled="uploadingMedia"
+                            @click="editingSector[media.field] = null"
+                          >
+                            {{ media.remove }}
+                          </UiButton>
+                        </div>
+                      </div>
+                      <p
+                        v-if="uploadingMedia && uploadSection === 'sector'"
+                        role="status"
+                        class="text-label text-ink-secondary"
+                      >
+                        Загрузка изображения…
+                      </p>
+                      <p
+                        v-if="uploadError && uploadSection === 'sector'"
+                        role="alert"
+                        class="text-label text-status-danger"
+                      >
+                        {{ uploadError }}
+                      </p>
+                    </div>
+
+                    <UiInput
+                      v-if="editingSector.stockCap !== null"
+                      :model-value="editingSector.lowStockThreshold"
+                      data-field="sectors.lowStockThreshold"
+                      :error="fieldError('sectors.lowStockThreshold', editingSectorIndex)"
+                      type="number"
+                      inputmode="numeric"
+                      min="1"
+                      label="Предупреждать об остатке при количестве ≤ (шт.)"
+                      @update:model-value="
+                        (v) =>
+                          updateIntField(v, 1, 9999, (n) => (editingSector!.lowStockThreshold = n))
+                      "
+                      @blur="(e) => restoreEmptyIntInput(e, editingSector?.lowStockThreshold ?? 5)"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <!-- MASTER SECTOR LIST -->
+              <div v-else class="space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    class="text-label font-medium"
+                    :class="
+                      unlimitedCount >= 1 || !draft.isGuaranteedPrize
+                        ? 'text-ink-secondary'
+                        : 'text-status-danger'
+                    "
+                  >
+                    {{
+                      draft.isGuaranteedPrize && unlimitedCount < 1
+                        ? 'Укажите хотя бы один приз без лимита'
+                        : 'Призы на колесе'
+                    }}
+                  </span>
+                  <UiButton variant="secondary" size="sm" @click="addSector">
+                    <Plus class="size-4" aria-hidden="true" />
+                    <span>Добавить приз</span>
+                  </UiButton>
+                </div>
+
+                <div class="overflow-hidden rounded-card border border-border">
+                  <div
+                    class="grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 border-b border-border bg-canvas px-2.5 py-2 text-caption font-medium text-ink-secondary @max-md:hidden xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3"
+                  >
+                    <span>Приз на колесе</span>
+                    <span class="text-right">Вес</span>
+                    <span class="text-right">Шанс</span>
+                    <span class="text-center">Остаток</span>
+                    <span />
+                  </div>
+
+                  <!-- The whole row opens the prize; only the weight field sits above that target. -->
+                  <div class="divide-y divide-surface-subtle">
+                    <div
+                      v-for="sec in activeSectors"
+                      :key="sec.id || sec.shortLabel"
+                      class="relative grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 px-2.5 py-1.5 text-body transition-colors duration-[var(--duration-fast)] @max-md:grid-cols-[repeat(3,minmax(0,1fr))_1rem] @max-md:gap-y-0 @max-md:px-3 @max-md:pb-3 xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3 hover:bg-canvas"
+                    >
+                      <button
+                        type="button"
+                        :data-sector-row="sec.id || sec.shortLabel"
+                        class="flex min-h-11 min-w-0 items-center gap-2 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus @max-md:col-span-3 dense:min-h-9"
+                        @click="editingSectorId = sec.id || sec.shortLabel"
+                      >
+                        <SectorSwatch :color="sec.colorHex" />
+                        <span
+                          class="min-w-0 truncate @max-md:whitespace-normal @max-md:[overflow-wrap:anywhere]"
+                        >
+                          <span class="sr-only">Настроить приз </span>
+                          <strong class="font-medium text-ink">{{ sec.shortLabel }}</strong>
+                          <span
+                            v-if="sec.shortSublabel"
+                            class="ml-1 text-caption text-ink-secondary"
+                          >
+                            {{ sec.shortSublabel }}
+                          </span>
+                        </span>
+                      </button>
+
+                      <label class="relative z-10 flex min-w-0 flex-col gap-1">
+                        <span aria-hidden="true" class="text-caption text-ink-secondary @md:hidden">
+                          Вес
+                        </span>
+                        <input
+                          v-model.number="sec.weight"
+                          type="number"
+                          inputmode="numeric"
+                          min="1"
+                          max="9999"
+                          :aria-label="`Вес приза ${sec.shortLabel}`"
+                          class="h-11 w-full rounded-control border border-control-border bg-surface px-2 text-right text-body-lg font-medium text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dense:h-9 dense:text-body hover:border-ink-muted"
+                          @blur="
+                            sec.weight = Math.max(
+                              1,
+                              Math.min(9999, Math.round(Number(sec.weight) || 1))
+                            )
+                          "
+                        />
+                      </label>
+
+                      <!-- Weight, chance and stock share one anatomy: caption above, value in a
+                         44px line on a phone; the column header names them on wider screens. -->
+                      <span
+                        class="flex min-w-0 flex-col gap-1 text-right tabular-nums @max-md:text-center"
+                      >
+                        <span class="text-caption text-ink-secondary @md:sr-only">Шанс</span>
+                        <span
+                          class="text-label text-ink-secondary @max-md:flex @max-md:min-h-11 @max-md:items-center @max-md:justify-center @max-md:text-body @max-md:font-medium @max-md:text-ink"
+                          >{{ Math.round(probMap.get(sec.id || sec.shortLabel) ?? 0) }}%</span
+                        >
+                      </span>
+
+                      <span
+                        class="flex min-w-0 flex-col gap-1 text-center tabular-nums @max-md:col-span-2"
+                      >
+                        <span class="text-caption text-ink-secondary @md:sr-only">Остаток</span>
+                        <span
+                          class="inline-flex items-center justify-center gap-1 text-label font-medium @max-md:min-h-11 @max-md:text-body"
+                          :class="
+                            sec.stockCap === null
+                              ? 'text-ink-secondary'
+                              : sec.stockCap - (sec.issuedCount ?? 0) <= sec.lowStockThreshold
+                                ? 'font-semibold text-status-warning'
+                                : 'text-ink'
+                          "
+                        >
+                          <AlertTriangle
+                            v-if="
+                              sec.stockCap !== null &&
+                              sec.stockCap - (sec.issuedCount ?? 0) <= sec.lowStockThreshold
+                            "
+                            aria-hidden="true"
+                            class="size-3.5 shrink-0"
+                          />
+                          {{
+                            sec.stockCap === null
+                              ? 'Без лим.'
+                              : `${Math.max(0, sec.stockCap - (sec.issuedCount ?? 0))}/${sec.stockCap}`
+                          }}
+                        </span>
+                      </span>
+
+                      <ChevronRight
+                        aria-hidden="true"
+                        class="size-4 text-ink-secondary @max-md:col-start-4 @max-md:row-start-1"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="border-t border-border pt-4">
+                  <UiSwitch
+                    v-model="simulateDepleted"
+                    label="Показать на превью пример разобранного приза"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 3: APPEARANCE & CURATED RE'ME PRESETS -->
+            <div v-else-if="activeTab === 'appearance'" class="space-y-5">
+              <div>
+                <button
+                  type="button"
+                  class="min-h-11 rounded-control text-left text-body font-semibold text-ink focus-visible:outline-2 focus-visible:outline-focus"
+                  @click="discoverTheme"
+                >
+                  Фирменное оформление Re’Me
+                </button>
+                <p class="mt-0.5 text-caption text-ink-secondary">
+                  Готовые цветовые решения по брендбуку клиники
+                </p>
+                <div class="mt-2.5 grid grid-cols-1 gap-2 @lg:grid-cols-2">
+                  <button
+                    v-for="preset in availablePresets"
+                    :key="preset.id"
+                    type="button"
+                    class="rounded-card border p-3 text-left transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    :class="
+                      draft.themePreset === preset.id
+                        ? 'border-accent bg-surface ring-1 ring-accent'
+                        : 'border-border bg-surface hover:border-border-strong'
+                    "
+                    :aria-pressed="draft.themePreset === preset.id"
+                    @click="applyPreset(preset.id)"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-body font-semibold text-ink">{{ preset.name }}</span>
+                      <!-- The palette as one sample strip, like a paint chip. -->
+                      <div
+                        class="flex shrink-0 overflow-hidden rounded-[3px] border border-ink/15"
+                        aria-hidden="true"
+                      >
+                        <span
+                          v-for="sw in preset.swatches"
+                          :key="sw"
+                          class="h-3.5 w-4"
+                          :style="{ backgroundColor: sw }"
+                        />
+                      </div>
+                    </div>
+                    <p class="mt-1 text-caption text-ink-secondary">
+                      {{ preset.subtitle }}
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              <section
+                aria-labelledby="library-title"
+                class="space-y-3 border-t border-border pt-4"
+              >
+                <div>
+                  <h3 id="library-title" class="text-body font-semibold">Фон страницы</h3>
+                  <p class="mt-0.5 text-caption text-ink-secondary">
+                    Фотографии подобраны к теме. Свой фон: PNG, JPG или WebP до 5 МБ.
+                  </p>
+                </div>
+                <!-- One grid of equal cards: no image, the theme's backdrops, then the clinic's own. -->
+                <div class="grid grid-cols-2 gap-2 @lg:grid-cols-3">
+                  <button
+                    ref="noBackdropCard"
+                    type="button"
+                    :aria-pressed="!draft.appearance.backgroundImagePath"
+                    :class="backdropCard"
+                    :disabled="uploadingMedia"
+                    @click="draft.appearance.backgroundImagePath = null"
+                  >
+                    <span
+                      class="block h-16 w-full border-b border-border"
+                      :style="{ backgroundColor: presetCanvas }"
+                      aria-hidden="true"
+                    />
+                    <span :class="backdropCaption">Без фона</span>
+                  </button>
+                  <button
+                    v-for="item in CAMPAIGN_BACKDROPS[draft.themePreset]"
+                    :key="item.id"
+                    type="button"
+                    :aria-pressed="selectedBackdrop?.id === item.id"
+                    :class="backdropCard"
+                    :disabled="uploadingMedia"
+                    @click="chooseBackdrop(item.id)"
+                  >
+                    <img
+                      :src="backdropPath(item.id, true)"
+                      alt=""
+                      width="220"
+                      height="124"
+                      loading="lazy"
+                      class="h-16 w-full object-cover"
+                    />
+                    <span :class="backdropCaption">{{ item.name }}</span>
+                  </button>
+
+                  <div v-if="customBackground" class="relative">
+                    <button
+                      type="button"
+                      :aria-pressed="draft.appearance.backgroundImagePath === customBackground"
+                      :class="[backdropCard, 'w-full']"
+                      :disabled="uploadingMedia"
+                      @click="draft.appearance.backgroundImagePath = customBackground"
+                    >
+                      <img
+                        :src="customBackground"
+                        alt=""
+                        width="220"
+                        height="124"
+                        class="h-16 w-full object-cover"
+                      />
+                      <span :class="backdropCaption">Свой фон</span>
+                    </button>
+                    <!-- The visible chip is small; its hit area grows to 44px around it. -->
+                    <button
+                      type="button"
+                      aria-label="Удалить свой фон"
+                      class="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-surface/90 text-ink shadow-[var(--shadow-control)] ring-1 ring-border before:absolute before:-inset-2 before:content-[''] hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus"
+                      :disabled="uploadingMedia"
+                      @click="removeCustomBackground"
+                    >
+                      <X class="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <label
+                    v-else
+                    class="flex min-h-[6.25rem] cursor-pointer flex-col items-center justify-center gap-1 rounded-control border border-dashed border-control-border bg-surface px-2 text-center text-label font-medium text-ink transition-colors duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus hover:border-ink-muted hover:bg-surface-elevated"
+                    :class="{ 'pointer-events-none opacity-60': uploadingMedia }"
+                  >
+                    <Upload class="size-4" aria-hidden="true" />
+                    <span>{{
+                      uploadingMedia && uploadSection === 'background'
+                        ? 'Загрузка…'
+                        : 'Загрузить свой'
+                    }}</span>
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp"
+                      class="sr-only"
+                      :disabled="uploadingMedia"
+                      @change="handleMediaUpload($event, 'background')"
+                    />
+                  </label>
+                </div>
+                <p role="status" class="sr-only">
+                  {{ uploadingMedia && uploadSection === 'background' ? 'Загрузка фона…' : '' }}
+                </p>
+                <p
+                  v-if="uploadError && uploadSection === 'background'"
+                  role="alert"
+                  class="text-status-danger"
+                >
+                  {{ uploadError }}
+                </p>
+                <p
+                  v-if="selectedBackdrop && selectedBackdrop.preset !== draft.themePreset"
+                  class="text-caption text-ink-secondary"
+                >
+                  Текущий фон: {{ selectedBackdrop.name }}
+                </p>
+                <UiSwitch
+                  v-if="draft.appearance.backgroundImagePath"
+                  v-model="draft.appearance.backgroundOverlay"
+                  label="Приглушить фон под текстом"
+                />
+              </section>
+
+              <div class="space-y-3 border-t border-border pt-4">
+                <div>
+                  <span
+                    id="wheel-text-mode"
+                    class="mb-1.5 block text-label font-medium text-ink-secondary"
+                  >
+                    Подписи на колесе
+                  </span>
+                  <div
+                    :class="[segTrack, 'grid grid-cols-3']"
+                    role="group"
+                    aria-labelledby="wheel-text-mode"
+                  >
+                    <button
+                      v-for="opt in textModeOptions"
+                      :key="opt.value"
+                      type="button"
+                      :class="segItem((draft.appearance.textMode ?? 'auto') === opt.value)"
+                      :aria-pressed="(draft.appearance.textMode ?? 'auto') === opt.value"
+                      @click="draft.appearance.textMode = opt.value"
+                    >
+                      {{ opt.label }}
+                    </button>
+                  </div>
+                </div>
+
+                <UiTextarea
+                  v-model="draft.appearance.headline"
+                  data-field="appearance.headline"
+                  :error="fieldError('appearance.headline')"
+                  :maxlength="160"
+                  label="Заголовок страницы"
+                  :rows="2"
+                />
+
+                <UiInput
+                  v-model="draft.appearance.ctaLabel"
+                  data-field="appearance.ctaLabel"
+                  :error="fieldError('appearance.ctaLabel')"
+                  :maxlength="60"
+                  label="Текст кнопки запуска колеса"
+                />
+              </div>
+
+              <!-- ADVANCED APPEARANCE -->
+              <div class="border-t border-border pt-4">
+                <button
+                  type="button"
+                  class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
+                  :aria-expanded="appearanceAdvancedOpen"
+                  aria-controls="appearance-advanced-panel"
+                  @click="appearanceAdvancedOpen = !appearanceAdvancedOpen"
+                >
+                  <span class="inline-flex items-center gap-1.5">
+                    <ChevronDown
+                      v-if="appearanceAdvancedOpen"
+                      class="size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
+                    Дополнительное оформление (обод, логотип и обложка)
+                  </span>
+                </button>
+
+                <div
+                  v-if="appearanceAdvancedOpen"
+                  id="appearance-advanced-panel"
+                  class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5 text-label"
+                >
+                  <UiSelect
+                    v-model="draft.appearance.rimStyle"
+                    label="Обод колеса"
+                    :options="rimStyleOptions"
+                    hint="Меняет только тон обода и ступицы. Стрелка всегда сверху."
+                  />
+
+                  <UiSwitch
+                    v-model="draft.appearance.showLogo"
+                    label="Показывать логотип RE’ME в шапке"
+                  />
+
+                  <UiTextarea
+                    v-model="draft.appearance.subtitle"
+                    data-field="appearance.subtitle"
+                    :error="fieldError('appearance.subtitle')"
+                    :maxlength="320"
+                    label="Описание на автоматической обложке ссылки"
+                    :rows="2"
+                  />
+                  <div class="space-y-3 border-t border-border pt-3">
+                    <p class="text-caption text-ink-secondary">
+                      PNG, JPG или WebP до 5 МБ. Без своей обложки превью 1200×630 для Telegram и VK
+                      собирается в цветах акции.
+                    </p>
+                    <div v-for="media in pageMediaFields" :key="media.field" class="space-y-1">
+                      <p class="font-medium text-ink">{{ media.label }}</p>
                       <div class="flex flex-wrap items-center gap-2">
                         <label :class="uploadButton">
                           <Upload class="size-4" aria-hidden="true" />
@@ -2109,800 +2620,340 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                             accept=".png,.jpg,.jpeg,.webp"
                             class="sr-only"
                             :disabled="uploadingMedia"
-                            @change="
-                              handleMediaUpload($event, {
-                                sector: editingSector,
-                                field: media.field,
-                              })
-                            "
+                            @change="handleMediaUpload($event, media.target)"
                           />
                         </label>
                         <UiButton
-                          v-if="editingSector[media.field]"
+                          v-if="draft.appearance[media.field]"
                           variant="ghost"
                           size="sm"
                           :disabled="uploadingMedia"
-                          @click="editingSector[media.field] = null"
+                          @click="draft.appearance[media.field] = null"
                         >
                           {{ media.remove }}
                         </UiButton>
                       </div>
                     </div>
                     <p
-                      v-if="uploadingMedia && uploadSection === 'sector'"
+                      v-if="uploadingMedia && uploadSection === 'branding'"
                       role="status"
-                      class="text-label text-ink-secondary"
+                      class="text-ink-secondary"
                     >
                       Загрузка изображения…
                     </p>
                     <p
-                      v-if="uploadError && uploadSection === 'sector'"
+                      v-if="uploadError && uploadSection === 'branding'"
                       role="alert"
-                      class="text-label text-status-danger"
+                      class="font-medium text-status-danger"
                     >
                       {{ uploadError }}
                     </p>
                   </div>
-
-                  <UiInput
-                    v-if="editingSector.stockCap !== null"
-                    :model-value="editingSector.lowStockThreshold"
-                    data-field="sectors.lowStockThreshold"
-                    :error="fieldError('sectors.lowStockThreshold', editingSectorIndex)"
-                    type="number"
-                    inputmode="numeric"
-                    min="1"
-                    label="Предупреждать об остатке при количестве ≤ (шт.)"
-                    @update:model-value="
-                      (v) =>
-                        updateIntField(v, 1, 9999, (n) => (editingSector!.lowStockThreshold = n))
-                    "
-                    @blur="(e) => restoreEmptyIntInput(e, editingSector?.lowStockThreshold ?? 5)"
-                  />
                 </div>
               </div>
             </div>
 
-            <!-- MASTER SECTOR LIST -->
-            <div v-else class="space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span
-                  class="text-label font-medium"
-                  :class="
-                    unlimitedCount >= 1 || !draft.isGuaranteedPrize
-                      ? 'text-ink-secondary'
-                      : 'text-status-danger'
-                  "
-                >
-                  {{
-                    draft.isGuaranteedPrize && unlimitedCount < 1
-                      ? 'Укажите хотя бы один приз без лимита'
-                      : 'Призы на колесе'
-                  }}
-                </span>
-                <UiButton variant="secondary" size="sm" @click="addSector">
-                  <Plus class="size-4" aria-hidden="true" />
-                  <span>Добавить приз</span>
-                </UiButton>
-              </div>
-
-              <div v-if="sectorWarnings.length > 0" class="space-y-1.5">
-                <p
-                  v-for="warn in sectorWarnings"
-                  :key="warn.code + warn.message"
-                  class="flex items-start gap-2 rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-label text-status-warning"
-                >
-                  <AlertTriangle aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
-                  <span>{{ warn.message }}</span>
+            <!-- TAB 4: PRE-SPIN FORM FIELDS & LEGAL -->
+            <div v-else-if="activeTab === 'form'" class="space-y-5">
+              <div>
+                <p class="text-body font-semibold text-ink">
+                  Анкета участника перед запуском колеса
+                </p>
+                <p class="mt-0.5 text-caption text-ink-secondary">
+                  Телефон обязателен для привязки подарка. Остальные поля можно включать по желанию.
                 </p>
               </div>
 
-              <div class="overflow-hidden rounded-card border border-border">
+              <p role="status" class="sr-only">{{ fieldMoveStatus }}</p>
+              <div
+                class="divide-y divide-surface-subtle overflow-hidden rounded-card border border-border"
+              >
                 <div
-                  class="grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 border-b border-border bg-canvas px-2.5 py-2 text-caption font-medium text-ink-secondary @max-md:hidden xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3"
+                  v-for="(field, idx) in draft.form.fields"
+                  :key="field.id"
+                  :data-field-row="field.id"
+                  class="grid grid-cols-1 gap-x-3 gap-y-1 bg-surface px-3.5 py-2.5 @md:grid-cols-[minmax(0,1fr)_auto] @md:items-center"
                 >
-                  <span>Приз на колесе</span>
-                  <span class="text-right">Вес</span>
-                  <span class="text-right">Шанс</span>
-                  <span class="text-center">Остаток</span>
-                  <span />
-                </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <p class="truncate text-body font-medium text-ink">{{ field.label }}</p>
+                      <UiBadge v-if="field.locked" tone="brand" size="sm">Всегда включено</UiBadge>
+                    </div>
+                  </div>
 
-                <!-- The whole row opens the prize; only the weight field sits above that target. -->
-                <div class="divide-y divide-surface-subtle">
-                  <div
-                    v-for="sec in activeSectors"
-                    :key="sec.id || sec.shortLabel"
-                    class="relative grid grid-cols-[minmax(0,1fr)_4rem_2.75rem_4rem_1rem] items-center gap-1.5 px-2.5 py-1.5 text-body transition-colors duration-[var(--duration-fast)] @max-md:grid-cols-[repeat(3,minmax(0,1fr))_1rem] @max-md:gap-y-0 @max-md:px-3 @max-md:pb-3 xl:grid-cols-[minmax(0,1fr)_4.5rem_3rem_4.5rem_1rem] xl:gap-2 xl:px-3 hover:bg-canvas"
-                  >
+                  <div class="flex items-center justify-end gap-1">
+                    <UiCheckbox
+                      v-if="field.enabled && !field.locked"
+                      v-model="field.required"
+                      compact
+                      class="mr-auto pr-2 @md:mr-0"
+                    >
+                      Обязательное
+                    </UiCheckbox>
+
                     <button
                       type="button"
-                      :data-sector-row="sec.id || sec.shortLabel"
-                      class="flex min-h-11 min-w-0 items-center gap-2 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus @max-md:col-span-3 dense:min-h-9"
-                      @click="editingSectorId = sec.id || sec.shortLabel"
+                      :disabled="idx === 0"
+                      :aria-label="`Переместить выше: ${field.label}`"
+                      :class="toolButton"
+                      data-move="-1"
+                      @click="moveField(idx, -1)"
                     >
-                      <SectorSwatch :color="sec.colorHex" />
-                      <span
-                        class="min-w-0 truncate @max-md:whitespace-normal @max-md:[overflow-wrap:anywhere]"
-                      >
-                        <span class="sr-only">Настроить приз </span>
-                        <strong class="font-medium text-ink">{{ sec.shortLabel }}</strong>
-                        <span v-if="sec.shortSublabel" class="ml-1 text-caption text-ink-secondary">
-                          {{ sec.shortSublabel }}
-                        </span>
-                      </span>
+                      <ArrowUp class="size-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      :disabled="idx === draft.form.fields.length - 1"
+                      :aria-label="`Переместить ниже: ${field.label}`"
+                      :class="toolButton"
+                      data-move="1"
+                      @click="moveField(idx, 1)"
+                    >
+                      <ArrowDown class="size-4" aria-hidden="true" />
                     </button>
 
-                    <label class="relative z-10 flex min-w-0 flex-col gap-1">
-                      <span aria-hidden="true" class="text-caption text-ink-secondary @md:hidden">
-                        Вес
-                      </span>
-                      <input
-                        v-model.number="sec.weight"
-                        type="number"
-                        inputmode="numeric"
-                        min="1"
-                        max="9999"
-                        :aria-label="`Вес приза ${sec.shortLabel}`"
-                        class="h-11 w-full rounded-control border border-control-border bg-surface px-2 text-right text-body-lg font-medium text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dense:h-9 dense:text-body hover:border-ink-muted"
-                        @blur="
-                          sec.weight = Math.max(
-                            1,
-                            Math.min(9999, Math.round(Number(sec.weight) || 1))
-                          )
-                        "
+                    <UiSwitch
+                      v-model="field.enabled"
+                      :disabled="field.locked"
+                      :aria-label="`Показывать поле «${field.label}»`"
+                    />
+                  </div>
+                  <details
+                    v-if="field.enabled"
+                    class="group col-span-full min-w-0 border-t border-border"
+                  >
+                    <summary
+                      class="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-control text-label font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [&::-webkit-details-marker]:hidden hover:text-ink"
+                    >
+                      <ChevronRight
+                        aria-hidden="true"
+                        class="size-4 shrink-0 transition-transform duration-[var(--duration-fast)] group-open:rotate-90"
                       />
-                    </label>
-
-                    <!-- Weight, chance and stock share one anatomy: caption above, value in a
-                         44px line on a phone; the column header names them on wider screens. -->
-                    <span
-                      class="flex min-w-0 flex-col gap-1 text-right tabular-nums @max-md:text-center"
-                    >
-                      <span class="text-caption text-ink-secondary @md:sr-only">Шанс</span>
-                      <span
-                        class="text-label text-ink-secondary @max-md:flex @max-md:min-h-11 @max-md:items-center @max-md:justify-center @max-md:text-body @max-md:font-medium @max-md:text-ink"
-                        >{{ Math.round(probMap.get(sec.id || sec.shortLabel) ?? 0) }}%</span
-                      >
-                    </span>
-
-                    <span
-                      class="flex min-w-0 flex-col gap-1 text-center tabular-nums @max-md:col-span-2"
-                    >
-                      <span class="text-caption text-ink-secondary @md:sr-only">Остаток</span>
-                      <span
-                        class="inline-flex items-center justify-center gap-1 text-label font-medium @max-md:min-h-11 @max-md:text-body"
-                        :class="
-                          sec.stockCap === null
-                            ? 'text-ink-secondary'
-                            : sec.stockCap - (sec.issuedCount ?? 0) <= sec.lowStockThreshold
-                              ? 'font-semibold text-status-warning'
-                              : 'text-ink'
-                        "
-                      >
-                        <AlertTriangle
-                          v-if="
-                            sec.stockCap !== null &&
-                            sec.stockCap - (sec.issuedCount ?? 0) <= sec.lowStockThreshold
-                          "
-                          aria-hidden="true"
-                          class="size-3.5 shrink-0"
-                        />
-                        {{
-                          sec.stockCap === null
-                            ? 'Без лим.'
-                            : `${Math.max(0, sec.stockCap - (sec.issuedCount ?? 0))}/${sec.stockCap}`
-                        }}
-                      </span>
-                    </span>
-
-                    <ChevronRight
-                      aria-hidden="true"
-                      class="size-4 text-ink-secondary @max-md:col-start-4 @max-md:row-start-1"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div class="border-t border-border pt-4">
-                <UiSwitch
-                  v-model="simulateDepleted"
-                  label="Показать на превью пример разобранного приза"
-                />
-              </div>
-            </div>
-          </div>
-
-          <!-- TAB 3: APPEARANCE & CURATED RE'ME PRESETS -->
-          <div v-else-if="activeTab === 'appearance'" class="space-y-5">
-            <div>
-              <button
-                type="button"
-                class="min-h-11 rounded-control text-left text-body font-semibold text-ink focus-visible:outline-2 focus-visible:outline-focus"
-                @click="discoverTheme"
-              >
-                Фирменное оформление Re’Me
-              </button>
-              <p class="mt-0.5 text-caption text-ink-secondary">
-                Готовые цветовые решения по брендбуку клиники
-              </p>
-              <div class="mt-2.5 grid grid-cols-1 gap-2 @lg:grid-cols-2">
-                <button
-                  v-for="preset in availablePresets"
-                  :key="preset.id"
-                  type="button"
-                  class="rounded-card border p-3 text-left transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                  :class="
-                    draft.themePreset === preset.id
-                      ? 'border-accent bg-surface ring-1 ring-accent'
-                      : 'border-border bg-surface hover:border-border-strong'
-                  "
-                  :aria-pressed="draft.themePreset === preset.id"
-                  @click="applyPreset(preset.id)"
-                >
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-body font-semibold text-ink">{{ preset.name }}</span>
-                    <!-- The palette as one sample strip, like a paint chip. -->
-                    <div
-                      class="flex shrink-0 overflow-hidden rounded-[3px] border border-ink/15"
-                      aria-hidden="true"
-                    >
-                      <span
-                        v-for="sw in preset.swatches"
-                        :key="sw"
-                        class="h-3.5 w-4"
-                        :style="{ backgroundColor: sw }"
+                      Настроить поле
+                      <span class="sr-only">«{{ field.label }}»</span>
+                    </summary>
+                    <div class="grid min-w-0 gap-3 pb-2 @md:grid-cols-2">
+                      <UiInput
+                        v-model="field.label"
+                        :data-field="`form.fields.${idx}.label`"
+                        :error="fieldError(`form.fields.${idx}.label`)"
+                        label="Название в поле"
+                        :maxlength="80"
                       />
-                    </div>
-                  </div>
-                  <p class="mt-1 text-caption text-ink-secondary">
-                    {{ preset.subtitle }}
-                  </p>
-                </button>
-              </div>
-            </div>
 
-            <section aria-labelledby="library-title" class="space-y-3 border-t border-border pt-4">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 id="library-title" class="text-body font-semibold">Фон страницы</h3>
-                <UiButton
-                  v-if="draft.appearance.backgroundImagePath"
-                  variant="ghost"
-                  size="sm"
-                  :disabled="uploadingMedia"
-                  @click="draft.appearance.backgroundImagePath = null"
-                  >Без изображения</UiButton
-                >
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <button
-                  v-for="item in CAMPAIGN_BACKDROPS[draft.themePreset]"
-                  :key="item.id"
-                  type="button"
-                  :aria-pressed="selectedBackdrop?.id === item.id"
-                  class="overflow-hidden rounded-control border border-border bg-surface text-left focus-visible:outline-2 focus-visible:outline-focus aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent"
-                  :disabled="uploadingMedia"
-                  @click="chooseBackdrop(item.id)"
-                >
-                  <img
-                    :src="backdropPath(item.id, true)"
-                    alt=""
-                    width="220"
-                    height="124"
-                    loading="lazy"
-                    class="h-16 w-full object-cover"
-                  />
-                  <span class="block px-2.5 py-2 text-label font-medium">{{ item.name }}</span>
-                </button>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <label :class="uploadButton">
-                  <Upload class="size-4" aria-hidden="true" />
-                  <span>Загрузить фон</span>
-                  <input
-                    type="file"
-                    accept=".png,.jpg,.jpeg,.webp"
-                    class="sr-only"
-                    :disabled="uploadingMedia"
-                    @change="handleMediaUpload($event, 'background')"
-                  />
-                </label>
-                <span class="text-caption text-ink-secondary">PNG, JPG или WebP до 5 МБ</span>
-              </div>
-              <p v-if="uploadingMedia && uploadSection === 'background'" role="status">
-                Загрузка фона…
-              </p>
-              <p
-                v-if="uploadError && uploadSection === 'background'"
-                role="alert"
-                class="text-status-danger"
-              >
-                {{ uploadError }}
-              </p>
-              <p
-                v-if="draft.appearance.backgroundImagePath && !selectedBackdrop"
-                class="text-caption text-ink-secondary"
-              >
-                Выбран свой фон
-              </p>
-              <p
-                v-if="selectedBackdrop && selectedBackdrop.preset !== draft.themePreset"
-                class="text-caption text-ink-secondary"
-              >
-                Текущий фон: {{ selectedBackdrop.name }}
-              </p>
-              <UiSwitch
-                v-if="draft.appearance.backgroundImagePath"
-                v-model="draft.appearance.backgroundOverlay"
-                label="Приглушить фон под текстом"
-              />
-            </section>
-
-            <div class="space-y-3 border-t border-border pt-4">
-              <div>
-                <span
-                  id="campaign-page-layout"
-                  class="mb-1.5 block text-label font-medium text-ink-secondary"
-                >
-                  Формат страницы акции
-                </span>
-                <div
-                  :class="[segTrack, 'grid grid-cols-2']"
-                  role="group"
-                  aria-labelledby="campaign-page-layout"
-                >
-                  <button
-                    v-for="opt in pageLayoutOptions"
-                    :key="opt.value"
-                    type="button"
-                    :class="segItem((draft.appearance.pageLayout ?? 'wheel_first') === opt.value)"
-                    :aria-pressed="(draft.appearance.pageLayout ?? 'wheel_first') === opt.value"
-                    @click="draft.appearance.pageLayout = opt.value"
-                  >
-                    {{ opt.label }}
-                  </button>
-                </div>
-                <p class="mt-1.5 text-caption text-ink-secondary">
-                  На телефоне «Сначала колесо» открывает контакты отдельным шагом. В режиме «Форма
-                  сразу» колесо видно под формой. На компьютере колесо всегда слева.
-                </p>
-              </div>
-
-              <div>
-                <span
-                  id="wheel-text-mode"
-                  class="mb-1.5 block text-label font-medium text-ink-secondary"
-                >
-                  Подписи на колесе
-                </span>
-                <div
-                  :class="[segTrack, 'grid grid-cols-3']"
-                  role="group"
-                  aria-labelledby="wheel-text-mode"
-                >
-                  <button
-                    v-for="opt in textModeOptions"
-                    :key="opt.value"
-                    type="button"
-                    :class="segItem((draft.appearance.textMode ?? 'auto') === opt.value)"
-                    :aria-pressed="(draft.appearance.textMode ?? 'auto') === opt.value"
-                    @click="draft.appearance.textMode = opt.value"
-                  >
-                    {{ opt.label }}
-                  </button>
-                </div>
-              </div>
-
-              <UiTextarea
-                v-model="draft.appearance.headline"
-                data-field="appearance.headline"
-                :error="fieldError('appearance.headline')"
-                :maxlength="160"
-                label="Заголовок страницы"
-                :rows="2"
-              />
-
-              <UiInput
-                v-model="draft.appearance.ctaLabel"
-                data-field="appearance.ctaLabel"
-                :error="fieldError('appearance.ctaLabel')"
-                :maxlength="60"
-                label="Текст кнопки запуска колеса"
-              />
-            </div>
-
-            <!-- ADVANCED APPEARANCE -->
-            <div class="border-t border-border pt-4">
-              <button
-                type="button"
-                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
-                :aria-expanded="appearanceAdvancedOpen"
-                aria-controls="appearance-advanced-panel"
-                @click="appearanceAdvancedOpen = !appearanceAdvancedOpen"
-              >
-                <span class="inline-flex items-center gap-1.5">
-                  <ChevronDown
-                    v-if="appearanceAdvancedOpen"
-                    class="size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
-                  Дополнительное оформление (обод, логотип и обложка)
-                </span>
-              </button>
-
-              <div
-                v-if="appearanceAdvancedOpen"
-                id="appearance-advanced-panel"
-                class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5 text-label"
-              >
-                <UiSelect
-                  v-model="draft.appearance.rimStyle"
-                  label="Обод колеса"
-                  :options="rimStyleOptions"
-                  hint="Меняет только тон обода и ступицы. Стрелка всегда сверху."
-                />
-
-                <UiSwitch
-                  v-model="draft.appearance.showLogo"
-                  label="Показывать логотип RE’ME в шапке"
-                />
-
-                <UiTextarea
-                  v-model="draft.appearance.subtitle"
-                  data-field="appearance.subtitle"
-                  :error="fieldError('appearance.subtitle')"
-                  :maxlength="320"
-                  label="Описание на автоматической обложке ссылки"
-                  :rows="2"
-                />
-                <div class="space-y-3 border-t border-border pt-3">
-                  <p class="text-caption text-ink-secondary">
-                    PNG, JPG или WebP до 5 МБ. Без своей обложки превью 1200×630 для Telegram и VK
-                    собирается в цветах акции.
-                  </p>
-                  <div v-for="media in pageMediaFields" :key="media.field" class="space-y-1">
-                    <p class="font-medium text-ink">{{ media.label }}</p>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <label :class="uploadButton">
-                        <Upload class="size-4" aria-hidden="true" />
-                        <span>{{ media.upload }}</span>
-                        <input
-                          type="file"
-                          accept=".png,.jpg,.jpeg,.webp"
-                          class="sr-only"
-                          :disabled="uploadingMedia"
-                          @change="handleMediaUpload($event, media.target)"
-                        />
-                      </label>
-                      <UiButton
-                        v-if="draft.appearance[media.field]"
-                        variant="ghost"
-                        size="sm"
-                        :disabled="uploadingMedia"
-                        @click="draft.appearance[media.field] = null"
-                      >
-                        {{ media.remove }}
-                      </UiButton>
-                    </div>
-                  </div>
-                  <p
-                    v-if="uploadingMedia && uploadSection === 'branding'"
-                    role="status"
-                    class="text-ink-secondary"
-                  >
-                    Загрузка изображения…
-                  </p>
-                  <p
-                    v-if="uploadError && uploadSection === 'branding'"
-                    role="alert"
-                    class="font-medium text-status-danger"
-                  >
-                    {{ uploadError }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- TAB 4: PRE-SPIN FORM FIELDS & LEGAL -->
-          <div v-else-if="activeTab === 'form'" class="space-y-5">
-            <div>
-              <p class="text-body font-semibold text-ink">Анкета участника перед запуском колеса</p>
-              <p class="mt-0.5 text-caption text-ink-secondary">
-                Телефон обязателен для привязки подарка. Остальные поля можно включать по желанию.
-              </p>
-            </div>
-
-            <p role="status" class="sr-only">{{ fieldMoveStatus }}</p>
-            <div
-              class="divide-y divide-surface-subtle overflow-hidden rounded-card border border-border"
-            >
-              <div
-                v-for="(field, idx) in draft.form.fields"
-                :key="field.id"
-                :data-field-row="field.id"
-                class="grid grid-cols-1 gap-x-3 gap-y-1 bg-surface px-3.5 py-2.5 @md:grid-cols-[minmax(0,1fr)_auto] @md:items-center"
-              >
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <p class="truncate text-body font-medium text-ink">{{ field.label }}</p>
-                    <UiBadge v-if="field.locked" tone="brand" size="sm">Всегда включено</UiBadge>
-                  </div>
-                </div>
-
-                <div class="flex items-center justify-end gap-1">
-                  <UiCheckbox
-                    v-if="field.enabled && !field.locked"
-                    v-model="field.required"
-                    compact
-                    class="mr-auto pr-2 @md:mr-0"
-                  >
-                    Обязательное
-                  </UiCheckbox>
-
-                  <button
-                    type="button"
-                    :disabled="idx === 0"
-                    :aria-label="`Переместить выше: ${field.label}`"
-                    :class="toolButton"
-                    data-move="-1"
-                    @click="moveField(idx, -1)"
-                  >
-                    <ArrowUp class="size-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    :disabled="idx === draft.form.fields.length - 1"
-                    :aria-label="`Переместить ниже: ${field.label}`"
-                    :class="toolButton"
-                    data-move="1"
-                    @click="moveField(idx, 1)"
-                  >
-                    <ArrowDown class="size-4" aria-hidden="true" />
-                  </button>
-
-                  <UiSwitch
-                    v-model="field.enabled"
-                    :disabled="field.locked"
-                    :aria-label="`Показывать поле «${field.label}»`"
-                  />
-                </div>
-                <details
-                  v-if="field.enabled"
-                  class="group col-span-full min-w-0 border-t border-border"
-                >
-                  <summary
-                    class="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-control text-label font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [&::-webkit-details-marker]:hidden hover:text-ink"
-                  >
-                    <ChevronRight
-                      aria-hidden="true"
-                      class="size-4 shrink-0 transition-transform duration-[var(--duration-fast)] group-open:rotate-90"
-                    />
-                    Настроить поле
-                    <span class="sr-only">«{{ field.label }}»</span>
-                  </summary>
-                  <div class="grid min-w-0 gap-3 pb-2 @md:grid-cols-2">
-                    <UiInput
-                      v-model="field.label"
-                      :data-field="`form.fields.${idx}.label`"
-                      :error="fieldError(`form.fields.${idx}.label`)"
-                      label="Название в поле"
-                      :maxlength="80"
-                    />
-
-                    <div
-                      v-if="field.type === 'select'"
-                      :data-field="`form.fields.${idx}.options`"
-                      class="col-span-full space-y-2"
-                    >
                       <div
-                        v-for="(option, optionIndex) in field.options"
-                        :key="optionIndex"
-                        class="flex items-end gap-2"
+                        v-if="field.type === 'select'"
+                        :data-field="`form.fields.${idx}.options`"
+                        class="col-span-full space-y-2"
                       >
-                        <UiInput
-                          :model-value="option"
-                          :label="`Вариант ${optionIndex + 1}`"
-                          :maxlength="80"
-                          @update:model-value="
-                            (value) => {
-                              if (field.options) field.options[optionIndex] = value
-                            }
-                          "
-                        />
-                        <UiButton
-                          icon-only
-                          variant="ghost"
-                          :aria-label="`Удалить вариант ${optionIndex + 1}`"
-                          @click="field.options?.splice(optionIndex, 1)"
+                        <div
+                          v-for="(option, optionIndex) in field.options"
+                          :key="optionIndex"
+                          class="flex items-end gap-2"
                         >
-                          <Trash2 class="size-4" aria-hidden="true" />
+                          <UiInput
+                            :model-value="option"
+                            :label="`Вариант ${optionIndex + 1}`"
+                            :maxlength="80"
+                            @update:model-value="
+                              (value) => {
+                                if (field.options) field.options[optionIndex] = value
+                              }
+                            "
+                          />
+                          <UiButton
+                            icon-only
+                            variant="ghost"
+                            :aria-label="`Удалить вариант ${optionIndex + 1}`"
+                            @click="field.options?.splice(optionIndex, 1)"
+                          >
+                            <Trash2 class="size-4" aria-hidden="true" />
+                          </UiButton>
+                        </div>
+                        <UiButton
+                          variant="secondary"
+                          size="sm"
+                          :disabled="(field.options?.length ?? 0) >= 10"
+                          @click="(field.options ??= []).push('')"
+                        >
+                          Добавить вариант
                         </UiButton>
+                        <p
+                          v-if="fieldError(`form.fields.${idx}.options`)"
+                          role="alert"
+                          class="animate-reme-message text-label font-medium text-status-danger"
+                        >
+                          {{ fieldError(`form.fields.${idx}.options`) }}
+                        </p>
                       </div>
-                      <UiButton
-                        variant="secondary"
-                        size="sm"
-                        :disabled="(field.options?.length ?? 0) >= 10"
-                        @click="(field.options ??= []).push('')"
-                      >
-                        Добавить вариант
-                      </UiButton>
-                      <p
-                        v-if="fieldError(`form.fields.${idx}.options`)"
-                        role="alert"
-                        class="animate-reme-message text-label font-medium text-status-danger"
-                      >
-                        {{ fieldError(`form.fields.${idx}.options`) }}
-                      </p>
                     </div>
-                  </div>
-                </details>
+                  </details>
+                </div>
               </div>
-            </div>
 
-            <!-- LEGAL LINKS & MEDICAL DISCLAIMER (PRE-FILLED WITH CLINIC DEFAULTS) -->
-            <div class="border-t border-border pt-4">
-              <button
-                type="button"
-                class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
-                :aria-expanded="legalAdvancedOpen"
-                aria-controls="legal-advanced-panel"
-                @click="legalAdvancedOpen = !legalAdvancedOpen"
-              >
-                <span class="inline-flex items-center gap-1.5">
-                  <ChevronDown
-                    v-if="legalAdvancedOpen"
-                    class="size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
-                  Юридические документы и предупреждение о противопоказаниях
-                </span>
-              </button>
-
-              <div
-                v-if="legalAdvancedOpen"
-                id="legal-advanced-panel"
-                class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5"
-              >
-                <UiInput
-                  v-model="draft.legal.pdnConsentUrl"
-                  data-field="legal.pdnConsentUrl"
-                  :error="fieldError('legal.pdnConsentUrl')"
-                  :maxlength="500"
-                  type="url"
-                  inputmode="url"
-                  autocomplete="off"
-                  :spellcheck="false"
-                  label="Ссылка на согласие об обработке персональных данных"
-                  mono
-                />
-                <UiInput
-                  v-model="draft.legal.privacyPolicyUrl"
-                  data-field="legal.privacyPolicyUrl"
-                  :error="fieldError('legal.privacyPolicyUrl')"
-                  :maxlength="500"
-                  type="url"
-                  inputmode="url"
-                  autocomplete="off"
-                  :spellcheck="false"
-                  label="Ссылка на политику конфиденциальности"
-                  mono
-                />
-                <UiInput
-                  v-model="draft.legal.advertisingConsentUrl"
-                  data-field="legal.advertisingConsentUrl"
-                  :error="fieldError('legal.advertisingConsentUrl')"
-                  :maxlength="500"
-                  type="url"
-                  inputmode="url"
-                  autocomplete="off"
-                  :spellcheck="false"
-                  label="Ссылка на согласие на рекламные рассылки"
-                  mono
-                />
-                <UiInput
-                  v-model="draft.legal.rulesUrl"
-                  data-field="legal.rulesUrl"
-                  :error="fieldError('legal.rulesUrl')"
-                  :maxlength="500"
-                  type="url"
-                  inputmode="url"
-                  autocomplete="off"
-                  :spellcheck="false"
-                  label="Ссылка на полные правила акции"
-                  mono
-                />
-                <UiTextarea
-                  v-model="draft.legal.rulesSummaryText"
-                  data-field="legal.rulesSummaryText"
-                  :error="fieldError('legal.rulesSummaryText')"
-                  :maxlength="1500"
-                  label="Дополнительные условия акции"
-                  :rows="2"
-                />
-                <UiTextarea
-                  v-model="draft.legal.medicalDisclaimerText"
-                  data-field="legal.medicalDisclaimerText"
-                  :error="fieldError('legal.medicalDisclaimerText')"
-                  :maxlength="300"
-                  label="Предупреждение о медицинских противопоказаниях"
-                  :rows="2"
-                />
-                <UiTextarea
-                  v-model="draft.legal.organizerLegalLine"
-                  data-field="legal.organizerLegalLine"
-                  :error="fieldError('legal.organizerLegalLine')"
-                  :maxlength="400"
-                  label="Реквизиты оператора ПДн (для фиксации согласия)"
-                  :rows="2"
-                />
-              </div>
-            </div>
-          </div>
-
-          <!-- TAB 5: RESULT SCREEN, SQNS & TILDA PUBLISHING -->
-          <div v-else class="space-y-5">
-            <UiInput
-              v-model="draft.result.resultHeadline"
-              data-field="result.resultHeadline"
-              :error="fieldError('result.resultHeadline')"
-              :maxlength="120"
-              label="Надзаголовок сертификата"
-            />
-            <UiTextarea
-              v-model="draft.result.resultDescription"
-              data-field="result.resultDescription"
-              :error="fieldError('result.resultDescription')"
-              :maxlength="500"
-              label="Как воспользоваться подарком"
-              :rows="3"
-            />
-            <UiInput
-              v-model="draft.result.sqnsBookingUrl"
-              data-field="result.sqnsBookingUrl"
-              :error="fieldError('result.sqnsBookingUrl')"
-              :maxlength="500"
-              type="url"
-              inputmode="url"
-              autocomplete="off"
-              :spellcheck="false"
-              label="Ссылка на онлайн-запись SQNS"
-              mono
-              hint="Метка акции добавится автоматически при переходе пациента на запись."
-            />
-
-            <div class="space-y-2 border-t border-border pt-4">
-              <span
-                id="result-status-preview"
-                class="block text-label font-medium text-ink-secondary"
-              >
-                Посмотреть вид сертификата в разных статусах
-              </span>
-              <div
-                :class="[segTrack, 'grid grid-cols-2 @md:grid-cols-4']"
-                role="group"
-                aria-labelledby="result-status-preview"
-              >
+              <!-- LEGAL LINKS & MEDICAL DISCLAIMER (PRE-FILLED WITH CLINIC DEFAULTS) -->
+              <div class="border-t border-border pt-4">
                 <button
-                  v-for="st in resultStatusPreviewOptions"
-                  :key="st.id"
                   type="button"
-                  :class="segItem(previewResultStatus === st.id && screenState === 'result')"
-                  :aria-pressed="previewResultStatus === st.id && screenState === 'result'"
-                  @click="
-                    () => {
-                      previewResultStatus = st.id
-                      screenState = 'result'
-                    }
-                  "
+                  class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
+                  :aria-expanded="legalAdvancedOpen"
+                  aria-controls="legal-advanced-panel"
+                  @click="legalAdvancedOpen = !legalAdvancedOpen"
                 >
-                  {{ st.label }}
+                  <span class="inline-flex items-center gap-1.5">
+                    <ChevronDown
+                      v-if="legalAdvancedOpen"
+                      class="size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
+                    Юридические документы и предупреждение о противопоказаниях
+                  </span>
                 </button>
+
+                <div
+                  v-if="legalAdvancedOpen"
+                  id="legal-advanced-panel"
+                  class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5"
+                >
+                  <UiInput
+                    v-model="draft.legal.pdnConsentUrl"
+                    data-field="legal.pdnConsentUrl"
+                    :error="fieldError('legal.pdnConsentUrl')"
+                    :maxlength="500"
+                    type="url"
+                    inputmode="url"
+                    autocomplete="off"
+                    :spellcheck="false"
+                    label="Ссылка на согласие об обработке персональных данных"
+                    mono
+                  />
+                  <UiInput
+                    v-model="draft.legal.privacyPolicyUrl"
+                    data-field="legal.privacyPolicyUrl"
+                    :error="fieldError('legal.privacyPolicyUrl')"
+                    :maxlength="500"
+                    type="url"
+                    inputmode="url"
+                    autocomplete="off"
+                    :spellcheck="false"
+                    label="Ссылка на политику конфиденциальности"
+                    mono
+                  />
+                  <UiInput
+                    v-model="draft.legal.advertisingConsentUrl"
+                    data-field="legal.advertisingConsentUrl"
+                    :error="fieldError('legal.advertisingConsentUrl')"
+                    :maxlength="500"
+                    type="url"
+                    inputmode="url"
+                    autocomplete="off"
+                    :spellcheck="false"
+                    label="Ссылка на согласие на рекламные рассылки"
+                    mono
+                  />
+                  <UiInput
+                    v-model="draft.legal.rulesUrl"
+                    data-field="legal.rulesUrl"
+                    :error="fieldError('legal.rulesUrl')"
+                    :maxlength="500"
+                    type="url"
+                    inputmode="url"
+                    autocomplete="off"
+                    :spellcheck="false"
+                    label="Ссылка на полные правила акции"
+                    mono
+                  />
+                  <UiTextarea
+                    v-model="draft.legal.rulesSummaryText"
+                    data-field="legal.rulesSummaryText"
+                    :error="fieldError('legal.rulesSummaryText')"
+                    :maxlength="1500"
+                    label="Дополнительные условия акции"
+                    :rows="2"
+                  />
+                  <UiTextarea
+                    v-model="draft.legal.medicalDisclaimerText"
+                    data-field="legal.medicalDisclaimerText"
+                    :error="fieldError('legal.medicalDisclaimerText')"
+                    :maxlength="300"
+                    label="Предупреждение о медицинских противопоказаниях"
+                    :rows="2"
+                  />
+                  <UiTextarea
+                    v-model="draft.legal.organizerLegalLine"
+                    data-field="legal.organizerLegalLine"
+                    :error="fieldError('legal.organizerLegalLine')"
+                    :maxlength="400"
+                    label="Реквизиты оператора ПДн (для фиксации согласия)"
+                    :rows="2"
+                  />
+                </div>
               </div>
             </div>
-          </div>
+
+            <!-- TAB 5: RESULT SCREEN, SQNS & TILDA PUBLISHING -->
+            <div v-else class="space-y-5">
+              <UiInput
+                v-model="draft.result.resultHeadline"
+                data-field="result.resultHeadline"
+                :error="fieldError('result.resultHeadline')"
+                :maxlength="120"
+                label="Надзаголовок сертификата"
+              />
+              <UiTextarea
+                v-model="draft.result.resultDescription"
+                data-field="result.resultDescription"
+                :error="fieldError('result.resultDescription')"
+                :maxlength="500"
+                label="Как воспользоваться подарком"
+                :rows="3"
+              />
+              <UiInput
+                v-model="draft.result.sqnsBookingUrl"
+                data-field="result.sqnsBookingUrl"
+                :error="fieldError('result.sqnsBookingUrl')"
+                :maxlength="500"
+                type="url"
+                inputmode="url"
+                autocomplete="off"
+                :spellcheck="false"
+                label="Ссылка на онлайн-запись SQNS"
+                mono
+                hint="Метка акции добавится автоматически при переходе пациента на запись."
+              />
+
+              <div class="space-y-2 border-t border-border pt-4">
+                <span
+                  id="result-status-preview"
+                  class="block text-label font-medium text-ink-secondary"
+                >
+                  Посмотреть вид сертификата в разных статусах
+                </span>
+                <div
+                  :class="[segTrack, 'grid grid-cols-2 @md:grid-cols-4']"
+                  role="group"
+                  aria-labelledby="result-status-preview"
+                >
+                  <button
+                    v-for="st in resultStatusPreviewOptions"
+                    :key="st.id"
+                    type="button"
+                    :class="segItem(previewResultStatus === st.id && screenState === 'result')"
+                    :aria-pressed="previewResultStatus === st.id && screenState === 'result'"
+                    @click="
+                      () => {
+                        previewResultStatus = st.id
+                        screenState = 'result'
+                      }
+                    "
+                  >
+                    {{ st.label }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </fieldset>
         </div>
       </section>
     </main>

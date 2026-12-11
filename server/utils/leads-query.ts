@@ -9,6 +9,10 @@ import {
 import { extractLookupPhoneDigits, formatPhoneDisplay } from '../../shared/domain/phone'
 import { safeJsonParse, type DbEntitlementRow, type FrozenTermsSnapshot } from './campaign-mapper'
 
+// Search matches the prize itself (its label and title), not the whole frozen terms: those carry
+// shared words like «Консультация» in every certificate's eligible services.
+const PRIZE_TEXT = `ulower(COALESCE(json_extract(e.terms_snapshot_json, '$.shortLabel'), '') || ' ' || COALESCE(json_extract(e.terms_snapshot_json, '$.fullTitle'), '') || ' ' || COALESCE(json_extract(e.terms_snapshot_json, '$.serviceLine'), ''))`
+
 export interface LeadQueryFilters {
   search?: string
   campaignId?: string
@@ -140,12 +144,12 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
     const digits = extractLookupPhoneDigits(rawSearch)
     if (digits.length >= 3) {
       where.push(
-        "(ulower(COALESCE(l.display_name, '')) LIKE ? OR UPPER(e.code) LIKE ? OR COALESCE(l.canonical_phone, '') LIKE ? OR ulower(e.terms_snapshot_json) LIKE ?)"
+        `(ulower(COALESCE(l.display_name, '')) LIKE ? OR UPPER(e.code) LIKE ? OR COALESCE(l.canonical_phone, '') LIKE ? OR ${PRIZE_TEXT} LIKE ?)`
       )
       params.push(lowerLike, upperLike, `%${digits}%`, lowerLike)
     } else {
       where.push(
-        "(ulower(COALESCE(l.display_name, '')) LIKE ? OR UPPER(e.code) LIKE ? OR ulower(e.terms_snapshot_json) LIKE ?)"
+        `(ulower(COALESCE(l.display_name, '')) LIKE ? OR UPPER(e.code) LIKE ? OR ${PRIZE_TEXT} LIKE ?)`
       )
       params.push(lowerLike, upperLike, lowerLike)
     }

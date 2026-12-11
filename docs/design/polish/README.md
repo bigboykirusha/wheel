@@ -29,7 +29,7 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 
 - Controls are 44px on touch and narrow screens, dropping to 36px on desktop (`dense:` — `(min-width: 64rem) and (hover: hover) and (pointer: fine)`). Single-line workspace fields and buttons use the 44px / 36px scale. Body and field text is 16px on touch and narrow screens; with `dense:` controls and table data are 14px, labels 13px. Interactive outlines use `--surface-control-border`; table rules use `--surface-border`.
 - `lg` buttons, every dialog footer button and the main action of a work screen stay 44px everywhere.
-- The campaign page uses one unified patient scale: primary actions («Участвовать в акции», «Крутить колесо», «Записаться в Re’Me Clinic») are 52px flat fills, form inputs and selects are 48px with 16px text and a unified custom chevron, and the consent checkbox shows an error outline and tint. Its other controls follow the 44px scale.
+- The campaign page uses one unified patient scale: primary actions («Крутить колесо», «Записаться в Re’Me Clinic») are 52px flat fills, form inputs and selects are 48px with 16px text and a unified custom chevron, and the consent checkbox shows an error outline and tint. Its other controls follow the 44px scale.
 - Measure a field by its bordered box, not by the inner `<input>`: `UiInput` draws a 44/36px box, and a press anywhere in it focuses the field. Segmented tabs have 44px touch targets inside a padded track. Wrapped tracks grow with the number of rows.
 - Touch/mobile inputs, selects and textareas stay at 16px text (no iOS Safari zoom); desktop workspace fields drop to 14px only under `dense:` (precise pointer, no zoom risk).
 - A switch keeps its 22px track; its hit area extends to 44px. A switch without a visible label (a table row) takes `ariaLabel`.
@@ -38,7 +38,7 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 
 ## Campaign page and wheel
 
-- **One main action for every preset.** `--cmp-cta-bg`, `--cmp-cta-bg-hover` and `--cmp-cta-ink` colour the main action and booking from the lifecycle screens. They default to the preset accent; mineral-fig uses champagne with obsidian ink (8.59:1) on the ground, the form sheet and the ticket stub alike. No preset has its own button shape.
+- **One main action for every preset.** `--cmp-cta-bg`, `--cmp-cta-bg-hover` and `--cmp-cta-ink` colour the main action and booking from the lifecycle screens. They default to the preset accent; mineral-fig uses champagne with obsidian ink (8.59:1) on the ground and the ticket stub alike. The form has no sheet at any width: it stands on the ground, as on phones. No preset has its own button shape.
 - До розыгрыша экран содержит один заголовок и одно основное действие. Срок сертификата указан на самом сертификате.
 - **The header says when the campaign ends.** It shows «Акция до 5 марта» more than 24 hours before the end, and «Осталось 2 ч 0 мин» in the last day.
 - **The wheel rim defines its silhouette.** Rim artwork and the pointer belong to the wheel component. The disc takes up to 84% of the available campaign width on phones and caps at 30rem on wide screens.
@@ -54,7 +54,7 @@ Campaign display headlines stay fluid. No text outside the wheel SVG is smaller 
 - **Workspace lists.** Settings, journal filters and sharing tabs wrap on narrow screens. The staff roster and the journal use stacked rows below 1024px, where the five-column table would clip its actions. Leads use one column of cards on phones and two on tablets, with the full table from 1024px.
 
 Contrast, measured by hand where axe cannot evaluate (gradient stage, SVG wedges), 360×640:
-- mineral-fig, flat ground without glow: secondary text #CFC6B7 on #221D18 9.88:1; muted text #C6BCAC on the form sheet #2B251F 8.07:1; field errors #F0A69C on the sheet 7.67:1.
+- mineral-fig, flat ground without glow: secondary text #CFC6B7 on #221D18 9.88:1; the form's error line #F0A69C on the ground 8.46:1 (6.77:1 on new-year-fir). Light presets: the error line #A02F22 6.21–6.59:1 on every canvas. Certificate status plates use `--cmp-status-*`; on mineral-fig and new-year-fir they are opaque dark tints with ink 7.39:1 and up.
 - Wedge labels: 7.62:1 and up.
 - Depleted labels: 5.78–6.64:1 on the fill, 4.53–5.08:1 on a hatch stripe.
 - Every other campaign text: 6.7:1 and up on all five presets.
@@ -76,9 +76,9 @@ Components use semantic tokens only. Status dots, neutral and brand badges, swit
 
 ## Forms
 
-- **Patient form.** One submit reports every invalid field. Each message is tied to its control with `aria-invalid` and `aria-describedby`, and one polite summary («Проверьте 3 поля») announces the count. Focus moves to the first invalid control and keeps its label in view. Inside a Tilda frame the field is focused at once, as before, and the label check runs against the host page. Measured with a cross-origin host page at 360×640: Chromium centres the field for both the inline block and the popup; Playwright WebKit centres it in the popup, but in the inline block the host page only scrolls the field to the viewport edge (−12…32px, under a 56px sticky host header).
-- Оба режима используют одну форму в потоке документа. Название поля выводится в плейсхолдер и связанную подпись sr-only. Шрифт ввода от 16px, высота поля от 44px. Две ссылки согласия видны целиком. На телефоне wheel_first показывает отдельный шаг контактов, form_first размещает колесо под формой. При вращении поля заблокированы. На телефоне колесо выходит в кадр над формой, на десктопе обе колонки сохраняют положение. На десктопе колесо остаётся в левой колонке.
-- **Offer terms.** The form keeps only the mandatory 152-FZ PDn consent and, when configured, the custom rules summary or full-rules link.
+- **Patient form.** A compact funnel, fixed as a hard exception in `docs/design/distill.md`: no visible labels, no message under each field, no rules links. One submit marks every invalid field with a red border; each message stays `sr-only`, tied to its control with `aria-invalid` and `aria-describedby`, and one polite summary («Проверьте 3 поля») announces the count. Validation shows no visible error text: the form keeps its height. A visible line over the button appears only for a server or network failure. Focus moves to the first invalid control and keeps its label in view. Inside a Tilda frame the field is focused at once, as before, and the label check runs against the host page. Measured with a cross-origin host page at 360×640: Chromium centres the field for both the inline block and the popup; Playwright WebKit centres it in the popup, but in the inline block the host page only scrolls the field to the viewport edge (−12…32px, under a 56px sticky host header).
+- Форма открыта сразу и стоит в потоке документа. Название поля выводится в плейсхолдер и связанную подпись sr-only. Шрифт ввода от 16px, высота поля от 44px. Ссылка согласия видна целиком. На телефоне колесо стоит под формой. При вращении поля заблокированы, колесо выходит в кадр над формой; на десктопе обе колонки сохраняют положение, колесо остаётся в левой колонке.
+- **Offer terms.** The form keeps only the mandatory 152-FZ PDn consent. The rules summary and the full-rules link from the constructor are not shown on the patient page (owner's decision, 11.12.2026).
 - **Kit fields.** `UiInput` and `UiTextarea` keep `role="alert"` on their messages, because workspace forms do not move focus to the first invalid field.
 
 ## Motion
@@ -126,6 +126,30 @@ Measured on the same states:
 | Horizontal overflow | none | none |
 
 ¹ What the probe still counts is not a small target: on campaigns, the 42px `<input>` inside its 44px search box; in the constructor, the 40×22px switch track, whose hit area is 48×44px.
+
+### `/c/:slug`, 11.12.2026
+
+Synthetic database, frames at 390×844, 1440×900 and 360×640 after `document.fonts.ready`: light and mineral-fig presets, form, empty submit, network error, certificate (issued, redeemed, expired), result skeleton, failed recovery, revoked access, already participated, ended, paused, 404, photo backdrop with and without veil, long data, Tilda embed. axe (WCAG 2.1 AA) is clean in every state.
+
+| Element | Problem | Fix |
+| --- | --- | --- |
+| Status plate on mineral-fig | A light plate (`--status-*`) glares on obsidian | `--cmp-status-*` pairs; dark presets get opaque tints, ink 7.39:1 and up |
+| «Позвонить в клинику» on a dark stub | White fill with light ink: the text could not be read | A text link with the number, in the stub's ink; one filled button per stub |
+| Recovery and load errors | Fell back to the olive preset with no header and a workspace button | `CampaignNotice`: the campaign's preset and header, a display title, `.campaign-cta`, the phone as a link |
+| 404 and `error-cta` | A copy of the main button without a forced-colors edge | The same `CampaignNotice` and global `.campaign-cta` |
+| Desktop form | A white sheet around the form | The form stands on the ground, as on phones |
+| Rules, «Все призы» | Text and folds under the button push the wheel down | Removed from the page; the prize list stays for screen readers |
+| Condition icons on the certificate | The date and minimum-check icons sat 2–3px above the first line of text | A one-line `h-lh` box centres each icon |
+| Visit select at 390 | The placeholder ended in an ellipsis | «Уже были в Re’Me? (по желанию)» |
+| Promo code plate | A solid fill as heavy as the button; without «Копировать» (redeemed, expired) it shrank to a 32px strip under the 52px button | 52px like the button, a lighter fill (`--cmp-cert-code-plate-bg`) and a 1px border in the stub's divider colour; «Копировать» stays concentric (3px padding + 1px border, `radius-control − 4px`) |
+| Clinic phone | Written out in four templates | `shared/constants/clinic.ts` |
+| Result image | No edge on light paper | 1px outline at 10% ink |
+
+Pass 1 added visible labels and a message under every field. The owner rejected it because the form outgrew the screen and pushed the wheel down. Pass 2 returned to placeholders and one error line over the button. Pass 3 removed that line too: a red border marks each invalid field. The visit field's placeholder became «Уже были в Re’Me? (по желанию)», the certificate's date and minimum-check icons are centred on the first line of text (measured offset 0px), and the promo code plate matches the booking button at 52px in every status. The wheel at 390 sits about 95px higher than before.
+
+![Form, before and after](c-slug-form-before-after.webp)
+![Desktop, before and after](c-slug-desktop-before-after.webp)
+![Certificate and error states, before and after](c-slug-states-before-after.webp)
 
 ## Gallery
 

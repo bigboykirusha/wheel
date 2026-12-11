@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ArrowUpRight, ChevronDown, Clock, Phone, X } from '@lucide/vue'
+import { ArrowUpRight, ChevronDown, Clock, Phone } from '@lucide/vue'
 import CampaignBrand from './CampaignBrand.vue'
 import { findBackdrop, MANAGED_UPLOAD_PATH } from '~~/shared/constants/campaign-art'
 import CertificateCard from '~/components/campaign/CertificateCard.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import WheelStage from '~/components/wheel/WheelStage.vue'
 import { formatRuPhoneInput, isValidRuPhone } from '~/utils/clipboard'
+import { CLINIC_PHONE } from '~~/shared/constants/clinic'
 import { PDN_CONSENT } from '~~/shared/constants/domain'
 import {
   getPresetById,
@@ -98,13 +99,9 @@ const rootRef = ref<HTMLElement | null>(null)
 // A certificate recovered on load leaves focus at the document start.
 const spinRequested = ref(false)
 const wheelRegion = ref<HTMLElement | null>(null)
-const formStageRef = ref<HTMLElement | null>(null)
-const formHeadingRef = ref<HTMLElement | null>(null)
 const participationForm = ref<HTMLFormElement | null>(null)
 const wheelStageRef = ref<InstanceType<typeof WheelStage> | null>(null)
 
-const isFormFirst = computed(() => props.campaign.pageLayout === 'form_first')
-const contactOpen = defineModel<boolean>('contactOpen', { default: false })
 const localPhone = ref('')
 const contact = reactive({ name: '', messenger: '', email: '', visit_type: '' })
 const autocomplete: Partial<Record<CampaignFormFieldView['key'], string>> = {
@@ -113,8 +110,7 @@ const autocomplete: Partial<Record<CampaignFormFieldView['key'], string>> = {
 }
 const honeypotValue = ref('')
 const pdnAccepted = ref(false)
-/** A validation message, or true for a field with only an invalid state. */
-type FieldErrors = Record<string, string | true>
+type FieldErrors = Record<string, string>
 const fieldErrors = ref<FieldErrors>({})
 /** A form-level message without a field (server or network). */
 const formError = ref<string | null>(null)
@@ -135,25 +131,18 @@ const safeBackgroundImagePath = computed(() => {
 })
 const enabledFormFields = computed(() => props.campaign.formFields.filter((item) => item.enabled))
 
+/** Escape during a submit or spin must not close the Tilda popup that hosts this page. */
 function onKeydown(event: KeyboardEvent) {
-  if (props.mode !== 'standalone' || event.key !== 'Escape') return
-  if (isLocked.value) {
-    event.preventDefault()
-    return
-  }
-  if (!isFormFirst.value && contactOpen.value) {
-    event.preventDefault()
-    closeForm()
-  }
+  if (props.embedded && event.key === 'Escape' && isLocked.value) event.preventDefault()
 }
 
 onMounted(() => {
-  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('keydown', onKeydown, { capture: true })
 })
 
 onBeforeUnmount(() => {
   window.clearTimeout(landingTimer)
-  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('keydown', onKeydown, { capture: true })
 })
 
 /** How long the landed wedge stays lit, and the last part of it in which the wheel steps back. */
@@ -214,11 +203,15 @@ const certificateCode = computed(() =>
   props.mode === 'preview' ? 'TEST-0000' : props.entitlement?.code
 )
 const isResultActive = computed(() => props.screenState === 'result')
+
+/** The won wedge's colour leads, then the rest of the wheel's palette. */
+const confettiColors = computed(() => {
+  const won = effectiveWonSector.value?.colorHex
+  const rest = props.campaign.sectors.map((s) => s.colorHex)
+  return [...new Set([won, won, ...rest].filter((c): c is string => Boolean(c)))].slice(0, 5)
+})
 const contentTag = computed(() => (props.mode === 'preview' ? 'section' : 'main'))
 const isLocked = computed(() => localSubmitting.value || localSpinning.value)
-
-const showForm = computed(() => isFormFirst.value || contactOpen.value)
-const introCta = ref<HTMLButtonElement | null>(null)
 
 watch(
   () => props.screenState,
@@ -227,25 +220,22 @@ watch(
     clearTimeout(landingTimer)
     landedSectorId.value = null
     stageLeaving.value = false
-    contactOpen.value = false
     localSpinning.value = false
   }
 )
 
 function retryWithAnotherPhone() {
+  localPhone.value = ''
+  pdnAccepted.value = false
   formError.value = null
   fieldErrors.value = {}
   emit('stateChange', 'wheel')
-  if (!isFormFirst.value) {
-    void nextTick(() => openForm())
-  } else {
-    void nextTick(() => {
-      participationForm.value?.querySelector<HTMLElement>('input[type="tel"]')?.focus()
-    })
-  }
+  void nextTick(() => {
+    participationForm.value?.querySelector<HTMLElement>('input[type="tel"]')?.focus()
+  })
 }
 
-/** Bring the contact step or wheel into view on the parent Tilda page. */
+/** Bring the wheel into view on the parent Tilda page. */
 async function revealInFrame(region: HTMLElement) {
   if (window.self === window.top || (await fullyVisible(region))) return
   region.scrollIntoView({ block: 'center' })
@@ -255,45 +245,10 @@ async function revealInFrame(region: HTMLElement) {
   }
 }
 
-function openForm() {
-  if (isLocked.value) return
-  contactOpen.value = true
-  void nextTick(() => {
-    if (props.mode !== 'standalone') return
-    const formEl = formStageRef.value
-    if (window.self !== window.top && formEl) {
-      void revealInFrame(formEl)
-    } else if (window.innerWidth < 768) {
-      window.scrollTo({ top: 0, behavior: 'auto' })
-    }
-    const target = window.matchMedia('(pointer: coarse)').matches
-      ? formHeadingRef.value
-      : participationForm.value?.querySelector<HTMLElement>('input[type="tel"]')
-    target?.focus({ preventScroll: true })
-  })
-}
-
-function closeForm() {
-  if (isLocked.value) return
-  contactOpen.value = false
-  if (props.mode !== 'standalone') return
-  void nextTick(() => {
-    introCta.value?.focus({ preventScroll: true })
-  })
-}
-
 const pdnUrl = computed(() =>
   isSafeHttpUrl(props.campaign.pdnConsentUrl)
     ? props.campaign.pdnConsentUrl
     : 'https://reme-clinic.ru/personal-data-consent'
-)
-const privacyUrl = computed(() =>
-  isSafeHttpUrl(props.campaign.privacyPolicyUrl)
-    ? props.campaign.privacyPolicyUrl
-    : 'https://reme-clinic.ru/privacy-policy'
-)
-const rulesUrl = computed(() =>
-  isSafeHttpUrl(props.campaign.rulesUrl) ? props.campaign.rulesUrl : undefined
 )
 /** Preview-only test draw (never used for real patient draws — INV-1.1 / INV-10.2) */
 function pickPreviewTestIndex(): number {
@@ -307,6 +262,17 @@ function pickPreviewTestIndex(): number {
     if (roll < 0) return index
   }
   return lastEligible
+}
+
+/** The clinic's old default name of the visit field: too long for a 390px placeholder. */
+const SHORT_PLACEHOLDERS: Record<string, string> = {
+  'Вы уже были в Re’Me Clinic?': 'Уже были в Re’Me?',
+}
+
+/** The field's name inside it: /c/:slug shows no visible labels (distill.md). */
+function fieldPlaceholder(field: CampaignFormFieldView) {
+  const name = SHORT_PLACEHOLDERS[field.label] ?? field.label
+  return field.required ? name : `${name} (по желанию)`
 }
 
 function fieldErrorId(field: string) {
@@ -346,7 +312,6 @@ function onPhoneInput(event: Event) {
 
 function validateForm(): FieldErrors {
   const errors: FieldErrors = {}
-  // An empty field asks; a wrong one names the format, short enough for one line at 360px.
   if (!localPhone.value.replace(/\D/g, '').replace(/^[78]/, '')) {
     errors.phone = 'Укажите номер телефона'
   } else if (!isValidRuPhone(localPhone.value)) {
@@ -363,7 +328,9 @@ function validateForm(): FieldErrors {
   const emailField = props.campaign.formFields.find((f) => f.key === 'email')
   if (emailField?.enabled && (emailField.required || contact.email.trim())) {
     const cleanEmail = contact.email.trim()
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (!cleanEmail) {
+      errors.email = 'Укажите адрес почты'
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       errors.email = 'Проверьте адрес почты'
     }
   }
@@ -372,7 +339,7 @@ function validateForm(): FieldErrors {
     if (!visitField.options?.includes(contact.visit_type)) errors.visit_type = 'Выберите тип визита'
   }
   if (!pdnAccepted.value) {
-    errors.pdn = true
+    errors.pdn = 'Отметьте согласие, чтобы получить подарок'
   }
   return errors
 }
@@ -388,7 +355,7 @@ function fullyVisible(el: HTMLElement) {
   })
 }
 
-/** Focus the first invalid control and bring its label and error into view together. */
+/** Focus the first invalid control and bring it into view. */
 function focusFirstInvalid(errors: FieldErrors) {
   void nextTick(async () => {
     const controls = Array.from(participationForm.value?.elements ?? [])
@@ -502,7 +469,6 @@ async function handleFormSubmit() {
     if (!res.ok) {
       localSubmitting.value = false
       if (res.nextState) {
-        contactOpen.value = false
         emit('stateChange', res.nextState)
         return
       }
@@ -545,8 +511,10 @@ async function handleFormSubmit() {
     emit('spinStart')
     await nextTick()
     const stage = wheelRegion.value
-    if (stage) void revealInFrame(stage)
-    if (window.self === window.top && stage) stage.scrollIntoView({ block: 'nearest' })
+    if (stage && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (window.self === window.top) stage.scrollIntoView({ block: 'nearest' })
+      else void revealInFrame(stage)
+    }
 
     const wheel = wheelStageRef.value
     if (wheel) wheel.spinTo(winIdx, land, res.landingOffsetRatio)
@@ -636,7 +604,7 @@ defineExpose({
       v-if="screenState === 'loading'"
       class="campaign-stage"
       :class="{
-        'campaign-stage--form': isFormFirst && loadingVariant !== 'result',
+        'campaign-stage--form': loadingVariant !== 'result',
         'campaign-stage--result': loadingVariant === 'result',
       }"
       aria-busy="true"
@@ -663,7 +631,11 @@ defineExpose({
           <div
             class="space-y-4 border-t border-dashed border-[var(--cmp-panel-border)] p-5 @3xl:border-t-0 @3xl:border-l @3xl:p-8"
           >
-            <UiSkeleton height-class="h-12" width-class="w-full" rounded-class="rounded-control" />
+            <UiSkeleton
+              height-class="h-[3.25rem]"
+              width-class="w-full"
+              rounded-class="rounded-control"
+            />
             <UiSkeleton
               height-class="h-[3.25rem]"
               width-class="w-full"
@@ -673,33 +645,37 @@ defineExpose({
         </div>
       </div>
       <!-- Same frame and grid areas as the live page, so the swap does not move anything. -->
-      <div
-        v-else
-        class="campaign-participation"
-        :class="{ 'campaign-participation--form': isFormFirst }"
-      >
+      <div v-else class="campaign-participation">
         <div class="campaign-wheel">
           <div class="campaign-wheel-size mx-auto aspect-square w-full">
             <UiSkeleton height-class="h-full" width-class="w-full" rounded-class="rounded-full" />
           </div>
         </div>
-        <div v-if="isFormFirst" class="campaign-form-stage space-y-2.5">
-          <UiSkeleton height-class="h-7" width-class="campaign-skeleton-line w-52" />
-          <UiSkeleton height-class="h-11" width-class="w-full" rounded-class="rounded-control" />
-          <UiSkeleton height-class="h-11" width-class="w-full" rounded-class="rounded-control" />
-          <UiSkeleton height-class="h-12" width-class="w-full" rounded-class="rounded-control" />
-        </div>
-        <div v-else class="campaign-intro-panel">
-          <div class="campaign-offer space-y-2">
-            <UiSkeleton height-class="h-7 @3xl:h-10" width-class="campaign-skeleton-line w-48" />
-            <UiSkeleton height-class="h-7 @3xl:h-10" width-class="campaign-skeleton-line w-56" />
-          </div>
-          <div class="campaign-start">
-            <UiSkeleton
-              height-class="h-[3.25rem]"
-              width-class="w-full"
-              rounded-class="rounded-control"
-            />
+        <div class="campaign-form-stage">
+          <!-- The headline is already known: set it as text, so its line count matches. -->
+          <p aria-hidden="true" class="reme-display campaign-headline">
+            {{ typo(campaign.headline) }}
+          </p>
+          <div class="campaign-form-card">
+            <div class="campaign-form">
+              <div class="campaign-fields">
+                <UiSkeleton
+                  v-for="field in enabledFormFields"
+                  :key="field.id"
+                  height-class="h-[var(--spacing-target)]"
+                  width-class="w-full"
+                  rounded-class="rounded-control"
+                />
+              </div>
+              <div class="campaign-consent-row flex min-h-[var(--spacing-target)] items-center">
+                <UiSkeleton height-class="h-4" width-class="w-56" />
+              </div>
+              <UiSkeleton
+                height-class="h-[3.25rem]"
+                width-class="w-full"
+                rounded-class="rounded-control"
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -792,24 +768,24 @@ defineExpose({
             :href="campaign.sqnsBookingUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="campaign-cta min-h-12 w-auto"
+            class="campaign-cta w-auto"
             @click="emit('sqnsClick')"
           >
             <span>Записаться в Re’Me Clinic</span>
-            <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
+            <ArrowUpRight class="-me-0.5 size-4 shrink-0" aria-hidden="true" />
           </a>
           <a
-            href="tel:+74993722797"
-            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-body font-medium whitespace-nowrap tabular-nums hover:underline"
+            :href="CLINIC_PHONE.href"
+            class="campaign-text-link px-4 whitespace-nowrap tabular-nums"
           >
-            <Phone class="size-4" aria-hidden="true" />
-            <span>+7 499 372 27 97</span>
+            <Phone class="-ms-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{{ CLINIC_PHONE.display }}</span>
           </a>
         </div>
         <div v-if="screenState === 'already-participated' && mode === 'standalone'" class="mt-3">
           <button
             type="button"
-            class="inline-flex min-h-11 items-center justify-center rounded-control px-4 text-body font-medium text-[var(--cmp-ink-secondary)] underline underline-offset-4 hover:text-[var(--cmp-ink)]"
+            class="campaign-text-link px-4 text-[var(--cmp-ink-secondary)]"
             @click="retryWithAnotherPhone"
           >
             Ввести другой номер
@@ -822,11 +798,13 @@ defineExpose({
     <component
       :is="contentTag"
       v-else-if="isResultActive"
-      class="flex flex-1 flex-col justify-start @3xl:justify-center"
+      class="relative flex flex-1 flex-col justify-start @3xl:justify-center"
       :style="{
         backgroundColor: safeBackgroundImagePath ? 'transparent' : 'var(--cmp-result-stage-bg)',
       }"
     >
+      <!-- Only a win that was just drawn celebrates; a restored certificate opens quietly. -->
+      <CampaignConfetti v-if="certificateArriving" :colors="confettiColors" />
       <CertificateCard
         v-if="certificateCode && (entitlement || effectiveWonSector)"
         :campaign="campaign"
@@ -842,102 +820,25 @@ defineExpose({
       </h1>
     </component>
 
-    <!-- STATE: ACTIVE WHEEL & IN-FLOW CONTACT STEP -->
-    <component
-      :is="contentTag"
-      v-else
-      class="campaign-stage"
-      :class="{
-        'campaign-stage--form': showForm,
-      }"
-    >
+    <!-- STATE: ACTIVE FORM & WHEEL -->
+    <component :is="contentTag" v-else class="campaign-stage campaign-stage--form">
       <div
         class="campaign-participation"
         :class="{
           'campaign-leaving': stageLeaving,
-          'campaign-participation--form': showForm,
-          'campaign-participation--contacts': showForm && !isFormFirst && !localSpinning,
           'campaign-participation--spinning': localSpinning,
         }"
       >
-        <section ref="wheelRegion" class="campaign-wheel" aria-label="Колесо подарков">
-          <WheelStage
-            ref="wheelStageRef"
-            size-class="campaign-wheel-size w-full"
-            :sectors="visibleSectors"
-            :rim-style="campaign.rimStyle"
-            :text-mode="campaign.textMode"
-            :selected-sector-id="selectedSectorId"
-            :landed-sector-id="landedSectorId"
-          />
-
-          <component
-            :is="visibleSectors.length >= 9 ? 'details' : 'div'"
-            :class="visibleSectors.length >= 9 ? 'campaign-prizes' : 'sr-only'"
-          >
-            <summary v-if="visibleSectors.length >= 9">Все призы</summary>
-            <ul>
-              <li v-for="sec in visibleSectors" :key="sec.id">
-                {{ sec.fullTitle || sec.shortLabel }}
-                <span v-if="sec.isDepleted">(разобран)</span>
-              </li>
-            </ul>
-          </component>
-        </section>
-
-        <div v-if="!showForm && !localSpinning" class="campaign-intro-panel">
-          <div class="campaign-offer">
-            <h1 class="reme-display campaign-headline">{{ typo(campaign.headline) }}</h1>
-          </div>
-
-          <div class="campaign-start">
-            <button
-              ref="introCta"
-              type="button"
-              class="campaign-cta"
-              :aria-disabled="isLocked || undefined"
-              @click="openForm"
-            >
-              Участвовать в акции
-            </button>
-          </div>
-        </div>
-
-        <!-- IN-FLOW CONTACT FORM: step 2 in wheel_first, or immediate form above/beside the wheel in form_first -->
+        <!-- The contact form is open from the start: above the wheel on phones, beside it on desktop. -->
         <section
-          v-if="showForm"
-          ref="formStageRef"
           data-contact-form
-          :data-contact-step="!isFormFirst ? '' : undefined"
           class="campaign-form-stage"
-          :class="{ 'animate-reme-rise': !isFormFirst }"
           aria-labelledby="campaign-contact-heading"
         >
+          <h1 id="campaign-contact-heading" class="reme-display campaign-headline">
+            {{ typo(campaign.headline) }}
+          </h1>
           <div class="campaign-form-card">
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0 flex-1">
-                <h1
-                  id="campaign-contact-heading"
-                  ref="formHeadingRef"
-                  :tabindex="isFormFirst ? undefined : -1"
-                  class="reme-display campaign-inline-headline font-normal tracking-tight focus:outline-none"
-                  :class="{ 'campaign-inline-headline--hero': isFormFirst }"
-                >
-                  {{ isFormFirst ? typo(campaign.headline) : 'Укажите контакты' }}
-                </h1>
-              </div>
-              <button
-                v-if="!isFormFirst"
-                type="button"
-                aria-label="Вернуться к колесу"
-                class="campaign-form-close"
-                :disabled="isLocked"
-                @click="closeForm"
-              >
-                <X class="size-4" aria-hidden="true" />
-              </button>
-            </div>
-
             <form
               ref="participationForm"
               class="campaign-form"
@@ -960,6 +861,8 @@ defineExpose({
 
               <div class="campaign-fields">
                 <div v-for="field in enabledFormFields" :key="field.id" class="campaign-field">
+                  <!-- /c/:slug is a compact funnel: the name lives in the placeholder, the label is for
+                       screen readers only (distill.md, «Жёсткое исключение»). -->
                   <label :for="'cmp-' + campaign.id + '-' + field.key" class="sr-only">
                     {{ field.label }}<span v-if="!field.required"> (по желанию)</span>
                   </label>
@@ -975,7 +878,7 @@ defineExpose({
                     :disabled="isLocked"
                     class="campaign-control tabular-nums"
                     :required="field.required"
-                    :placeholder="field.required ? field.label : field.label + ' (по желанию)'"
+                    :placeholder="fieldPlaceholder(field)"
                     :aria-invalid="fieldErrors[field.key] ? true : undefined"
                     :aria-describedby="fieldErrors[field.key] ? fieldErrorId(field.key) : undefined"
                     @input="onPhoneInput"
@@ -996,7 +899,7 @@ defineExpose({
                       @change="clearFieldError(field.key)"
                     >
                       <option value="" :disabled="field.required">
-                        {{ field.required ? field.label : field.label + ' (по желанию)' }}
+                        {{ fieldPlaceholder(field) }}
                       </option>
                       <option v-for="option in field.options" :key="option" :value="option">
                         {{ option }}
@@ -1019,23 +922,19 @@ defineExpose({
                     :disabled="isLocked"
                     class="campaign-control"
                     :required="field.required"
-                    :placeholder="field.required ? field.label : field.label + ' (по желанию)'"
+                    :placeholder="fieldPlaceholder(field)"
                     :aria-invalid="fieldErrors[field.key] ? true : undefined"
                     :aria-describedby="fieldErrors[field.key] ? fieldErrorId(field.key) : undefined"
                     @input="clearFieldError(field.key)"
                   />
-                  <p
-                    v-if="fieldErrors[field.key]"
-                    :id="fieldErrorId(field.key)"
-                    class="campaign-error animate-reme-message"
-                  >
+                  <p v-if="fieldErrors[field.key]" :id="fieldErrorId(field.key)" class="sr-only">
                     {{ fieldErrors[field.key] }}
                   </p>
                 </div>
               </div>
 
               <!-- Mandatory 152-FZ PDn Consent -->
-              <div class="campaign-field">
+              <div class="campaign-field campaign-consent-row">
                 <label class="campaign-consent">
                   <input
                     v-model="pdnAccepted"
@@ -1054,32 +953,19 @@ defineExpose({
                       :href="pdnUrl"
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="campaign-link campaign-link--rise"
+                      class="campaign-link"
                       @click.stop
                       >{{ PDN_CONSENT.consentLink }}</a
-                    >{{ PDN_CONSENT.afterConsentLink
-                    }}<span class="inline-block"
-                      >{{ PDN_CONSENT.betweenLinks
-                      }}<a
-                        :href="privacyUrl"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="campaign-link campaign-link--drop"
-                        @click.stop
-                        >{{ PDN_CONSENT.policyLink }}</a
-                      >{{ PDN_CONSENT.afterLink }}</span
                     >
                   </span>
                 </label>
-                <p
-                  v-if="fieldErrors.pdn"
-                  :id="fieldErrorId('pdn')"
-                  class="campaign-error animate-reme-message"
-                >
-                  Отметьте согласие, чтобы получить подарок
+                <p v-if="fieldErrors.pdn" :id="fieldErrorId('pdn')" class="sr-only">
+                  {{ fieldErrors.pdn }}
                 </p>
               </div>
 
+              <!-- Invalid fields get only a red border; their messages are for screen readers.
+                   A visible line is kept for a server or network failure, which has no field. -->
               <p v-if="formError" role="alert" class="campaign-error animate-reme-message">
                 {{ formError }}
               </p>
@@ -1103,26 +989,30 @@ defineExpose({
                       : campaign.ctaLabel
                 }}</span>
               </button>
-
-              <div
-                v-if="campaign.rulesSummaryText || rulesUrl"
-                class="campaign-rules space-y-1.5 pt-0.5 text-legal wrap-anywhere"
-              >
-                <p v-if="campaign.rulesSummaryText" class="whitespace-pre-line">
-                  {{ typo(campaign.rulesSummaryText) }}
-                </p>
-                <a
-                  v-if="rulesUrl"
-                  :href="rulesUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="campaign-link"
-                >
-                  Правила акции
-                </a>
-              </div>
             </form>
           </div>
+        </section>
+
+        <section class="campaign-wheel" aria-label="Колесо подарков">
+          <div ref="wheelRegion" class="campaign-wheel-disc">
+            <WheelStage
+              ref="wheelStageRef"
+              size-class="campaign-wheel-size w-full"
+              :sectors="visibleSectors"
+              :rim-style="campaign.rimStyle"
+              :text-mode="campaign.textMode"
+              :selected-sector-id="selectedSectorId"
+              :landed-sector-id="landedSectorId"
+            />
+          </div>
+
+          <!-- The prize list is for screen readers; the wheel itself is the visible list. -->
+          <ul class="sr-only">
+            <li v-for="sec in visibleSectors" :key="sec.id">
+              {{ sec.fullTitle || sec.shortLabel }}
+              <span v-if="sec.isDepleted">(разобран)</span>
+            </li>
+          </ul>
         </section>
       </div>
     </component>
@@ -1193,33 +1083,18 @@ defineExpose({
 .campaign-participation {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'offer' 'wheel' 'start';
+  grid-template-areas: 'form' 'wheel';
   gap: 1rem;
   inline-size: min(100%, var(--cmp-content-width));
   margin-inline: auto;
-  padding: 1.5rem var(--cmp-gutter);
-  --campaign-wheel-size: min(
-    84cqw,
-    21rem,
-    max(9rem, calc(var(--campaign-viewport-height, 100svh) - 16rem))
-  );
-  /* The rotating square can extend beyond the visible disc. */
-  overflow-x: clip;
-}
-
-.campaign-intro-panel {
-  display: contents;
-}
-
-.campaign-offer {
-  grid-area: offer;
-  text-align: center;
+  padding: 0.75rem var(--cmp-gutter) 1.25rem;
+  --campaign-wheel-size: min(82cqw, 20rem);
 }
 
 .campaign-headline {
-  max-inline-size: 15ch;
-  margin-inline: auto;
+  margin-block-end: 0.5rem;
   font-size: clamp(var(--text-title-lg), 8.4cqw, 2.5rem);
+  font-weight: 400;
   line-height: 1.08;
   letter-spacing: -0.035em;
   overflow-wrap: break-word;
@@ -1230,6 +1105,10 @@ defineExpose({
   grid-area: wheel;
   align-self: center;
   min-inline-size: 0;
+}
+
+.campaign-wheel-disc {
+  scroll-margin-block-start: 0.75rem;
 }
 
 .campaign-wheel-size {
@@ -1248,60 +1127,6 @@ defineExpose({
   }
 }
 
-.campaign-start {
-  display: grid;
-  grid-area: start;
-  gap: 0.5rem;
-  inline-size: min(100%, 26rem);
-  margin-inline: auto;
-  text-align: center;
-}
-
-.campaign-skeleton-line {
-  max-inline-size: 100%;
-  margin-inline: auto;
-}
-
-.campaign-cta {
-  display: flex;
-  min-height: 3.25rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding-inline: 1.25rem;
-  color: var(--cmp-cta-ink);
-  background: var(--cmp-cta-bg);
-  border-radius: var(--radius-control-token);
-  font-size: var(--text-body-lg);
-  font-weight: 500;
-  line-height: var(--text-body-lg--line-height);
-  transition:
-    background-color var(--duration-fast) var(--ease-out-standard),
-    transform var(--duration-instant) var(--ease-out-standard);
-}
-
-.campaign-cta:focus-visible {
-  outline: 2px solid var(--cmp-ink);
-  outline-offset: 3px;
-}
-
-.campaign-cta:active:not(:disabled, [aria-disabled='true']) {
-  background: var(--cmp-cta-bg-hover);
-  transform: scale(0.98);
-}
-
-.campaign-cta:disabled,
-.campaign-cta[aria-disabled='true'] {
-  cursor: progress;
-  opacity: 0.82;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .campaign-cta:hover:not(:disabled, [aria-disabled='true']) {
-    background: var(--cmp-cta-bg-hover);
-  }
-}
-
 .campaign-form-stage {
   grid-area: form;
   inline-size: min(100%, 27.5rem);
@@ -1309,58 +1134,24 @@ defineExpose({
   min-inline-size: 0;
 }
 
+/* The form stands on the page itself at every width: no sheet, the page's own ink. */
 .campaign-form-card {
-  --surface-focus: var(--cmp-panel-ink);
-  background: var(--cmp-panel-bg);
-  color: var(--cmp-panel-ink);
-  border: 1px solid var(--cmp-panel-border);
-  border-radius: var(--radius-card-token);
-  padding: 1.25rem;
+  --cmp-panel-ink: var(--cmp-ink);
+  --cmp-panel-ink-muted: var(--cmp-ink-secondary);
+  --cmp-form-danger-ink: var(--cmp-danger-ink);
+  --surface-focus: var(--cmp-ink);
+  color: var(--cmp-ink);
 }
 
-.campaign-inline-headline {
-  font-size: var(--text-title);
-  line-height: var(--text-title--line-height);
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-
-.campaign-form-close {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  margin: -0.625rem -0.625rem 0 0;
-  color: var(--cmp-panel-ink-muted);
-  border-radius: var(--radius-control-token);
-  transition:
-    color var(--duration-fast) var(--ease-out-standard),
-    background-color var(--duration-fast) var(--ease-out-standard);
-}
-
-.campaign-form-close:focus-visible {
-  outline: 2px solid var(--cmp-panel-ink);
-  outline-offset: -2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .campaign-form-close:hover:not(:disabled) {
-    color: var(--cmp-panel-ink);
-    background: color-mix(in srgb, var(--cmp-panel-ink) 6%, transparent);
-  }
-}
-
+/* A compact funnel: fields sit close so the wheel stays near the fold. */
 .campaign-form {
   display: grid;
-  margin-block-start: 0.75rem;
   gap: 0.5rem;
 }
 
 .campaign-fields {
   display: grid;
-  gap: 0.625rem;
+  gap: 0.5rem;
 }
 
 .campaign-field {
@@ -1427,26 +1218,26 @@ defineExpose({
 }
 
 .campaign-error {
-  margin-block: 0.25rem 0;
-  text-wrap: balance;
+  text-wrap: pretty;
   color: var(--cmp-form-danger-ink);
   font-size: var(--text-label);
   line-height: var(--text-label--line-height);
 }
 
-/* The consent keeps its natural line height. Its links get a 44px tall hit area from a
-   pseudo-element, not from the line box. The first line's link grows upward and the second
-   line's downward, so neither area covers the other link's text. */
+.campaign-consent-row {
+  /* The checkbox already has vertical breathing room inside its 44px touch target. */
+  margin-block-start: -0.25rem;
+}
+
 .campaign-consent {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
-  /* The 44px checkbox box rises by half its slack so its 18px square sits on the first line. */
-  padding-block: 0.875rem 0.25rem;
+  align-items: center;
   gap: 0.125rem;
   min-height: var(--spacing-target);
   /* The visual box of the 44px checkbox lines up with the fields' left edge. */
-  margin-inline-start: -0.875rem;
+  margin-inline-start: -0.75rem;
+  color: var(--cmp-panel-ink-muted);
   font-size: var(--text-label);
   line-height: var(--text-label--line-height);
   cursor: pointer;
@@ -1467,14 +1258,6 @@ defineExpose({
   inset: -0.8125rem -0.25rem;
 }
 
-.campaign-link--rise::after {
-  inset: -1.625rem -0.25rem 0;
-}
-
-.campaign-link--drop::after {
-  inset: 0 -0.25rem -1.625rem;
-}
-
 .campaign-checkbox {
   appearance: none;
   display: grid;
@@ -1486,8 +1269,9 @@ defineExpose({
   color: var(--cmp-accent-ink);
   cursor: pointer;
 }
-.campaign-consent .campaign-checkbox {
-  margin-block-start: -0.8125rem;
+.campaign-consent .campaign-link {
+  font-weight: 400;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
 }
 
 .campaign-checkbox::before,
@@ -1496,11 +1280,11 @@ defineExpose({
 }
 .campaign-checkbox::before {
   content: '';
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
   background: var(--cmp-field-bg);
-  border: 1px solid var(--cmp-input-border);
-  border-radius: 0.3125rem;
+  border: 1.5px solid var(--cmp-input-border);
+  border-radius: 0.375rem;
 }
 .campaign-checkbox:checked::before {
   background: var(--cmp-accent);
@@ -1524,53 +1308,35 @@ defineExpose({
   outline-offset: -2px;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes campaign-field-nudge {
+    30% {
+      transform: translateX(2px);
+    }
+    65% {
+      transform: translateX(-2px);
+    }
+  }
+
+  .campaign-control[aria-invalid='true'],
+  .campaign-checkbox[aria-invalid='true']::before {
+    animation: campaign-field-nudge var(--duration-base) var(--ease-out-standard);
+  }
+}
+
 .campaign-contact-submit {
   width: 100%;
 }
 
-.campaign-rules {
-  color: var(--cmp-panel-ink-muted);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .campaign-cta {
-    transition: none;
+  .campaign-leaving {
+    animation-name: reme-fade-out;
   }
 }
 
 @container campaign-page (width < 48rem) {
   .campaign-stage--form {
     justify-content: flex-start;
-  }
-  .campaign-participation--form {
-    grid-template-areas: 'form' 'wheel';
-    gap: 0.75rem;
-    padding-block: 1rem;
-    --campaign-wheel-size: min(82cqw, 20rem);
-  }
-  .campaign-participation--contacts {
-    grid-template-areas: 'form';
-  }
-  /* With the form first, its heading is the page's hero: the same display step as wheel_first. */
-  .campaign-inline-headline--hero {
-    font-size: clamp(var(--text-title-lg), 8.4cqw, 2.5rem);
-    line-height: 1.08;
-    letter-spacing: -0.035em;
-  }
-  .campaign-participation--contacts .campaign-wheel {
-    display: none;
-  }
-  .campaign-form-card {
-    --cmp-panel-ink: var(--cmp-ink);
-    --cmp-panel-ink-muted: var(--cmp-ink-secondary);
-    --cmp-form-danger-ink: var(--cmp-danger-ink);
-    --surface-focus: var(--cmp-ink);
-    background: transparent;
-    border: 0;
-    padding: 0;
-  }
-  .campaign-embedded .campaign-participation--contacts {
-    padding-block-start: 3.5rem;
   }
   .campaign-participation--spinning {
     grid-template-areas: 'wheel' 'form';
@@ -1593,80 +1359,26 @@ defineExpose({
     justify-self: start;
     inline-size: min(100%, var(--campaign-wheel-size));
   }
-  .campaign-intro-panel,
   .campaign-form-stage {
     grid-area: panel;
     justify-self: end;
     inline-size: min(100%, 28rem);
     margin-inline: 0;
   }
-  .campaign-intro-panel {
-    display: grid;
-    gap: 2rem;
-    grid-template-areas: 'offer' 'start';
-  }
-  .campaign-start {
-    inline-size: 100%;
-  }
-  .campaign-offer {
-    text-align: left;
-  }
+  /* The offer heads the panel at display size; the form follows on the same ground. */
   .campaign-headline {
-    max-inline-size: 100%;
-    margin-inline: 0;
-    font-size: clamp(2.5rem, 4.6cqw, 3.5rem);
+    margin-block-end: 1.5rem;
+    font-size: clamp(2.25rem, 3.6cqw, 3rem);
     line-height: 1.04;
   }
-  .campaign-form-card {
-    padding: 2rem;
+}
+@container campaign-page (48rem <= width < 64rem) {
+  .campaign-stage--form {
+    justify-content: flex-start;
   }
-  .campaign-contact-submit {
-    --cmp-cta-bg: var(--cmp-accent);
-    --cmp-cta-bg-hover: var(--cmp-accent-hover);
-    --cmp-cta-ink: var(--cmp-accent-ink);
-  }
-}
-.campaign-prizes {
-  margin: 0.25rem auto 0;
-  max-inline-size: 26rem;
-  color: var(--cmp-ink);
-  font-size: var(--text-body);
-}
-.campaign-prizes summary {
-  align-content: center;
-  min-height: var(--spacing-target);
-  text-align: center;
-  cursor: pointer;
-}
-.campaign-prizes li {
-  padding-block: 0.375rem;
-  overflow-wrap: anywhere;
-}
-@media (orientation: landscape) and (max-height: 32rem) {
-  @container campaign-page (min-width: 34rem) {
-    .campaign-framed
-      .campaign-participation:not(
-        .campaign-participation--form,
-        .campaign-participation--spinning
-      ) {
-      grid-template: 'wheel panel' auto / minmax(0, 1fr) minmax(0, 1fr);
-      align-items: center;
-      gap: 1rem;
-      padding-block: 0.75rem;
-      --campaign-wheel-size: min(100%, calc(var(--campaign-viewport-height, 100svh) - 6.5rem));
-    }
-    .campaign-framed .campaign-intro-panel {
-      display: flex;
-      grid-area: panel;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
-    .campaign-framed .campaign-intro-panel .campaign-start {
-      margin-block-start: 0;
-    }
-    .campaign-framed .campaign-headline {
-      font-size: var(--text-title);
-    }
+
+  .campaign-participation {
+    padding-block-start: clamp(3rem, 9cqw, 5rem);
   }
 }
 </style>

@@ -123,7 +123,8 @@ export function executeAtomicSpin(
     // 1. A2 / INV-5.1: Re-read idempotency_key_hash FIRST inside BEGIN IMMEDIATE
     const existingEntitlement = sqlite
       .prepare(
-        `SELECT e.*, l.opaque_id AS lead_opaque_id, l.erased_at_ms AS lead_erased_at_ms
+        `SELECT e.*, l.opaque_id AS lead_opaque_id, l.erased_at_ms AS lead_erased_at_ms,
+                l.marketing_consent AS lead_marketing_consent
          FROM entitlements e
          JOIN leads l ON l.id = e.lead_id
          WHERE e.campaign_id = ? AND e.idempotency_key_hash = ?`
@@ -634,6 +635,7 @@ export function executeAtomicSpin(
       voided_by_user_id: null,
       void_reason: null,
       created_at_ms: nowMs,
+      lead_marketing_consent: input.marketingConsent ? 1 : 0,
     }
 
     return {

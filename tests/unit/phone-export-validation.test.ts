@@ -28,7 +28,7 @@ import {
   formatPhoneInputLive,
   normalizePhoneToE164,
 } from '../../shared/domain/phone'
-import { buildSqnsBookingUrl } from '../../shared/domain/sqns'
+import { buildSqnsBookingUrl, withBookingPromoCode } from '../../shared/domain/sqns'
 
 function buildValidCampaignPayload(): CampaignEditorPayload {
   return {
@@ -127,6 +127,26 @@ describe('MSK helpers & SQNS post-hash UTM preservation', () => {
     )
 
     expect(buildSqnsBookingUrl('javascript:alert(1)', 'bellarti')).toContain('https://app3.sqns.ru')
+  })
+
+  it('carries the promo code into the booking link, inside an SQNS hash route too', () => {
+    const plain = buildSqnsBookingUrl(
+      'https://app3.sqns.ru/booking/booking?orgid=15452',
+      'bellarti'
+    )
+    expect(withBookingPromoCode(plain, 'REME-AB12CD34')).toBe(
+      'https://app3.sqns.ru/booking/booking?orgid=15452&utm_source=wheel_bellarti&utm_content=REME-AB12CD34'
+    )
+    const routed = buildSqnsBookingUrl('https://app3.sqns.ru/b?orgid=1#/combo/99', 'bellarti')
+    expect(withBookingPromoCode(routed, 'REME-AB12CD34')).toBe(
+      'https://app3.sqns.ru/b?orgid=1#/combo/99?utm_source=wheel_bellarti&utm_content=REME-AB12CD34'
+    )
+    // The clinic's own utm_content wins; no code (voided) or an unsafe link: unchanged
+    expect(withBookingPromoCode('https://app3.sqns.ru/b?utm_content=winter', 'X')).toBe(
+      'https://app3.sqns.ru/b?utm_content=winter'
+    )
+    expect(withBookingPromoCode(plain, '')).toBe(plain)
+    expect(withBookingPromoCode('javascript:alert(1)', 'X')).toBe('javascript:alert(1)')
   })
 })
 
@@ -239,9 +259,14 @@ describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.
     expect(appearance.subtitle).toBe('Обложка')
   })
 
-  it('defaults pageLayout to wheel_first, accepts form_first, and defaults QR/save flags off', () => {
-    expect(appearanceConfigSchema.parse({}).pageLayout).toBe('wheel_first')
-    expect(appearanceConfigSchema.parse({ pageLayout: 'form_first' }).pageLayout).toBe('form_first')
+  it('drops the retired pageLayout from stored appearance, and defaults QR/save flags off', () => {
+    // Campaigns saved with either old layout keep their appearance; the field is simply dropped.
+    for (const pageLayout of ['wheel_first', 'form_first']) {
+      const parsed = appearanceConfigSchema.safeParse({ pageLayout, headline: 'Старая акция' })
+      expect(parsed.success).toBe(true)
+      expect(parsed.data).not.toHaveProperty('pageLayout')
+      expect(parsed.data?.headline).toBe('Старая акция')
+    }
     expect(appearanceConfigSchema.parse({}).backgroundOverlay).toBe(true)
     expect(appearanceConfigSchema.parse({ backgroundOverlay: false }).backgroundOverlay).toBe(false)
 

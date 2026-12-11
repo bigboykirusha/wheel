@@ -2,6 +2,8 @@
 import {
   ArrowUpRight,
   Ban,
+  BellOff,
+  BellRing,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -12,6 +14,9 @@ import {
 import CampaignBrand from './CampaignBrand.vue'
 import { useToast } from '~/composables/useToast'
 import { copyTextSafely } from '~/utils/clipboard'
+import { CLINIC_PHONE } from '~~/shared/constants/clinic'
+import { MARKETING_CONSENT } from '~~/shared/constants/domain'
+import { isSafeHttpUrl } from '~~/shared/domain/sqns'
 import { typo } from '~~/shared/domain/typography'
 import {
   formatRuNumber,
@@ -94,6 +99,44 @@ const effectiveSqnsUrl = computed(
     props.campaign.sqnsBookingUrl
 )
 
+// Reminders are the separate advertising consent (38-FZ Art. 18), asked here after the win rather
+// than on the form. In the admin preview there is no entitlement, so the switch only flips locally.
+const remindersOn = ref(props.entitlement?.remindersEnabled ?? false)
+const remindersBusy = ref(false)
+watch(
+  () => props.entitlement?.remindersEnabled,
+  (value) => {
+    remindersOn.value = value ?? false
+  }
+)
+const advertisingUrl = computed(() =>
+  isSafeHttpUrl(props.campaign.advertisingConsentUrl)
+    ? props.campaign.advertisingConsentUrl
+    : 'https://reme-clinic.ru/advertising-consent'
+)
+async function setReminders(enabled: boolean) {
+  if (remindersBusy.value) return
+  if (!props.entitlement) {
+    remindersOn.value = enabled
+    return
+  }
+  remindersBusy.value = true
+  try {
+    const res = await $fetch<{ remindersEnabled: boolean }>(
+      `/api/public/campaigns/${encodeURIComponent(props.campaign.slug)}/reminders`,
+      { method: 'POST', body: { enabled } }
+    )
+    remindersOn.value = res.remindersEnabled
+  } catch {
+    toast.error(
+      enabled ? 'Не получилось включить напоминания' : 'Не получилось отключить напоминания',
+      'Попробуйте ещё раз или позвоните в клинику.'
+    )
+  } finally {
+    remindersBusy.value = false
+  }
+}
+
 const effectiveRedeemedLabel = computed(() => props.entitlement?.redeemedAtMskLabel || 'ранее')
 
 const minimumCheckText = computed(() => {
@@ -107,7 +150,7 @@ const statusBanner = computed(() => {
       icon: CheckCircle2,
       title: 'Сертификат уже использован',
       detail: `Погашен ${effectiveRedeemedLabel.value}. Вы можете записаться на новую процедуру в Re’Me Clinic.`,
-      tone: 'bg-[var(--status-success-bg)] text-[var(--status-success-ink)] border-[var(--status-success-border)]',
+      tone: 'bg-[var(--cmp-status-success-bg)] text-[var(--cmp-status-success-ink)] border-[var(--cmp-status-success-border)]',
     }
   }
   if (effectiveStatus.value === 'EXPIRED') {
@@ -115,7 +158,7 @@ const statusBanner = computed(() => {
       icon: CalendarClock,
       title: 'Срок действия сертификата истёк',
       detail: `Этот сертификат больше нельзя использовать.`,
-      tone: 'bg-[var(--status-warning-bg)] text-[var(--status-warning-ink)] border-[var(--status-warning-border)]',
+      tone: 'bg-[var(--cmp-status-warning-bg)] text-[var(--cmp-status-warning-ink)] border-[var(--cmp-status-warning-border)]',
     }
   }
   if (effectiveStatus.value === 'VOIDED') {
@@ -123,7 +166,7 @@ const statusBanner = computed(() => {
       icon: Ban,
       title: 'Сертификат аннулирован',
       detail: 'Этот промокод больше не действует. По вопросам обратитесь к администратору клиники.',
-      tone: 'bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)] border-[var(--status-danger-border)]',
+      tone: 'bg-[var(--cmp-status-danger-bg)] text-[var(--cmp-status-danger-ink)] border-[var(--cmp-status-danger-border)]',
     }
   }
   return null
@@ -203,7 +246,7 @@ async function handleCopy() {
               v-if="effectiveResultImage"
               :src="effectiveResultImage"
               alt=""
-              class="max-h-28 w-full rounded-control object-cover"
+              class="certificate-image max-h-28 w-full rounded-control object-cover"
             />
 
             <div>
@@ -227,11 +270,14 @@ async function handleCopy() {
                 class="mt-5 space-y-1.5 border-t border-[var(--cmp-cert-face-border)] pt-4 text-body tabular-nums"
               >
                 <li class="flex items-start gap-2">
-                  <CalendarClock
-                    class="mt-0.5 size-4 shrink-0"
-                    :style="{ color: 'var(--cmp-cert-face-accent)' }"
-                    aria-hidden="true"
-                  />
+                  <!-- A box one line tall centres the icon on the first line of text. -->
+                  <span class="flex h-lh shrink-0 items-center">
+                    <CalendarClock
+                      class="size-4"
+                      :style="{ color: 'var(--cmp-cert-face-accent)' }"
+                      aria-hidden="true"
+                    />
+                  </span>
                   <span>{{
                     typo(
                       `${isActiveVoucher ? 'Действует' : 'Срок действия'} ${effectiveExpiresDisplay}`
@@ -239,11 +285,13 @@ async function handleCopy() {
                   }}</span>
                 </li>
                 <li v-if="minimumCheckText" class="flex items-start gap-2">
-                  <ReceiptRussianRuble
-                    class="mt-0.5 size-4 shrink-0"
-                    :style="{ color: 'var(--cmp-cert-face-accent)' }"
-                    aria-hidden="true"
-                  />
+                  <span class="flex h-lh shrink-0 items-center">
+                    <ReceiptRussianRuble
+                      class="size-4"
+                      :style="{ color: 'var(--cmp-cert-face-accent)' }"
+                      aria-hidden="true"
+                    />
+                  </span>
                   <span>{{ typo(minimumCheckText) }}</span>
                 </li>
               </ul>
@@ -259,8 +307,10 @@ async function handleCopy() {
                 {{ isStaticCode ? 'Промокод акции (по номеру телефона)' : 'Персональный промокод' }}
               </span>
               <div
-                class="@container/code relative isolate flex items-center justify-between gap-2 overflow-hidden rounded-control bg-[var(--cmp-cert-code-bg)] py-1 pe-1 ps-3.5"
+                class="@container/code relative isolate flex min-h-[3.25rem] items-center justify-between gap-2 overflow-hidden rounded-control border border-[var(--cmp-cert-code-plate-border)] bg-[var(--cmp-cert-code-plate-bg)] p-[3px] ps-3.5"
               >
+                <!-- 3px padding + 1px border = 4px inset, so «Копировать» keeps a concentric
+                     radius: calc(var(--radius-control-token) - 4px), 44px tall inside 52px. -->
                 <!-- A brief light over the code confirms what was copied. -->
                 <span
                   v-if="copyFlash"
@@ -277,7 +327,7 @@ async function handleCopy() {
                 <button
                   v-if="isActiveVoucher"
                   type="button"
-                  class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-control px-2.5 text-body font-medium transition-colors duration-[var(--duration-fast)] hover:bg-[color-mix(in_srgb,var(--cmp-cert-stub-ink)_7%,transparent)]"
+                  class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control-token)-4px)] px-2.5 text-body font-medium transition-colors duration-[var(--duration-fast)] hover:bg-[color-mix(in_srgb,var(--cmp-cert-stub-ink)_7%,transparent)] focus-visible:-outline-offset-2"
                   @click.stop="handleCopy"
                 >
                   <Check v-if="copied" class="animate-reme-mark size-4" aria-hidden="true" />
@@ -321,7 +371,7 @@ async function handleCopy() {
                 :href="effectiveSqnsUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="flex min-h-[3.25rem] w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-5 text-center text-body-lg font-medium text-[var(--cmp-cert-cta-ink)] transition-[background-color,transform] duration-[var(--duration-instant)] active:scale-[0.98] hover:bg-[var(--cmp-cert-cta-bg-hover)]"
+                class="flex min-h-[3.25rem] w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-5 text-center text-body-lg font-medium text-[var(--cmp-cert-cta-ink)] transition-[background-color,transform] duration-[var(--duration-instant)] motion-safe:active:scale-[0.98] hover:bg-[var(--cmp-cert-cta-bg-hover)]"
                 @click.stop="emit('sqnsClick')"
               >
                 <span class="min-w-0 text-center text-balance wrap-break-word">{{
@@ -333,15 +383,50 @@ async function handleCopy() {
                 <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
               </a>
 
-              <a
-                v-if="!isActiveVoucher"
-                href="tel:+74993722797"
-                class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-control border border-[var(--cmp-cert-stub-control-border)] bg-[var(--reme-white)] px-4 text-body font-medium"
-                @click.stop
-              >
-                <Phone class="size-4" aria-hidden="true" />
-                <span>Позвонить в клинику</span>
-              </a>
+              <div v-if="isActiveVoucher || remindersOn">
+                <button
+                  type="button"
+                  class="flex min-h-11 w-full items-center justify-center gap-2 rounded-control border border-[var(--cmp-cert-stub-control-border)] px-4 text-body font-medium text-[var(--cmp-cert-stub-ink)] transition-colors hover:bg-[var(--cmp-cert-code-bg)] aria-disabled:opacity-60"
+                  :aria-disabled="remindersBusy || undefined"
+                  :aria-busy="remindersBusy || undefined"
+                  :aria-describedby="remindersOn ? undefined : 'certificate-reminder-consent'"
+                  @click.stop="setReminders(!remindersOn)"
+                >
+                  <component
+                    :is="remindersOn ? BellOff : BellRing"
+                    class="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{{ remindersOn ? 'Не напоминать' : 'Напомнить о подарке' }}</span>
+                </button>
+                <p
+                  v-if="!remindersOn"
+                  id="certificate-reminder-consent"
+                  class="mt-2 text-label text-[var(--cmp-cert-stub-muted)]"
+                >
+                  {{ MARKETING_CONSENT.beforeLink
+                  }}<a
+                    :href="advertisingUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="underline underline-offset-2"
+                    @click.stop
+                    >{{ MARKETING_CONSENT.consentLink }}</a
+                  >{{ MARKETING_CONSENT.afterLink }}
+                </p>
+              </div>
+
+              <!-- A secondary action is a link: the stub keeps one filled button. -->
+              <div v-if="!isActiveVoucher" class="flex justify-center">
+                <a
+                  :href="CLINIC_PHONE.href"
+                  class="campaign-text-link whitespace-nowrap tabular-nums text-[var(--cmp-cert-stub-ink)]"
+                  @click.stop
+                >
+                  <Phone class="-ms-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span>Позвонить: {{ CLINIC_PHONE.display }}</span>
+                </a>
+              </div>
             </div>
           </div>
         </div>
@@ -352,8 +437,31 @@ async function handleCopy() {
 
 <style scoped>
 /* Calm fade-in without bounce or staggered cascade. */
+/* The ticket is drawn up out of the wheel: it rises, settles to full size and unmasks from the
+   bottom edge, like a slip pulled from an envelope. */
+@keyframes certificate-draw {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem) scale(0.96);
+    clip-path: inset(35% 0 0 0 round var(--radius-card-token));
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    clip-path: inset(0 0 0 0 round var(--radius-card-token));
+  }
+}
+
 .certificate-arrive {
-  animation: reme-fade-in var(--duration-base) var(--ease-out-standard) both;
+  animation: certificate-draw var(--duration-emphasis) var(--ease-out-standard) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .certificate-arrive {
+    animation: reme-fade-in var(--duration-base) linear both;
+  }
 }
 
 @keyframes certificate-code-flash {
@@ -371,6 +479,12 @@ async function handleCopy() {
 .certificate-code-flash {
   background: color-mix(in srgb, var(--cmp-accent) 18%, transparent);
   animation: certificate-code-flash var(--duration-emphasis) var(--ease-out-standard) both;
+}
+
+/* A photo keeps its edge on any stub: 10% ink on light paper, 10% white on the dark presets. */
+.certificate-image {
+  outline: 1px solid color-mix(in srgb, var(--cmp-cert-face-ink) 10%, transparent);
+  outline-offset: -1px;
 }
 
 .certificate-copy-label {

@@ -60,6 +60,9 @@ export interface PublicSectorDTO {
   minCheckRub: number | null
 }
 
+/** The participant turns certificate reminders (advertising consent, 38-FZ Art. 18) on or off. */
+export const publicReminderConsentSchema = z.object({ enabled: z.boolean() })
+
 export interface EntitlementViewDTO {
   id: string
   opaqueLookupToken: string
@@ -87,6 +90,8 @@ export interface EntitlementViewDTO {
   nonStackable: boolean
   transferability: 'PHONE_BOUND' | 'TRANSFERABLE'
   isPhoneMasked?: string
+  /** The participant agreed to reminder calls with the current consent text. */
+  remindersEnabled: boolean
 }
 
 export interface PublicCampaignDTO {
@@ -109,7 +114,6 @@ export interface PublicCampaignDTO {
   appearance: {
     rimStyle: 'architectural' | 'sculpted' | 'medallion'
     textMode: 'auto' | 'tangential' | 'radial'
-    pageLayout: 'wheel_first' | 'form_first'
     headline: string
     ctaLabel: string
     showLogo: boolean

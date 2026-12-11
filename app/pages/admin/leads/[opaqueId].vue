@@ -84,6 +84,7 @@ interface LeadDetailDTO {
     marketingAccepted: boolean
     pdnConsentText: string
     marketingConsentText: string
+    marketingChangedAtMsk: string | null
     pdnConsentUrl: string
     privacyPolicyUrl: string
     advertisingConsentUrl: string
@@ -387,10 +388,15 @@ function printConsent() {
     window.print()
   }
 }
+
+/** Erasure scrubs free text to a marker; show it in words, not as a technical token. */
+function humanReason(reason: string | null | undefined): string {
+  return reason === '[ERASED]' ? 'удалена вместе с персональными данными' : reason || ''
+}
 </script>
 
 <template>
-  <AdminShell active-section="leads" narrow>
+  <AdminShell active-section="leads">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <NuxtLink
         to="/admin/leads"
@@ -421,11 +427,16 @@ function printConsent() {
       </div>
     </div>
 
-    <div v-else class="space-y-5">
+    <!-- Two columns from lg: the lead and its certificate on the left, channel details on the right;
+         the action log runs full width. DOM order equals reading order on a phone. -->
+    <div
+      v-else
+      class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-start"
+    >
       <!-- 152-FZ Erased Notice -->
       <div
         v-if="lead.isErased"
-        class="rounded-card border border-status-warning-border bg-status-warning-bg p-4 text-label text-status-warning"
+        class="rounded-card border lg:col-span-2 border-status-warning-border bg-status-warning-bg p-4 text-label text-status-warning"
       >
         <p class="font-semibold">Персональные данные удалены по 152‑ФЗ ({{ lead.erasedAtMsk }})</p>
         <p class="mt-1 text-ink">
@@ -434,178 +445,181 @@ function printConsent() {
         </p>
       </div>
 
-      <!-- Contact + Certificate Header -->
-      <section class="rounded-card border border-border bg-surface p-5">
-        <div class="flex flex-wrap items-start justify-between gap-4">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <h1 class="min-w-0 text-title font-semibold wrap-anywhere text-ink">
-                {{ lead.customerName }}
-              </h1>
-              <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="md">
-                {{ formatEntitlementStatusRu(lead.status).label }}
-              </UiBadge>
+      <div class="min-w-0 space-y-5">
+        <!-- Contact + Certificate Header -->
+        <section class="rounded-card border border-border bg-surface p-5">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h1 class="min-w-0 text-title font-semibold wrap-anywhere text-ink">
+                  {{ lead.customerName }}
+                </h1>
+                <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="md">
+                  {{ formatEntitlementStatusRu(lead.status).label }}
+                </UiBadge>
+              </div>
+
+              <div
+                class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body wrap-anywhere"
+              >
+                <a
+                  v-if="!lead.isErased && lead.canonicalPhone"
+                  :href="`tel:${lead.canonicalPhone}`"
+                  class="inline-flex min-h-11 items-center gap-1.5 font-medium text-accent tabular-nums dense:min-h-9 hover:underline"
+                >
+                  <Phone aria-hidden="true" class="size-4" />
+                  <span>{{ lead.phoneFormatted }}</span>
+                </a>
+                <span v-else class="text-ink-secondary">{{ lead.phoneFormatted }}</span>
+                <span v-if="lead.email" class="text-label text-ink-secondary">{{
+                  lead.email
+                }}</span>
+                <span v-if="lead.messenger" class="text-label text-ink-secondary">
+                  Мессенджер: {{ lead.messenger }}
+                </span>
+                <span v-if="lead.visitType" class="text-label text-ink-secondary">
+                  Визит: {{ lead.visitType }}
+                </span>
+              </div>
+
+              <p class="mt-2 text-label text-ink-secondary">
+                Акция:
+                <NuxtLink
+                  :to="`/admin/campaigns/${lead.campaignId}/edit`"
+                  class="font-medium text-ink hover:text-accent hover:underline"
+                >
+                  {{ lead.campaignName }}
+                </NuxtLink>
+                · Выдан {{ lead.issuedAtMsk }}
+              </p>
             </div>
 
-            <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body wrap-anywhere">
-              <a
-                v-if="!lead.isErased && lead.canonicalPhone"
-                :href="`tel:${lead.canonicalPhone}`"
-                class="inline-flex min-h-11 items-center gap-1.5 font-medium text-accent tabular-nums dense:min-h-9 hover:underline"
-              >
-                <Phone aria-hidden="true" class="size-4" />
-                <span>{{ lead.phoneFormatted }}</span>
-              </a>
-              <span v-else class="text-ink-secondary">{{ lead.phoneFormatted }}</span>
-              <span v-if="lead.email" class="text-label text-ink-secondary">{{ lead.email }}</span>
-              <span v-if="lead.messenger" class="text-label text-ink-secondary">
-                Мессенджер: {{ lead.messenger }}
-              </span>
-              <span v-if="lead.visitType" class="text-label text-ink-secondary">
-                Визит: {{ lead.visitType }}
-              </span>
+            <div
+              class="max-w-full rounded-control bg-surface-subtle px-3.5 py-2 text-right wrap-anywhere"
+            >
+              <p class="text-label text-ink-secondary">Код сертификата</p>
+              <p class="font-mono text-body-lg font-semibold tracking-wider text-ink">
+                {{ lead.code }}
+              </p>
+              <p class="text-label text-ink-secondary">
+                {{ lead.codeMode === 'STATIC' ? 'Общий статический' : 'Индивидуальный' }}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Frozen Terms & Audited Entitlement Controls -->
+        <section class="rounded-card border border-border bg-surface p-5">
+          <!-- Actions always sit under the prize, whatever the status, so the eye finds them. -->
+          <div class="flex flex-col items-start gap-3">
+            <div>
+              <h2 class="text-body-lg font-semibold wrap-anywhere text-ink">
+                {{ formatPrizeHeading(lead.prizeNominal, lead.prizeTitle) }}
+              </h2>
+              <p class="mt-0.5 text-label text-ink-secondary">
+                Условия зафиксированы на момент выдачи и не меняются при редактировании акции.
+              </p>
             </div>
 
-            <p class="mt-2 text-label text-ink-secondary">
-              Акция:
-              <NuxtLink
-                :to="`/admin/campaigns/${lead.campaignId}/edit`"
-                class="font-medium text-ink hover:text-accent hover:underline"
+            <!-- Audited actions. Phones: «Погасить» across the card, then two equal halves. -->
+            <div
+              v-if="!lead.isErased"
+              class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center"
+            >
+              <UiButton
+                v-if="lead.status === 'ISSUED'"
+                variant="primary"
+                size="sm"
+                class="max-sm:col-span-2"
+                @click="redeemOpen = true"
               >
-                {{ lead.campaignName }}
-              </NuxtLink>
-              · Выдан {{ lead.issuedAtMsk }}
-            </p>
+                <TicketCheck aria-hidden="true" class="size-4" />
+                <span>Погасить</span>
+              </UiButton>
+              <UiButton
+                v-if="lead.status === 'ISSUED' || lead.status === 'EXPIRED'"
+                variant="secondary"
+                size="sm"
+                @click="openExtend"
+              >
+                <CalendarClock aria-hidden="true" class="size-4" />
+                <!-- A phone half-width cell fits «Продлить»; the name stays «Продлить срок». -->
+                <span>Продлить<span class="max-sm:sr-only"> срок</span></span>
+              </UiButton>
+              <UiButton
+                v-if="lead.status === 'ISSUED' || lead.status === 'EXPIRED'"
+                variant="danger-quiet"
+                size="sm"
+                @click="voidOpen = true"
+              >
+                <XCircle aria-hidden="true" class="size-4" />
+                <span>Аннулировать</span>
+              </UiButton>
+              <UiButton
+                v-if="lead.status === 'REDEEMED'"
+                variant="secondary"
+                size="sm"
+                class="max-sm:col-span-2"
+                @click="unredeemOpen = true"
+              >
+                <RotateCcw aria-hidden="true" class="size-4" />
+                <span>Отменить погашение</span>
+              </UiButton>
+            </div>
           </div>
 
-          <div
-            class="max-w-full rounded-control bg-surface-subtle px-3.5 py-2 text-right wrap-anywhere"
+          <dl
+            class="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 text-body wrap-anywhere sm:grid-cols-2"
           >
-            <p class="text-label text-ink-secondary">Код сертификата</p>
-            <p class="font-mono text-body-lg font-semibold tracking-wider text-ink">
-              {{ lead.code }}
-            </p>
-            <p class="text-label text-ink-secondary">
-              {{ lead.codeMode === 'STATIC' ? 'Общий статический' : 'Индивидуальный' }}
-            </p>
-          </div>
-        </div>
-      </section>
+            <div>
+              <dt class="text-label text-ink-secondary">Доступные услуги</dt>
+              <dd class="mt-0.5 font-medium text-ink">{{ lead.eligibleServices }}</dd>
+            </div>
+            <div>
+              <dt class="text-label text-ink-secondary">
+                {{ lead.status === 'EXPIRED' ? 'Истёк' : 'Действует до' }}
+              </dt>
+              <dd class="mt-0.5 font-medium text-ink tabular-nums">
+                {{ lead.expiresAtMsk }}
+                <span
+                  v-if="lead.originalExpiresAtMsk !== lead.expiresAtMsk"
+                  class="block text-label font-normal text-ink-secondary"
+                >
+                  Исходно: {{ lead.originalExpiresAtMsk }}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt class="text-label text-ink-secondary">Ограничения</dt>
+              <dd class="mt-0.5 text-ink">
+                <template v-if="lead.minCheckRub"
+                  >Чек от {{ formatRuNumber(lead.minCheckRub) }} ₽ · </template
+                >{{ lead.minAge }}+ · {{ lead.singleUse ? 'разовое применение' : 'многоразовый' }} ·
+                {{ lead.nonStackable ? 'не\u00A0суммируется' : 'суммируется' }}
+              </dd>
+            </div>
+            <div v-if="lead.redeemedAtMsk">
+              <dt class="text-label text-ink-secondary">Погашение</dt>
+              <dd class="mt-0.5 text-ink tabular-nums">
+                {{ lead.redeemedAtMsk }} ({{ lead.redeemedBy || 'сотрудник' }})
+                <span v-if="lead.redemptionNote" class="block text-ink-secondary">
+                  «{{ lead.redemptionNote }}»
+                </span>
+              </dd>
+            </div>
+            <div v-if="lead.voidedAtMsk">
+              <dt class="text-label text-ink-secondary">Аннулирование</dt>
+              <!-- The badge carries the status colour; the event's facts stay ink. -->
+              <dd class="mt-0.5 text-ink tabular-nums">
+                {{ lead.voidedAtMsk }} ({{ lead.voidedBy || 'администратор' }})
+                <span v-if="lead.voidReason" class="block text-ink"
+                  >Причина: {{ humanReason(lead.voidReason) }}</span
+                >
+              </dd>
+            </div>
+          </dl>
+        </section>
 
-      <!-- Frozen Terms & Audited Entitlement Controls -->
-      <section class="rounded-card border border-border bg-surface p-5">
-        <!-- Actions always sit under the prize, whatever the status, so the eye finds them. -->
-        <div class="flex flex-col items-start gap-3">
-          <div>
-            <h2 class="text-body-lg font-semibold wrap-anywhere text-ink">
-              {{ formatPrizeHeading(lead.prizeNominal, lead.prizeTitle) }}
-            </h2>
-            <p class="mt-0.5 text-label text-ink-secondary">
-              Условия зафиксированы на момент выдачи и не меняются при редактировании акции.
-            </p>
-          </div>
-
-          <!-- Audited actions. Phones: «Погасить» across the card, then two equal halves. -->
-          <div
-            v-if="!lead.isErased"
-            class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center"
-          >
-            <UiButton
-              v-if="lead.status === 'ISSUED'"
-              variant="primary"
-              size="sm"
-              class="max-sm:col-span-2"
-              @click="redeemOpen = true"
-            >
-              <TicketCheck aria-hidden="true" class="size-4" />
-              <span>Погасить</span>
-            </UiButton>
-            <UiButton
-              v-if="lead.status === 'ISSUED' || lead.status === 'EXPIRED'"
-              variant="secondary"
-              size="sm"
-              @click="openExtend"
-            >
-              <CalendarClock aria-hidden="true" class="size-4" />
-              <!-- A phone half-width cell fits «Продлить»; the name stays «Продлить срок». -->
-              <span>Продлить<span class="max-sm:sr-only"> срок</span></span>
-            </UiButton>
-            <UiButton
-              v-if="lead.status === 'ISSUED' || lead.status === 'EXPIRED'"
-              variant="danger-quiet"
-              size="sm"
-              @click="voidOpen = true"
-            >
-              <XCircle aria-hidden="true" class="size-4" />
-              <span>Аннулировать</span>
-            </UiButton>
-            <UiButton
-              v-if="lead.status === 'REDEEMED'"
-              variant="secondary"
-              size="sm"
-              class="max-sm:col-span-2"
-              @click="unredeemOpen = true"
-            >
-              <RotateCcw aria-hidden="true" class="size-4" />
-              <span>Отменить погашение</span>
-            </UiButton>
-          </div>
-        </div>
-
-        <dl
-          class="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 text-body wrap-anywhere sm:grid-cols-2"
-        >
-          <div>
-            <dt class="text-label text-ink-secondary">Доступные услуги</dt>
-            <dd class="mt-0.5 font-medium text-ink">{{ lead.eligibleServices }}</dd>
-          </div>
-          <div>
-            <dt class="text-label text-ink-secondary">
-              {{ lead.status === 'EXPIRED' ? 'Истёк' : 'Действует до' }}
-            </dt>
-            <dd class="mt-0.5 font-medium text-ink tabular-nums">
-              {{ lead.expiresAtMsk }}
-              <span
-                v-if="lead.originalExpiresAtMsk !== lead.expiresAtMsk"
-                class="block text-label font-normal text-ink-secondary"
-              >
-                Исходно: {{ lead.originalExpiresAtMsk }}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt class="text-label text-ink-secondary">Ограничения</dt>
-            <dd class="mt-0.5 text-ink">
-              <template v-if="lead.minCheckRub"
-                >Чек от {{ formatRuNumber(lead.minCheckRub) }} ₽ · </template
-              >{{ lead.minAge }}+ · {{ lead.singleUse ? 'разовое применение' : 'многоразовый' }} ·
-              {{ lead.nonStackable ? 'не\u00A0суммируется' : 'суммируется' }}
-            </dd>
-          </div>
-          <div v-if="lead.redeemedAtMsk">
-            <dt class="text-label text-ink-secondary">Погашение</dt>
-            <dd class="mt-0.5 text-ink tabular-nums">
-              {{ lead.redeemedAtMsk }} ({{ lead.redeemedBy || 'сотрудник' }})
-              <span v-if="lead.redemptionNote" class="block text-ink-secondary">
-                «{{ lead.redemptionNote }}»
-              </span>
-            </dd>
-          </div>
-          <div v-if="lead.voidedAtMsk">
-            <dt class="text-label text-ink-secondary">Аннулирование</dt>
-            <!-- The badge carries the status colour; the event's facts stay ink. -->
-            <dd class="mt-0.5 text-ink tabular-nums">
-              {{ lead.voidedAtMsk }} ({{ lead.voidedBy || 'администратор' }})
-              <span v-if="lead.voidReason" class="block text-ink"
-                >Причина: {{ lead.voidReason }}</span
-              >
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <!-- 2-Column Grid: Follow-up & Attribution / Telegram -->
-      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <!-- Follow-up -->
         <section class="rounded-card border border-border bg-surface p-5">
           <h2 class="text-body-lg font-semibold text-ink">Обработка заявки</h2>
@@ -636,95 +650,95 @@ function printConsent() {
             </UiButton>
           </div>
         </section>
-
-        <!-- Telegram Deliveries + Attribution -->
-        <div class="min-w-0 space-y-5">
-          <section class="rounded-card border border-border bg-surface p-5">
-            <div class="flex items-center justify-between gap-2">
-              <h2 class="text-body-lg font-semibold text-ink">Доставка в Telegram</h2>
-              <UiButton
-                v-if="!lead.isErased"
-                variant="secondary"
-                size="sm"
-                :loading="retryingTg"
-                @click="handleTelegramRetry"
-              >
-                <RefreshCw aria-hidden="true" class="size-4" />
-                <span>{{ lead.deliveries.length ? 'Повторить' : 'Отправить' }}</span>
-              </UiButton>
-            </div>
-
-            <div v-if="lead.deliveries.length === 0" class="mt-3 text-label text-ink-secondary">
-              Уведомления Telegram не формировались (канал был отключён или без Chat ID).
-            </div>
-            <div v-else class="mt-3 divide-y divide-surface-subtle text-label">
-              <div v-for="d in lead.deliveries" :key="d.id" class="py-2.5 first:pt-0 last:pb-0">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-mono text-label text-ink">Чат {{ d.chatId }}</span>
-                  <UiBadge :tone="formatTelegramDeliveryStatusRu(d.status).tone" size="sm">
-                    {{ formatTelegramDeliveryStatusRu(d.status).label }}
-                  </UiBadge>
-                </div>
-                <p class="mt-1 text-label text-ink-secondary tabular-nums">
-                  Обновлено: {{ d.updatedAtMsk }} · попыток: {{ d.attemptCount }} из
-                  {{ d.maxAttempts }}
-                </p>
-                <p v-if="d.lastError" class="mt-1 text-label wrap-anywhere text-status-danger">
-                  {{ d.lastError }}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <section class="rounded-card border border-border bg-surface p-5">
-            <h2 class="text-body-lg font-semibold text-ink">Откуда пришёл участник</h2>
-            <dl class="mt-3 grid grid-cols-2 gap-2.5 text-body wrap-anywhere">
-              <div>
-                <dt class="text-label text-ink-secondary">Источник</dt>
-                <dd class="font-medium text-ink">
-                  {{ placementName(lead.attribution.utmSource) }}
-                </dd>
-              </div>
-              <div>
-                <dt class="text-label text-ink-secondary">Канал</dt>
-                <dd class="font-medium text-ink">{{ mediumName(lead.attribution.utmMedium) }}</dd>
-              </div>
-              <div>
-                <dt class="text-label text-ink-secondary">Рекламная кампания</dt>
-                <dd class="font-medium text-ink">{{ lead.attribution.utmCampaign }}</dd>
-              </div>
-              <div>
-                <dt class="text-label text-ink-secondary">Устройство</dt>
-                <dd class="font-medium text-ink">
-                  {{ formatDeviceTypeRu(lead.attribution.deviceType) }}
-                </dd>
-              </div>
-            </dl>
-          </section>
-        </div>
       </div>
 
-      <section class="border-t border-border pt-4">
-        <h2 class="mb-3 text-body-lg font-semibold text-ink">Персональные данные</h2>
-        <div class="flex flex-wrap items-center gap-2">
-          <UiButton variant="secondary" size="sm" @click="consentOpen = true">
-            <FileCheck2 aria-hidden="true" class="size-4" />
-            <span>Подтверждение согласия</span>
-          </UiButton>
-          <UiButton
-            v-if="!lead.isErased"
-            variant="danger-quiet"
-            size="sm"
-            @click="eraseOpen = true"
-          >
-            <Trash2 aria-hidden="true" class="size-4" />
-            <span>Удалить персональные данные</span>
-          </UiButton>
-        </div>
-      </section>
+      <!-- Telegram Deliveries + Attribution + Personal data -->
+      <aside class="min-w-0 space-y-5" aria-label="Каналы и персональные данные">
+        <section class="rounded-card border border-border bg-surface p-5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-body-lg font-semibold text-ink">Доставка в Telegram</h2>
+            <UiButton
+              v-if="!lead.isErased"
+              variant="secondary"
+              size="sm"
+              :loading="retryingTg"
+              @click="handleTelegramRetry"
+            >
+              <RefreshCw aria-hidden="true" class="size-4" />
+              <span>{{ lead.deliveries.length ? 'Повторить' : 'Отправить' }}</span>
+            </UiButton>
+          </div>
+
+          <div v-if="lead.deliveries.length === 0" class="mt-3 text-label text-ink-secondary">
+            Уведомления Telegram не формировались (канал был отключён или без Chat ID).
+          </div>
+          <div v-else class="mt-3 divide-y divide-surface-subtle text-label">
+            <div v-for="d in lead.deliveries" :key="d.id" class="py-2.5 first:pt-0 last:pb-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-label text-ink">Чат {{ d.chatId }}</span>
+                <UiBadge :tone="formatTelegramDeliveryStatusRu(d.status).tone" size="sm">
+                  {{ formatTelegramDeliveryStatusRu(d.status).label }}
+                </UiBadge>
+              </div>
+              <p class="mt-1 text-label text-ink-secondary tabular-nums">
+                Обновлено: {{ d.updatedAtMsk }} · попыток: {{ d.attemptCount }} из
+                {{ d.maxAttempts }}
+              </p>
+              <p v-if="d.lastError" class="mt-1 text-label wrap-anywhere text-status-danger">
+                {{ d.lastError }}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="rounded-card border border-border bg-surface p-5">
+          <h2 class="text-body-lg font-semibold text-ink">Откуда пришёл участник</h2>
+          <dl class="mt-3 grid grid-cols-2 gap-2.5 text-body wrap-anywhere">
+            <div>
+              <dt class="text-label text-ink-secondary">Источник</dt>
+              <dd class="font-medium text-ink">
+                {{ placementName(lead.attribution.utmSource) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-label text-ink-secondary">Канал</dt>
+              <dd class="font-medium text-ink">{{ mediumName(lead.attribution.utmMedium) }}</dd>
+            </div>
+            <div>
+              <dt class="text-label text-ink-secondary">Рекламная кампания</dt>
+              <dd class="font-medium text-ink">{{ lead.attribution.utmCampaign }}</dd>
+            </div>
+            <div>
+              <dt class="text-label text-ink-secondary">Устройство</dt>
+              <dd class="font-medium text-ink">
+                {{ formatDeviceTypeRu(lead.attribution.deviceType) }}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="rounded-card border border-border bg-surface p-5">
+          <h2 class="mb-3 text-body-lg font-semibold text-ink">Персональные данные</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <UiButton variant="secondary" size="sm" @click="consentOpen = true">
+              <FileCheck2 aria-hidden="true" class="size-4" />
+              <span>Подтверждение согласия</span>
+            </UiButton>
+            <UiButton
+              v-if="!lead.isErased"
+              variant="danger-quiet"
+              size="sm"
+              @click="eraseOpen = true"
+            >
+              <Trash2 aria-hidden="true" class="size-4" />
+              <span>Удалить персональные данные</span>
+            </UiButton>
+          </div>
+        </section>
+      </aside>
 
       <!-- Audit Trail Slice -->
-      <section class="rounded-card border border-border bg-surface p-5">
+      <section class="rounded-card border border-border bg-surface p-5 lg:col-span-2">
         <h2 class="text-body-lg font-semibold text-ink">Журнал действий по сертификату</h2>
         <p v-if="lead.audit.length === 0" class="mt-2 text-label text-ink-secondary">
           Событий по этому сертификату пока нет.
@@ -740,7 +754,9 @@ function printConsent() {
                 <span class="text-accent">{{ formatAuditActionRu(a.action) }}</span> ·
                 {{ a.actorName }}
               </p>
-              <p v-if="a.reason" class="mt-0.5 text-ink-secondary">Причина: {{ a.reason }}</p>
+              <p v-if="a.reason" class="mt-0.5 text-ink-secondary">
+                Причина: {{ humanReason(a.reason) }}
+              </p>
             </div>
             <span class="text-label text-ink-secondary tabular-nums">{{ a.timestampMsk }}</span>
           </div>
@@ -776,8 +792,10 @@ function printConsent() {
         <UiInput
           v-model="extendDate"
           type="date"
-          :min="formatMskDateYmd(Date.now())"
+          :min="formatMskDateYmd(Math.max(Date.now(), (lead?.expiresAtMs ?? 0) + 86_400_000))"
+          :max="formatMskDateYmd(Date.now() + 366 * 86_400_000)"
           label="Новая дата окончания (МСК)"
+          hint="Позже текущего срока, не дальше года вперёд"
           size="md"
         />
         <UiTextarea
@@ -847,11 +865,7 @@ function printConsent() {
     </UiDialog>
 
     <!-- 152-FZ / 156-FZ Consent Proof Dialog -->
-    <UiDialog
-      v-model:open="consentOpen"
-      title="Доказательство согласия (152‑ФЗ / 156-ФЗ)"
-      size="md"
-    >
+    <UiDialog v-model:open="consentOpen" title="Подтверждение согласия" size="md">
       <div v-if="lead" class="consent-proof space-y-2.5 text-label">
         <div class="flex items-center justify-between gap-2">
           <span class="text-ink-secondary">Согласие на обработку ПДн (152‑ФЗ)</span>
@@ -870,6 +884,14 @@ function printConsent() {
         </div>
         <p v-if="lead.consentSnapshot.marketingConsentText" class="text-ink-secondary">
           {{ lead.consentSnapshot.marketingConsentText }}
+        </p>
+        <p v-if="lead.consentSnapshot.marketingChangedAtMsk" class="text-ink-secondary">
+          {{
+            lead.consentSnapshot.marketingAccepted
+              ? 'Дано на сертификате'
+              : 'Отозвано на сертификате'
+          }}
+          {{ lead.consentSnapshot.marketingChangedAtMsk }} МСК
         </p>
         <div class="space-y-1 border-t border-border pt-2.5">
           <p><strong>Дата фиксации (МСК):</strong> {{ lead.consentSnapshot.capturedAtMsk }}</p>

@@ -204,7 +204,7 @@ try {
       {
         id: 'fld-visit',
         key: 'visit_type',
-        label: 'Вы уже были в Re’Me Clinic?',
+        label: 'Уже были в Re’Me?',
         type: 'select',
         options: ['Первичный визит', 'Постоянный пациент'],
         enabled: false,
@@ -249,7 +249,7 @@ try {
   const insSector = sqlite.prepare(
     `INSERT INTO campaign_sectors
        (id, campaign_id, display_order, status, short_label, full_title, color_hex, prize_type, prize_payload_json, offer_rules_json, weight, stock_cap, issued_count, code_mode, code_prefix, static_code, low_stock_threshold, created_at_ms, updated_at_ms)
-     VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, 0, 'AUTO_GENERATED', 'REME-', NULL, ?, ?, ?)`
+     VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'REME-', ?, ?, ?, ?)`
   )
 
   /** One campaign and its prizes; wedge colours always come from the preset's own palette. */
@@ -305,6 +305,8 @@ try {
         JSON.stringify(s.rules),
         s.weight,
         s.stockCap,
+        s.staticCode ? 'STATIC' : 'AUTO_GENERATED',
+        s.staticCode ?? null,
         s.lowStockThreshold,
         createdAtMs,
         createdAtMs
@@ -472,7 +474,7 @@ try {
       ],
     })
 
-    // 6. A second live campaign in the form-first layout, for QR codes at the reception desk.
+    // 6. A second live campaign, for QR codes at the reception desk.
     seedCampaign({
       id: 'cmp-first-visit',
       slug: 'first-visit',
@@ -482,7 +484,6 @@ try {
       appearance: {
         headline: 'Подарок к первому визиту',
         subtitle: 'Оставьте номер, и колесо выберет ваш подарок.',
-        pageLayout: 'form_first',
       },
       startsAtMs: now - 12 * DAY,
       endsAtMs: now + 60 * DAY,
@@ -658,6 +659,55 @@ try {
             fullTitle: 'Сертификат 1 500 ₽ на средства домашнего ухода',
             rules: rules('Косметика для домашнего ухода'),
             weight: 25,
+            stockCap: null,
+            lowStockThreshold: 5,
+          },
+        ],
+      })
+
+      // 9. Stress data for the redeem desk: a long campaign name, a prize title that runs to three
+      //    lines and one shared promo code for every guest. `pnpm db:demo` issues it to several phones.
+      seedCampaign({
+        id: 'cmp-open-days',
+        slug: 'open-days',
+        name: 'Дни открытых дверей Re’Me Clinic: консультация косметолога, диагностика кожи и подарки к первой процедуре',
+        status: 'ACTIVE',
+        preset: 'warm-travertine',
+        appearance: {
+          headline: 'Дни открытых дверей',
+          subtitle:
+            'Один промокод для всех гостей: администратор найдёт подарок по номеру телефона.',
+        },
+        startsAtMs: now - 3 * DAY,
+        endsAtMs: now + 30 * DAY,
+        publishedAtMs: now - 3 * DAY,
+        createdAtMs: now - 4 * DAY,
+        validityDays: 30,
+        sectors: [
+          {
+            ...gift(
+              'Уход',
+              'Программа ухода',
+              'в подарок',
+              'комплексная программа ухода в подарок'
+            ),
+            fullTitle:
+              'Комплексная программа ухода в подарок: консультация косметолога, аппаратная диагностика кожи, бережное очищение и восстанавливающая маска после процедуры',
+            rules: rules(
+              'Консультация косметолога, аппаратная диагностика кожи, уходовые процедуры и постпроцедурный уход',
+              7500
+            ),
+            staticCode: 'OPENDAYS',
+            weight: 60,
+            stockCap: null,
+            lowStockThreshold: 5,
+          },
+          {
+            ...fixed(1000, 'уход', 'на любую уходовую процедуру'),
+            fullTitle: 'Сертификат 1 000 ₽ на любую уходовую процедуру',
+            rules: rules('Уходовые процедуры клиники'),
+            staticCode: 'OPENDAYS',
+            weight: 40,
             stockCap: null,
             lowStockThreshold: 5,
           },

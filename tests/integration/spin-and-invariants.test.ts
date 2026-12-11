@@ -22,11 +22,14 @@ import {
   voidEntitlementAtomic,
 } from '../../server/utils/entitlement-service'
 import { queryLeads } from '../../server/utils/leads-query'
+import { listExpiringFollowUps, recordFollowUpOutcome } from '../../server/utils/follow-up-queue'
+import { setReminderConsent } from '../../server/utils/reminder-consent'
 import { executeAtomicSpin } from '../../server/utils/spin-engine'
 import {
   enqueueTelegramDeliveries,
   processPendingTelegramDeliveries,
 } from '../../server/utils/telegram-outbox'
+import { MARKETING_CONSENT } from '../../shared/constants/domain'
 import { mskDateEndInclusiveMs } from '../../shared/domain/msk'
 
 let tempDir = ''
@@ -278,7 +281,10 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         expect(second.entitlement.code).toBe(first.entitlement.code)
         for (const spin of [first, second]) {
           expect(spin.entitlement.bookingLabel).toBe(booking.bookingLabel)
-          expect(spin.entitlement.sqnsBookingUrl).toBe(booking.sqnsUrl + '?utm_source=wheel_camp-a')
+          // The live certificate books with its own code (utm_content), the replay with the same one.
+          expect(spin.entitlement.sqnsBookingUrl).toBe(
+            `${booking.sqnsUrl}?utm_source=wheel_camp-a&utm_content=${first.entitlement.code}`
+          )
         }
       }
 
@@ -837,6 +843,179 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         )
         .get(lead1Id) as { cnt: number }
       expect(lead1Pending.cnt).toBe(1)
+    } finally {
+      handle.sqlite.close()
+    }
+  })
+
+  it('reminders on the certificate: the winner turns advertising consent on and off with the recovery cookie', () => {
+    const handle = setupTestDb()
+    try {
+      seedActiveCampaign(handle, {
+        sectors: [{ id: 'r-any', shortLabel: '1 000 ₽', weight: 1, stockCap: null }],
+      })
+      const res = executeAtomicSpin(handle.sqlite, {
+        campaignSlug: 'bellarti-test',
+        idempotencyKey: randomUUID(),
+        canonicalPhone: '+79000001101',
+        displayName: 'Тест',
+        pdnConsent: true,
+        marketingConsent: false,
+        clientIp: '127.0.0.1',
+        userAgent: 'Vitest',
+      })
+      if (!res.ok) throw new Error('spin failed')
+      expect(res.entitlement.remindersEnabled).toBe(false)
+      const secret = res.recoverySecret!
+      const lead = () =>
+        handle.sqlite
+          .prepare('SELECT marketing_consent, consent_snapshot_json FROM leads WHERE opaque_id = ?')
+          .get(res.leadOpaqueId) as { marketing_consent: number; consent_snapshot_json: string }
+
+      // A wrong cookie changes nothing.
+      expect(
+        setReminderConsent(handle.sqlite, {
+          slug: 'bellarti-test',
+          recoverySecret: 'x'.repeat(32),
+          enabled: true,
+        })
+      ).toEqual({ ok: false, reason: 'REVOKED' })
+      expect(lead().marketing_consent).toBe(0)
+
+      expect(
+        setReminderConsent(handle.sqlite, {
+          slug: 'bellarti-test',
+          recoverySecret: secret,
+          enabled: true,
+        })
+      ).toEqual({ ok: true, remindersEnabled: true })
+      const given = JSON.parse(lead().consent_snapshot_json)
+      expect(lead().marketing_consent).toBe(1)
+      expect(given.marketingAccepted).toBe(true)
+      expect(given.marketingConsentSource).toBe('certificate')
+      expect(given.marketingConsentText).toBe(Object.values(MARKETING_CONSENT).join(''))
+      // The original PDn proof stays untouched.
+      expect(given.pdnAccepted).toBe(true)
+
+      // Now the lead is callable from the reminder queue once the gift is about to burn.
+      const now = Date.now()
+      handle.sqlite
+        .prepare('UPDATE entitlements SET expires_at_ms = ? WHERE code = ?')
+        .run(now + 86_400_000, res.entitlement.code)
+      expect(listExpiringFollowUps(handle.sqlite, now).items).toHaveLength(1)
+
+      // Withdrawal always works and takes the lead out of the call list.
+      expect(
+        setReminderConsent(handle.sqlite, {
+          slug: 'bellarti-test',
+          recoverySecret: secret,
+          enabled: false,
+        })
+      ).toEqual({ ok: true, remindersEnabled: false })
+      expect(lead().marketing_consent).toBe(0)
+      expect(listExpiringFollowUps(handle.sqlite, now).items).toHaveLength(0)
+      const actions = handle.sqlite
+        .prepare(
+          "SELECT action FROM audit_logs WHERE action LIKE 'MARKETING_CONSENT_%' ORDER BY id"
+        )
+        .all()
+        .map((r) => (r as { action: string }).action)
+      expect(actions).toEqual(['MARKETING_CONSENT_GIVEN', 'MARKETING_CONSENT_WITHDRAWN'])
+
+      // A spent certificate cannot be used to opt in again.
+      handle.sqlite
+        .prepare("UPDATE entitlements SET status = 'REDEEMED', redeemed_at_ms = ? WHERE code = ?")
+        .run(now, res.entitlement.code)
+      expect(
+        setReminderConsent(handle.sqlite, {
+          slug: 'bellarti-test',
+          recoverySecret: secret,
+          enabled: true,
+        })
+      ).toEqual({ ok: false, reason: 'NOT_AVAILABLE' })
+    } finally {
+      handle.sqlite.close()
+    }
+  })
+
+  it('reminder queue: only live certificates burning within a week, phones only with advertising consent', () => {
+    const handle = setupTestDb()
+    try {
+      seedActiveCampaign(handle, {
+        sectors: [{ id: 'q-any', shortLabel: '1 000 ₽', weight: 1, stockCap: null }],
+      })
+      const spin = (phone: string, marketingConsent: boolean) => {
+        const res = executeAtomicSpin(handle.sqlite, {
+          campaignSlug: 'bellarti-test',
+          idempotencyKey: randomUUID(),
+          canonicalPhone: phone,
+          displayName: 'Тест',
+          pdnConsent: true,
+          marketingConsent,
+          clientIp: '127.0.0.1',
+          userAgent: 'Vitest',
+        })
+        if (!res.ok) throw new Error('spin failed')
+        return res.entitlement
+      }
+      const consented = spin('+79000001001', true)
+      const silent = spin('+79000001002', false)
+      const later = spin('+79000001003', true)
+      const now = Date.now()
+      const setExpiry = (code: string, ms: number) =>
+        handle.sqlite
+          .prepare('UPDATE entitlements SET expires_at_ms = ? WHERE code = ?')
+          .run(ms, code)
+      setExpiry(consented.code, now + 2 * 86_400_000)
+      setExpiry(silent.code, now + 3 * 86_400_000)
+      setExpiry(later.code, now + 20 * 86_400_000)
+
+      const queue = listExpiringFollowUps(handle.sqlite, now)
+      // Only the consented lead is listed; the other is counted without name, phone or code.
+      expect(queue.items.map((i) => i.phoneHref)).toEqual(['tel:+79000001001'])
+      expect(queue.withoutConsent).toBe(1)
+      expect(JSON.stringify(queue.items)).not.toContain(consented.code)
+
+      const leadOf = (code: string) =>
+        (
+          handle.sqlite
+            .prepare(
+              'SELECT l.opaque_id AS id FROM leads l JOIN entitlements e ON e.lead_id = l.id WHERE e.code = ?'
+            )
+            .get(code) as { id: string }
+        ).id
+      // A missed call keeps the lead in the queue with a dated note; «Записан» takes it out.
+      const missed = recordFollowUpOutcome(handle.sqlite, leadOf(consented.code), 'NO_ANSWER', '')
+      expect(missed.ok && missed.nextStatus).toBe('NEW')
+      expect(listExpiringFollowUps(handle.sqlite, now).items[0]!.lastNote).toContain(
+        'Не дозвонились'
+      )
+      recordFollowUpOutcome(handle.sqlite, leadOf(consented.code), 'BOOKED', 'на 14:00')
+      expect(listExpiringFollowUps(handle.sqlite, now).items).toEqual([])
+
+      // Reception cannot touch a lead outside the callable queue: no consent, booked, far expiry.
+      for (const code of [silent.code, consented.code, later.code]) {
+        expect(recordFollowUpOutcome(handle.sqlite, leadOf(code), 'LOST', '')).toEqual({
+          ok: false,
+          reason: 'NOT_IN_QUEUE',
+        })
+      }
+      expect(recordFollowUpOutcome(handle.sqlite, 'missing', 'LOST', '').ok).toBe(false)
+
+      // A consent given under an older text that named no channels does not allow calls.
+      handle.sqlite
+        .prepare(
+          "UPDATE leads SET consent_snapshot_json = json_set(consent_snapshot_json, '$.marketingConsentText', 'Получать персональные предложения') WHERE opaque_id = ?"
+        )
+        .run(leadOf(later.code))
+      setExpiry(later.code, now + 86_400_000)
+      expect(listExpiringFollowUps(handle.sqlite, now).items).toEqual([])
+
+      // INV-9.2: an outcome never voids the certificate.
+      const status = handle.sqlite
+        .prepare('SELECT status FROM entitlements WHERE code = ?')
+        .get(consented.code) as { status: string }
+      expect(status.status).toBe('ISSUED')
     } finally {
       handle.sqlite.close()
     }

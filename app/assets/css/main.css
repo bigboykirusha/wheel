@@ -83,6 +83,90 @@ select.ui-select::picker-icon {
     'SHRP' 0;
 }
 
+/* Components, so utilities on the element (w-full, px-4) still win. */
+@layer components {
+  /*
+   * The patient's one main action: the form submit, booking from the lifecycle and error screens.
+   * Everything else on the campaign surface is a text link.
+   */
+  .campaign-cta {
+    display: flex;
+    min-height: 3.25rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding-inline: 1.25rem;
+    color: var(--cmp-cta-ink);
+    background: var(--cmp-cta-bg);
+    /* Transparent, so the button keeps its edge in forced-colors mode. */
+    border: 1px solid transparent;
+    border-radius: var(--radius-control-token);
+    font-size: var(--text-body-lg);
+    font-weight: 500;
+    line-height: var(--text-body-lg--line-height);
+    transition:
+      background-color var(--duration-fast) var(--ease-out-standard),
+      transform var(--duration-instant) var(--ease-out-standard);
+  }
+
+  .campaign-cta:focus-visible {
+    outline: 2px solid var(--cmp-ink);
+    outline-offset: 3px;
+  }
+
+  .campaign-cta:active:not(:disabled, [aria-disabled='true']) {
+    background: var(--cmp-cta-bg-hover);
+    transform: scale(0.97);
+  }
+
+  .campaign-cta:disabled,
+  .campaign-cta[aria-disabled='true'] {
+    cursor: progress;
+    opacity: 0.82;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .campaign-cta:hover:not(:disabled, [aria-disabled='true']) {
+      background: var(--cmp-cta-bg-hover);
+    }
+  }
+
+  /* A secondary action on the campaign surface: a text link with a 44px target. */
+  .campaign-text-link {
+    display: inline-flex;
+    min-height: var(--spacing-target);
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+    border-radius: var(--radius-control-token);
+    font-size: var(--text-body);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    text-underline-offset: 4px;
+    transition: text-decoration-color var(--duration-fast) var(--ease-out-standard);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .campaign-text-link:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* Colour still changes on press; the button no longer shrinks. */
+    .campaign-cta {
+      transition: background-color var(--duration-fast) var(--ease-out-standard);
+    }
+
+    .campaign-cta:active:not(:disabled, [aria-disabled='true']) {
+      transform: none;
+    }
+  }
+}
+
 /*
  * Shared motion. Every effect is a CSS animation on transform and opacity, so the reduced-motion
  * rule below collapses it to its end state. Enter uses --ease-out-standard; exit is shorter.
@@ -192,21 +276,41 @@ select.ui-select::picker-icon {
   animation: reme-pop-out var(--duration-instant) var(--ease-out-standard) both;
 }
 
-/* Workspace pages: each route mounts its own shell; the content settles in, the header stays. */
-.reme-page-enter {
-  --reme-rise-distance: 4px;
-  animation: reme-rise var(--duration-base) var(--ease-out-standard) both;
-}
-
+/*
+ * Reduced motion: nothing moves or scales, but things still fade and change colour, and a loading
+ * spinner or skeleton keeps showing work. The shared keyframes keep their names and lose the
+ * transform, so every `animate-reme-*` and Reka overlay becomes a plain fade.
+ */
 @media (prefers-reduced-motion: reduce) {
+  @keyframes reme-rise {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes reme-pop-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes reme-pop-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes reme-mark-in {
+    from {
+      opacity: 0;
+    }
+  }
+
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
     /* A staggered element must not wait invisible for its turn. */
     animation-delay: 0s !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 

@@ -1,70 +1,16 @@
 <script setup lang="ts">
-import {
-  AlertTriangle,
-  ArrowUpRight,
-  CalendarClock,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  History,
-  Phone,
-  Receipt,
-  SearchX,
-  ShieldAlert,
-  TicketCheck,
-} from '@lucide/vue'
+import { ChevronDown, ChevronUp, Phone, ShieldAlert } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
-import UiBadge from '~/components/ui/UiBadge.vue'
+import ExpiringQueue from '~/components/admin/ExpiringQueue.vue'
+import RedeemCertificateCard from '~/components/admin/RedeemCertificateCard.vue'
 import UiButton from '~/components/ui/UiButton.vue'
-import UiDialog from '~/components/ui/UiDialog.vue'
-import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiInput from '~/components/ui/UiInput.vue'
-import UiTextarea from '~/components/ui/UiTextarea.vue'
+import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
-import { formatPrizeHeading, formatRuNumber } from '~~/shared/constants/presets'
-import type { EntitlementEffectiveStatus } from '~~/shared/constants/domain'
-import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
+import type { RedeemLookupItem, RedeemLookupResponse } from '~/utils/redeem'
 import { extractLookupPhoneDigits } from '~~/shared/domain/phone'
 import { typo } from '~~/shared/domain/typography'
-
-interface LookupMatchItem {
-  entitlementId: string
-  leadOpaqueId: string
-  campaignId: string
-  campaignName: string
-  campaignSlug: string
-  customerName: string
-  canonicalPhone: string
-  phoneFormatted: string
-  prizeNominal: string
-  prizeTitle: string
-  eligibleServices: string
-  minCheckRub: number | null
-  minAge: number
-  singleUse: boolean
-  nonStackable: boolean
-  transferability: string
-  code: string
-  codeMode: 'AUTO_GENERATED' | 'STATIC'
-  status: EntitlementEffectiveStatus
-  expiresAtMs: number
-  expiresAtMsk: string
-  originalExpiresAtMsk: string
-  redeemedAtMsk: string | null
-  redeemedBy: string | null
-  redemptionNote: string | null
-  voidReason: string | null
-  staffNote: string
-}
-
-interface LookupResponse {
-  query: string
-  testCodeRejected: boolean
-  requirePhoneForStaticCode: boolean
-  matches: LookupMatchItem[]
-}
 
 interface ShiftRedemptionItem {
   entitlementId: string
@@ -95,45 +41,25 @@ const searchInput = ref<InstanceType<typeof UiInput> | null>(null)
 const queryText = ref('')
 const staticPhoneQuery = ref('')
 const searching = ref(false)
-const hasSearched = ref(false)
 const lookupError = ref<string | null>(null)
-const emptyLookup: LookupResponse = {
-  query: '',
-  testCodeRejected: false,
-  requirePhoneForStaticCode: false,
-  matches: [],
-}
-const lookupResult = ref<LookupResponse>(emptyLookup)
+/** The last answer and the query it answers: it stays on screen while the next search runs. */
+const result = ref<RedeemLookupResponse | null>(null)
+const resultKey = ref('')
+const currentKey = computed(() => `${queryText.value.trim()}|${staticPhoneQuery.value.trim()}`)
+/** Cards from a previous query stay visible, dimmed and locked, so no one redeems the wrong guest. */
+const stale = computed(
+  () => searching.value || (result.value !== null && resultKey.value !== currentKey.value)
+)
 
 const showHistorical = ref(false)
 const showShiftLog = ref(false)
 const historicalListId = useId()
 const shiftLogPanelId = useId()
 
-const redeemModalItem = ref<LookupMatchItem | null>(null)
-/** What the confirmation shows: it keeps the last certificate while the dialog animates out. */
-const shownRedeemItem = ref<LookupMatchItem | null>(null)
-watch(redeemModalItem, (item) => {
-  if (item) shownRedeemItem.value = item
-})
-const redeemNote = ref('')
-const redeemNoteOpen = ref(false)
-// Certificates whose confirmation is in flight; another certificate's dialog stays usable meanwhile.
-const redeemingIds = ref<string[]>([])
-const redeeming = computed(() =>
-  redeemModalItem.value ? redeemingIds.value.includes(redeemModalItem.value.entitlementId) : false
-)
-const modalItemRedeemable = computed(() => {
-  const target = redeemModalItem.value
-  if (!target) return false
-  const current = lookupResult.value.matches.find((m) => m.entitlementId === target.entitlementId)
-  return (current ?? target).status === 'ISSUED'
-})
-const redeemError = ref<string | null>(null)
-
 const {
   data: shiftRes,
   pending: shiftLoading,
+  error: shiftError,
   refresh: refreshShift,
 } = await useFetch<{ items: ShiftRedemptionItem[] }>('/api/admin/redeem/my-shift', {
   headers: import.meta.server
@@ -143,21 +69,37 @@ const {
 
 const shiftItems = computed(() => shiftRes.value?.items ?? [])
 
+const matches = computed(() => result.value?.matches ?? [])
 // A certificate acted on from this screen keeps its place and shows its new status there,
 // instead of jumping to the archive list below.
 const keptInPlace = ref<string[]>([])
 const activeMatches = computed(() =>
-  lookupResult.value.matches.filter(
-    (m) => m.status === 'ISSUED' || keptInPlace.value.includes(m.entitlementId)
-  )
+  matches.value.filter((m) => m.status === 'ISSUED' || keptInPlace.value.includes(m.entitlementId))
 )
-const issuedCount = computed(
-  () => lookupResult.value.matches.filter((m) => m.status === 'ISSUED').length
-)
+const issuedCount = computed(() => matches.value.filter((m) => m.status === 'ISSUED').length)
 const historicalMatches = computed(() =>
-  lookupResult.value.matches.filter(
-    (m) => m.status !== 'ISSUED' && !keptInPlace.value.includes(m.entitlementId)
-  )
+  matches.value.filter((m) => m.status !== 'ISSUED' && !keptInPlace.value.includes(m.entitlementId))
+)
+
+/** The shared-code prompt belongs to the code it answered, not to whatever is typed now. */
+const showPhonePrompt = computed(
+  () =>
+    Boolean(result.value?.requirePhoneForStaticCode) &&
+    resultKey.value.split('|')[0] === queryText.value.trim()
+)
+/** A shared code waits for the guest's phone: no list until 4 digits are typed. */
+const awaitingPhone = computed(
+  () =>
+    Boolean(result.value?.requirePhoneForStaticCode) &&
+    extractLookupPhoneDigits(resultKey.value.split('|')[1] ?? '').length < 4
+)
+const showResults = computed(
+  () => result.value !== null && !result.value.testCodeRejected && !awaitingPhone.value
+)
+const firstLoading = computed(
+  () =>
+    searching.value &&
+    (result.value === null || (matches.value.length === 0 && !awaitingPhone.value))
 )
 
 /** Nothing to give: the answer reception needs first, in words, before any detail. */
@@ -172,6 +114,18 @@ const historicalVerdict = computed(() => {
   if (statuses.has('VOIDED')) return 'Сертификат аннулирован'
   return 'Действующих сертификатов нет'
 })
+
+const emptyTitle = computed(() => {
+  const [q = '', phone = ''] = resultKey.value.split('|')
+  return result.value?.requirePhoneForStaticCode
+    ? `По коду «${q.toUpperCase()}» и телефону «${phone}» сертификатов нет`
+    : `По запросу «${q}» сертификатов нет`
+})
+const emptyHint = computed(() =>
+  result.value?.requirePhoneForStaticCode
+    ? 'Уточните номер, который пациент указал в акции.'
+    : 'Проверьте код по буквам или найдите пациента по последним 4–7 цифрам телефона.'
+)
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined
 let lookupRequest: AbortController | undefined
@@ -190,22 +144,22 @@ async function executeLookup() {
   const phone = staticPhoneQuery.value.trim()
   const request = new AbortController()
   lookupRequest = request
-  hasSearched.value = false
   searching.value = true
   lookupError.value = null
   try {
-    const result = await $fetch<LookupResponse>('/api/admin/redeem/lookup', {
+    const answer = await $fetch<RedeemLookupResponse>('/api/admin/redeem/lookup', {
       query: { q, phone: phone || undefined },
       signal: request.signal,
     })
     if (lookupRequest !== request) return
-    lookupResult.value = result
-    hasSearched.value = true
+    result.value = answer
+    resultKey.value = `${q}|${phone}`
     showHistorical.value =
-      result.matches.length > 0 && result.matches.every((match) => match.status !== 'ISSUED')
+      answer.matches.length > 0 && answer.matches.every((match) => match.status !== 'ISSUED')
   } catch (error) {
     if (lookupRequest !== request) return
-    lookupError.value = extractApiErrorMessage(error, 'Не удалось проверить сертификат.')
+    // The last answer stays (locked as stale): the shared-code phone field keeps what was typed.
+    lookupError.value = extractApiErrorMessage(error, 'Сервер не ответил.')
   } finally {
     if (lookupRequest === request) {
       lookupRequest = undefined
@@ -216,7 +170,6 @@ async function executeLookup() {
 
 function scheduleLookup() {
   cancelLookup()
-  hasSearched.value = false
   lookupError.value = null
   searching.value = Boolean(queryText.value.trim())
   if (searching.value) debounceTimer = setTimeout(() => void executeLookup(), 240)
@@ -228,11 +181,12 @@ async function refreshLookup() {
   if (!q) return
   const phone = staticPhoneQuery.value.trim()
   try {
-    const result = await $fetch<LookupResponse>('/api/admin/redeem/lookup', {
+    const answer = await $fetch<RedeemLookupResponse>('/api/admin/redeem/lookup', {
       query: { q, phone: phone || undefined },
     })
-    if (queryText.value.trim() === q && staticPhoneQuery.value.trim() === phone) {
-      lookupResult.value = result
+    if (currentKey.value === `${q}|${phone}`) {
+      result.value = answer
+      resultKey.value = `${q}|${phone}`
     }
   } catch {
     // Keep the card as it is; the next search reads the server state again.
@@ -241,10 +195,17 @@ async function refreshLookup() {
 
 watch(
   () => queryText.value.trim(),
-  () => {
-    lookupResult.value = emptyLookup
+  (q) => {
     staticPhoneQuery.value = ''
     keptInPlace.value = []
+    if (!q) {
+      cancelLookup()
+      searching.value = false
+      lookupError.value = null
+      result.value = null
+      resultKey.value = ''
+      return
+    }
     scheduleLookup()
   },
   { flush: 'sync' }
@@ -253,45 +214,40 @@ watch(
 watch(
   () => staticPhoneQuery.value.trim(),
   () => {
-    if (lookupResult.value.requirePhoneForStaticCode) scheduleLookup()
+    if (result.value?.requirePhoneForStaticCode) scheduleLookup()
   },
   { flush: 'sync' }
 )
 
-// After a confirm attempt the opener ("Погасить подарок") is gone: focus the card's heading.
-let focusCardAfterClose: string | null = null
-const cardHeadingId = (entitlementId: string) => `redeem-card-${entitlementId}`
-
-function focusAfterRedeemDialog() {
-  return focusCardAfterClose ? document.getElementById(cardHeadingId(focusCardAfterClose)) : null
+function clearSearch() {
+  queryText.value = ''
+  searchInput.value?.focus()
 }
 
-function openRedeemDialog(item: LookupMatchItem) {
-  focusCardAfterClose = null
-  redeemModalItem.value = item
-  redeemNote.value = ''
-  redeemNoteOpen.value = false
-  redeemError.value = null
-}
-
-/** A dialog cancelled mid-request returned focus to «Погасить подарок», which the new status removes. */
-async function rescueFocusToCard(entitlementId: string) {
-  await nextTick()
-  const active = document.activeElement
-  if (active && active !== document.body) return
-  document.getElementById(cardHeadingId(entitlementId))?.focus()
-}
-
-function markRedeemedLocally(entitlementId: string) {
-  lookupResult.value = {
-    ...lookupResult.value,
-    matches: lookupResult.value.matches.map((m) =>
-      m.entitlementId === entitlementId ? { ...m, status: 'REDEEMED' } : m
+function markRedeemedLocally(
+  entitlementId: string,
+  done: { redeemedAtMsk?: string; redeemedBy?: string }
+) {
+  if (!result.value) return
+  result.value = {
+    ...result.value,
+    matches: result.value.matches.map((m) =>
+      m.entitlementId === entitlementId
+        ? {
+            ...m,
+            status: 'REDEEMED',
+            redeemedAtMsk: done.redeemedAtMsk ?? m.redeemedAtMsk,
+            redeemedBy: done.redeemedBy ?? m.redeemedBy,
+          }
+        : m
     ),
   }
 }
 
-/** Wait for a read-back, but never longer than `ms`: a slow network must not hold the dialog. */
+const currentStatus = (entitlementId: string) =>
+  result.value?.matches.find((m) => m.entitlementId === entitlementId)?.status
+
+/** Wait for a read-back, but never longer than `ms`: a slow network must not hold the card. */
 function settleWithin(work: Promise<unknown>, ms: number) {
   return Promise.race([
     work.catch(() => undefined),
@@ -299,69 +255,37 @@ function settleWithin(work: Promise<unknown>, ms: number) {
   ])
 }
 
-async function confirmRedeem() {
-  const target = redeemModalItem.value
-  if (!target || redeemingIds.value.includes(target.entitlementId)) return
-  const done = () => {
-    redeemingIds.value = redeemingIds.value.filter((id) => id !== target.entitlementId)
-  }
-  redeemingIds.value = [...redeemingIds.value, target.entitlementId]
-  redeemError.value = null
-  // The dialog may be cancelled while the request runs: act on it only while it still shows this certificate.
-  const stillShown = () => redeemModalItem.value?.entitlementId === target.entitlementId
+async function redeemCertificate(item: RedeemLookupItem, note: string): Promise<string | null> {
+  keptInPlace.value = [...keptInPlace.value, item.entitlementId]
+  const startedFor = currentKey.value
+  // The search changed while the request ran: the card is gone, so the outcome goes to a toast.
+  const cardGone = () =>
+    currentKey.value !== startedFor ||
+    !result.value?.matches.some((m) => m.entitlementId === item.entitlementId)
   try {
-    await $fetch(`/api/admin/entitlements/${target.entitlementId}/redeem`, {
-      method: 'POST',
-      body: { note: redeemNote.value.trim() },
-    })
-    keptInPlace.value = [...keptInPlace.value, target.entitlementId]
-    markRedeemedLocally(target.entitlementId)
-    if (!stillShown()) {
-      toast.success('Сертификат погашен', `${target.code} · ${target.customerName}`)
-      void rescueFocusToCard(target.entitlementId)
-      void refreshLookup()
-      void refreshShift()
-      return
-    }
-    focusCardAfterClose = target.entitlementId
-    // Read back time and staff name before closing, so the card is final when focus lands on it.
-    await settleWithin(Promise.all([refreshLookup(), refreshShift()]), 2500)
-    if (stillShown()) redeemModalItem.value = null
+    const done = await $fetch<{ redeemedAtMsk?: string; redeemedBy?: string }>(
+      `/api/admin/entitlements/${item.entitlementId}/redeem`,
+      { method: 'POST', body: { note } }
+    )
+    markRedeemedLocally(item.entitlementId, done)
+    if (cardGone()) toast.success('Сертификат погашен', `${item.code} · ${item.customerName}`)
+    void refreshShift()
+    return null
   } catch (err) {
     const message = extractApiErrorMessage(err, 'Не удалось погасить сертификат.')
-    toast.error('Погашение отклонено', message)
-    keptInPlace.value = [...keptInPlace.value, target.entitlementId]
-    if (stillShown()) {
-      redeemError.value = message
-      focusCardAfterClose = target.entitlementId
-    }
-    // The request is over: the confirm button is usable again while the card re-reads its status.
-    done()
+    // Re-read the status: redeemed at another desk, or here with the answer lost on the way.
     await settleWithin(refreshLookup(), 2500)
-    if (!stillShown()) void rescueFocusToCard(target.entitlementId)
-  } finally {
-    done()
+    if (cardGone()) {
+      toast.error('Погашение не прошло', `${item.code} · ${message}`)
+      return null
+    }
+    // Now redeemed: the status line says when and by whom, which answers it better than the error.
+    if (currentStatus(item.entitlementId) === 'REDEEMED') {
+      void refreshShift()
+      return null
+    }
+    return `Погашение не прошло: ${message}`
   }
-}
-
-/**
- * The card leads with the nominal; the title follows. «Сертификат 3 000 ₽ на …» drops the words up
- * to the nominal; any other title («Скидка 10% …», «45 минут авторского массажа …») is kept whole.
- */
-function prizeRest(nominal: string, title: string) {
-  if (!title) return ''
-  const at = title.indexOf(nominal)
-  const before = title.slice(0, Math.max(0, at)).trim()
-  const after = title.slice(at + nominal.length)
-  if (at < 0 || !/^(сертификат)?$/i.test(before) || (after && !/^\s/.test(after))) return title
-  return after.trim()
-}
-
-function statusMeta(status: EntitlementEffectiveStatus) {
-  return formatEntitlementStatusRu(status, {
-    redeemedLabel: 'Уже погашен',
-    expiredLabel: 'Истёк срок',
-  })
 }
 
 onMounted(() => {
@@ -373,8 +297,8 @@ onBeforeUnmount(cancelLookup)
 
 <template>
   <AdminShell active-section="redeem" narrow page-title="Погашение подарка">
-    <!-- Search is the screen's main action: one line with its button, so a found card fits a phone. -->
-    <form class="border-b border-border pb-5" @submit.prevent="executeLookup">
+    <!-- Search runs as you type and on Enter; the button is for touch. -->
+    <form class="border-b border-border pb-6" @submit.prevent="executeLookup">
       <div class="flex items-end gap-2">
         <UiInput
           id="redeem-lookup-input"
@@ -389,238 +313,155 @@ onBeforeUnmount(cancelLookup)
           :spellcheck="false"
           class="min-w-0 flex-1"
         />
-        <UiButton type="submit" variant="primary" size="lg" :loading="searching"> Найти </UiButton>
+        <UiButton type="submit" variant="secondary" size="lg" :loading="searching">
+          Найти
+        </UiButton>
       </div>
 
-      <p v-if="lookupError" role="alert" class="mt-3 text-body text-status-danger">
-        {{ lookupError }} Нажмите «Найти», чтобы повторить.
-      </p>
-
-      <!-- Static Code Phone Disambiguation (INV-3.4) -->
+      <!-- Shared promo code (INV-3.4): the guest's phone picks their certificate. -->
       <div
-        v-if="lookupResult.requirePhoneForStaticCode"
+        v-if="result && showPhonePrompt"
         class="mt-4 rounded-card border border-status-warning-border bg-status-warning-bg p-4"
       >
-        <div class="flex items-start gap-2.5">
-          <Phone aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-status-warning" />
-          <div class="min-w-0 flex-1">
-            <p class="text-body font-semibold text-status-warning">
-              Общий статический промокод — подтвердите телефон пациента
-            </p>
-            <p class="mt-1 text-body text-ink">
-              Код <strong class="font-mono">{{ lookupResult.query.toUpperCase() }}</strong> выдан
-              нескольким участникам. Введите телефон пациента (или последние 4+ цифры), чтобы найти
-              именно его сертификат.
-            </p>
-            <div class="mt-3 max-w-sm">
-              <UiInput
-                v-model="staticPhoneQuery"
-                type="tel"
-                autocomplete="off"
-                label="Телефон пациента для уточнения"
-                placeholder="+7 999 123-45-67 или 4567"
-                size="md"
-              />
-            </div>
-          </div>
-        </div>
+        <p class="flex items-start gap-2 text-body font-semibold text-status-warning">
+          <Phone aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
+          <span>Общий код: уточните телефон</span>
+        </p>
+        <p class="mt-1 text-body text-pretty text-ink">
+          {{ typo('Код') }}
+          <strong class="font-mono tabular-nums">{{ result.query.toUpperCase() }}</strong>
+          {{ typo('получили несколько пациентов. Введите телефон или его последние 4 цифры.') }}
+        </p>
+        <UiInput
+          v-model="staticPhoneQuery"
+          class="mt-3 max-w-sm"
+          type="tel"
+          autocomplete="off"
+          label="Телефон пациента"
+          placeholder="+7 999 123-45-67 или 4567"
+          size="md"
+        />
       </div>
     </form>
 
-    <!-- INV-10.3: Hard Rejection for TEST-* Codes -->
     <div
-      v-if="hasSearched && !searching && lookupResult.testCodeRejected"
+      v-if="lookupError && !searching"
       role="alert"
-      class="mt-5 rounded-card border border-status-danger-border bg-status-danger-bg p-5"
+      class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger-border bg-status-danger-bg p-4"
     >
-      <div class="flex items-start gap-3">
-        <ShieldAlert aria-hidden="true" class="mt-0.5 size-5 shrink-0 text-status-danger" />
-        <div>
-          <h2 class="text-body-lg font-semibold text-status-danger">
-            Тестовый код — погашение запрещено
-          </h2>
-          <p class="mt-1 text-body text-ink">
-            Код <strong class="font-mono">{{ lookupResult.query.toUpperCase() }}</strong> создан в
-            режиме предпросмотра конструктора и не является действительным подарочным сертификатом
-            клиники Re’Me. Погашение таких кодов технически заблокировано.
-          </p>
-        </div>
+      <p class="min-w-0 text-body text-pretty text-status-danger">
+        <span class="font-semibold">Не удалось проверить сертификат.</span> {{ lookupError }}
+      </p>
+      <UiButton variant="secondary" @click="executeLookup">Повторить</UiButton>
+    </div>
+
+    <!-- INV-10.3: TEST-* codes are refused outright -->
+    <div
+      v-else-if="result?.testCodeRejected && !stale"
+      role="alert"
+      class="mt-6 flex items-start gap-3 rounded-card border border-status-danger-border bg-status-danger-bg p-4"
+    >
+      <ShieldAlert aria-hidden="true" class="mt-0.5 size-5 shrink-0 text-status-danger" />
+      <div class="min-w-0">
+        <h2 class="text-body font-semibold text-status-danger">
+          Тестовый код — погашение запрещено
+        </h2>
+        <p class="mt-1 text-body text-pretty text-ink">
+          {{ typo('Код') }}
+          <strong class="font-mono">{{ result.query.toUpperCase() }}</strong>
+          {{ typo('выдан в предпросмотре конструктора. По нему подарок не выдаётся.') }}
+        </p>
       </div>
     </div>
 
-    <!-- Lookup Results -->
-    <section
-      v-else-if="hasSearched && !searching && !lookupResult.requirePhoneForStaticCode"
-      class="mt-5"
+    <!-- First search: the card's outline, so nothing jumps when it arrives. -->
+    <div
+      v-else-if="firstLoading"
+      role="status"
+      aria-label="Ищем сертификат"
+      class="mt-6 rounded-card border border-border bg-surface p-4 sm:p-5"
     >
-      <UiEmptyState
-        v-if="lookupResult.matches.length === 0 && !searching"
-        :icon="SearchX"
-        title="Сертификат не найден"
-        description="Проверьте правильность кода или введите последние 4–7 цифр номера телефона пациента."
+      <div class="flex items-center justify-between gap-3">
+        <UiSkeleton height-class="h-6" width-class="w-24" rounded-class="rounded-full" />
+        <UiSkeleton height-class="h-4" width-class="w-32" />
+      </div>
+      <UiSkeleton class="mt-3" height-class="h-8" width-class="w-36" />
+      <UiSkeleton class="mt-2" height-class="h-4" width-class="w-3/4" />
+      <UiSkeleton class="mt-4" height-class="h-4" width-class="w-1/2" />
+      <UiSkeleton class="mt-2" height-class="h-4" width-class="w-40" />
+      <div class="mt-4 space-y-2 border-t border-border pt-4">
+        <UiSkeleton height-class="h-4" width-class="w-48" />
+        <UiSkeleton height-class="h-4" width-class="w-2/3" />
+        <UiSkeleton height-class="h-4" width-class="w-1/2" />
+      </div>
+      <UiSkeleton
+        class="mt-4 sm:ms-auto"
+        height-class="h-11"
+        width-class="w-full sm:w-48"
+        rounded-class="rounded-control"
       />
+    </div>
+
+    <section v-else-if="showResults" class="mt-6" :aria-busy="stale || undefined">
+      <div v-if="matches.length === 0" class="py-2">
+        <h2 class="text-section font-semibold text-pretty wrap-anywhere text-ink">
+          {{ emptyTitle }}
+        </h2>
+        <p class="mt-1 text-body text-pretty text-ink-secondary">{{ typo(emptyHint) }}</p>
+        <UiButton variant="ghost" class="mt-3 -ms-3.5" @click="clearSearch">
+          Очистить поиск
+        </UiButton>
+      </div>
 
       <!-- Active vouchers (nearest expiry first); ones acted on here keep their place. -->
       <div v-if="activeMatches.length > 0" class="space-y-3">
-        <div class="flex items-baseline justify-between gap-3">
-          <h2 :class="activeMatches.length > 1 ? 'text-body-lg font-semibold text-ink' : 'sr-only'">
+        <div
+          v-if="activeMatches.length > 1"
+          class="flex flex-wrap items-baseline justify-between gap-x-3"
+        >
+          <h2 class="text-section font-semibold text-ink">
             {{
               issuedCount > 1
-                ? `Действующие сертификаты (${issuedCount})`
+                ? `Действующие сертификаты: ${issuedCount}`
                 : issuedCount === 1
                   ? 'Действующий сертификат'
                   : 'Результат погашения'
             }}
           </h2>
-          <span v-if="issuedCount > 1" class="hidden text-label text-ink-secondary sm:inline">
+          <span v-if="issuedCount > 1" class="text-label text-ink-secondary">
             Сначала истекающие
           </span>
         </div>
+        <h2 v-else class="sr-only">Найденный сертификат</h2>
 
-        <article
+        <RedeemCertificateCard
           v-for="item in activeMatches"
           :key="item.entitlementId"
-          class="redeem-card rounded-card border bg-surface p-4 sm:p-5"
-          :class="
-            item.status === 'REDEEMED'
-              ? 'redeem-card-done border-status-success-border'
-              : 'border-border'
-          "
-        >
-          <div class="flex items-center justify-between gap-3">
-            <UiBadge :tone="statusMeta(item.status).tone" dot>
-              {{ item.status === 'REDEEMED' ? 'Погашен' : statusMeta(item.status).label }}
-            </UiBadge>
-            <span class="flex min-w-0 items-center gap-2">
-              <UiBadge v-if="item.codeMode === 'STATIC'" tone="neutral" size="sm">
-                Общий код
-              </UiBadge>
-              <span
-                class="truncate font-mono text-label font-semibold text-ink-secondary tabular-nums"
-              >
-                {{ item.code }}
-              </span>
-            </span>
-          </div>
-
-          <h3
-            :id="cardHeadingId(item.entitlementId)"
-            tabindex="-1"
-            class="mt-3 scroll-mt-20 rounded-sm text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-          >
-            <span class="block text-title font-semibold tabular-nums">{{ item.prizeNominal }}</span>
-            <span
-              v-if="prizeRest(item.prizeNominal, item.prizeTitle)"
-              class="mt-0.5 block text-body-lg text-ink-secondary"
-            >
-              {{ prizeRest(item.prizeNominal, item.prizeTitle) }}
-            </span>
-          </h3>
-
-          <!-- Name and phone on their own lines: a phone row no longer splits the name. -->
-          <p class="mt-2 text-body">
-            <span class="block font-medium wrap-anywhere text-ink">{{ item.customerName }}</span>
-            <span class="block text-ink-secondary tabular-nums">{{ item.phoneFormatted }}</span>
-          </p>
-
-          <!-- What the administrator checks before pressing the button. -->
-          <ul class="mt-3 space-y-1 border-t border-border pt-3 text-body text-ink-secondary">
-            <li class="flex items-center gap-1.5 tabular-nums">
-              <CalendarClock aria-hidden="true" class="size-4 shrink-0 text-accent" />
-              <span>До {{ item.expiresAtMsk }}</span>
-            </li>
-            <!-- The one condition checked by hand at the till gets its own line. -->
-            <li
-              v-if="item.minCheckRub"
-              class="flex items-center gap-1.5 font-medium text-ink tabular-nums"
-            >
-              <Receipt aria-hidden="true" class="size-4 shrink-0 text-accent" />
-              <span>Чек от {{ formatRuNumber(item.minCheckRub) }} ₽</span>
-            </li>
-            <li>
-              {{ item.minAge }}+ · {{ item.singleUse ? 'однократно' : 'многократно' }} ·
-              {{ item.nonStackable ? 'не суммируется с акциями' : 'суммируется с акциями' }}
-            </li>
-            <li>Услуги: {{ item.eligibleServices }}</li>
-            <li v-if="item.staffNote" class="text-ink">Заметка клиники: {{ item.staffNote }}</li>
-            <li class="text-label">{{ item.campaignName }}</li>
-          </ul>
-
-          <!-- Announces the outcome in place after a confirm attempt. -->
-          <p
-            role="status"
-            class="mt-3 flex items-start gap-1.5 text-body font-medium empty:hidden"
-            :class="
-              item.status === 'REDEEMED'
-                ? 'text-status-success'
-                : item.status === 'EXPIRED'
-                  ? 'text-status-warning'
-                  : 'text-status-danger'
-            "
-          >
-            <template v-if="item.status === 'REDEEMED'">
-              <CheckCircle2 aria-hidden="true" class="animate-reme-mark mt-0.5 size-4 shrink-0" />
-              <span class="animate-reme-rise tabular-nums">
-                Погашен {{ item.redeemedAtMsk ?? 'только что' }}
-                <template v-if="item.redeemedBy"> ({{ item.redeemedBy }})</template>
-              </span>
-            </template>
-            <template v-else-if="item.status === 'EXPIRED'">
-              <Clock aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
-              <span>Срок истёк {{ item.expiresAtMsk }}. Погашение недоступно.</span>
-            </template>
-            <template v-else-if="item.status === 'VOIDED'">
-              <AlertTriangle aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
-              <span>Аннулирован{{ item.voidReason ? `: ${item.voidReason}` : '' }}</span>
-            </template>
-          </p>
-
-          <div
-            v-if="item.status === 'ISSUED' || isAdmin"
-            class="mt-4 flex flex-wrap items-center gap-2 sm:flex-row-reverse sm:justify-start"
-          >
-            <UiButton
-              v-if="item.status === 'ISSUED'"
-              variant="primary"
-              size="lg"
-              class="max-sm:w-full"
-              @click="openRedeemDialog(item)"
-            >
-              <TicketCheck aria-hidden="true" class="size-4" />
-              <span>Погасить подарок</span>
-            </UiButton>
-            <NuxtLink
-              v-if="isAdmin"
-              :to="`/admin/leads/${item.leadOpaqueId}`"
-              class="inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary hover:text-ink"
-            >
-              <span>Карточка заявки</span>
-              <ArrowUpRight aria-hidden="true" class="size-4" />
-            </NuxtLink>
-          </div>
-        </article>
+          :item="item"
+          :primary="issuedCount <= 1"
+          :stale="stale"
+          :show-lead-link="isAdmin"
+          :redeem="redeemCertificate"
+        />
       </div>
 
-      <!-- Historical Vouchers (Collapsed if active exist) -->
-      <div v-if="onlyHistorical" role="status" class="mb-4">
-        <p class="text-title font-semibold text-ink">{{ historicalVerdict }}</p>
-        <p class="mt-1 text-body text-ink-secondary">
-          {{ typo('По этому запросу подарок выдавать нельзя. Подробности ниже.') }}
+      <div v-if="onlyHistorical" role="status">
+        <h2 class="text-section font-semibold text-ink">{{ historicalVerdict }}</h2>
+        <p class="mt-1 text-body text-pretty text-ink-secondary">
+          {{ typo('По этому запросу подарок выдать нельзя. Подробности ниже.') }}
         </p>
       </div>
 
-      <div v-if="historicalMatches.length > 0" :class="onlyHistorical ? '' : 'mt-5'">
+      <div v-if="historicalMatches.length > 0" :class="onlyHistorical ? 'mt-4' : 'mt-6'">
         <button
           v-if="!onlyHistorical"
           type="button"
-          class="flex min-h-11 w-full items-center justify-between gap-3 rounded-control border border-border bg-surface px-4 py-2 text-left text-body font-medium text-ink-secondary dense:min-h-9 hover:bg-canvas"
+          class="-ms-1 inline-flex min-h-11 items-center gap-1.5 rounded-control px-1 text-body font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
           :aria-expanded="showHistorical"
           :aria-controls="historicalListId"
           @click="showHistorical = !showHistorical"
         >
-          <span>
-            Неактивные / архивные сертификаты по запросу ({{ historicalMatches.length }})
-          </span>
+          <span>Прошлые сертификаты ({{ historicalMatches.length }})</span>
           <ChevronUp v-if="showHistorical" aria-hidden="true" class="size-4 shrink-0" />
           <ChevronDown v-else aria-hidden="true" class="size-4 shrink-0" />
         </button>
@@ -628,238 +469,35 @@ onBeforeUnmount(cancelLookup)
         <div
           v-if="showHistorical || onlyHistorical"
           :id="historicalListId"
-          class="space-y-2.5"
-          :class="{ 'mt-2.5': !onlyHistorical }"
+          class="space-y-3"
+          :class="{ 'mt-2': !onlyHistorical }"
         >
-          <article
+          <RedeemCertificateCard
             v-for="item in historicalMatches"
             :key="item.entitlementId"
-            class="rounded-card border border-border bg-surface p-4"
-          >
-            <!-- Phones: details first at full width, the card link under them. -->
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <UiBadge :tone="statusMeta(item.status).tone" dot size="sm">
-                    {{ statusMeta(item.status).label }}
-                  </UiBadge>
-                  <span class="font-mono text-label font-semibold text-ink tabular-nums">{{
-                    item.code
-                  }}</span>
-                  <span class="text-label text-ink-secondary">{{ item.campaignName }}</span>
-                </div>
-                <p class="mt-1.5 text-body font-medium text-ink">
-                  {{ formatPrizeHeading(item.prizeNominal, item.prizeTitle) }}
-                </p>
-                <p class="mt-1 text-label text-ink-secondary tabular-nums">
-                  {{ item.customerName }} ·
-                  <span class="whitespace-nowrap">{{ item.phoneFormatted }}</span>
-                </p>
-
-                <p
-                  v-if="item.status === 'REDEEMED'"
-                  class="mt-2 inline-flex items-start gap-1.5 text-label text-ink-secondary"
-                >
-                  <CheckCircle2
-                    aria-hidden="true"
-                    class="mt-0.5 size-3.5 shrink-0 text-ink-muted"
-                  />
-                  <span>
-                    Погашен <span class="whitespace-nowrap">{{ item.redeemedAtMsk }}</span>
-                    <template v-if="item.redeemedBy"> ({{ item.redeemedBy }})</template>
-                    <template v-if="item.redemptionNote"> · «{{ item.redemptionNote }}»</template>
-                  </span>
-                </p>
-                <p
-                  v-else-if="item.status === 'EXPIRED'"
-                  class="mt-2 inline-flex items-start gap-1.5 text-label text-status-warning"
-                >
-                  <Clock aria-hidden="true" class="mt-0.5 size-3.5 shrink-0" />
-                  <span>
-                    Срок истёк {{ item.expiresAtMsk }}. Продление доступно администратору.
-                  </span>
-                </p>
-                <p
-                  v-else-if="item.status === 'VOIDED'"
-                  class="mt-2 inline-flex items-start gap-1.5 text-label text-status-danger"
-                >
-                  <AlertTriangle aria-hidden="true" class="mt-0.5 size-3.5 shrink-0" />
-                  <span>Аннулирован{{ item.voidReason ? `: ${item.voidReason}` : '' }}</span>
-                </p>
-              </div>
-
-              <UiButton
-                v-if="isAdmin"
-                variant="secondary"
-                size="md"
-                :to="`/admin/leads/${item.leadOpaqueId}`"
-                class="shrink-0 self-start"
-              >
-                <span>Карточка</span>
-                <ArrowUpRight aria-hidden="true" class="size-4" />
-              </UiButton>
-            </div>
-          </article>
+            :item="item"
+            compact
+            :stale="stale"
+            :show-lead-link="isAdmin"
+          />
         </div>
       </div>
     </section>
 
-    <!-- Static-code phone results once phone entered -->
-    <section
-      v-else-if="
-        hasSearched &&
-        !searching &&
-        lookupResult.requirePhoneForStaticCode &&
-        extractLookupPhoneDigits(staticPhoneQuery).length >= 4
-      "
-      class="mt-5"
-    >
-      <UiEmptyState
-        v-if="lookupResult.matches.length === 0 && !searching"
-        :icon="SearchX"
-        title="Сертификат с этим кодом и телефоном не найден"
-        description="Уточните номер телефона, который пациент указывал при участии в акции."
-      />
-
-      <div v-else class="space-y-3">
-        <article
-          v-for="item in lookupResult.matches"
-          :key="item.entitlementId"
-          class="redeem-card rounded-card border bg-surface p-4 sm:p-5"
-          :class="
-            item.status === 'REDEEMED'
-              ? 'redeem-card-done border-status-success-border'
-              : 'border-border'
-          "
-        >
-          <div class="flex items-center justify-between gap-3">
-            <UiBadge :tone="statusMeta(item.status).tone" dot>
-              {{ item.status === 'REDEEMED' ? 'Погашен' : statusMeta(item.status).label }}
-            </UiBadge>
-            <span class="flex min-w-0 items-center gap-2">
-              <UiBadge tone="neutral" size="sm">Общий код</UiBadge>
-              <span
-                class="truncate font-mono text-label font-semibold text-ink-secondary tabular-nums"
-              >
-                {{ item.code }}
-              </span>
-            </span>
-          </div>
-
-          <h3
-            :id="cardHeadingId(item.entitlementId)"
-            tabindex="-1"
-            class="mt-3 scroll-mt-20 rounded-sm text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-          >
-            <span class="block text-title font-semibold tabular-nums">{{ item.prizeNominal }}</span>
-            <span
-              v-if="prizeRest(item.prizeNominal, item.prizeTitle)"
-              class="mt-0.5 block text-body-lg text-ink-secondary"
-            >
-              {{ prizeRest(item.prizeNominal, item.prizeTitle) }}
-            </span>
-          </h3>
-
-          <p class="mt-2 text-body">
-            <span class="block font-medium wrap-anywhere text-ink">{{ item.customerName }}</span>
-            <span class="block text-ink-secondary tabular-nums">{{ item.phoneFormatted }}</span>
-          </p>
-
-          <ul class="mt-3 space-y-1 border-t border-border pt-3 text-body text-ink-secondary">
-            <li class="flex items-center gap-1.5 tabular-nums">
-              <CalendarClock aria-hidden="true" class="size-4 shrink-0 text-accent" />
-              <span>До {{ item.expiresAtMsk }}</span>
-            </li>
-            <li
-              v-if="item.minCheckRub"
-              class="flex items-center gap-1.5 font-medium text-ink tabular-nums"
-            >
-              <Receipt aria-hidden="true" class="size-4 shrink-0 text-accent" />
-              <span>Чек от {{ formatRuNumber(item.minCheckRub) }} ₽</span>
-            </li>
-            <li>
-              {{ item.minAge }}+ · {{ item.singleUse ? 'однократно' : 'многократно' }} ·
-              {{ item.nonStackable ? 'не суммируется с акциями' : 'суммируется с акциями' }}
-            </li>
-            <li>Услуги: {{ item.eligibleServices }}</li>
-            <li v-if="item.staffNote" class="text-ink">Заметка клиники: {{ item.staffNote }}</li>
-            <li class="text-label">{{ item.campaignName }}</li>
-          </ul>
-
-          <p
-            role="status"
-            class="mt-3 flex items-start gap-1.5 text-body font-medium empty:hidden"
-            :class="
-              item.status === 'REDEEMED'
-                ? 'text-status-success'
-                : item.status === 'EXPIRED'
-                  ? 'text-status-warning'
-                  : 'text-status-danger'
-            "
-          >
-            <template v-if="item.status === 'REDEEMED'">
-              <CheckCircle2 aria-hidden="true" class="animate-reme-mark mt-0.5 size-4 shrink-0" />
-              <span class="animate-reme-rise tabular-nums">
-                Погашен {{ item.redeemedAtMsk ?? 'только что' }}
-                <template v-if="item.redeemedBy"> ({{ item.redeemedBy }})</template>
-              </span>
-            </template>
-            <template v-else-if="item.status === 'EXPIRED'">
-              <Clock aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
-              <span>Срок истёк {{ item.expiresAtMsk }}. Погашение недоступно.</span>
-            </template>
-            <template v-else-if="item.status === 'VOIDED'">
-              <AlertTriangle aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
-              <span>Аннулирован{{ item.voidReason ? `: ${item.voidReason}` : '' }}</span>
-            </template>
-          </p>
-
-          <div
-            v-if="item.status === 'ISSUED' || isAdmin"
-            class="mt-4 flex flex-wrap items-center gap-2 sm:flex-row-reverse sm:justify-start"
-          >
-            <UiButton
-              v-if="item.status === 'ISSUED'"
-              variant="primary"
-              size="lg"
-              class="max-sm:w-full"
-              @click="openRedeemDialog(item)"
-            >
-              <TicketCheck aria-hidden="true" class="size-4" />
-              <span>Погасить подарок</span>
-            </UiButton>
-            <NuxtLink
-              v-if="isAdmin"
-              :to="`/admin/leads/${item.leadOpaqueId}`"
-              class="inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-body font-medium text-ink-secondary hover:text-ink"
-            >
-              <span>Карточка заявки</span>
-              <ArrowUpRight aria-hidden="true" class="size-4" />
-            </NuxtLink>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <!-- Collapsible My Shift Redemptions -->
-    <section class="mt-8 rounded-card border border-border bg-surface">
+    <!-- The shift's own redemptions, then the call list: both fold away. -->
+    <section class="mt-12 border-t border-border">
       <button
         type="button"
-        class="flex min-h-11 w-full items-center justify-between gap-3 rounded-card px-5 py-3 text-left"
+        class="flex min-h-12 w-full items-center justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-focus"
         :aria-expanded="showShiftLog"
         :aria-controls="shiftLogPanelId"
         @click="showShiftLog = !showShiftLog"
       >
-        <span class="flex items-center gap-2">
-          <History aria-hidden="true" class="size-4 text-accent" />
-          <span class="text-body font-semibold text-ink">Мои погашения за смену</span>
-          <!-- Keyed by the count: a new redemption pops the number in. -->
-          <span
-            :key="shiftItems.length"
-            class="animate-reme-mark rounded-full bg-surface-elevated px-2 py-0.5 text-caption font-medium text-ink-secondary tabular-nums"
-          >
-            {{ shiftItems.length }}
-          </span>
+        <span class="text-body font-semibold text-ink">
+          Мои погашения за смену
+          <span class="ms-1 font-normal text-ink-secondary tabular-nums">{{
+            shiftItems.length
+          }}</span>
         </span>
         <ChevronUp
           v-if="showShiftLog"
@@ -869,144 +507,46 @@ onBeforeUnmount(cancelLookup)
         <ChevronDown v-else aria-hidden="true" class="size-4 shrink-0 text-ink-secondary" />
       </button>
 
-      <div v-if="showShiftLog" :id="shiftLogPanelId" class="border-t border-border px-5 py-4">
-        <p v-if="shiftLoading" class="text-body text-ink-secondary">Загружаем историю смены…</p>
-        <p v-else-if="shiftItems.length === 0" class="text-body text-ink-secondary">
-          За текущую смену вы ещё не погашали сертификаты.
-        </p>
-        <div v-else class="divide-y divide-surface-subtle text-body">
-          <div
-            v-for="s in shiftItems"
-            :key="s.entitlementId"
-            class="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
-          >
-            <div class="min-w-0 wrap-anywhere">
-              <p class="font-medium text-ink">
-                <span class="font-mono tabular-nums">{{ s.code }}</span> · {{ s.prizeNominal }} —
-                {{ s.customerName }}
-              </p>
-              <p class="mt-0.5 text-caption text-ink-secondary">
-                {{ s.campaignName }}
-                <template v-if="s.note"> · {{ s.note }}</template>
-              </p>
-            </div>
-            <span class="text-caption text-ink-secondary tabular-nums">{{ s.redeemedAtMsk }}</span>
+      <div v-if="showShiftLog" :id="shiftLogPanelId" class="pb-4">
+        <div
+          v-if="shiftLoading && !shiftRes"
+          role="status"
+          aria-label="Загружаем журнал смены"
+          class="space-y-4"
+        >
+          <div v-for="n in 3" :key="n" class="space-y-2">
+            <UiSkeleton height-class="h-4" width-class="w-3/4" />
+            <UiSkeleton height-class="h-3" width-class="w-1/2" />
           </div>
         </div>
+        <div
+          v-else-if="shiftError"
+          role="alert"
+          class="flex flex-wrap items-center justify-between gap-3"
+        >
+          <p class="text-body text-status-danger">Журнал смены не загрузился.</p>
+          <UiButton variant="secondary" size="sm" @click="refreshShift()">Повторить</UiButton>
+        </div>
+        <p v-else-if="shiftItems.length === 0" class="text-body text-ink-secondary">
+          {{ typo('За эту смену вы ещё не погашали сертификаты.') }}
+        </p>
+        <ul v-else class="divide-y divide-border text-body">
+          <li v-for="s in shiftItems" :key="s.entitlementId" class="py-3 first:pt-0 last:pb-0">
+            <p class="font-medium text-pretty wrap-anywhere text-ink">
+              <span class="font-mono tabular-nums">{{ s.code }}</span> ·
+              <span class="whitespace-nowrap tabular-nums">{{ s.prizeNominal }}</span> ·
+              {{ s.customerName }}
+            </p>
+            <p class="mt-0.5 text-label text-pretty text-ink-secondary">
+              <span class="tabular-nums">{{ s.redeemedAtMsk }}</span> · {{ s.campaignName
+              }}<template v-if="s.note"> · {{ s.note }}</template>
+            </p>
+          </li>
+        </ul>
       </div>
     </section>
 
-    <!-- Atomic Redemption Confirmation Dialog -->
-    <UiDialog
-      :open="Boolean(redeemModalItem)"
-      title="Погасить подарок?"
-      description="Отменить погашение может администратор клиники."
-      size="sm"
-      :return-focus="focusAfterRedeemDialog"
-      @update:open="
-        (val) => {
-          if (!val) redeemModalItem = null
-        }
-      "
-    >
-      <div v-if="shownRedeemItem" class="space-y-4">
-        <div class="rounded-control bg-surface-subtle p-3.5 text-body">
-          <p class="font-mono text-body-lg font-semibold text-ink tabular-nums">
-            {{ shownRedeemItem.code }}
-          </p>
-          <p class="mt-1 font-medium text-ink">
-            {{ formatPrizeHeading(shownRedeemItem.prizeNominal, shownRedeemItem.prizeTitle) }}
-          </p>
-          <!-- Checked once more right before the irreversible step. -->
-          <p class="mt-1 font-medium text-ink tabular-nums">
-            <template v-if="shownRedeemItem.minCheckRub">
-              Чек от {{ formatRuNumber(shownRedeemItem.minCheckRub) }} ₽ ·
-            </template>
-            До {{ shownRedeemItem.expiresAtMsk }}
-          </p>
-          <p class="mt-1 text-ink-secondary tabular-nums">
-            {{ shownRedeemItem.customerName }} ·
-            <span class="whitespace-nowrap">{{ shownRedeemItem.phoneFormatted }}</span>
-          </p>
-          <p class="mt-1 text-caption text-ink-secondary">{{ shownRedeemItem.eligibleServices }}</p>
-        </div>
-
-        <div>
-          <button
-            type="button"
-            class="flex min-h-11 w-full items-center justify-between gap-3 rounded-control text-left text-body font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
-            :aria-expanded="redeemNoteOpen"
-            aria-controls="redeem-note-panel"
-            @click="redeemNoteOpen = !redeemNoteOpen"
-          >
-            <span>Добавить заметку</span>
-            <ChevronUp v-if="redeemNoteOpen" aria-hidden="true" class="size-4 shrink-0" />
-            <ChevronDown v-else aria-hidden="true" class="size-4 shrink-0" />
-          </button>
-          <div v-show="redeemNoteOpen" id="redeem-note-panel" class="mt-1.5">
-            <UiTextarea
-              v-model="redeemNote"
-              aria-label="Заметка для коллег"
-              placeholder="Например: номер чека SQNS"
-              :rows="2"
-              :maxlength="400"
-            />
-          </div>
-        </div>
-
-        <p
-          v-if="redeemError"
-          role="alert"
-          class="rounded-control border border-status-danger-border bg-status-danger-bg px-3 py-2 text-body font-medium text-status-danger"
-        >
-          {{ redeemError }}
-        </p>
-      </div>
-
-      <template #footer>
-        <UiButton variant="secondary" size="lg" @click="redeemModalItem = null">Отмена</UiButton>
-        <UiButton
-          variant="primary"
-          size="lg"
-          :loading="redeeming"
-          :disabled="!modalItemRedeemable"
-          @click="confirmRedeem"
-        >
-          Погасить
-        </UiButton>
-      </template>
-    </UiDialog>
+    <!-- Reminder queue: certificates that burn within a week without a visit -->
+    <ExpiringQueue />
   </AdminShell>
 </template>
-
-<style scoped>
-.redeem-card {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  transition: border-color var(--duration-reveal) var(--ease-out-standard);
-}
-
-/* A redemption confirmed here washes the card once in the success tone, then settles. */
-@keyframes redeem-done-wash {
-  0% {
-    opacity: 0;
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-.redeem-card-done::after {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--surface-status-success-bg);
-  animation: redeem-done-wash 1200ms var(--ease-out-standard) both;
-  content: '';
-  pointer-events: none;
-}
-</style>

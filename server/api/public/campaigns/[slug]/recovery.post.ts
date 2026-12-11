@@ -74,7 +74,7 @@ export default defineEventHandler((event) => {
   const tokenHash = sha256Hex(recoverySecret)
   const row = sqlite
     .prepare(
-      `SELECT e.*, l.erased_at_ms AS lead_erased_at_ms
+      `SELECT e.*, l.erased_at_ms AS lead_erased_at_ms, l.marketing_consent AS lead_marketing_consent
        FROM entitlements e
        JOIN leads l ON l.id = e.lead_id
        WHERE e.campaign_id = ? AND e.recovery_token_hash = ?`

@@ -275,3 +275,83 @@ for (const [index, lead] of leads.entries()) {
 console.log(
   `Demo activity on ${BASE}: ${issued.length} certificates issued, ${redeemed} redeemed, ${voided} voided, ${followed} follow-ups.`
 )
+
+// 3. Stress cases for the redeem desk, after the loop above so it cannot redeem or void them.
+//    Two long three-word names share the last four digits (search «5577» finds both); every guest
+//    of `open-days` gets the shared code OPENDAYS; one certificate is past its date.
+const STRESS = [
+  {
+    name: 'Анастасия-Мирослава Константиновна Голенищева-Кутузова-Оболенская',
+    phone: '+7 (900) 111-55-77',
+    slugs: ['bellarti-winter', 'first-visit', 'open-days'],
+  },
+  {
+    name: 'Елизавета-Александра Святославовна Преображенская-Белозерская',
+    phone: '+7 (900) 222-55-77',
+    slugs: ['open-days', 'first-visit'],
+  },
+  { name: 'Маргарита Соколова', phone: '+7 (900) 333-12-34', slugs: ['open-days'] },
+]
+let stressIssued = 0
+for (const { name, phone, slugs } of STRESS) {
+  for (const slug of slugs) {
+    const { res, json } = await request(`/api/public/campaigns/${slug}/spin`, {
+      method: 'POST',
+      device: 'mobile',
+      body: {
+        idempotencyKey: randomUUID(),
+        phone,
+        name,
+        pdnConsent: true,
+        marketingConsent: true,
+        attribution: { entryUrl: `${BASE}/c/${slug}`, deviceType: 'mobile' },
+      },
+    })
+    if (res.ok) stressIssued += 1
+    else console.warn(`  stress spin ${slug}: HTTP ${res.status} ${json?.error?.code ?? ''}`)
+  }
+}
+
+// The shared code redeemed for one guest: the desk sees «Уже погашен» next to the others.
+const { json: shared } = await request('/api/admin/redeem/lookup?q=OPENDAYS&phone=1234', {
+  cookie: receptionCookie,
+})
+const sharedItem = shared?.matches?.find((m) => m.status === 'ISSUED')
+if (sharedItem) {
+  await request(`/api/admin/entitlements/${sharedItem.entitlementId}/redeem`, {
+    method: 'POST',
+    cookie: receptionCookie,
+    body: { note: 'Общий промокод, проверен по номеру телефона' },
+  })
+}
+
+// EXPIRED cannot be reached through the API without waiting out the validity: back-date the
+// `first-visit` certificates of the 5577 guests in the database this server uses.
+// A server on another port usually runs its own database: then DATABASE_PATH must name it.
+const dbPath = process.env.DATABASE_PATH || (process.env.DEMO_BASE_URL ? null : './data/wheel.db')
+try {
+  if (!dbPath) throw new Error('set DATABASE_PATH to the database of the server at DEMO_BASE_URL')
+  const { default: Database } = await import('better-sqlite3')
+  const sqlite = new Database(dbPath, { fileMustExist: true })
+  const expired = sqlite
+    .prepare(
+      `UPDATE entitlements SET expires_at_ms = ?
+        WHERE campaign_id = 'cmp-first-visit' AND status = 'ISSUED'
+          AND lead_id IN (SELECT id FROM leads WHERE canonical_phone LIKE '%5577')`
+    )
+    .run(Date.now() - 3 * 24 * 60 * 60 * 1000).changes
+  // And one that burns in two days, so the call list has a long name in it.
+  sqlite
+    .prepare(
+      `UPDATE entitlements SET expires_at_ms = ?
+        WHERE campaign_id = 'cmp-bellarti-winter' AND status = 'ISSUED'
+          AND lead_id IN (SELECT id FROM leads WHERE canonical_phone LIKE '%1115577')`
+    )
+    .run(Date.now() + 2 * 24 * 60 * 60 * 1000)
+  sqlite.close()
+  if (expired === 0)
+    console.warn(`  no certificate back-dated in ${dbPath}: is it the server's DB?`)
+  console.log(`Stress cases: ${stressIssued} certificates, ${expired} back-dated to EXPIRED.`)
+} catch (error) {
+  console.warn(`  EXPIRED case skipped: ${error.message}`)
+}

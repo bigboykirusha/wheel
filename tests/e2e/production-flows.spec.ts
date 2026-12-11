@@ -131,15 +131,12 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await assertZeroAxeViolations(page)
     await capture(page, 'campaign', testInfo.project.name)
 
-    const participate = page.getByRole('button', { name: 'Участвовать в акции' })
     const contactForm = page.locator('[data-contact-form]')
-    const formHeading = contactForm.getByRole('heading', { name: 'Укажите контакты' })
-    const closeBtn = contactForm.getByRole('button', { name: 'Вернуться к колесу' })
     const phoneInput = contactForm.locator('input[type="tel"]')
     const spinBtn = contactForm.getByRole('button', { name: 'Крутить колесо' })
-    const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    const wheel = page.getByRole('region', { name: 'Колесо подарков' })
     const pdnCheckbox = contactForm.getByRole('checkbox', {
-      name: /согласие на обработку персональных данных/,
+      name: /согласие на обработку данных/,
     })
     const viewport = page.viewportSize()!
     if (testInfo.project.name === 'desktop-1440') {
@@ -149,61 +146,38 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       ] as const) {
         await page.setViewportSize({ width, height })
         await assertNoHorizontalOverflow(page)
-        await expect(participate).toBeInViewport({ ratio: 1 })
+        await expect(spinBtn).toBeInViewport({ ratio: 1 })
+        await expect(wheel).toBeInViewport({ ratio: 1 })
         await capture(page, 'campaign', `${width}x${height}`)
       }
       await page.setViewportSize(viewport)
       await expect
         .poll(() =>
           page.evaluate(() => {
-            const offer = document.querySelector('.campaign-offer')!.getBoundingClientRect()
-            const start = document.querySelector('.campaign-start')!.getBoundingClientRect()
+            const form = document.querySelector('[data-contact-form]')!.getBoundingClientRect()
             const wheel = document
               .querySelector('[aria-label="Колесо подарков"]')!
               .getBoundingClientRect()
-            const infoCenter = (offer.top + start.bottom) / 2
-            return Math.abs(infoCenter - (wheel.top + wheel.height / 2))
+            return Math.abs(form.top + form.height / 2 - (wheel.top + wheel.height / 2))
           })
         )
         .toBeLessThanOrEqual(1)
     }
-    if (viewport.width < 640) {
-      await page.setViewportSize({
-        width: viewport.width,
-        height: Math.floor((viewport.height * 2) / 3),
-      })
-      await expect(page.getByLabel('Колесо подарков')).toBeInViewport({ ratio: 1 })
-      await expect(participate).toBeInViewport({ ratio: 1 })
-      await page.setViewportSize(viewport)
-    }
-    const wheelBefore =
-      testInfo.project.name === 'desktop-1440'
-        ? (await page.getByRole('region', { name: 'Колесо подарков' }).boundingBox())!
-        : null
-    await expect(contactForm).toHaveCount(0)
-    await expect(participate).toBeInViewport({ ratio: 1 })
-    await participate.click()
     await expect(contactForm).toBeVisible()
+    await expect(wheel).toBeVisible()
+    await expect(phoneInput).not.toBeFocused()
+    // A compact funnel: the field's name is its placeholder, the label is for screen readers.
     await expect(phoneInput).toHaveAttribute(
       'placeholder',
       await phoneInput.evaluate((el) => (el as HTMLInputElement).labels![0]!.textContent!.trim())
     )
-    await expect(closeBtn).toBeVisible()
-    await expect(touch ? formHeading : phoneInput).toBeFocused()
     await expect(spinBtn).toBeInViewport({ ratio: 1 })
     await expect(contactForm.getByRole('checkbox')).toHaveCount(1)
-    if (wheelBefore) {
-      const wheelAfter = (await page
-        .getByRole('region', { name: 'Колесо подарков' })
-        .boundingBox())!
-      expect(Math.abs(wheelAfter.x - wheelBefore.x)).toBeLessThanOrEqual(1)
-    }
     if (viewport.width < 640) {
-      await expect(page.getByLabel('Колесо подарков')).toBeHidden()
-      // In-flow form: never position:fixed and must fill the phone width cleanly (no right-edge squish).
-      expect(await contactForm.evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed')
       const formBox = (await contactForm.boundingBox())!
+      const wheelBox = (await wheel.boundingBox())!
       expect(formBox.width).toBeGreaterThanOrEqual(viewport.width - 48)
+      expect(wheelBox.y).toBeGreaterThanOrEqual(formBox.y + formBox.height)
       await page.setViewportSize({ width: viewport.width, height: viewport.height - 200 })
       await assertNoHorizontalOverflow(page)
       await phoneInput.scrollIntoViewIfNeeded()
@@ -224,12 +198,12 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(contactForm.getByText(/Не суммируется с акциями|ИНН 7728309333/)).toHaveCount(0)
     await expect(contactForm.getByRole('list', { name: 'Услуги по сертификатам' })).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await expect(contactForm).toHaveCount(0)
-    await expect(participate).toBeFocused()
-    await participate.click()
+    await expect(contactForm).toBeVisible()
     await assertNoHorizontalOverflow(page)
 
-    // Submit validation error check (empty form) + WCAG AA
+    // Validation only marks the controls: no visible error text, the form keeps its height.
+    const formHeight = () => contactForm.evaluate((el) => el.getBoundingClientRect().height)
+    const originalFormHeight = await formHeight()
     await spinBtn.click()
     // One submit reports every invalid field; focus lands on the first one.
     await expect(phoneInput).toBeFocused()
@@ -237,9 +211,15 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(phoneInput).toHaveAccessibleDescription(
       /Укажите номер телефона|Номер: \+7 и 10 цифр/
     )
+    await expect(contactForm.getByLabel('Ваше имя')).toHaveAttribute('aria-invalid', 'true')
     await expect(pdnCheckbox).toHaveAttribute('aria-invalid', 'true')
+    // The field's own message is only its accessible description.
+    await expect(
+      contactForm.locator('.sr-only', { hasText: 'Укажите номер телефона' })
+    ).toHaveCount(1)
+    expect(await formHeight()).toBe(originalFormHeight)
     await assertZeroAxeViolations(page)
-    // Each consent link owns its own text: the 44px hit areas never cover the other link.
+    // The consent link receives clicks on its text independently of the checkbox label.
     const consentLinkHits = await page.locator('.campaign-consent a').evaluateAll((links) =>
       links.map((link) => {
         const box = link.getBoundingClientRect()
@@ -247,7 +227,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
         return hit === link || link.contains(hit)
       })
     )
-    expect(consentLinkHits).toEqual([true, true])
+    expect(consentLinkHits).toEqual([true])
     await capture(page, 'validation', testInfo.project.name)
 
     // 7. Fill unique phone per project with paste-style RU format "8 (910) ..." & mandatory PDn consent
@@ -301,7 +281,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       await page.emulateMedia({ reducedMotion: 'reduce' })
     }
 
-    // 8. Result certificate appears with real code & scannable SVG QR
+    // 8. Result certificate appears with a real code and booking link.
     const codeLocator = page.locator('text=/REME-[2-9A-HJ-NP-Z]{8}/').first()
     await expect(codeLocator).toBeVisible({ timeout: switchToReducedMotion ? 2000 : 15_000 })
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
@@ -323,7 +303,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(
       page.getByText(/18\+|Однократно|Не суммируется с акциями|Привязан к телефону/)
     ).toHaveCount(0)
-    await expect(page.getByText(/Закреплён за номером/)).toHaveCount(0)
+    await expect(page.getByText('Он закреплён за вашим номером телефона')).toBeVisible()
 
     await expect(
       page.getByRole('button', { name: /QR для проверки в клинике|Сохранить сертификат/ })
@@ -353,12 +333,23 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     )
     const reloadDone = page.reload()
     await page.waitForLoadState('domcontentloaded')
-    await expect(page.getByRole('button', { name: 'Участвовать в акции' })).toHaveCount(0)
+    await expect(contactForm).toHaveCount(0)
     releaseReloadRecovery()
     await reloadDone
     await expect(page.locator(`text=${issuedCode}`).first()).toBeVisible({ timeout: 10_000 })
     // A recovered certificate does not pull focus: nothing was pressed on this load.
     await expect(page.getByRole('heading', { level: 1 })).not.toBeFocused()
+
+    const reminders = page.getByRole('button', { name: 'Напомнить о подарке' })
+    await expect(reminders).toHaveAccessibleDescription(/даёте согласие на рекламу/)
+    await expect(page.getByRole('link', { name: 'согласие на рекламу' })).toBeVisible()
+    await reminders.click()
+    const stopReminders = page.getByRole('button', { name: 'Не напоминать' })
+    await expect(stopReminders).toBeVisible()
+    await page.reload()
+    await expect(stopReminders).toBeVisible()
+    await stopReminders.click()
+    await expect(reminders).toBeVisible()
 
     const recoveryPath = '**/api/public/campaigns/bellarti-winter/recovery'
     await page.route(recoveryPath, (route) => route.fulfill({ status: 503 }), { times: 1 })
@@ -366,9 +357,10 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(
       page.getByRole('heading', { name: 'Не удалось загрузить сертификат' })
     ).toBeVisible()
-    await expect(participate).toHaveCount(0)
+    await expect(contactForm).toHaveCount(0)
     await page.getByRole('button', { name: 'Повторить', exact: true }).click()
     await expect(page.getByText(issuedCode, { exact: true })).toBeVisible()
+    await expect(reminders).toBeVisible()
 
     // 10. Clean context (different browser/device) with same phone -> already-participated with ZERO code leak (AT-08)
     const cleanContext = await browser.newContext({
@@ -378,8 +370,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     const cleanPage = await cleanContext.newPage()
     await cleanPage.emulateMedia({ reducedMotion: 'reduce' })
     await cleanPage.goto('/c/bellarti-winter', { waitUntil: 'networkidle' })
-    await cleanPage.getByRole('button', { name: 'Участвовать в акции' }).click()
-    const cleanPhone = cleanPage.locator('input[type="tel"]').first()
+    const cleanPhone = cleanPage.getByLabel('Номер телефона')
     await cleanPhone.fill(rawPhone)
     await expect(cleanPhone).toHaveValue(/\+7/)
     await cleanPage.getByLabel(/Ваше имя/i).fill('Повторная Попытка')
@@ -391,10 +382,14 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     })
     // Verify issued promo code is NOT disclosed to unauthenticated re-submission!
     await expect(cleanPage.locator(`text=${issuedCode}`)).toHaveCount(0)
+    await cleanPage.getByRole('button', { name: 'Ввести другой номер' }).click()
+    await expect(cleanPhone).toBeFocused()
+    await expect(cleanPhone).toHaveValue('')
+    await expect(cleanPage.getByRole('checkbox')).not.toBeChecked()
     await cleanContext.close()
   })
 
-  test('form_first shows the wheel beside or below the same form, then spins in view', async ({
+  test('the form stays open after a failed request and retry spins the visible wheel', async ({
     page,
   }, testInfo) => {
     await page.goto('/c/first-visit')
@@ -415,7 +410,18 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await form.getByLabel('Номер телефона').fill(phone)
     await form.getByLabel('Ваше имя').fill('Тест')
     await form.getByRole('checkbox').check()
+    const spinEndpoint = '**/api/public/campaigns/first-visit/spin'
+    await page.route(spinEndpoint, (route) => route.abort(), { times: 1 })
+    const firstAttempt = page.waitForRequest(spinEndpoint)
     await form.getByRole('button', { name: 'Крутить колесо' }).click()
+    await expect(form.getByRole('alert')).toContainText('повторная попытка безопасна')
+    await expect(form.getByLabel('Номер телефона')).toBeEnabled()
+    await expect(form.getByRole('checkbox')).toBeChecked()
+    const retry = page.waitForRequest(spinEndpoint)
+    await form.getByRole('button', { name: 'Крутить колесо' }).click()
+    expect((await retry).postDataJSON().idempotencyKey).toBe(
+      (await firstAttempt).postDataJSON().idempotencyKey
+    )
     await expect(form.getByRole('button', { name: 'Колесо вращается…' })).toBeVisible()
     await expect(form.getByLabel('Номер телефона')).toBeDisabled()
     await expect(wheel).toBeInViewport({ ratio: 1 })
@@ -519,14 +525,20 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(receptionPage.getByText('Елена Соколова')).toBeVisible()
     await capture(receptionPage, 'reception')
     await receptionPage.setViewportSize({ width: 360, height: 640 })
-    await receptionPage.getByRole('button', { name: /Погасить подарок/i }).click()
-    await expect(receptionPage.getByRole('dialog')).toBeVisible()
-    const confirmRedemption = receptionPage.getByRole('button', { name: 'Погасить', exact: true })
+    // Two steps in the card itself: Escape steps back to the button, a second press confirms.
+    const redeemButton = receptionPage.getByRole('button', { name: /Погасить подарок/i })
+    await redeemButton.click()
+    const confirmGroup = receptionPage.getByRole('group', { name: /^Погасить REME-/ })
+    await expect(confirmGroup).toBeFocused()
+    await receptionPage.keyboard.press('Escape')
+    await expect(redeemButton).toBeFocused()
+    await redeemButton.click()
+    const confirmRedemption = confirmGroup.getByRole('button', { name: 'Подтвердить', exact: true })
+    await confirmRedemption.scrollIntoViewIfNeeded()
     await expect(confirmRedemption).toBeInViewport({ ratio: 1 })
     await capture(receptionPage, 'reception-confirm-360')
-    await receptionPage.getByText('Добавить заметку', { exact: true }).click()
-    await receptionPage.getByLabel('Заметка для коллег').fill('Тестовый визит')
-    await expect(confirmRedemption).toBeInViewport({ ratio: 1 })
+    await confirmGroup.getByLabel(/Заметка для коллег/).fill('Тестовый визит')
+    await assertZeroAxeViolations(receptionPage)
     await confirmRedemption.click()
 
     // The card stays in place, announces its new status and takes focus.
@@ -675,23 +687,20 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await adminPage.emulateMedia({ reducedMotion: 'no-preference' })
     await testSpin.click()
     await expect(preview.getByText('Тестовая прокрутка колеса…')).toBeAttached()
-    await expect(preview.locator('[data-contact-form], .campaign-start')).toHaveCount(0)
+    await expect(preview.locator('input[type="tel"]')).toBeDisabled()
     await viewMenu.click()
     await adminPage.getByRole('menuitemradio', { name: 'Пауза' }).click()
     await expect(preview.getByRole('heading', { name: /Обновляем условия/ })).toBeVisible()
     await adminPage.getByRole('button', { name: 'Вид: Пауза' }).click()
     await adminPage.getByRole('menuitemradio', { name: 'Старт', exact: true }).click()
-    await expect(preview.getByRole('button', { name: 'Участвовать в акции' })).toBeEnabled()
+    await expect(preview.getByRole('button', { name: 'Крутить колесо' })).toBeEnabled()
 
     await adminPage.getByRole('tab', { name: 'Оформление' }).click()
-    const wheelBeforeModeSwitch = await preview.getByLabel('Колесо подарков').boundingBox()
-    await adminPage.getByRole('button', { name: 'Форма сразу', exact: true }).click()
     await expect(preview.locator('[data-contact-form]')).toBeVisible()
     await expect(preview.getByLabel('Колесо подарков')).toBeVisible()
-    const wheelAfterModeSwitch = await preview.getByLabel('Колесо подарков').boundingBox()
-    expect(
-      Math.abs((wheelAfterModeSwitch?.x ?? 0) - (wheelBeforeModeSwitch?.x ?? 0))
-    ).toBeLessThanOrEqual(1)
+    await expect(adminPage.getByRole('button', { name: /Форма сразу|Сначала колесо/ })).toHaveCount(
+      0
+    )
     await expect(preview.getByText(/Сертификат действует/)).toHaveCount(0)
     await expect(preview.getByRole('heading', { level: 1 })).toBeVisible()
     await assertZeroAxeViolations(adminPage)
@@ -706,7 +715,8 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       const style = getComputedStyle(el)
       return el.getBoundingClientRect().height / parseFloat(style.lineHeight)
     })
-    expect(consentHeight).toBeLessThanOrEqual(2.2)
+    // One quiet line even at 360 px
+    expect(consentHeight).toBeLessThanOrEqual(1.2)
     await capture(adminPage, 'constructor-form-first-360')
     await adminPage.getByRole('button', { name: 'Обсидиан и шампань' }).click()
     await expect(preview.locator('header')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -720,8 +730,6 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await assertZeroAxeViolations(adminPage)
     await capture(adminPage, 'constructor-new-year')
     await adminPage.getByRole('button', { name: 'Архитектура Re’Me' }).click()
-    await adminPage.getByRole('button', { name: 'Сначала колесо', exact: true }).click()
-
     await adminPage.emulateMedia({ reducedMotion: 'reduce' })
     await testSpin.click()
     await expect(adminPage.locator('text=TEST-0000').first()).toBeVisible({ timeout: 10_000 })
@@ -769,10 +777,10 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     }
     await adminPage.setViewportSize({ width: 1440, height: 900 })
     await adminPage.getByRole('button', { name: /согласия/i }).click()
-    const proof = adminPage.getByRole('dialog', { name: /Доказательство согласия/ })
-    await expect(proof.getByText(/рекламное согласие, по желанию/)).toBeVisible()
+    const proof = adminPage.getByRole('dialog', { name: /Подтверждение согласия/ })
+    await expect(proof.getByText(/согласие на рекламу: позвоним/)).toBeVisible()
     await adminPage.emulateMedia({ media: 'print' })
-    await expect(proof.getByText(/рекламное согласие, по желанию/)).toBeVisible()
+    await expect(proof.getByText(/согласие на рекламу: позвоним/)).toBeVisible()
     await expect(adminPage.getByRole('heading', { name: 'Елена Соколова' })).toBeHidden()
     await expect(proof.getByRole('button', { name: 'Печать / PDF' })).toBeHidden()
     await adminPage.emulateMedia({ media: 'screen' })

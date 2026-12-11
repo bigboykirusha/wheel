@@ -17,7 +17,11 @@ const { fetchMe, user } = useStaffAuth()
 const email = ref('')
 const password = ref('')
 const showPassword = ref(false)
-const errorMsg = ref<string | null>(null)
+const errorMsg = ref<string | null>(
+  route.query.expired === '1'
+    ? 'Сессия закончилась. Войдите снова — вернём на ту же страницу.'
+    : null
+)
 const submitting = ref(false)
 
 function getPostLoginPath(role: 'admin_marketer' | 'reception') {

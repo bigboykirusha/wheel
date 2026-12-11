@@ -23,6 +23,22 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 
 const CYRILLIC = /[А-Яа-яЁё]/
 
+let sendingToSignIn = false
+
+/**
+ * A staff session can end while a page stays open (expiry, sign-out in another tab, a disabled
+ * account). A 401 from the staff API then reloads into the sign-in page with the way back, instead
+ * of a red «войдите» message that a retry cannot fix. A full load also drops the stale state.
+ */
+function sendToSignInOnExpiredSession(status: number | undefined) {
+  if (!import.meta.client || status !== 401 || sendingToSignIn) return
+  const { pathname, search } = window.location
+  if (!pathname.startsWith('/admin') || pathname.startsWith('/admin/login')) return
+  sendingToSignIn = true
+  const next = encodeURIComponent(`${pathname}${search}`)
+  window.location.assign(`/admin/login?next=${next}&expired=1`)
+}
+
 /**
  * The message a staff member sees for a failed request. Server messages are Russian; anything
  * else (a library's English text, a proxy page) falls back to a known code or the given text.
@@ -33,6 +49,7 @@ export function extractApiErrorMessage(
 ): string {
   const e = err as {
     statusCode?: number
+    status?: number
     data?: {
       error?: { message?: string }
       data?: { error?: { message?: string } }
@@ -40,6 +57,7 @@ export function extractApiErrorMessage(
       code?: string
     }
   }
+  sendToSignInOnExpiredSession(e?.statusCode ?? e?.status)
   const message = e?.data?.error?.message || e?.data?.data?.error?.message || e?.data?.message || ''
   if (message && CYRILLIC.test(message)) return message
   const byCode = e?.data?.code ? AUTH_ERROR_MESSAGES[e.data.code] : undefined

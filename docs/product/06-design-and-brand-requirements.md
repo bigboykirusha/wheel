@@ -65,10 +65,10 @@ The hardest Phase 2 design challenge is fitting all mandatory elements on small 
   1. Compact Re'Me header + headline + optional MSK countdown.
   2. Crisp responsive Wheel (100% inside viewport, zero right-edge pointer clipping; **separate short wedge labels** ≤20 chars; automatic 180° left-half upright flip; clean muted state for depleted wedges if `MARK_DEPLETED` selected).
   3. Curated form inputs (`>=16px` font size to prevent iOS auto-zoom, `>=44px` height) with auto-panning above virtual keyboard.
-  4. **Two separate, readable, unbundled unchecked checkboxes** (PDn Consent + optional Marketing Consent) linking directly to `reme-clinic.ru` policies (no 1-line mid-word truncation).
+  4. **Unchecked PDn consent checkbox** with a readable link to the consent document. The issued certificate shows the separate advertising consent next to the optional reminder action.
   5. Certificate validity on the issued certificate. The form supports optional additional terms, a `Правила акции` link and the **38-FZ Art. 24(7) medical contraindications warning** in the contact form (if lawyer confirms ≥5% area applies to own wheel, Phase 2 must prototype this exact vertical budget first before approving visual mockups!).
   6. Analytics consent uses the [shared clinic-site cookie](./05-clinic-workflows-integrations-and-cutover.md#3-standalone-distribution--cookie-consent-behavior).
-- **Layout:** On phones, wheel_first opens an in-flow contact step with the wheel hidden. In form_first the wheel sits below the form. Submission brings the wheel into view. Desktop keeps the wheel on the left in both layouts.
+- **Layout:** One layout: the contact form is open from the start. On phones the wheel sits below the form, and submission brings the wheel into view above it. Desktop keeps the wheel on the left and the form on the right.
 
 ---
 

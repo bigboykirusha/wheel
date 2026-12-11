@@ -8,7 +8,6 @@ import {
   VALIDITY_MODES,
 } from '../constants/domain'
 import {
-  CAMPAIGN_PAGE_LAYOUTS,
   CURATED_PRESETS,
   PRESET_IDS,
   WHEEL_RIM_STYLES,
@@ -58,7 +57,6 @@ export type CampaignFormField = z.infer<typeof campaignFormFieldSchema>
 export const appearanceConfigSchema = z.object({
   rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
   textMode: z.enum(['auto', 'tangential', 'radial']).default('auto'),
-  pageLayout: z.enum(CAMPAIGN_PAGE_LAYOUTS).default('wheel_first'),
   headline: z
     .string()
     .trim()
@@ -298,7 +296,7 @@ export function defaultFormFields(): CampaignFormField[] {
     {
       id: 'fld-visit',
       key: 'visit_type',
-      label: 'Вы уже были в Re’Me Clinic?',
+      label: 'Уже были в Re’Me?',
       type: 'select',
       options: ['Первичный визит', 'Постоянный пациент'],
       enabled: false,

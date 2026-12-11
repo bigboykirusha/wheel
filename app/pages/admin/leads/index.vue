@@ -357,7 +357,8 @@ onBeforeUnmount(() => {
       <div
         class="mt-2 flex flex-wrap items-center justify-between gap-2 text-label text-ink-secondary"
       >
-        <span class="tabular-nums">Найдено заявок: {{ total }}</span>
+        <span v-if="!leadsError" class="tabular-nums">Найдено заявок: {{ total }}</span>
+        <span v-else />
         <div class="flex items-center gap-3">
           <UiCheckbox v-model="onlyTgFailed" compact class="max-lg:hidden">
             Только сбои Telegram
@@ -436,7 +437,7 @@ onBeforeUnmount(() => {
                 :key="lead.opaqueId"
                 class="transition-colors hover:bg-canvas"
               >
-                <td class="py-3 pr-3 pl-5">
+                <td class="max-w-64 py-3 pr-3 pl-5">
                   <NuxtLink
                     :to="`/admin/leads/${lead.opaqueId}`"
                     class="block font-medium wrap-anywhere text-ink hover:text-accent hover:underline"
@@ -447,9 +448,9 @@ onBeforeUnmount(() => {
                     {{ lead.phoneFormatted }}
                   </span>
                 </td>
-                <td class="px-3 py-3">
-                  <p class="font-medium wrap-anywhere text-ink">{{ lead.prizeNominal }}</p>
-                  <p class="font-mono text-label wrap-anywhere text-ink-secondary">
+                <td class="min-w-36 px-3 py-3">
+                  <p class="font-medium text-pretty text-ink">{{ lead.prizeNominal }}</p>
+                  <p class="font-mono text-label whitespace-nowrap text-ink-secondary">
                     {{ lead.code }}
                   </p>
                 </td>

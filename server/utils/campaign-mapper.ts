@@ -17,7 +17,7 @@ import {
   formatMskDateYmd,
   formatValidityRu,
 } from '../../shared/domain/msk'
-import { buildSqnsBookingUrl } from '../../shared/domain/sqns'
+import { buildSqnsBookingUrl, withBookingPromoCode } from '../../shared/domain/sqns'
 import { isSectorDepleted, resolveVisibleWheelSectors } from '../../shared/domain/wheel'
 import {
   appearanceConfigSchema,
@@ -366,7 +366,6 @@ export function buildPublicCampaignDTO(
     appearance: {
       rimStyle: appearance.rimStyle,
       textMode: appearance.textMode,
-      pageLayout: appearance.pageLayout,
       headline: appearance.headline,
       ctaLabel: appearance.ctaLabel,
       showLogo: appearance.showLogo,
@@ -453,6 +452,8 @@ export interface DbEntitlementRow {
   voided_by_user_id: string | null
   void_reason: string | null
   created_at_ms: number
+  /** Joined from leads where the caller needs the reminder switch. */
+  lead_marketing_consent?: number | null
 }
 
 export function buildEntitlementViewDTO(
@@ -491,11 +492,16 @@ export function buildEntitlementViewDTO(
       'Покажите промокод или назовите ваш номер телефона администратору клиники при визите.',
     resultImagePath: snap.resultImagePath ?? null,
     bookingLabel: snap.bookingLabel,
-    sqnsBookingUrl: snap.sqnsBookingUrl || buildSqnsBookingUrl('', ''),
+    // A live certificate books with its own code; a used or voided one keeps the plain link.
+    sqnsBookingUrl:
+      effectiveStatus === 'ISSUED'
+        ? withBookingPromoCode(snap.sqnsBookingUrl || buildSqnsBookingUrl('', ''), entitlement.code)
+        : snap.sqnsBookingUrl || buildSqnsBookingUrl('', ''),
     minAge: snap.minAge ?? 18,
     singleUse: snap.singleUse ?? true,
     nonStackable: snap.nonStackable ?? true,
     transferability: snap.transferability || 'PHONE_BOUND',
+    remindersEnabled: Boolean(entitlement.lead_marketing_consent),
   }
 }
 

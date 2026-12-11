@@ -1,6 +1,7 @@
 import { getEffectiveEntitlementStatus } from '../../../../shared/domain/entitlement-state'
 import { formatMskDateTimeRu } from '../../../../shared/domain/msk'
 import { extractLookupPhoneDigits, formatPhoneDisplay } from '../../../../shared/domain/phone'
+import { parseRedeemQuery } from '../../../../shared/domain/redeem-lookup'
 import { getSqlite } from '../../../db/client'
 import {
   safeJsonParse,
@@ -80,7 +81,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const upper = rawQ.toUpperCase()
+  const parsed = parseRedeemQuery(rawQ)
+  const upper = parsed.code
   // INV-10.3: Hard-reject TEST-* codes at /admin/redeem
   if (upper.startsWith('TEST-') || upper === 'TEST') {
     return {
@@ -157,7 +159,7 @@ export default defineEventHandler(async (event) => {
            ORDER BY e.expires_at_ms ASC
            LIMIT 30`
         )
-        .all(upper, `%${phoneDigits}%`) as LookupJoinedRow[]
+        .all(upper, `%${phoneDigits}`) as LookupJoinedRow[]
 
       return {
         query: rawQ,
@@ -182,31 +184,37 @@ export default defineEventHandler(async (event) => {
     } else {
       // 3. Phone digits or partial AUTO_GENERATED code or opaque_lookup_token search.
       // Shared STATIC codes are NEVER matched by partial code text without phone disambiguation (INV-3.4).
-      const digits = extractLookupPhoneDigits(rawQ)
-      if (digits.length >= 4) {
+      // A partial query needs 4+ code characters or phone digits, and digits match the end of
+      // the number only: reception finds one guest, never browses the base (no /admin/leads access).
+      if (parsed.phoneSuffix) {
         rows = sqlite
           .prepare(
             `${baseSelect}
              WHERE REPLACE(COALESCE(l.canonical_phone, ''), '+', '') LIKE ?
-                OR (e.code_mode = 'AUTO_GENERATED' AND UPPER(e.code) LIKE ?)
+                OR (? <> '' AND e.code_mode = 'AUTO_GENERATED' AND UPPER(e.code) LIKE ?)
                 OR e.opaque_lookup_token = ?
              ORDER BY e.expires_at_ms ASC
-             LIMIT 30`
+             LIMIT 20`
           )
-          .all(`%${digits}%`, `%${upper}%`, rawQ) as LookupJoinedRow[]
+          .all(
+            `%${parsed.phoneSuffix}`,
+            parsed.codeCore,
+            `%${parsed.codeCore}%`,
+            rawQ
+          ) as LookupJoinedRow[]
       } else {
         rows = sqlite
           .prepare(
             `${baseSelect}
-             WHERE (e.code_mode = 'AUTO_GENERATED' AND UPPER(e.code) LIKE ?)
+             WHERE (? <> '' AND e.code_mode = 'AUTO_GENERATED' AND UPPER(e.code) LIKE ?)
                 OR e.opaque_lookup_token = ?
                 OR l.opaque_id = ?
              ORDER BY e.expires_at_ms ASC
-             LIMIT 30`
+             LIMIT 20`
           )
-          .all(`%${upper}%`, rawQ, rawQ) as LookupJoinedRow[]
+          .all(parsed.codeCore, `%${parsed.codeCore}%`, rawQ, rawQ) as LookupJoinedRow[]
 
-        if (rows.length === 0 && upper.length >= 3) {
+        if (rows.length === 0 && parsed.codeCore) {
           const partialStatic = sqlite
             .prepare(
               `SELECT 1 AS found FROM entitlements WHERE code_mode = 'STATIC' AND UPPER(code) LIKE ? LIMIT 1`

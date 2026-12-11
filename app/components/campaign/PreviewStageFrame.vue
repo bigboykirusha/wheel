@@ -27,7 +27,6 @@ const props = withDefaults(
   }
 )
 
-const contactOpen = defineModel<boolean>('contactOpen', { default: false })
 const emit = defineEmits<{
   spinComplete: [payload: { sectorId: string }]
 }>()
@@ -119,7 +118,6 @@ defineExpose({
           >
             <CampaignPage
               ref="campaignRef"
-              v-model:contact-open="contactOpen"
               :style="{ minHeight: `${pageHeight}px` }"
               :campaign="campaign"
               mode="preview"

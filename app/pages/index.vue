@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ArrowUpRight, Phone } from '@lucide/vue'
 import RemeMark from '~/components/brand/RemeMark.vue'
+import { CLINIC_PHONE } from '~~/shared/constants/clinic'
+import { DEFAULT_SQNS_BOOKING_URL } from '~~/shared/domain/sqns'
 
 definePageMeta({ layout: false })
 
@@ -57,7 +59,7 @@ useSeoMeta({
 
         <div class="mt-7 flex flex-wrap items-center gap-3">
           <a
-            href="https://app3.sqns.ru/booking/booking?orgid=15452"
+            :href="DEFAULT_SQNS_BOOKING_URL"
             target="_blank"
             rel="noopener noreferrer"
             class="inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-[var(--cmp-cta-bg)] px-6 text-body-lg font-semibold text-[var(--cmp-cta-ink)] shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--cmp-cta-bg-hover)]"
@@ -66,11 +68,11 @@ useSeoMeta({
             <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
           </a>
           <a
-            href="tel:+74993722797"
+            :href="CLINIC_PHONE.href"
             class="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-border-strong px-5 text-body font-medium whitespace-nowrap text-[var(--cmp-ink)] tabular-nums transition-colors duration-[var(--duration-fast)] hover:bg-[var(--reme-porcelain)]"
           >
             <Phone class="size-4 shrink-0" aria-hidden="true" />
-            <span>+7 499 372 27 97</span>
+            <span>{{ CLINIC_PHONE.display }}</span>
           </a>
         </div>
       </div>

@@ -23,13 +23,37 @@ export const updateLeadFollowUpSchema = z.object({
   followUpNote: z.string().trim().max(1000).optional(),
 })
 
+/** Reception's result of a reminder call from the expiring-certificates queue. */
+export const FOLLOW_UP_OUTCOMES = ['NO_ANSWER', 'CONTACTED', 'BOOKED', 'LOST'] as const
+export type FollowUpOutcome = (typeof FOLLOW_UP_OUTCOMES)[number]
+
+export const recordFollowUpOutcomeSchema = z.object({
+  outcome: z.enum(FOLLOW_UP_OUTCOMES),
+  note: z.string().trim().max(300).optional().default(''),
+})
+
 export const updateClinicSettingsSchema = z.object({
   telegramEnabled: z.boolean().optional(),
-  telegramChatIds: z.array(z.string().trim().min(1).max(64)).max(10).optional(),
+  telegramChatIds: z
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(
+          /^(-?\d{5,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/,
+          'Chat ID — число (например, -1001234567890) или @имя_канала'
+        )
+    )
+    .max(10)
+    .optional(),
   telegramIncludePii: z.boolean().optional(),
   telegramIncludePiiConfirmed: z.boolean().optional(),
   telegramIncludeUtm: z.boolean().optional(),
-  yandexMetricaId: z.string().trim().max(32).optional(),
+  yandexMetricaId: z
+    .string()
+    .trim()
+    .regex(/^\d{0,12}$/, 'Номер счётчика Метрики — только цифры')
+    .optional(),
   vkPixelId: z.string().trim().max(32).optional(),
   defaultSqnsBookingUrl: z.string().trim().max(500).optional(),
   clinicIpAllowlist: z.string().trim().max(1000).optional(),

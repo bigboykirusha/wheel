@@ -3,7 +3,7 @@ import CampaignPage, {
   type SpinSubmitPayload,
   type SpinSubmitResult,
 } from '~/components/campaign/CampaignPage.vue'
-import UiButton from '~/components/ui/UiButton.vue'
+import CampaignNotice from '~/components/campaign/CampaignNotice.vue'
 import { useConsentPixels } from '~/composables/useConsentPixels'
 import type { CampaignViewModel, PresetId, PublicScreenState } from '~~/shared/constants/presets'
 import { formatCampaignCountdownMsk } from '~~/shared/domain/msk'
@@ -114,7 +114,6 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     presetId: dto.themePreset as PresetId,
     rimStyle: dto.appearance.rimStyle,
     textMode: dto.appearance.textMode,
-    pageLayout: dto.appearance.pageLayout,
     headline: dto.appearance.headline,
     ctaLabel: dto.appearance.ctaLabel,
     resultHeadline: dto.result.resultHeadline,
@@ -288,11 +287,7 @@ let spinSettled = false
 let deferredRecoveredEntitlement: EntitlementViewDTO | null = null
 
 function requestEmbedClose(event: KeyboardEvent) {
-  if (
-    event.key === 'Escape' &&
-    !event.defaultPrevented &&
-    !campaignContent.value?.querySelector('[data-contact-step]')
-  ) {
+  if (event.key === 'Escape' && !event.defaultPrevented) {
     window.parent.postMessage({ type: 'reme-wheel:close' }, '*')
   }
 }
@@ -510,10 +505,14 @@ async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitR
         ? fetchErr.data.error
         : fetchErr?.data?.data?.error
     const code = rawErrObj?.code || fetchErr?.data?.statusMessage || 'NETWORK_ERROR'
-    const message =
+    // Only a message written for people (in Russian) reaches the form; a proxy page or a raw
+    // technical string falls back to the safe-retry text.
+    const serverMessage =
       rawErrObj?.message ||
-      (fetchErr?.data?.message && fetchErr.data.message !== code ? fetchErr.data.message : '') ||
-      'Не удалось выполнить запрос. Пожалуйста, попробуйте ещё раз — повторная попытка безопасна.'
+      (fetchErr?.data?.message && fetchErr.data.message !== code ? fetchErr.data.message : '')
+    const message = /[а-яё]/i.test(serverMessage || '')
+      ? serverMessage!
+      : 'Не удалось выполнить запрос. Пожалуйста, попробуйте ещё раз — повторная попытка безопасна.'
 
     if (code === 'ALREADY_PARTICIPATED') {
       return { ok: false, code, message, nextState: 'already-participated' }
@@ -568,34 +567,46 @@ function handleSpinComplete(payload: { sectorId: string; entitlement?: Entitleme
 
 <template>
   <div ref="campaignContent" class="flow-root">
-    <main
+    <CampaignNotice
       v-if="recoveryFailed"
-      data-surface="campaign"
-      class="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas px-4 text-center text-ink"
+      :campaign="viewModel"
+      :preset-id="publicDto?.themePreset"
+      :embedded="isEmbed"
+      title="Не удалось загрузить сертификат"
+      description="Сертификат сохранён за вашим номером. Проверьте подключение и повторите."
     >
-      <h1 class="text-title font-semibold">Не удалось загрузить сертификат</h1>
-      <p class="text-body">Проверьте подключение и попробуйте ещё раз.</p>
-      <UiButton size="lg" :loading="checkingRecovery" @click="requestRecovery">Повторить</UiButton>
-    </main>
-    <main
+      <template #action>
+        <button
+          type="button"
+          class="campaign-cta w-full sm:w-auto"
+          :aria-disabled="checkingRecovery || undefined"
+          :aria-busy="checkingRecovery || undefined"
+          @click="!checkingRecovery && requestRecovery()"
+        >
+          {{ checkingRecovery ? 'Загружаем сертификат…' : 'Повторить' }}
+        </button>
+      </template>
+    </CampaignNotice>
+    <CampaignNotice
       v-else-if="recoveryNotice"
-      data-surface="campaign"
-      class="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas px-4 text-center text-ink"
+      :campaign="viewModel"
+      :preset-id="publicDto?.themePreset"
+      :embedded="isEmbed"
+      :title="
+        recoveryNotice === 'expired'
+          ? 'Срок действия сертификата истёк'
+          : recoveryNotice === 'revoked'
+            ? 'Доступ к сертификату отозван'
+            : 'Срок сохранённого доступа истёк'
+      "
+      description="По вопросам о сертификате обратитесь к администратору клиники: назовите номер телефона, на который он выдан."
     >
-      <h1 class="text-title font-semibold">
-        {{
-          recoveryNotice === 'expired'
-            ? 'Срок действия сертификата истёк'
-            : recoveryNotice === 'revoked'
-              ? 'Доступ к сертификату отозван'
-              : 'Срок сохранённого доступа истёк'
-        }}
-      </h1>
-      <p class="max-w-sm text-body">
-        По вопросам о сертификате обратитесь к администратору клиники.
-      </p>
-      <UiButton size="lg" @click="recoveryNotice = null">К акции</UiButton>
-    </main>
+      <template #action>
+        <button type="button" class="campaign-cta w-full sm:w-auto" @click="recoveryNotice = null">
+          Вернуться к акции
+        </button>
+      </template>
+    </CampaignNotice>
     <CampaignPage
       v-else-if="viewModel"
       :campaign="viewModel"
@@ -611,19 +622,33 @@ function handleSpinComplete(payload: { sectorId: string; entitlement?: Entitleme
       @state-change="(st) => (screenState = st)"
       @sqns-click="sendPublicEvent('sqns_booking_click')"
     />
+    <CampaignNotice
+      v-else-if="loadError"
+      :embedded="isEmbed"
+      title="Не удалось загрузить акцию"
+      description="Не получилось получить данные акции. Повторите загрузку через несколько секунд."
+    >
+      <template #action>
+        <button
+          type="button"
+          class="campaign-cta w-full sm:w-auto"
+          :aria-disabled="loadStatus === 'pending' || undefined"
+          :aria-busy="loadStatus === 'pending' || undefined"
+          @click="loadStatus !== 'pending' && refresh()"
+        >
+          {{ loadStatus === 'pending' ? 'Загружаем…' : 'Повторить загрузку' }}
+        </button>
+      </template>
+    </CampaignNotice>
+    <!-- Nuxt keeps the previous page while the campaign loads; this canvas is a last resort. -->
     <div
       v-else
       data-surface="campaign"
-      class="flex min-h-dvh items-center justify-center bg-canvas px-4 text-center text-ink"
+      class="min-h-dvh bg-[var(--cmp-canvas)]"
+      aria-busy="true"
+      role="status"
     >
-      <main v-if="loadError" class="max-w-sm space-y-4">
-        <h1 class="text-title font-semibold">Не удалось загрузить акцию</h1>
-        <p class="text-body text-ink-secondary">Попробуйте загрузить страницу ещё раз.</p>
-        <UiButton size="lg" :loading="loadStatus === 'pending'" @click="() => refresh()">
-          Повторить загрузку
-        </UiButton>
-      </main>
-      <p v-else role="status" class="text-body text-ink-secondary">Загрузка акции Re’Me Clinic…</p>
+      <span class="sr-only">Загрузка акции</span>
     </div>
   </div>
 </template>

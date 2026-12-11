@@ -481,4 +481,10 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
   transform-origin: left;
   animation: analytics-bar-grow var(--duration-reveal) var(--ease-out-standard) both;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .analytics-bar {
+    animation-name: reme-fade-in;
+  }
+}
 </style>

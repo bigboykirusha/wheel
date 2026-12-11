@@ -200,6 +200,13 @@ export default defineEventHandler(async (event) => {
         pdnConsentText: typeof consent.pdnConsentText === 'string' ? consent.pdnConsentText : '',
         marketingConsentText:
           typeof consent.marketingConsentText === 'string' ? consent.marketingConsentText : '',
+        // Given or withdrawn later, on the certificate: when, so the proof shows the right moment.
+        marketingChangedAtMsk:
+          typeof consent.marketingConsentAtMs === 'number' && consent.marketingAccepted
+            ? formatMskDateTimeRu(consent.marketingConsentAtMs)
+            : typeof consent.marketingWithdrawnAtMs === 'number'
+              ? formatMskDateTimeRu(consent.marketingWithdrawnAtMs)
+              : null,
         pdnConsentUrl: String(
           consent.pdnConsentUrl || 'https://reme-clinic.ru/personal-data-consent'
         ),

@@ -195,6 +195,16 @@
   --cmp-cta-ink: var(--cmp-accent-ink);
   --cmp-danger-ink: var(--status-danger-ink);
   --cmp-danger-bg: var(--status-danger-bg);
+  /* Certificate status plates (redeemed, expired, voided). Dark presets repaint all three pairs. */
+  --cmp-status-success-bg: var(--status-success-bg);
+  --cmp-status-success-ink: var(--status-success-ink);
+  --cmp-status-success-border: var(--status-success-border);
+  --cmp-status-warning-bg: var(--status-warning-bg);
+  --cmp-status-warning-ink: var(--status-warning-ink);
+  --cmp-status-warning-border: var(--status-warning-border);
+  --cmp-status-danger-bg: var(--status-danger-bg);
+  --cmp-status-danger-ink: var(--status-danger-ink);
+  --cmp-status-danger-border: var(--status-danger-border);
   /* A soft bronze halo outside a focused field; an invalid border stays visible inside it. */
   --cmp-focus-halo: color-mix(in srgb, var(--cmp-accent) 26%, transparent);
 
@@ -211,6 +221,10 @@
   --cmp-cert-stub-control-border: var(--reme-stone-300);
   /* The promo code field: a tinted well, visible on white and cream stubs. */
   --cmp-cert-code-bg: var(--cmp-canvas);
+  /* The promo code plate: as tall as the booking button, so it is lighter than the button and
+     drawn by a hairline in the stub's divider colour instead of a solid fill. */
+  --cmp-cert-code-plate-bg: color-mix(in srgb, var(--cmp-canvas) 45%, var(--cmp-cert-stub-bg));
+  --cmp-cert-code-plate-border: var(--cmp-cert-stub-border);
   --cmp-form-danger-ink: var(--status-danger-ink);
   /* Booking on the stub uses the panel accent; mineral-fig repaints it below. */
   --cmp-cert-cta-bg: var(--cmp-accent);
@@ -277,6 +291,16 @@
   --cmp-cta-bg-hover: #dcc896;
   --cmp-cta-ink: var(--reme-obsidian);
   --cmp-danger-bg: #3d2120;
+  /* Status plates: opaque tints one step off the obsidian ground; ink 7.4:1 and up. */
+  --cmp-status-success-bg: #262a1f;
+  --cmp-status-success-ink: #bcd5aa;
+  --cmp-status-success-border: #4b5a3f;
+  --cmp-status-warning-bg: #2f2717;
+  --cmp-status-warning-ink: #ecc98a;
+  --cmp-status-warning-border: #6b5530;
+  --cmp-status-danger-bg: #3d2120;
+  --cmp-status-danger-ink: #f0a69c;
+  --cmp-status-danger-border: #6e3a34;
   --cmp-focus-halo: rgba(207, 184, 124, 0.38);
   --surface-focus: var(--cmp-cta-bg);
   --surface-elevated: #332c25;
@@ -290,6 +314,7 @@
   --cmp-cert-stub-border: rgba(207, 184, 124, 0.3);
   --cmp-cert-stub-control-border: rgba(207, 184, 124, 0.3);
   --cmp-cert-code-bg: rgba(245, 239, 228, 0.07);
+  --cmp-cert-code-plate-bg: rgba(245, 239, 228, 0.035);
   --cmp-cert-face-accent: var(--reme-champagne);
   /* Booking keeps the page's one main action: champagne with obsidian ink. */
   --cmp-cert-cta-bg: var(--cmp-cta-bg);
@@ -316,6 +341,16 @@
   --cmp-cert-stub-bg: #193e34;
   --cmp-cert-face-accent: var(--cmp-accent);
   --surface-elevated: #214a3e;
+  /* Status plates tinted into the fir green; ink 7.4:1 and up. */
+  --cmp-status-success-bg: #1d4436;
+  --cmp-status-success-ink: #c7e3b5;
+  --cmp-status-success-border: #3f6b56;
+  --cmp-status-warning-bg: #33391f;
+  --cmp-status-warning-ink: #ecd08e;
+  --cmp-status-warning-border: #6d6634;
+  --cmp-status-danger-bg: #3f2a26;
+  --cmp-status-danger-ink: #f4b0a6;
+  --cmp-status-danger-border: #7a4640;
 }
 
 [data-preset='new-year-fir'] [data-wheel-rim='medallion'] {
@@ -479,6 +514,8 @@
   --color-status-danger-border: var(--surface-status-danger-border);
   --color-status-danger-bg-hover: var(--status-danger-bg-hover);
   --color-status-danger-strong: var(--status-danger-strong);
+  /* Text on the solid danger fill of a confirmation button. */
+  --color-status-danger-ink: var(--reme-white);
   --color-status-success-dot: var(--status-success-dot);
   --color-status-warning-dot: var(--status-warning-dot);
   --color-status-danger-dot: var(--status-danger-dot);

@@ -38,23 +38,21 @@ export const CAMPAIGN_EVENT_TYPES = [
 ] as const
 export type CampaignEventType = (typeof CAMPAIGN_EVENT_TYPES)[number]
 
-// Keep the visible label, its links and the stored consent proof in sync. The consent link stays
-// on the first line and the policy link on the second, so their tall hit areas never overlap.
+// Keep the visible label, its link and the stored consent proof in sync. One quiet line on the
+// form; the consent document behind the link names the operator and links the privacy policy.
 export const PDN_CONSENT = {
-  beforeLink: 'Даю ',
-  consentLink: 'согласие на обработку',
-  // The space before «по» stays outside the unbreakable policy group: a leading space inside an
-  // inline-block collapses when the group shares a line with the words before it.
-  afterConsentLink: ' персональных данных ',
-  betweenLinks: 'по\u00A0',
-  policyLink: 'Политике конфиденциальности',
-  afterLink: '.',
+  beforeLink: 'Даю согласие на ',
+  consentLink: 'обработку данных',
 } as const
 
+// Asked on the certificate after a win, never on the form: the participant presses
+// «Напомнить о подарке» and this caption sits right under the button. It names the
+// channels the clinic actually uses (reminder calls from reception, messengers). The reminder queue
+// only calls leads whose stored text equals the current one, so a change here needs fresh consent.
 export const MARKETING_CONSENT = {
-  beforeLink: 'Получать персональные предложения Re’Me Clinic (',
-  consentLink: 'рекламное согласие',
-  afterLink: ', по желанию).',
+  beforeLink: 'Нажимая, вы даёте ',
+  consentLink: 'согласие на рекламу',
+  afterLink: ': позвоним или напишем в мессенджер о подарке и акциях Re’Me Clinic.',
 } as const
 
 export const AUDIT_CATEGORIES = ['CONFIG', 'ENTITLEMENT', 'ACCESS', 'AUTH'] as const

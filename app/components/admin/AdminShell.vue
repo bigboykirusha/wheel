@@ -228,7 +228,7 @@ watch(
                 : 'text-ink-secondary hover:bg-canvas'
             "
           >
-            <component :is="item.icon" aria-hidden="true" class="size-4 text-accent" />
+            <component :is="item.icon" aria-hidden="true" class="size-4 text-ink-muted" />
             <span>{{ item.label }}</span>
           </NuxtLink>
         </nav>
@@ -243,7 +243,7 @@ watch(
               class="flex min-h-11 w-full items-center gap-2.5 rounded-control px-3 text-left text-body font-medium text-ink-secondary disabled:opacity-50 hover:bg-canvas"
               @click="handleSignOut"
             >
-              <LogOut aria-hidden="true" class="size-4 text-accent" />
+              <LogOut aria-hidden="true" class="size-4 text-ink-muted" />
               <span>Выйти</span>
             </button>
           </div>
@@ -268,13 +268,13 @@ watch(
         <UiButton to="/admin/redeem" class="mt-4">Перейти к погашению</UiButton>
       </div>
 
-      <div v-else class="reme-page-enter" :class="narrow ? 'max-w-work' : undefined">
+      <div v-else :class="narrow ? 'max-w-work' : undefined">
         <div
           v-if="pageTitle || $slots.actions"
           class="mb-6 flex flex-wrap items-end justify-between gap-3"
         >
           <div v-if="pageTitle" class="min-w-0">
-            <h1 class="text-title font-semibold tracking-tight text-ink md:text-title-lg">
+            <h1 class="text-title font-semibold text-balance text-ink">
               {{ pageTitle }}
             </h1>
             <p v-if="pageSubtitle" class="mt-1 text-body text-ink-secondary">

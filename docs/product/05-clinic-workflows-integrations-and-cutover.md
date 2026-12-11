@@ -46,7 +46,7 @@ Because Re'Me Clinic's internal reception workflow is **not yet confirmed**, we 
 ### 4.1 Marketing-vs-Medical Perimeter & Privacy
 - **Strict Medical Records Isolation:** Store strictly promotional lead & entitlement records. Never store diagnoses, medical history, clinical visit notes, or EHR IDs.
 - **RF Data Residency & Processors:** Host primary database, backups, logs, and observability inside the **Russian Federation** (23-FZ / Art. 18(5) 152-FZ); document written processor instructions (Art. 6(3) 152-FZ) and explicit retention periods (`UR-2`, `UR-3`).
-- **Unbundled 152-FZ / 38-FZ Consents & Erasure:** Two separate unchecked checkboxes (156-FZ); immutable `consent_snapshot` + on-demand printable HTML proof; `Administrator / Marketer` DSAR PII erasure auto-voiding open `ISSUED` vouchers and clearing `canonical_phone` while preserving anonymized counts.
+- **Unbundled 152-FZ / 38-FZ Consents & Erasure:** Unchecked PDn checkbox on the form and separate opt-in advertising consent on the issued certificate; immutable `consent_snapshot` + on-demand printable HTML proof; `Administrator / Marketer` DSAR PII erasure auto-voiding open `ISSUED` vouchers and clearing `canonical_phone` while preserving anonymized counts.
 - **Telegram Privacy Discipline:** Default to **PII-free** notifications linking straight to authenticated `/admin/leads/:opaqueId`; personal data fields in Telegram are disabled by default and enabled only when explicitly approved and legally appropriate.
 
 ### 4.2 Security & Operational Resilience (Detailed Design in Phase 2)

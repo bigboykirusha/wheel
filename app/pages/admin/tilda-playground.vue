@@ -107,7 +107,6 @@ const previewCampaignModel = computed<CampaignViewModel | null>(() => {
     presetId: d.themePreset,
     rimStyle: d.appearance.rimStyle,
     textMode: d.appearance.textMode,
-    pageLayout: d.appearance.pageLayout,
     headline: d.appearance.headline,
     ctaLabel: d.appearance.ctaLabel,
     resultHeadline: d.result.resultHeadline,

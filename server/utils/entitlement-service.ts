@@ -5,6 +5,7 @@ import {
   getEffectiveEntitlementStatus,
 } from '../../shared/domain/entitlement-state'
 import {
+  formatMskDateLongRu,
   formatMskDateTimeRu,
   mskDateEndInclusiveMs,
   parseRuOrIsoDateToYmd,
@@ -143,6 +144,9 @@ export function redeemEntitlementAtomic(
  * Allowed strictly on unredeemed ISSUED (active or expired), even when parent campaign is ENDED.
  * Preserves terms_snapshot.originalExpiresAtMsk immutably.
  */
+/** The furthest an extension may reach, counted from today. */
+export const EXTEND_MAX_DAYS = 366
+
 export function extendEntitlementAtomic(
   sqlite: SqliteClient,
   params: {
@@ -200,6 +204,24 @@ export function extendEntitlementAtomic(
             row.status === 'REDEEMED'
               ? 'Нельзя продлить уже погашенный сертификат.'
               : 'Нельзя продлить аннулированный сертификат.',
+        }
+      }
+
+      // Extending moves the end later, never earlier, and at most EXTEND_MAX_DAYS ahead of today.
+      if (newExpiresAtMs <= row.expires_at_ms) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_DATE',
+          message: `Новая дата должна быть позже текущего срока (${formatMskDateLongRu(row.expires_at_ms)}).`,
+        }
+      }
+      if (newExpiresAtMs > nowMs + EXTEND_MAX_DAYS * 86_400_000) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_DATE',
+          message: 'Продлить можно не больше чем на год вперёд от сегодняшнего дня.',
         }
       }
 

@@ -174,19 +174,40 @@ test.describe('Isolated production hosts and Tilda', () => {
       await expect(popup.getByRole('button', { name: 'Закрыть окно' })).toBeFocused()
       const popupCampaign = page.frameLocator('#reme-wheel-iframe')
       await expect(popupCampaign.getByRole('heading', { level: 1 })).toBeVisible()
-      const enterPopup = popupCampaign.getByRole('button', { name: 'Участвовать в акции' })
-      await enterPopup.click()
       const contactForm = popupCampaign.locator('[data-contact-form]')
       await expect(contactForm).toBeVisible()
-      await contactForm.locator('input[type="tel"]').press('Escape')
-      await expect(contactForm).toHaveCount(0)
-      await expect(popup).toBeVisible()
-      await enterPopup.press('Escape')
+      const popupPhone = contactForm.getByLabel('Номер телефона')
+      await popupPhone.fill('8 (910) 555-57-91')
+      await contactForm.getByLabel('Ваше имя').fill('Участник Теста')
+      await contactForm.getByRole('checkbox').check()
+      let releaseSubmit!: () => void
+      const holdSubmit = new Promise<void>((resolve) => {
+        releaseSubmit = resolve
+      })
+      await page.route(
+        '**/api/public/campaigns/bellarti-winter/spin',
+        async (route) => {
+          await holdSubmit
+          await route.abort()
+        },
+        { times: 1 }
+      )
+      const submit = contactForm.getByRole('button', { name: 'Крутить колесо' })
+      try {
+        await submit.click()
+        const pending = contactForm.getByRole('button', { name: 'Проверяем участие…' })
+        await expect(pending).toBeDisabled()
+        await pending.press('Escape')
+        await expect(popup).toBeVisible()
+      } finally {
+        releaseSubmit()
+      }
+      await expect(submit).toBeEnabled()
+      await popupPhone.press('Escape')
       await expect(popup).toBeHidden()
       await expect(trigger).toBeFocused()
 
       // The iframe can award a prize even when the embedding browser denies storage access.
-      await inline.getByRole('button', { name: 'Участвовать в акции' }).click()
       await inline.locator('input[type="tel"]').fill('8 (910) 555-57-92')
       await inline.getByLabel(/Ваше имя/i).fill('Участник Теста')
       await inline.getByRole('checkbox').first().check({ force: true })
@@ -232,17 +253,21 @@ test.describe('Isolated production hosts and Tilda', () => {
     const trigger = page.getByRole('button', { name: 'Фирменное оформление Re’Me' })
     for (let i = 0; i < 5; i++) await trigger.press('Enter')
     await secret.click()
-    await expect(library.locator('button[aria-pressed]')).toHaveCount(4)
+    // «Без фона» plus the theme's four illustrations
+    await expect(library.locator('button[aria-pressed]')).toHaveCount(5)
     await expect(library.getByRole('button', { name: 'Флирт у бассейна' })).toHaveAttribute(
       'aria-pressed',
       'true'
     )
     await library
-      .getByLabel('Загрузить фон')
+      .getByLabel('Загрузить свой')
       .setInputFiles('public/campaign-art/seaside-evening-thumb.webp')
-    await expect(library.getByText('Выбран свой фон')).toBeVisible()
+    await expect(library.getByRole('button', { name: 'Свой фон', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
     await expect(page.locator('.campaign-page-root')).toHaveCSS('background-image', /uploads/)
-    await library.getByRole('button', { name: 'Без изображения' }).click()
+    await library.getByRole('button', { name: 'Без фона' }).click()
     await page.getByRole('button', { name: 'iPhone 17 Pro Max', exact: true }).click()
     for (const [name, id] of [
       ['Флирт у бассейна', 'poolside-peach'],
@@ -302,10 +327,12 @@ test.describe('Isolated production hosts and Tilda', () => {
     await expect(campaignNameInput).toHaveValue(campaignName)
     await page.getByRole('tab', { name: 'Оформление' }).click()
     const library = page.getByRole('region', { name: 'Фон страницы' })
-    await expect(library.locator('button[aria-pressed]')).toHaveCount(4)
-    await library.locator('button[aria-pressed]').nth(2).click()
+    // «Без фона» plus the theme's four illustrations
+    await expect(library.locator('button[aria-pressed]')).toHaveCount(5)
+    await library.locator('button[aria-pressed]').nth(3).click()
     await page.getByRole('button', { name: /Новогодняя хвоя/ }).click()
-    await expect(library.locator('button[aria-pressed]')).toHaveCount(4)
+    // «Без фона» plus the theme's four illustrations
+    await expect(library.locator('button[aria-pressed]')).toHaveCount(5)
     await expect(library.getByRole('button', { name: 'Свет свечей' })).toHaveAttribute(
       'aria-pressed',
       'true'

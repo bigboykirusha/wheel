@@ -65,7 +65,7 @@ const emit = defineEmits<{
 const open = ref(false)
 
 const itemClass =
-  'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-left text-body outline-none select-none dense:min-h-9 dense:text-data data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45'
+  'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius-card-token)-4px)] px-2.5 py-1.5 text-left text-body outline-none select-none dense:min-h-9 dense:text-data data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45'
 </script>
 
 <template>
