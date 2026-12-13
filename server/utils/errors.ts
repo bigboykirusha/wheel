@@ -70,7 +70,7 @@ const FORM_FIELD_LABELS: Record<string, string> = {
 /** `editor`: a constructor payload, so the message names the tab and field to open. */
 export type ZodErrorScope = 'editor' | 'form'
 
-export function formatZodIssueRu(issue: FieldIssueLike, scope: ZodErrorScope = 'form'): string {
+function formatZodIssueRu(issue: FieldIssueLike, scope: ZodErrorScope = 'form'): string {
   if (scope === 'editor') return summarizeEditorIssue(issue)
   const text = describeIssueRu(issue)
   if (text === issue.message) return text

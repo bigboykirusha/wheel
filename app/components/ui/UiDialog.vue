@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from 'reka-ui'
 import { getLastPressed, trackLastPressed } from '~/utils/last-pressed'
+import { useToast } from '~/composables/useToast'
 
 const props = withDefaults(
   defineProps<{
@@ -33,6 +34,7 @@ const props = withDefaults(
 )
 
 const open = defineModel<boolean>('open', { default: false })
+const { dismissConfirmations } = useToast()
 const body = ref<HTMLElement | null>(null)
 const bodyScrollable = ref(false)
 let opener: HTMLElement | null = null
@@ -68,6 +70,8 @@ watch(
   open,
   (visible) => {
     if (!visible || !import.meta.client) return
+    // A previous success message can cover the dialog actions on a short screen.
+    dismissConfirmations()
     const active = document.activeElement
     const candidate =
       getLastPressed() ??
@@ -106,6 +110,7 @@ const maxWidthClass = computed(() => {
     <DialogPortal to="body">
       <DialogOverlay class="reme-overlay fixed inset-0 z-overlay bg-scrim/45" />
       <DialogContent
+        v-bind="description ? {} : { 'aria-describedby': undefined }"
         class="dialog-panel fixed top-1/2 left-1/2 z-dialog flex max-h-[min(88dvh,calc(100dvh-2*max(1rem,env(safe-area-inset-top),env(safe-area-inset-bottom))))] w-[calc(100%-2*max(1rem,env(safe-area-inset-left),env(safe-area-inset-right)))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none sm:p-6"
         :class="maxWidthClass"
         @escape-key-down="guardDismiss"
@@ -139,7 +144,7 @@ const maxWidthClass = computed(() => {
           v-if="$slots.default"
           ref="body"
           :tabindex="bodyScrollable ? 0 : undefined"
-          class="-mx-1 mt-3 min-h-0 overflow-y-auto overscroll-contain px-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:mt-4"
+          class="dialog-body -mx-1 mt-3 min-h-0 overflow-y-auto overscroll-contain px-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:mt-4"
         >
           <slot />
         </div>
@@ -156,6 +161,21 @@ const maxWidthClass = computed(() => {
 </template>
 
 <style scoped>
+/* In landscape the title and actions can take up nearly the entire screen.
+   Keep the confirmation details readable by scrolling the whole panel. */
+@media (max-height: 30rem) {
+  .dialog-panel {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: 1rem;
+  }
+
+  .dialog-body {
+    flex-shrink: 0;
+    overflow: visible;
+  }
+}
+
 .dialog-panel[data-state='open'] {
   animation: reme-pop-in var(--duration-base) var(--ease-out-standard);
 }

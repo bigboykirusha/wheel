@@ -1,35 +1,49 @@
 import { z } from 'zod'
-import { FOLLOW_UP_STATUSES, STAFF_ROLES } from '../constants/domain'
+import {
+  type EntitlementEffectiveStatus,
+  type FollowUpStatus,
+  CONTACT_NOTES,
+  OPERATION_REASONS,
+  REDEMPTION_NOTES,
+  FOLLOW_UP_STATUSES,
+  STAFF_ROLES,
+} from '../constants/domain'
 
 export const redeemEntitlementSchema = z.object({
-  note: z.string().trim().max(400).optional().default(''),
+  note: z
+    .enum(['', ...REDEMPTION_NOTES])
+    .optional()
+    .default(''),
 })
 
 export const extendEntitlementSchema = z.object({
   newExpiresDate: z.string().trim().min(8, 'Укажите новую дату окончания').max(20),
-  reason: z.string().trim().min(3, 'Укажите причину продления (минимум 3 символа)').max(400),
+  reason: z.enum(OPERATION_REASONS),
 })
 
 export const voidEntitlementSchema = z.object({
-  reason: z.string().trim().min(3, 'Укажите причину аннулирования (минимум 3 символа)').max(400),
+  reason: z.enum(OPERATION_REASONS),
 })
 
 export const unredeemEntitlementSchema = z.object({
-  reason: z.string().trim().min(3, 'Укажите причину отмены погашения (минимум 3 символа)').max(400),
+  reason: z.enum(OPERATION_REASONS),
 })
 
 export const updateLeadFollowUpSchema = z.object({
   followUpStatus: z.enum(FOLLOW_UP_STATUSES).optional(),
-  followUpNote: z.string().trim().max(1000).optional(),
+  followUpNote: z.enum(['', ...CONTACT_NOTES]).optional(),
 })
 
 /** Reception's result of a reminder call from the expiring-certificates queue. */
-export const FOLLOW_UP_OUTCOMES = ['NO_ANSWER', 'CONTACTED', 'BOOKED', 'LOST'] as const
+const FOLLOW_UP_OUTCOMES = ['NO_ANSWER', 'CONTACTED', 'BOOKED', 'LOST'] as const
 export type FollowUpOutcome = (typeof FOLLOW_UP_OUTCOMES)[number]
 
 export const recordFollowUpOutcomeSchema = z.object({
   outcome: z.enum(FOLLOW_UP_OUTCOMES),
-  note: z.string().trim().max(300).optional().default(''),
+  note: z
+    .enum(['', ...CONTACT_NOTES])
+    .optional()
+    .default(''),
 })
 
 export const updateClinicSettingsSchema = z.object({
@@ -46,9 +60,6 @@ export const updateClinicSettingsSchema = z.object({
     )
     .max(10)
     .optional(),
-  telegramIncludePii: z.boolean().optional(),
-  telegramIncludePiiConfirmed: z.boolean().optional(),
-  telegramIncludeUtm: z.boolean().optional(),
   yandexMetricaId: z
     .string()
     .trim()
@@ -82,3 +93,41 @@ export const dsarEraseByPhoneSchema = z.object({
   phone: z.string().trim().min(6).max(32),
   confirmVoidActive: z.boolean().default(true),
 })
+
+export interface LeadListItemDTO {
+  leadId: string
+  opaqueId: string
+  entitlementId: string
+  campaignId: string
+  campaignName: string
+  campaignSlug: string
+  customerName: string
+  canonicalPhone: string
+  phoneFormatted: string
+  email: string
+  messenger: string
+  prizeNominal: string
+  benefitKind: string
+  valuationRub: number | null
+  prizeTitle: string
+  eligibleServices: string
+  minCheckRub: number | null
+  code: string
+  codeMode: 'AUTO_GENERATED' | 'STATIC'
+  status: EntitlementEffectiveStatus
+  followUpStatus: FollowUpStatus
+  staffNote: string
+  issuedAtMsk: string
+  expiresAtMsk: string
+  redeemedAtMsk: string | null
+  redeemedBy: string | null
+  voidReason: string | null
+  telegramStatus: 'SENT' | 'FAILED' | 'PENDING' | 'CANCELLED' | 'NONE'
+  telegramError: string | null
+  utmSource: string
+  utmMedium: string
+  utmCampaign: string
+  deviceType: string
+  marketingConsent: boolean
+  isErased: boolean
+}

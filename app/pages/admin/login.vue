@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { AlertTriangle, Eye, EyeOff } from '@lucide/vue'
+import { z } from 'zod'
+import CertificateSeal from '~/components/brand/CertificateSeal.vue'
+import { backdropPath } from '~~/shared/constants/campaign-art'
 import RemeMark from '~/components/brand/RemeMark.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiInput from '~/components/ui/UiInput.vue'
@@ -16,6 +19,17 @@ const { fetchMe, user } = useStaffAuth()
 
 const email = ref('')
 const password = ref('')
+const emailInput = useTemplateRef('emailInput')
+const passwordInput = useTemplateRef('passwordInput')
+const attempted = ref(false)
+const emailError = computed(() => {
+  if (!attempted.value) return null
+  if (!email.value.trim()) return 'Введите рабочую почту.'
+  return z.email().safeParse(email.value.trim()).success ? null : 'Проверьте адрес почты.'
+})
+const passwordError = computed(() =>
+  attempted.value && !password.value ? 'Введите пароль.' : null
+)
 const showPassword = ref(false)
 const errorMsg = ref<string | null>(
   route.query.expired === '1'
@@ -47,19 +61,22 @@ if (import.meta.server) {
 }
 
 async function submitCredentials() {
-  const cleanEmail = email.value.trim().toLowerCase()
-  if (!cleanEmail || !password.value) {
-    errorMsg.value = 'Введите рабочую почту и пароль сотрудника.'
+  if (submitting.value) return
+  attempted.value = true
+  errorMsg.value = null
+  if (emailError.value || passwordError.value) {
+    await nextTick()
+    const field = emailError.value ? emailInput : passwordInput
+    field.value?.focus()
     return
   }
 
-  errorMsg.value = null
   submitting.value = true
   try {
     await $fetch('/api/auth/sign-in/email', {
       method: 'POST',
       body: {
-        email: cleanEmail,
+        email: email.value.trim().toLowerCase(),
         password: password.value,
       },
     })
@@ -82,30 +99,37 @@ async function submitCredentials() {
 <template>
   <div
     data-surface="admin"
-    class="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-6 text-ink antialiased"
+    class="grid min-h-dvh place-items-center bg-canvas px-4 py-6 text-ink antialiased"
   >
-    <main class="w-full max-w-[420px]">
-      <div class="rounded-card border border-border bg-surface p-5 sm:p-8">
-        <!-- Brand Header -->
-        <div class="flex items-center border-b border-border pb-4 sm:pb-5">
-          <div class="flex items-center gap-2.5">
-            <RemeMark variant="wordmark" crop="trimmed" class="h-[20px] w-auto text-ink" />
-            <span class="border-l border-border pl-2.5 text-label font-medium text-ink-secondary">
-              Кабинет клиники
-            </span>
-          </div>
-        </div>
-
-        <form class="mt-5 space-y-4 sm:mt-6" novalidate @submit.prevent="submitCredentials">
+    <main
+      class="grid w-full max-w-md overflow-hidden rounded-card border border-border bg-surface md:max-w-[54rem] md:grid-cols-[0.9fr_1.1fr]"
+    >
+      <div
+        class="relative isolate flex min-h-24 items-center overflow-hidden px-6 md:items-start md:p-10"
+      >
+        <img
+          :src="backdropPath('arch')"
+          alt=""
+          class="absolute inset-0 -z-10 size-full object-cover object-[12%_48%]"
+        />
+        <CertificateSeal
+          class="absolute -right-8 -bottom-14 -z-10 w-48 text-accent opacity-20 md:-right-24 md:-bottom-24 md:w-[26rem]"
+        />
+        <RemeMark variant="wordmark" crop="trimmed" class="h-7 w-auto md:h-9" />
+      </div>
+      <div class="px-5 py-6 sm:p-8 md:px-10 md:py-12">
+        <form class="space-y-5" novalidate @submit.prevent="submitCredentials">
           <div>
-            <h1 class="text-title font-semibold text-ink">Вход для сотрудников</h1>
-            <p class="mt-1 text-caption leading-relaxed text-ink-secondary">
+            <h1 class="text-title font-semibold text-balance text-ink">Вход для сотрудников</h1>
+            <p class="mt-2 text-data text-pretty text-ink-secondary">
               Введите рабочую почту и пароль, выданные администратором клиники.
             </p>
           </div>
 
           <UiInput
+            ref="emailInput"
             v-model="email"
+            :error="emailError"
             type="email"
             inputmode="email"
             label="Рабочая почта"
@@ -117,7 +141,9 @@ async function submitCredentials() {
           />
 
           <UiInput
+            ref="passwordInput"
             v-model="password"
+            :error="passwordError"
             :type="showPassword ? 'text' : 'password'"
             label="Пароль"
             autocomplete="current-password"
@@ -128,7 +154,7 @@ async function submitCredentials() {
               <button
                 type="button"
                 :aria-label="showPassword ? 'Скрыть символы' : 'Показать символы'"
-                class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
+                class="inline-flex size-target items-center justify-center rounded-control text-ink-secondary focus-visible:-outline-offset-4 hover:text-ink"
                 @click="showPassword = !showPassword"
               >
                 <EyeOff v-if="showPassword" aria-hidden="true" class="size-4" />
@@ -140,7 +166,7 @@ async function submitCredentials() {
           <div
             v-if="errorMsg"
             role="alert"
-            class="flex items-start gap-2 rounded-control border border-status-danger-border bg-status-danger-bg px-3 py-2.5 text-caption font-medium text-status-danger"
+            class="flex items-start gap-2 rounded-control border border-status-danger-border bg-status-danger-bg px-3 py-2.5 text-label font-medium text-status-danger"
           >
             <AlertTriangle aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
             <span>{{ errorMsg }}</span>

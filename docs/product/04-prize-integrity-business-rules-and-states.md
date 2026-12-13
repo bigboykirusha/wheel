@@ -6,6 +6,13 @@
 
 ## 1. Authoritative Prize Integrity & Reliability Invariants (10 Pillars)
 
+### Entry modes and final selection
+
+- New campaigns use `form_first`. The default form asks only for the phone number and mandatory data-processing consent. In `spin_first` the visitor first reserves a gift, then provides their phone and consent before issue. Both modes use the same server-side prize pool.
+- A single optional featured prize uses a champagne highlight. Every sector offers a real benefit. A colour change never alters the weight.
+- A hold belongs to a rate-limited attempt with an HttpOnly cookie. It expires after at most five minutes or at campaign close, whichever comes first. `allowRespin` permits one replacement before issue. The server excludes the previous prize when another eligible prize exists, replaces the reservation atomically and preserves the deadline. Replaying a request returns the existing choice. A hold creates no entitlement.
+- A telephone reminder requires the visitor's separate action on the certificate. The one-tap action records the exact wording and version. Cancellation removes the permission for future contacts. The form, issue, booking and recovery steps never opt a visitor into reminders.
+
 ### Pillar 1: Server-Authoritative Draw & RNG Fairness
 - **`INV-1.1` (CSPRNG Draw):** Winning sector selection executes exclusively server-side via a cryptographically secure RNG — never client-side, never `Math.random()`, never time-seeded PRNGs.
 - **`INV-1.2` (Zero Client Exposure):** Public initialization responses contain strictly visual & legal metadata (`sector_id`, `display_order`, `short_label`, `color`, `icon_url`, `depleted_flag`, `offer_rules`, `schedule_status`, `expires_display`) — **never** `weight`, `remaining_stock`, `stock_cap`, unissued codes, or probabilities.
@@ -20,7 +27,7 @@ $$P(i) = \frac{w_i}{\sum_{j \in E} w_j}, \quad w_i \in \mathbb{Z} \cap [1, 9999]
 - **`INV-2.4` (Total Exhaustion):** If $E = \emptyset$ (possible only when `is_guaranteed_prize = false`), serve `EXHAUSTED` state (`"Призовой фонд акции исчерпан"`), block submits, and notify staff via Telegram.
 
 ### Pillar 3: Atomic Inventory & Concurrency
-- **`INV-3.1` (Single Atomic Commit Boundary):** Eligibility/dedup check, weighted draw, stock decrement, unique code generation, entitlement creation, `terms_snapshot`, and `consent_snapshot` commit inside a single atomic transaction with serialized locking on contested inventory.
+- **`INV-3.1` (Atomic issue and holds)** — An immediate SQLite transaction checks eligibility, deduplication, cooldown and remaining stock, draws or validates the selected reservation, consumes it, updates issued stock, creates a single entitlement, freezes terms and consent, and enqueues the configured notifications. An earlier reservation draw uses its own immediate transaction. Active holds reduce availability to other attempts without incrementing the issued count. Expired holds cease to consume inventory even before scheduled cleanup.
 - **`INV-3.2` (Zero Oversell & Code Uniqueness):** Under arbitrary concurrency, `issued_count <= stock_cap`, `remaining_stock >= 0`, and every `AUTO_GENERATED` code is globally unique across active entitlements (`UNIQUE` invariant).
 - **`INV-3.3` (Last-Item Contention Re-Draw):** When $N$ simultaneous requests hit `remaining_stock == 1`, exactly `1` wins the final unit; the other $N-1$ atomically refresh $E$, re-draw from remaining eligible sectors, and commit cleanly with HTTP `200` (zero HTTP 500s, zero oversell).
 - **`INV-3.4` (Static Code Redemption Integrity):** When optional `STATIC` code mode is enabled for a legitimate use case, individual redemption integrity is preserved by binding each issuance to a distinct entitlement record (`phone` + unique opaque QR lookup token); reception lookup resolves static codes strictly via patient phone (never sharing one mutable redemption state across winners).
@@ -30,7 +37,7 @@ $$P(i) = \frac{w_i}{\sum_{j \in E} w_j}, \quad w_i \in \mathbb{Z} \cap [1, 9999]
 - **`INV-4.1` (Canonical E.164 Everywhere):** Client & server normalize pasted/typed/autofilled `+7`, `8`, `7`, `9xx`, and formatted RU inputs (plus clean international E.164 fallback) to canonical E.164 (`+7XXXXXXXXXX`) without truncating digits. All dedup and reception searches run exclusively on canonical E.164.
 - **`INV-4.2` (Within-Campaign Dedup):** Default `1` win per `(campaign_id, canonical_phone)` regardless of changed Name, Email, browser, or IP.
 - **`INV-4.3` (Cross-Campaign Cooldown):** Configurable per campaign: `INDEPENDENT` (1 win per campaign) OR `CLINIC_COOLDOWN_DAYS` (max 1 win across clinic campaigns within rolling `N` days).
-- **`INV-4.4` (Honest Identity Boundary & Proportionate Anti-Abuse):** An unverified phone number is **NOT cryptographic proof of identity** and MUST never be represented as such in security or legal assumptions. `Phone-bound` default provides practical matching friction at reception, complemented by proportionate server-side rate limiting, honeypots, clinic-IP allowlisting (if shared lobby Wi-Fi is used), and RF-safe bot defenses designed in Phase 2 — without mandatory SMS OTP in v1.
+- **`INV-4.4` (Honest Identity Boundary & Proportionate Anti-Abuse):** An unverified phone number is **NOT cryptographic proof of identity** and MUST never be represented as such in security or legal assumptions. `Phone-bound` default provides practical matching friction at reception, complemented by proportionate server-side rate limiting, honeypots, clinic-IP allowlisting (if shared lobby Wi-Fi is used), and RF-safe bot defenses — without mandatory SMS OTP in v1.
 - **`INV-4.5` (Third-Party Phone Complaint Handling):** For unauthorized phone complaints, `Administrator / Marketer` executes `VOID` + 152-FZ PII erasure, clearing `canonical_phone` so the legitimate phone owner is unblocked.
 
 ### Pillar 5: Idempotent Replay & Interrupted Sessions
@@ -46,6 +53,8 @@ $$P(i) = \frac{w_i}{\sum_{j \in E} w_j}, \quad w_i \in \mathbb{Z} \cap [1, 9999]
 - **`INV-6.4` (Non-Guaranteed Campaigns):** When `is_guaranteed_prize == false`, finite-only prize pools are permitted and auto-transition to `EXHAUSTED` on total depletion.
 
 ### Pillar 7: 3-Type Prize Taxonomy & Inclusive `Europe/Moscow` Expiry
+
+The commercial presentation (fixed discount, percentage or free service) is separate from the accounting classification (`DISCOUNT`, `GIFT`, `PROMO_PRIZE`). For gifts and promotional prizes, store the estimated value with the issued terms. Flag estimates strictly over 4,000 RUB for accounting review in the editor and exports. The platform performs no annual reconciliation or tax assessment.
 - **3 Core Prize Types:**
   1. `FIXED_DISCOUNT` (`amount_rub > 0`, optional `min_check_rub`) — e.g., `Скидка 6 000 ₽ на процедуру BELLARTI` *(editor displays a non-blocking tax/lawyer reminder if `> 4 000 ₽`)*
   2. `PERCENT_DISCOUNT` (`percent 1–100`, optional `max_discount_rub`, optional `min_check_rub`) — e.g., `Скидка 10% на Morpheus8`
@@ -56,7 +65,7 @@ $$P(i) = \frac{w_i}{\sum_{j \in E} w_j}, \quad w_i \in \mathbb{Z} \cap [1, 9999]
 - **`INV-7.3` (Single Source of Expiry Truth):** Computed `expires_at` persists immutably on the entitlement at win time (modifiable only via audited `EXTEND`) and evaluates identically across Result Screen, Lookup, and Redemption (`now_msk <= expires_at`).
 
 ### Pillar 8: Immutable Snapshots, Safe Live Edits & Mid-Form Cutoffs
-- **`INV-8.1` (Frozen Snapshots & Honest Erasure):** Every entitlement persists immutable `terms_snapshot` (offer, eligibility, `min_age`, rules URL + hash, contraindications, `original_expires_at_msk`) and `consent_snapshot` (verbatim consent labels, checkbox states, policy URLs, SHA-256 of the labels and configured legal terms, MSK time, IP, UA) that are never altered by later campaign edits. Upon 152-FZ DSAR erasure (`INV-9.3`), personal identifiers (phone, name, email, IP, UA) are removed across all related records without misrepresenting ordinary phone hashes as anonymization; retention of minimal non-identifying legal metadata vs. full deletion is confirmed via `UR-2`.
+- **`INV-8.1` (Frozen Snapshots & Honest Erasure):** Every entitlement persists immutable `terms_snapshot` (offer, eligibility, `min_age`, rules URL and policy digest, benefit classification, `original_expires_at_msk`) and `consent_snapshot` (verbatim consent labels, checkbox states, policy URLs, SHA-256 of the labels and configured legal terms, MSK time, IP, UA) that are never altered by later campaign edits. Upon 152-FZ DSAR erasure (`INV-9.3`), personal identifiers (phone, name, email, IP, UA) are removed across all related records without misrepresenting ordinary phone hashes as anonymization; retention of minimal non-identifying legal metadata vs. full deletion is confirmed via `UR-2`.
 - **`INV-8.2` (Safe Live Edits):** Every active campaign mutation appends to the unified `AuditLog` (`before/after`, `actor_id`, `timestamp_msk`). Hard-blocks deleting any sector with `issued_count > 0` (soft-archive only), setting `stock_cap < issued_count`, or violating `INV-2.1`/`INV-6.3`.
 - **`INV-8.3` (Mid-Form Pause / Expiry):** Server re-validates `status == ACTIVE` and schedule window inside the spin transaction. If `PAUSED` or `now_msk > ends_at_msk` while typing, reject cleanly with **ZERO lead, ZERO entitlement, and ZERO PDn/consent persisted**, refreshing client UI.
 
@@ -69,8 +78,8 @@ $$P(i) = \frac{w_i}{\sum_{j \in E} w_j}, \quad w_i \in \mathbb{Z} \cap [1, 9999]
 
 ### Pillar 10: Zero-DB Preview & Test-Spin Isolation
 - **`INV-10.1` (Staff-Only Access):** Initiated strictly by authenticated `Administrator / Marketer` inside the editor/preview (works on `Draft`, `Paused`, and `Active` campaigns). Public URLs can never toggle test spin.
-- **`INV-10.2` (Zero Production Side Effects & No DB Writes):** Preview test spins run without creating database leads/entitlements, without decrementing stock, without firing Metrica/VK pixels, without mutating anti-repeat state, and without sending live staff Telegram alerts. *(Isolated backend & Telegram integration verification uses the dedicated `Отправить тест` action plus Phase 2 automated E2E tests against isolated test databases — no standalone sandbox platform.)*
-- **`INV-10.3` (Reserved `TEST-` Prefix & Redemption Rejection):** Preview win screens display the reserved placeholder code `TEST-0000`; production custom prefixes reject `TEST-`, and `/admin/redeem` hard-rejects any `TEST-*` input (`"Тестовый промокод — погашение невозможно"`).
+- **`INV-10.2` (Zero Production Side Effects & No DB Writes):** Preview test spins run without creating database leads/entitlements, without decrementing stock, without firing Metrica/VK pixels, without mutating anti-repeat state, and without sending live staff Telegram alerts. *(Isolated backend & Telegram integration verification uses the dedicated `Отправить тест` action plus automated E2E tests against isolated test databases — no standalone sandbox platform.)*
+- **`INV-10.3` (Reserved `TEST-` Prefix & Redemption Rejection):** Preview win screens display the reserved placeholder code `TEST-0000`; production custom prefixes reject `TEST-`, and `/admin/redeem` hard-rejects any `TEST-*` input (`"Тестовый код — погашение запрещено"`).
 
 ---
 
@@ -87,7 +96,7 @@ stateDiagram-v2
     ACTIVE --> ENDED: now_msk > ends_at OR Manual End
     PAUSED --> ENDED: Manual End
 ```
-*(Active campaigns with `starts_at_msk > now_msk` render Pre-Start; `ENDED` campaigns can toggle `is_archived = true`. Publishing a `PAUSED` campaign applies its pending changes with the same checks as a live update and never resumes it: only Resume does.)*
+An active campaign with a future start shows the pre-start state. Drafts, paused and ended campaigns can be archived. Archiving is an explicit target state. Resuming a paused campaign or publishing a draft brings it into the active list. Publishing edits to a paused campaign preserves its pause. Only an explicit resume restarts it.
 
 ### 2.2 Entitlement Lifecycle (Authoritative Validity) vs. Optional Lead Follow-up
 ```mermaid

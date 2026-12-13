@@ -1,0 +1,212 @@
+import { randomInt } from 'node:crypto'
+import { PRIZE_HOLD_MS } from '../../shared/constants/domain'
+import { journeyHash, markJourney } from './journeys'
+import type { HeldPrize } from '../../shared/schemas/public'
+import type { SqliteClient } from '../db/client'
+import {
+  campaignEndMs,
+  parseCampaignConfigs,
+  type DbCampaignRow,
+  type DbSectorRow,
+} from './campaign-mapper'
+import { generateOpaqueToken, generateSafeLandingRatio, sha256Hex } from './crypto'
+
+export const holdCookie = (slug: string) => `reme_hold_${sha256Hex(slug).slice(0, 20)}`
+interface Hold {
+  token_hash: string
+  sector_id: string
+  landing: number
+  expires_ms: number
+  respun: number
+  contact_tag: string | null
+}
+type Action = 'draw' | 'respin' | 'restore'
+export function readHold(
+  db: SqliteClient,
+  c: DbCampaignRow,
+  token: string | undefined,
+  now: number
+) {
+  if (!token) return
+  return db
+    .prepare(
+      'SELECT * FROM spin_holds WHERE token_hash=? AND campaign_id=? AND revision=? AND expires_ms>?'
+    )
+    .get(sha256Hex(token), c.id, c.offer_revision, now) as Hold | undefined
+}
+/** Reservations can empty the draw pool temporarily while physical stock is still available. */
+export function hasAvailableStock(db: SqliteClient, campaignId: string) {
+  return !!db
+    .prepare(
+      `SELECT 1 FROM campaign_sectors WHERE campaign_id=? AND status='ACTIVE' AND weight>0
+     AND (stock_cap IS NULL OR issued_count<stock_cap) LIMIT 1`
+    )
+    .get(campaignId)
+}
+
+export function drawPool(db: SqliteClient, c: DbCampaignRow, now: number, own = '') {
+  return db
+    .prepare(
+      `SELECT s.* FROM campaign_sectors s WHERE campaign_id=? AND status='ACTIVE' AND weight>0
+ AND (stock_cap IS NULL OR issued_count+(SELECT count(*) FROM spin_holds h
+ WHERE h.campaign_id=s.campaign_id AND h.sector_id=s.id AND h.expires_ms>? AND h.revision=? AND h.token_hash<>?) < stock_cap)
+ ORDER BY display_order`
+    )
+    .all(c.id, now, c.offer_revision, own) as DbSectorRow[]
+}
+export function drawSector(pool: DbSectorRow[]) {
+  let ticket = randomInt(pool.reduce((n, s) => n + s.weight, 0))
+  for (const s of pool) {
+    ticket -= s.weight
+    if (ticket < 0) return s
+  }
+  throw new Error('Invalid prize allocation')
+}
+export const contactTag = (token: string, phone: string) => sha256Hex(token + '|' + phone)
+export function phoneBlocked(db: SqliteClient, c: DbCampaignRow, phone: string, now: number) {
+  const since =
+    c.cooldown_mode === 'CLINIC_COOLDOWN_DAYS' && c.cooldown_days
+      ? now - c.cooldown_days * 86400000
+      : null
+  return !!db
+    .prepare(
+      'SELECT 1 FROM leads WHERE canonical_phone=? AND (campaign_id=? OR created_at_ms>=?) LIMIT 1'
+    )
+    .get(phone, c.id, since)
+}
+type AttemptResult =
+  { ok: true; token: string; prize: HeldPrize } | { ok: false; code: string; message: string }
+export function holdPrize(
+  db: SqliteClient,
+  input: {
+    slug: string
+    action: Action
+    revision: number
+    token?: string
+    phone?: string
+    journey?: string
+    untracked?: boolean
+  },
+  nowMs?: number
+): AttemptResult {
+  return db
+    .transaction((): AttemptResult => {
+      const now = nowMs ?? Date.now()
+      const c = db.prepare('SELECT * FROM campaigns WHERE slug=?').get(input.slug) as
+        DbCampaignRow | undefined
+      if (!c || c.status === 'DRAFT' || c.offer_revision !== input.revision)
+        return {
+          ok: false,
+          code: 'OFFER_CHANGED',
+          message: 'Условия изменились. Обновите страницу.',
+        }
+      const endsAtMs = campaignEndMs(c)
+      if (c.status === 'PAUSED')
+        return { ok: false, code: 'CAMPAIGN_PAUSED', message: 'Акция временно приостановлена.' }
+      if (c.status === 'ENDED' || (endsAtMs !== null && now > endsAtMs))
+        return { ok: false, code: 'CAMPAIGN_ENDED', message: 'Акция уже завершена.' }
+      if (c.starts_at_ms !== null && now < c.starts_at_ms)
+        return { ok: false, code: 'CAMPAIGN_NOT_STARTED', message: 'Акция ещё не началась.' }
+      const { appearance } = parseCampaignConfigs(c)
+      const needsPhone = appearance.pageLayout === 'form_first'
+      const old = readHold(db, c, input.token, now)
+      if (!old && input.action !== 'draw')
+        return { ok: false, code: 'HOLD_EXPIRED', message: 'Срок брони истёк. Попробуйте снова.' }
+      if (
+        (needsPhone && !appearance.allowRespin) ||
+        (input.action === 'respin' && !appearance.allowRespin)
+      )
+        return { ok: false, code: 'MODE_INVALID', message: 'Этот режим недоступен.' }
+      if (needsPhone && input.action === 'draw') {
+        if (!input.phone || (old && old.contact_tag !== contactTag(input.token!, input.phone)))
+          return { ok: false, code: 'PHONE_REQUIRED', message: 'Укажите исходный номер телефона.' }
+        if (phoneBlocked(db, c, input.phone, now))
+          return {
+            ok: false,
+            code: 'ALREADY_PARTICIPATED',
+            message: 'Этот номер уже участвовал в акции.',
+          }
+      }
+      const token = old ? input.token! : generateOpaqueToken(32)
+      // Holds use an exclusive upper bound, while the last campaign millisecond is inclusive.
+      const expiresAtMs = Math.min(
+        old?.expires_ms ?? now + PRIZE_HOLD_MS,
+        endsAtMs === null ? Infinity : endsAtMs + 1
+      )
+      const repeat = input.action === 'respin'
+      if (old && (!repeat || old.respun)) {
+        return {
+          ok: true,
+          token,
+          prize: {
+            winningSectorId: old.sector_id,
+            landingOffsetRatio: old.landing,
+            respun: !!old.respun,
+            expiresAtMs,
+            canRespin: appearance.allowRespin && !old.respun,
+          },
+        }
+      }
+      db.prepare('DELETE FROM spin_holds WHERE expires_ms<=?').run(now)
+      // Two taps can race the first Set-Cookie. The tab ID deduplicates them but never
+      // authorizes reading a prize or replacing a reservation without its HttpOnly cookie.
+      const attemptHash = input.journey ? journeyHash(c, input.journey) : null
+      if (
+        !old &&
+        attemptHash &&
+        db.prepare('SELECT 1 FROM spin_holds WHERE attempt_hash=?').get(attemptHash)
+      )
+        return {
+          ok: false,
+          code: 'COOKIE_REQUIRED',
+          message: 'Для продолжения откройте акцию в браузере с разрешёнными cookie.',
+        }
+      const pool = drawPool(db, c, now, old?.token_hash)
+      if (!pool.length) {
+        if (!hasAvailableStock(db, c.id))
+          return { ok: false, code: 'CAMPAIGN_EXHAUSTED', message: 'Все подарки уже разобрали.' }
+        return {
+          ok: false,
+          code: 'BUSY',
+          message: 'Подарки временно забронированы. Попробуйте через несколько минут.',
+        }
+      }
+      const others = pool.filter((s) => s.id !== old?.sector_id)
+      const chosen = drawSector(others.length ? others : pool)
+      const landing = generateSafeLandingRatio()
+      if (old) {
+        db.prepare(
+          'UPDATE spin_holds SET sector_id=?, landing=?, respun=1 WHERE token_hash=? AND respun=0'
+        ).run(chosen.id, landing, old.token_hash)
+      } else {
+        db.prepare(
+          'INSERT INTO spin_holds(token_hash,campaign_id,revision,sector_id,landing,expires_ms,contact_tag,attempt_hash) VALUES(?,?,?,?,?,?,?,?)'
+        ).run(
+          sha256Hex(token),
+          c.id,
+          c.offer_revision,
+          chosen.id,
+          landing,
+          expiresAtMs,
+          needsPhone ? contactTag(token, input.phone!) : null,
+          attemptHash
+        )
+      }
+      if (input.journey)
+        markJourney(db, c, input.journey, now, repeat ? 'respin' : 'spin', undefined, {
+          untracked: input.untracked,
+        })
+      return {
+        ok: true,
+        token,
+        prize: {
+          winningSectorId: chosen.id,
+          landingOffsetRatio: landing,
+          respun: repeat,
+          expiresAtMs,
+          canRespin: appearance.allowRespin && !repeat,
+        },
+      }
+    })
+    .immediate()
+}

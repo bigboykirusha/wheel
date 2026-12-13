@@ -1,33 +1,26 @@
 <script setup lang="ts">
-import { ArrowLeft, ArrowUpRight, ExternalLink, Monitor, QrCode, Smartphone } from '@lucide/vue'
+import { ArrowLeft, ExternalLink, Monitor, QrCode, Smartphone } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
 import CampaignShareDialog from '~/components/admin/CampaignShareDialog.vue'
 import RemeMark from '~/components/brand/RemeMark.vue'
 import CampaignPage from '~/components/campaign/CampaignPage.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
-import UiDialog from '~/components/ui/UiDialog.vue'
+import { campaignPreview, previewDraw } from '~/utils/campaignPreview'
 import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import UiTabs from '~/components/ui/UiTabs.vue'
 import { useStaffAuth } from '~/composables/useStaffAuth'
 import type { CampaignStatus } from '~~/shared/constants/domain'
-import type { CampaignViewModel, PublicScreenState } from '~~/shared/constants/presets'
+import type { PublicScreenState } from '~~/shared/constants/presets'
 import { formatCampaignStatusRu } from '~~/shared/domain/audit-labels'
-import {
-  formatCampaignCountdownMsk,
-  formatMskDateYmdToRu,
-  formatValidityRu,
-  mskDateEndInclusiveMs,
-} from '~~/shared/domain/msk'
-import { buildSqnsBookingUrl } from '~~/shared/domain/sqns'
 import { buildCampaignPublicUrl } from '~~/shared/domain/tilda'
-import type { CampaignEditorPayload } from '~~/shared/schemas/campaign'
+import type { AdminCampaignDetailResponse, CampaignEditorPayload } from '~~/shared/schemas/campaign'
 
 interface CampaignItem {
   id: string
   status: CampaignStatus
-  live: CampaignEditorPayload
+  live: Pick<CampaignEditorPayload, 'slug' | 'name'>
 }
 
 definePageMeta({
@@ -42,11 +35,14 @@ useSeoMeta({
 const route = useRoute()
 const { publicOrigin } = useStaffAuth()
 
-const { data: listRes } = await useFetch<{ campaigns: CampaignItem[] }>('/api/admin/campaigns', {
-  headers: import.meta.server
-    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
-    : undefined,
-})
+const { data: listRes } = await useFetch<{ campaigns: CampaignItem[] }>(
+  '/api/admin/campaigns/options',
+  {
+    headers: import.meta.server
+      ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+      : undefined,
+  }
+)
 
 const activeOrAllCampaigns = computed(() => listRes.value?.campaigns ?? [])
 const selectedSlug = ref(typeof route.query.slug === 'string' ? route.query.slug : '')
@@ -59,11 +55,10 @@ const selectedCampaign = computed(() => {
   )
 })
 
-const integrationMode = ref<'button' | 'popup' | 'inline'>('button')
+const integrationMode = ref<'button' | 'inline'>('button')
 const previewDevice = ref<'desktop' | 'mobile'>('desktop')
 const simulatedUtmSource = ref('tilda_promo_slider')
 const simulatedUtmCampaign = ref('')
-const popupOpen = ref(false)
 const inlineHeight = ref(680)
 const shareOpen = ref(false)
 const embedScreenState = ref<PublicScreenState>('wheel')
@@ -76,84 +71,19 @@ watch([selectedCampaign, integrationMode], () => {
   embedWonId.value = null
 })
 
-watch(popupOpen, (open) => {
-  if (!open) {
-    embedScreenState.value = 'wheel'
-    embedWonId.value = null
+const { data: detail } = await useFetch<AdminCampaignDetailResponse>(
+  () => `/api/admin/campaigns/${selectedCampaign.value?.id}`,
+  {
+    headers: import.meta.server ? useRequestHeaders(['cookie', 'host']) : undefined,
+    immediate: !!selectedCampaign.value,
   }
+)
+const previewCampaignModel = computed(() => {
+  const cmp = detail.value?.campaign
+  return cmp && cmp.id === selectedCampaign.value?.id
+    ? campaignPreview(cmp.live, cmp.id, cmp.status)
+    : null
 })
-
-const previewCampaignModel = computed<CampaignViewModel | null>(() => {
-  const cmp = selectedCampaign.value
-  if (!cmp) return null
-  const d = cmp.live
-  const activeSectors = d.sectors.filter((s) => s.status !== 'ARCHIVED')
-  return {
-    id: cmp.id,
-    slug: d.slug,
-    name: d.name,
-    status: cmp.status,
-    startsAtLabel: d.startsAtDate ? formatMskDateYmdToRu(d.startsAtDate) : 'Открыта',
-    countdownLabel: d.endsAtDate
-      ? formatCampaignCountdownMsk(mskDateEndInclusiveMs(d.endsAtDate))
-      : 'Акция открыта',
-    expiresDisplay: formatValidityRu(d),
-    showCountdown: d.showCountdown,
-    exhaustedMode: d.exhaustedSectorMode,
-    transferability: d.legal.transferability,
-    minAge: d.legal.minAge,
-    singleUse: d.legal.singleUse,
-    nonStackable: d.legal.nonStackable,
-    presetId: d.themePreset,
-    rimStyle: d.appearance.rimStyle,
-    textMode: d.appearance.textMode,
-    headline: d.appearance.headline,
-    ctaLabel: d.appearance.ctaLabel,
-    resultHeadline: d.result.resultHeadline,
-    resultDescription: d.result.resultDescription,
-    sqnsBookingUrl: buildSqnsBookingUrl(d.result.sqnsBookingUrl, d.slug),
-    showLogo: d.appearance.showLogo,
-    showResultQr: d.result.showResultQr,
-    showSaveCertificate: d.result.showSaveCertificate,
-    backgroundImagePath: d.appearance.backgroundImagePath ?? null,
-    backgroundOverlay: d.appearance.backgroundOverlay,
-    logoImagePath: d.appearance.logoImagePath ?? null,
-    pdnConsentUrl: d.legal.pdnConsentUrl,
-    privacyPolicyUrl: d.legal.privacyPolicyUrl,
-    advertisingConsentUrl: d.legal.advertisingConsentUrl,
-    rulesUrl: d.legal.rulesUrl,
-    rulesSummaryText: d.legal.rulesSummaryText,
-    medicalDisclaimerText: d.legal.medicalDisclaimerText,
-    customEndedHeadline: d.result.customEndedHeadline,
-    customEndedDescription: d.result.customEndedDescription,
-    sectors: activeSectors.map((s) => ({
-      id: s.id || s.shortLabel,
-      shortLabel: s.shortLabel,
-      shortSublabel: s.shortSublabel,
-      fullTitle: s.fullTitle,
-      serviceLine: s.serviceLine || s.fullTitle,
-      colorHex: s.colorHex,
-      iconPath: s.iconPath,
-      weight: s.weight,
-      stockCap: s.stockCap,
-      issuedCount: s.issuedCount ?? 0,
-      status: s.status,
-      codeMode: s.codeMode,
-      staticCode: s.staticCode ?? undefined,
-      minCheckRub: s.minCheckRub ?? null,
-      eligibleServices: s.eligibleServices || 'Процедуры клиники Re’Me',
-      resultHeadlineOverride: s.resultHeadlineOverride || undefined,
-      resultDescriptionOverride: s.resultDescriptionOverride || undefined,
-      resultImagePath: s.resultImagePath,
-      bookingLabel: s.bookingLabel,
-      sqnsUrlOverride: s.sqnsUrlOverride
-        ? buildSqnsBookingUrl(s.sqnsUrlOverride, d.slug)
-        : undefined,
-    })),
-    formFields: d.form.fields,
-  }
-})
-
 const campaignOptions = computed(() =>
   activeOrAllCampaigns.value.map((c) => ({
     value: c.live.slug,
@@ -163,7 +93,6 @@ const campaignOptions = computed(() =>
 
 const modeTabs = [
   { id: 'button', label: 'Кнопка' },
-  { id: 'popup', label: 'Окно' },
   { id: 'inline', label: 'Встроенный блок' },
 ]
 
@@ -174,17 +103,6 @@ const directTargetUrl = computed(() =>
     utmSource: simulatedUtmSource.value,
     utmMedium: 'website',
     utmCampaign: simulatedUtmCampaign.value,
-  })
-)
-
-const popupEmbedUrl = computed(() =>
-  buildCampaignPublicUrl({
-    publicOrigin: publicOrigin.value,
-    slug: selectedCampaign.value?.live.slug ?? '',
-    utmSource: simulatedUtmSource.value || 'tilda_popup',
-    utmMedium: 'popup',
-    utmCampaign: simulatedUtmCampaign.value,
-    embed: true,
   })
 )
 
@@ -368,22 +286,11 @@ onBeforeUnmount(() => {
               <span>Крутить колесо фортуны</span>
               <ExternalLink aria-hidden="true" class="size-4" />
             </a>
-
-            <!-- Mode 2: Popup Trigger (#reme-wheel) -->
-            <a
-              v-else
-              href="#reme-wheel"
-              class="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#7B6F4B] px-6 text-body font-medium text-[#FFFFFF] transition-opacity hover:opacity-92"
-              @click.prevent="popupOpen = true"
-            >
-              <span>Открыть колесо во всплывающем окне</span>
-              <ArrowUpRight aria-hidden="true" class="size-4" />
-            </a>
           </div>
 
           <p class="mt-4 break-all font-mono text-caption text-[#6B6257]">
             Целевой адрес:
-            {{ integrationMode === 'button' ? directTargetUrl : popupEmbedUrl }}
+            {{ directTargetUrl }}
           </p>
         </div>
 
@@ -401,6 +308,7 @@ onBeforeUnmount(() => {
           >
             <CampaignPage
               :campaign="previewCampaignModel"
+              :preview-draw="previewDraw"
               mode="preview"
               :embedded="true"
               :screen-state="embedScreenState"
@@ -417,37 +325,11 @@ onBeforeUnmount(() => {
             Адрес iframe в Tilda: {{ inlineEmbedUrl }}
           </p>
         </div>
-
-        <p class="mt-6 text-center text-caption text-[#6B6257]">
-          Имеются противопоказания. Необходима консультация специалиста.
-        </p>
       </div>
     </div>
     <p v-else class="mt-6 text-body text-ink-secondary">
       Создайте акцию, чтобы проверить размещение.
     </p>
-
-    <!-- Live Simulated Tilda Popup Modal -->
-    <UiDialog v-model:open="popupOpen" title="Колесо фортуны Re’Me Clinic" size="lg">
-      <div
-        v-if="previewCampaignModel"
-        class="-mx-2 overflow-hidden rounded-control border border-border"
-      >
-        <CampaignPage
-          :campaign="previewCampaignModel"
-          mode="preview"
-          :embedded="true"
-          :screen-state="embedScreenState"
-          :won-sector-id="embedWonId"
-          @spin-complete="
-            (p) => {
-              embedWonId = p.sectorId
-              embedScreenState = 'result'
-            }
-          "
-        />
-      </div>
-    </UiDialog>
 
     <CampaignShareDialog
       v-if="selectedCampaign"
@@ -455,6 +337,7 @@ onBeforeUnmount(() => {
       :campaign-id="selectedCampaign.id"
       :campaign-name="selectedCampaign.live.name"
       :slug="selectedCampaign.live.slug"
+      :updated-at-ms="detail?.campaign.updatedAtMs"
       :public-origin="publicOrigin"
       :is-published="selectedCampaign.status !== 'DRAFT'"
     />

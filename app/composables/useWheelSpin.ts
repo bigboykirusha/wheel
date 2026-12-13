@@ -16,7 +16,7 @@ interface SpinRequest {
   onFinish: () => void
 }
 
-const SPIN_DURATION_MS = 3900
+const SPIN_DURATION_MS = 2400
 const SPIN_EASING = [0.12, 0.85, 0.18, 1] as const
 const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
@@ -29,6 +29,7 @@ const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
 export function useWheelSpin(options: WheelSpinOptions) {
   const isSpinning = ref(false)
   const currentDeg = ref(options.initialDeg ?? 0)
+  const labelDeg = ref(currentDeg.value)
 
   let activeAnim: Animation | null = null
   let alignment: { animation: Animation; startDeg: number; targetDeg: number } | undefined
@@ -74,6 +75,7 @@ export function useWheelSpin(options: WheelSpinOptions) {
 
   function applyStaticDeg(deg: number) {
     currentDeg.value = deg
+    labelDeg.value = deg
     const el = options.rotorRef.value
     if (el) {
       el.style.transform = `rotate(${deg}deg)`
@@ -81,13 +83,13 @@ export function useWheelSpin(options: WheelSpinOptions) {
     }
   }
 
-  function triggerPointerTick(angularSpeedDegPerMs: number, haptics: boolean) {
+  function triggerPointerTick(angularSpeedDegPerMs: number) {
     const pointerEl = options.pointerRef?.value
     if (!pointerEl || typeof pointerEl.animate !== 'function') return
 
     // Fast spin -> light quick flutter; slow final pegs -> deeper tactile deflection
     const isSlow = angularSpeedDegPerMs < 0.14
-    const amp = isSlow ? 19 : 11
+    const amp = isSlow ? 10 : 5
     const tickMs = isSlow ? 150 : 75
 
     pointerAnim?.cancel()
@@ -102,14 +104,6 @@ export function useWheelSpin(options: WheelSpinOptions) {
         easing: EASE_OUT,
       }
     )
-
-    if (haptics && isSlow) {
-      try {
-        navigator.vibrate?.(6)
-      } catch {
-        // Ignore restricted WebView vibration calls
-      }
-    }
   }
 
   function spinTo(req: SpinRequest) {
@@ -124,7 +118,7 @@ export function useWheelSpin(options: WheelSpinOptions) {
       sliceCount: req.sliceCount,
       landingOffsetRatio: req.landingOffsetRatio,
       pointerDeg,
-      fullTurns: 5,
+      fullTurns: 3,
     })
 
     const el = options.rotorRef.value
@@ -140,7 +134,6 @@ export function useWheelSpin(options: WheelSpinOptions) {
     el.style.willChange = 'transform'
 
     const [x1, y1, x2, y2] = SPIN_EASING
-    const haptics = window.matchMedia('(pointer: coarse)').matches
     const animation = el.animate(
       [{ transform: `rotate(${startDeg}deg)` }, { transform: `rotate(${targetDeg}deg)` }],
       {
@@ -159,6 +152,9 @@ export function useWheelSpin(options: WheelSpinOptions) {
     const tick = (now: number) => {
       if (activeAnim !== animation) return
       const curTime = Number(animation.currentTime ?? 0)
+      // Orient the lettering for the landing during the fastest turn. Changing it when
+      // the pointer stops would visibly flip half the labels on an otherwise still wheel.
+      if (curTime >= 80 && labelDeg.value !== targetDeg) labelDeg.value = targetDeg
       const u = Math.min(1, Math.max(0, curTime / SPIN_DURATION_MS))
       const deg = startDeg + (targetDeg - startDeg) * cubicBezierY(u, x1, y1, x2, y2)
       const peg = Math.floor((deg - pointerDeg) / sliceDeg)
@@ -168,7 +164,7 @@ export function useWheelSpin(options: WheelSpinOptions) {
       if (peg !== lastPeg && now - lastTickTimestamp >= 46) {
         lastPeg = peg
         lastTickTimestamp = now
-        triggerPointerTick(speed, haptics)
+        triggerPointerTick(speed)
       }
 
       prevDeg = deg
@@ -194,7 +190,15 @@ export function useWheelSpin(options: WheelSpinOptions) {
       if (event.matches) finish()
     }
     motionPreference.addEventListener('change', onMotionChange)
-    stopWatchingMotion = () => motionPreference.removeEventListener('change', onMotionChange)
+    const hidden = () => {
+      if (document.hidden) finish()
+    }
+    document.addEventListener('visibilitychange', hidden)
+    stopWatchingMotion = () => {
+      motionPreference.removeEventListener('change', onMotionChange)
+      document.removeEventListener('visibilitychange', hidden)
+    }
+    hidden()
   }
 
   function focusSector(sectorIndex: number, sliceCount: number) {
@@ -228,7 +232,22 @@ export function useWheelSpin(options: WheelSpinOptions) {
 
   return {
     currentDeg: readonly(currentDeg),
+    labelDeg: readonly(labelDeg),
     spinTo,
+    restore(winIndex: number, sliceCount: number, landingOffsetRatio: number) {
+      if (isSpinning.value) return
+      cancelAlignment()
+      applyStaticDeg(
+        computeTargetRotationDeg({
+          currentDeg: currentDeg.value,
+          winIndex,
+          sliceCount,
+          landingOffsetRatio,
+          pointerDeg: toValue(options.pointerDeg) ?? 0,
+          fullTurns: 0,
+        })
+      )
+    },
     focusSector,
   }
 }

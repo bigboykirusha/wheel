@@ -1,0 +1,115 @@
+import { PRIZE_HOLD_MS } from '~~/shared/constants/domain'
+import type { HeldPrize } from '~~/shared/schemas/public'
+import { publicTerms } from '~~/shared/domain/public-terms'
+import { resolveVisibleWheelSectors } from '~~/shared/domain/wheel'
+import type { CampaignViewModel } from '~~/shared/constants/presets'
+import type { CampaignEditorPayload } from '~~/shared/schemas/campaign'
+import { buildSqnsBookingUrl } from '~~/shared/domain/sqns'
+import {
+  formatValidityRu,
+  formatMskDateYmdToRu,
+  issuanceEndMs,
+  mskDateEndInclusiveMs,
+  formatCampaignCountdownMsk,
+} from '~~/shared/domain/msk'
+
+export function editorIssuanceEndMs(d: CampaignEditorPayload) {
+  return issuanceEndMs(d.endsAtDate ? mskDateEndInclusiveMs(d.endsAtDate) : null, d)
+}
+
+export function campaignPreview(
+  d: CampaignEditorPayload,
+  id: string,
+  status: CampaignViewModel['status'],
+  simulateDepleted = false
+): CampaignViewModel {
+  const expiresDisplay = formatValidityRu(d)
+  const endsAtMs = editorIssuanceEndMs(d)
+
+  return {
+    id: id,
+    slug: d.slug,
+    name: d.name,
+    status: status,
+    startsAtLabel: d.startsAtDate ? formatMskDateYmdToRu(d.startsAtDate) : 'Открыта',
+    // The same words the public page puts in its header.
+    countdownLabel: endsAtMs ? formatCampaignCountdownMsk(endsAtMs) : 'Акция открыта',
+    expiresDisplay,
+    showCountdown: Boolean(d.showCountdown && endsAtMs),
+    exhaustedMode: d.exhaustedSectorMode,
+    presetId: d.themePreset,
+    rimStyle: d.appearance.rimStyle,
+    textMode: d.appearance.textMode,
+    ...publicTerms(d.legal),
+    allowRespin: d.appearance.allowRespin,
+    pageLayout: d.appearance.pageLayout,
+    headline: d.appearance.headline,
+    ctaLabel: d.appearance.ctaLabel,
+    resultHeadline: d.result.resultHeadline,
+    resultDescription: d.result.resultDescription,
+    sqnsBookingUrl: buildSqnsBookingUrl(d.result.sqnsBookingUrl, d.slug),
+    showLogo: d.appearance.showLogo,
+    backgroundImagePath: d.appearance.backgroundImagePath ?? null,
+    backgroundOverlay: d.appearance.backgroundOverlay,
+    logoImagePath: d.appearance.logoImagePath ?? null,
+    customEndedHeadline: d.result.customEndedHeadline,
+    customEndedDescription: d.result.customEndedDescription,
+    sectors: resolveVisibleWheelSectors(
+      d.sectors
+        .filter((s) => s.status === 'ACTIVE')
+        .map((s, idx) => ({
+          id: s.id || s.shortLabel,
+          shortLabel: s.shortLabel,
+          featured: s.featured,
+          shortSublabel: s.shortSublabel,
+          fullTitle: s.fullTitle,
+          serviceLine: s.serviceLine || s.fullTitle,
+          colorHex: s.colorHex,
+          iconPath: s.iconPath,
+          weight: s.weight,
+          stockCap: simulateDepleted && idx === 2 ? 15 : s.stockCap,
+          issuedCount: simulateDepleted && idx === 2 ? 15 : (s.issuedCount ?? 0),
+          maxDiscountRub: s.maxDiscountRub,
+          status: s.status,
+          codeMode: s.codeMode,
+          minCheckRub: s.minCheckRub ?? null,
+          eligibleServices: s.eligibleServices || 'Процедуры клиники Re’Me',
+          resultHeadlineOverride: s.resultHeadlineOverride || undefined,
+          resultDescriptionOverride: s.resultDescriptionOverride || undefined,
+          resultImagePath: s.resultImagePath,
+          bookingLabel: s.bookingLabel,
+          sqnsUrlOverride: s.sqnsUrlOverride
+            ? buildSqnsBookingUrl(s.sqnsUrlOverride, d.slug)
+            : undefined,
+        })),
+      d.exhaustedSectorMode
+    ),
+    formFields: d.form.fields,
+  }
+}
+
+/** Preview-only test draw (never used for real patient draws — INV-1.1 / INV-10.2) */
+function simulatePrize(
+  campaign: CampaignViewModel,
+  previous: HeldPrize | null = null
+): HeldPrize | null {
+  const all = campaign.sectors.filter((s) => !s.isDepleted && (s.probabilityPct ?? 0) > 0)
+  const candidates = all.length > 1 ? all.filter((s) => s.id !== previous?.winningSectorId) : all
+  if (!candidates.length) return null
+  const total = candidates.reduce((acc, s) => acc + (s.probabilityPct ?? 0), 0)
+  let roll = Math.random() * total
+  const winner =
+    candidates.find((s) => {
+      roll -= s.probabilityPct ?? 0
+      return roll < 0
+    }) ?? candidates.at(-1)!
+  return {
+    winningSectorId: winner.id,
+    landingOffsetRatio: 0.5,
+    respun: !!previous,
+    expiresAtMs: previous?.expiresAtMs ?? Date.now() + PRIZE_HOLD_MS,
+    canRespin: !!campaign.allowRespin && !previous,
+  }
+}
+
+export const previewDraw = { code: 'TEST-0000', simulatePrize }

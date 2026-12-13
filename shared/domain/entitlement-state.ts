@@ -15,14 +15,6 @@ export function getEffectiveEntitlementStatus(
   return storedStatus
 }
 
-export function canRedeemEntitlement(
-  storedStatus: EntitlementStoredStatus,
-  expiresAtMs: number,
-  nowMs: number = Date.now()
-): boolean {
-  return getEffectiveEntitlementStatus(storedStatus, expiresAtMs, nowMs) === 'ISSUED'
-}
-
 /** A8: EXTEND and VOID are allowed strictly on unredeemed ISSUED (active or expired). */
 export function canExtendOrVoidEntitlement(storedStatus: EntitlementStoredStatus): boolean {
   return storedStatus === 'ISSUED'

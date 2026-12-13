@@ -1,3 +1,4 @@
+import { formatLeadWonTelegramText } from '../../../../../shared/domain/telegram'
 import { getSqlite } from '../../../../db/client'
 import { writeAuditLog } from '../../../../utils/audit'
 import { safeJsonParse, type FrozenTermsSnapshot } from '../../../../utils/campaign-mapper'
@@ -6,8 +7,8 @@ import { throwApiError } from '../../../../utils/errors'
 import { requireStaff } from '../../../../utils/staff-guard'
 import {
   enqueueTelegramDeliveries,
-  formatLeadWonTelegramText,
   getConfiguredTelegramChatIds,
+  isSendingLeadNotification,
   processPendingTelegramDeliveries,
 } from '../../../../utils/telegram-outbox'
 
@@ -18,7 +19,7 @@ export default defineEventHandler(async (event) => {
 
   const lead = sqlite
     .prepare(
-      `SELECT l.id, l.opaque_id, l.campaign_id, l.canonical_phone, l.display_name, l.attribution_json, l.erased_at_ms, l.created_at_ms,
+      `SELECT l.id, l.opaque_id, l.campaign_id, l.erased_at_ms, l.created_at_ms,
               c.name AS campaign_name, e.terms_snapshot_json
        FROM leads l
        JOIN campaigns c ON c.id = l.campaign_id
@@ -30,9 +31,6 @@ export default defineEventHandler(async (event) => {
         id: string
         opaque_id: string
         campaign_id: string
-        canonical_phone: string | null
-        display_name: string | null
-        attribution_json: string
         erased_at_ms: number | null
         created_at_ms: number
         campaign_name: string
@@ -50,55 +48,49 @@ export default defineEventHandler(async (event) => {
       message: 'Повторная отправка невозможна: данные удалены по 152-ФЗ.',
     })
   }
-
-  const nowMs = Date.now()
-  const existingFailed = sqlite
-    .prepare(
-      "SELECT id FROM telegram_deliveries WHERE lead_id = ? AND status IN ('FAILED', 'PENDING')"
-    )
-    .all(lead.id) as Array<{ id: string }>
-
-  if (existingFailed.length > 0) {
-    sqlite
-      .prepare(
-        `UPDATE telegram_deliveries
-         SET status = 'PENDING', attempt_count = 0, next_attempt_at_ms = ?, last_error = NULL, updated_at_ms = ?
-         WHERE lead_id = ? AND status IN ('FAILED', 'PENDING')`
-      )
-      .run(nowMs, nowMs, lead.id)
-  } else {
-    const tgConfig = getConfiguredTelegramChatIds(sqlite)
-    if (tgConfig.chatIds.length === 0) {
-      throwApiError(event, {
-        statusCode: 400,
-        code: 'TELEGRAM_NOT_CONFIGURED',
-        message: 'Не указан Chat ID рабочего чата Telegram в настройках клиники.',
-      })
-    }
-    const snap = safeJsonParse<Partial<FrozenTermsSnapshot>>(lead.terms_snapshot_json, {})
-    const attr = safeJsonParse<Record<string, string | null>>(lead.attribution_json, {})
-    enqueueTelegramDeliveries(sqlite, {
-      eventType: 'LEAD_WON',
-      chatIds: tgConfig.chatIds,
-      leadId: lead.id,
-      campaignId: lead.campaign_id,
-      payloadText: formatLeadWonTelegramText({
-        campaignName: lead.campaign_name,
-        prizeTitle: snap.fullTitle || 'Подарок',
-        shortLabel: snap.shortLabel || 'Сертификат',
-        issuedAtMs: lead.created_at_ms,
-        leadOpaqueId: lead.opaque_id,
-        appOrigin: getAppEnv().ADMIN_APP_ORIGIN,
-        includePii: tgConfig.includePii,
-        includeUtm: tgConfig.includeUtm,
-        displayName: lead.display_name,
-        canonicalPhone: lead.canonical_phone,
-        utmSource: attr.utmSource,
-        utmCampaign: attr.utmCampaign,
-      }),
-      nowMs,
+  if (isSendingLeadNotification(lead.id)) {
+    throwApiError(event, {
+      statusCode: 409,
+      code: 'TELEGRAM_IN_PROGRESS',
+      message: 'Уведомление уже отправляется. Дождитесь результата.',
     })
   }
+
+  const nowMs = Date.now()
+  const tgConfig = getConfiguredTelegramChatIds(sqlite)
+  if (!tgConfig.enabled || tgConfig.chatIds.length === 0) {
+    throwApiError(event, {
+      statusCode: 400,
+      code: 'TELEGRAM_NOT_CONFIGURED',
+      message: 'Включите уведомления и укажите рабочий чат в настройках клиники.',
+    })
+  }
+  const snap = safeJsonParse<Partial<FrozenTermsSnapshot>>(lead.terms_snapshot_json, {})
+  // Rebuild from the safe projection, including retries of pre-migration rows.
+  sqlite
+    .transaction(() => {
+      sqlite
+        .prepare(
+          "UPDATE telegram_deliveries SET status='CANCELLED', payload_text='[REPLACED]',last_error=NULL,updated_at_ms=? WHERE lead_id=? AND status IN ('FAILED','PENDING')"
+        )
+        .run(nowMs, lead.id)
+      enqueueTelegramDeliveries(sqlite, {
+        eventType: 'LEAD_WON',
+        chatIds: tgConfig.chatIds,
+        leadId: lead.id,
+        campaignId: lead.campaign_id,
+        payloadText: formatLeadWonTelegramText({
+          campaignName: lead.campaign_name,
+          prizeTitle: snap.fullTitle || 'Подарок',
+          shortLabel: snap.shortLabel || 'Сертификат',
+          issuedAtMs: lead.created_at_ms,
+          leadOpaqueId: lead.opaque_id,
+          appOrigin: getAppEnv().ADMIN_APP_ORIGIN,
+        }),
+        nowMs,
+      })
+    })
+    .immediate()
 
   const outcome = await processPendingTelegramDeliveries(sqlite, {
     limit: 10,

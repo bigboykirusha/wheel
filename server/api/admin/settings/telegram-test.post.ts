@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
     'Тестовое уведомление Re’Me Clinic Wheel',
     '',
     `Время: ${formatMskDateTimeRu(nowMs)}`,
-    `Режим ПДн: ${tgConfig.includePii ? 'включён (с ПДн)' : 'отключён (безопасный по умолчанию)'}`,
+    'Контакты, промокоды и метки не передаются.',
   ].join('\n')
 
   const results = []

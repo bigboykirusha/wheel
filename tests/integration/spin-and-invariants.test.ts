@@ -1,9 +1,13 @@
+import { exportLeads } from '../../server/utils/leads-export'
+import { markJourney } from '../../server/utils/journeys'
+import { readCohorts } from '../../server/utils/cohorts'
 import { randomUUID } from 'node:crypto'
+import { sha256Hex } from '../../server/utils/crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createDatabaseHandle, runDatabaseMigrations } from '../../server/db/client'
+import { createTestDb, seedActiveCampaign } from './campaign-fixture'
 import {
   buildPublicCampaignDTO,
   getClinicSettingsRow,
@@ -21,16 +25,25 @@ import {
   unredeemEntitlementAtomic,
   voidEntitlementAtomic,
 } from '../../server/utils/entitlement-service'
+import { writeAuditLog } from '../../server/utils/audit'
 import { queryLeads } from '../../server/utils/leads-query'
-import { listExpiringFollowUps, recordFollowUpOutcome } from '../../server/utils/follow-up-queue'
+import {
+  getCallableLead,
+  listExpiringFollowUps,
+  recordFollowUpOutcome,
+} from '../../server/utils/follow-up-queue'
 import { setReminderConsent } from '../../server/utils/reminder-consent'
+import { runRetentionBatch } from '../../server/utils/retention'
+import { holdPrize, drawPool } from '../../server/utils/spin-holds'
 import { executeAtomicSpin } from '../../server/utils/spin-engine'
 import {
   enqueueTelegramDeliveries,
+  isSendingLeadNotification,
   processPendingTelegramDeliveries,
 } from '../../server/utils/telegram-outbox'
 import { MARKETING_CONSENT } from '../../shared/constants/domain'
-import { mskDateEndInclusiveMs } from '../../shared/domain/msk'
+import { mskDateEndInclusiveMs, mskDateStartMs } from '../../shared/domain/msk'
+import { VISIT_WINDOW_MS } from '../../shared/domain/analytics'
 
 let tempDir = ''
 
@@ -45,112 +58,347 @@ afterEach(() => {
   }
 })
 
-function setupTestDb() {
-  const dbPath = join(tempDir, 'test.db')
-  const handle = createDatabaseHandle(dbPath)
-  runDatabaseMigrations(handle)
-  const now = Date.now()
-
-  // Provision admin user for FK refs
-  handle.sqlite
-    .prepare(
-      `INSERT INTO user (id, name, email, email_verified, role, is_active, two_factor_enabled, created_at, updated_at)
-       VALUES ('u-admin', 'Анна Соколова', 'admin@reme-clinic.ru', 1, 'admin_marketer', 1, 1, ?, ?)`
-    )
-    .run(now, now)
-  handle.sqlite
-    .prepare(
-      `INSERT INTO user (id, name, email, email_verified, role, is_active, two_factor_enabled, created_at, updated_at)
-       VALUES ('u-rec', 'Екатерина Петрова', 'rec@reme-clinic.ru', 1, 'reception', 1, 0, ?, ?)`
-    )
-    .run(now, now)
-
-  // Configure a chat ID so Telegram outbox rows are enqueued (PII-free default!)
-  handle.sqlite
-    .prepare(
-      `UPDATE clinic_settings SET telegram_enabled = 1, telegram_chat_ids_json = '["-100123456"]', telegram_include_pii = 0 WHERE id = 1`
-    )
-    .run()
-
-  return handle
-}
-
-function seedActiveCampaign(
-  handle: ReturnType<typeof createDatabaseHandle>,
-  opts?: {
-    id?: string
-    slug?: string
-    cooldownMode?: 'INDEPENDENT' | 'CLINIC_COOLDOWN_DAYS'
-    cooldownDays?: number | null
-    exhaustedMode?: 'MARK_DEPLETED' | 'AUTO_HIDE'
-    isGuaranteed?: boolean
-    validityMode?: 'FIXED_DATE' | 'RELATIVE_DAYS'
-    validityFixedDate?: string | null
-    endsAtMs?: number | null
-    sectors?: Array<{
-      id: string
-      shortLabel: string
-      weight: number
-      stockCap: number | null
-      lowStockThreshold?: number
-      codeMode?: 'AUTO_GENERATED' | 'STATIC'
-      staticCode?: string | null
-    }>
-  }
-) {
-  const now = Date.now()
-  const id = opts?.id ?? 'cmp-1'
-  const slug = opts?.slug ?? 'bellarti-test'
-  handle.sqlite
-    .prepare(
-      `INSERT INTO campaigns
-         (id, slug, name, status, is_archived, is_guaranteed_prize, starts_at_ms, ends_at_ms, show_countdown, exhausted_sector_mode, exhausted_alerted, cooldown_mode, cooldown_days, validity_mode, validity_fixed_date, validity_relative_days, theme_preset, appearance_config_json, form_config_json, legal_config_json, result_config_json, published_at_ms, created_by_user_id, created_at_ms, updated_at_ms)
-       VALUES (?, ?, 'BELLARTI Test', 'ACTIVE', 0, ?, NULL, ?, 1, ?, 0, ?, ?, ?, ?, 14, 'brandbook-olive', '{}', '{}', '{}', '{}', ?, 'u-admin', ?, ?)`
-    )
-    .run(
-      id,
-      slug,
-      opts?.isGuaranteed === false ? 0 : 1,
-      opts?.endsAtMs ?? null,
-      opts?.exhaustedMode ?? 'MARK_DEPLETED',
-      opts?.cooldownMode ?? 'INDEPENDENT',
-      opts?.cooldownDays ?? null,
-      opts?.validityMode ?? 'RELATIVE_DAYS',
-      opts?.validityFixedDate ?? null,
-      now,
-      now,
-      now
-    )
-
-  const sectors = opts?.sectors ?? [
-    { id: `${id}-hero`, shortLabel: '6 000 ₽', weight: 900, stockCap: 1, lowStockThreshold: 1 },
-    { id: `${id}-fall`, shortLabel: '1 500 ₽', weight: 100, stockCap: null, lowStockThreshold: 5 },
-  ]
-
-  const ins = handle.sqlite.prepare(
-    `INSERT INTO campaign_sectors
-       (id, campaign_id, display_order, status, short_label, full_title, color_hex, prize_type, prize_payload_json, offer_rules_json, weight, stock_cap, issued_count, code_mode, code_prefix, static_code, low_stock_threshold, created_at_ms, updated_at_ms)
-     VALUES (?, ?, ?, 'ACTIVE', ?, ?, '#FFFFFF', 'FIXED_DISCOUNT', '{"amountRub":6000}', '{"eligibleServicesText":"BELLARTI"}', ?, ?, 0, ?, 'REME-', ?, ?, ?, ?)`
-  )
-  sectors.forEach((s, idx) => {
-    ins.run(
-      s.id,
-      id,
-      idx,
-      s.shortLabel,
-      `Сертификат ${s.shortLabel}`,
-      s.weight,
-      s.stockCap,
-      s.codeMode ?? 'AUTO_GENERATED',
-      s.staticCode ?? null,
-      s.lowStockThreshold ?? 5,
-      now,
-      now
-    )
-  })
-}
+const setupTestDb = () => createTestDb(join(tempDir, 'test.db'))
 
 describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15, A1..A16)', () => {
+  it.each(['spin_first', 'form_first'])(
+    'one reservation and one certificate for %s under retries and second choice',
+    (pageLayout) => {
+      const handle = setupTestDb()
+      const db = handle.sqlite
+      try {
+        seedActiveCampaign(handle, {
+          isGuaranteed: false,
+          sectors: [
+            { id: 'one', shortLabel: '1', weight: 1, stockCap: 1 },
+            { id: 'two', shortLabel: '2', weight: 1, stockCap: 1 },
+          ],
+        })
+        db.prepare('UPDATE campaigns SET appearance_config_json=?').run(
+          JSON.stringify({ pageLayout, allowRespin: true })
+        )
+        const c = db.prepare('SELECT * FROM campaigns').get() as DbCampaignRow
+        const now = Date.now()
+        const phone = '+79000000100'
+        const journey = randomUUID()
+        const first = holdPrize(
+          db,
+          { slug: c.slug, action: 'draw', revision: 1, phone, journey },
+          now
+        )
+        if (!first.ok) throw Error(first.message)
+        expect(first.prize.landingOffsetRatio).toBeGreaterThanOrEqual(0.12)
+        expect(first.prize.landingOffsetRatio).toBeLessThanOrEqual(0.88)
+        expect(drawPool(db, c, now)).toHaveLength(1)
+        expect(drawPool(db, c, now + 300001)).toHaveLength(2)
+        expect(
+          holdPrize(db, { slug: c.slug, action: 'draw', revision: 1, phone, journey }, now + 1)
+        ).toMatchObject({ ok: false, code: 'COOKIE_REQUIRED' })
+        expect(drawPool(db, c, now + 1)).toHaveLength(1)
+        const args = { slug: c.slug, revision: 1, phone, token: first.token, journey }
+        expect(holdPrize(db, { ...args, action: 'draw' }, now + 1)).toEqual(first)
+        const second = holdPrize(db, { ...args, action: 'respin' }, now + 2)
+        if (!second.ok) throw Error(second.message)
+        expect(second.prize.winningSectorId).not.toBe(first.prize.winningSectorId)
+        expect(second.prize.expiresAtMs).toBe(first.prize.expiresAtMs)
+        expect(holdPrize(db, { ...args, action: 'respin' }, now + 3)).toEqual(second)
+        expect(drawPool(db, c, now + 4).map((s) => s.id)).toEqual([first.prize.winningSectorId])
+        expect(db.prepare('SELECT * FROM leads').all()).toHaveLength(0)
+        const input = {
+          campaignSlug: c.slug,
+          canonicalPhone: phone,
+          idempotencyKey: randomUUID(),
+          pdnConsent: true as const,
+          clientIp: '127.0.0.1',
+          userAgent: 'test',
+          journey,
+          token: first.token,
+          selection: { sectorId: second.prize.winningSectorId, respun: true },
+        }
+        for (const bad of [
+          { token: undefined },
+          { selection: undefined },
+          { selection: { sectorId: first.prize.winningSectorId, respun: false } },
+          { revision: 2 },
+        ]) {
+          expect(executeAtomicSpin(db, { ...input, ...bad }).ok).toBe(false)
+        }
+        expect(executeAtomicSpin(db, input, { nowMs: now + 300000 }).ok).toBe(false)
+        if (pageLayout === 'form_first') {
+          expect(executeAtomicSpin(db, { ...input, canonicalPhone: '+79000000101' })).toMatchObject(
+            {
+              ok: false,
+              code: 'PHONE_REQUIRED',
+            }
+          )
+          expect(holdPrize(db, { ...args, action: 'restore' })).toEqual(second)
+        }
+        const issued = executeAtomicSpin(db, input)
+        if (!issued.ok) throw Error(issued.message)
+        expect(issued.winningSectorId).toBe(second.prize.winningSectorId)
+        expect(issued.recoverySecret).toBeTruthy()
+        expect(executeAtomicSpin(db, { ...input, token: undefined })).toMatchObject({
+          ok: true,
+          replayed: true,
+          recoverySecret: null,
+          entitlement: { code: issued.entitlement.code },
+        })
+        expect(executeAtomicSpin(db, input)).toMatchObject({
+          ok: true,
+          replayed: true,
+          recoverySecret: issued.recoverySecret,
+          entitlement: { code: issued.entitlement.code },
+        })
+        expect(executeAtomicSpin(db, { ...input, canonicalPhone: '+79000000101' }).ok).toBe(false)
+        expect(executeAtomicSpin(db, { ...input, idempotencyKey: randomUUID() })).toMatchObject({
+          ok: false,
+          code: 'ALREADY_PARTICIPATED',
+        })
+        expect(db.prepare('SELECT * FROM spin_holds').all()).toHaveLength(0)
+        expect(db.prepare('SELECT * FROM entitlements').all()).toHaveLength(1)
+        expect(db.prepare('SELECT mode,issued_ms,respin_ms FROM journeys').all()).toEqual([
+          { mode: pageLayout, issued_ms: expect.any(Number), respin_ms: now + 2 },
+        ])
+      } finally {
+        db.close()
+      }
+    }
+  )
+  it('counts a mature entry cohort at the MSK boundary independent of click, visit and redemption dates', () => {
+    const h = setupTestDb()
+    const db = h.sqlite
+    try {
+      seedActiveCampaign(h)
+      const campaign = db.prepare('SELECT * FROM campaigns').get() as DbCampaignRow
+      const day = '2026-10-12'
+      const first = mskDateStartMs(day)
+      const last = mskDateEndInclusiveMs(day)
+      const range = {
+        campaignId: campaign.id,
+        fromMs: first,
+        toMs: last,
+        nowMs: last + VISIT_WINDOW_MS - 1,
+      }
+      markJourney(db, campaign, randomUUID(), first - 1, 'open')
+      markJourney(db, campaign, randomUUID(), last + 1, 'open')
+      markJourney(db, campaign, randomUUID(), first, 'open', undefined, { untracked: true })
+      for (const [index, at] of [first, first + 1, first + 2, last].entries()) {
+        const journey = randomUUID()
+        markJourney(db, campaign, journey, at, 'open')
+        markJourney(db, campaign, journey, at + 1, 'open')
+        markJourney(db, campaign, journey, at + 2, 'click') // cannot claim a click before issuance
+        if (index === 3) continue
+        const result = executeAtomicSpin(
+          db,
+          {
+            journey,
+            campaignSlug: campaign.slug,
+            canonicalPhone: '+7900000110' + index,
+            idempotencyKey: randomUUID(),
+            pdnConsent: true,
+            clientIp: '127.0.0.1',
+            userAgent: 'test',
+          },
+          { nowMs: at + 3 }
+        )
+        if (!result.ok) throw Error(result.message)
+        if (index === 0) {
+          markJourney(db, campaign, journey, at + 4, 'click')
+          markJourney(db, campaign, journey, at + 5, 'click')
+          db.prepare('UPDATE journeys SET booked_ms=? WHERE started_ms=? AND untracked=0').run(
+            at + 6,
+            at
+          )
+        } else if (index === 1) {
+          db.prepare('UPDATE journeys SET visited_ms=? WHERE started_ms=?').run(
+            at + VISIT_WINDOW_MS,
+            at
+          )
+        } else {
+          db.prepare('UPDATE journeys SET visited_ms=? WHERE started_ms=?').run(
+            at + VISIT_WINDOW_MS + 1,
+            at
+          )
+          const actor = {
+            entitlementId: result.entitlement.id,
+            actorUserId: 'u-admin',
+            actorRole: 'admin_marketer',
+          }
+          expect(redeemEntitlementAtomic(db, { ...actor, nowMs: at + 8 }).ok).toBe(true)
+          expect(readCohorts(db, range).kpis.cohortRedeemed).toBe(1)
+          expect(
+            unredeemEntitlementAtomic(db, { ...actor, reason: 'Ошибка оператора', nowMs: at + 9 })
+              .ok
+          ).toBe(true)
+        }
+      }
+      const report = readCohorts(db, range)
+      expect(report.untrackedEntries).toBe(1)
+      expect(report.cohorts).toHaveLength(1)
+      expect(report.cohorts[0]).toMatchObject({
+        mode: 'form_first',
+        entries: 4,
+        issued: 3,
+        clicks: 1,
+        bookings: 1,
+        visits: 2,
+        mature: 3,
+        visits30: 1,
+        redeemed: 0,
+        unresolved: 1,
+      })
+      expect(readCohorts(db, { ...range, nowMs: range.nowMs + 1 }).cohorts[0]?.mature).toBe(4)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('replays the exact original contact after publication and preserves the accepted document edition', () => {
+    const h = setupTestDb()
+    const db = h.sqlite
+    try {
+      seedActiveCampaign(h)
+      const input = {
+        campaignSlug: 'bellarti-test',
+        canonicalPhone: '+79000008888',
+        idempotencyKey: randomUUID(),
+        revision: 1,
+        pdnConsent: true as const,
+        clientIp: '127.0.0.1',
+        userAgent: 'test',
+        submittedFields: { name: '', email: '', visit_type: '', messenger: '' },
+      }
+      const first = executeAtomicSpin(db, input)
+      if (!first.ok) throw Error(first.message)
+      const next = loadAdminCampaignDetail(db, 'cmp-1')!.live
+      const name = next.form.fields.find((f) => f.key === 'name')!
+      name.enabled = name.required = true
+      next.legal.pdnDocument = 'Test consent v2'
+      next.legal.organizerLegalLine = 'Новая редакция реквизитов'
+      const published = applyCampaignPayloadLive(db, {
+        campaignId: 'cmp-1',
+        payload: next,
+        actorUserId: 'u-admin',
+        actorRole: 'admin_marketer',
+        clientIp: '127.0.0.1',
+        auditAction: 'CAMPAIGN_UPDATE_LIVE',
+      })
+      expect(published.ok).toBe(true)
+      expect(executeAtomicSpin(db, input)).toMatchObject({
+        ok: true,
+        replayed: true,
+        entitlement: first.entitlement,
+      })
+      expect(
+        executeAtomicSpin(db, {
+          ...input,
+          submittedFields: { ...input.submittedFields, name: 'Другой гость' },
+        }).ok
+      ).toBe(false)
+      expect(executeAtomicSpin(db, { ...input, idempotencyKey: randomUUID() })).toMatchObject({
+        ok: false,
+        code: 'OFFER_CHANGED',
+      })
+      expect(
+        JSON.parse(db.prepare('SELECT content_json FROM policy_editions').pluck().get() as string)
+          .pdnDocument
+      ).toBe('Test consent')
+      expect(db.prepare('SELECT id FROM leads').all()).toHaveLength(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('exports 5001 distinct rows in stable order at one timestamp and flags amounts strictly above 4000', () => {
+    const h = setupTestDb()
+    const db = h.sqlite
+    try {
+      seedActiveCampaign(h)
+      db.exec(`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<5001)
+        INSERT INTO leads(id,opaque_id,campaign_id,canonical_phone,display_name,email,custom_fields_json,follow_up_status,attribution_json,consent_snapshot_json,marketing_consent,created_at_ms)
+        SELECT printf('id%05d',n),printf('lead%05d',n),'cmp-1',printf('+790000%05d',n),'=test','','{}','NEW','{}','{}',0,1700000000000 FROM seq;
+        INSERT INTO entitlements(id,lead_id,campaign_id,sector_id,idempotency_key_hash,idempotency_expires_at_ms,opaque_lookup_token,code,code_mode,status,expires_at_ms,terms_snapshot_json,created_at_ms)
+        SELECT 'ent'||id,id,campaign_id,'cmp-1-fall',id,1700000000010,'lookup'||id,'REME-'||id,'AUTO_GENERATED','ISSUED',1900000000000,
+          json_object('benefitKind','GIFT','valuationRub',CASE WHEN id='id00001' THEN 4000 ELSE 4000.01 END),created_at_ms FROM leads`)
+      const { rows } = exportLeads(db, { page: 2, pageSize: 1 })
+      expect(rows.length).toBe(5001)
+      expect(new Set(rows.map((r) => r[0])).size).toBe(5001)
+      expect(rows[0]?.[0]).toBe('lead00001')
+      expect(rows[0]?.at(-1)).toBe('Нет')
+      expect(rows.at(-1)?.[0]).toBe('lead05001')
+      expect(rows.at(-1)?.at(-1)).toBe('Да')
+    } finally {
+      db.close()
+    }
+  }, 20000)
+
+  it('keeps a single entry after reloads, ignores recovery-only clicks and expires anonymous reservations', () => {
+    const h = setupTestDb()
+    const db = h.sqlite
+    try {
+      seedActiveCampaign(h, {
+        isGuaranteed: false,
+        sectors: [{ id: 'last', weight: 1, shortLabel: 'gift', stockCap: 1 }],
+      })
+      db.prepare('UPDATE campaigns SET appearance_config_json=?').run(
+        JSON.stringify({ pageLayout: 'spin_first', allowRespin: false })
+      )
+      const c = db.prepare('SELECT * FROM campaigns').get() as DbCampaignRow
+      const now = Date.now(),
+        journey = randomUUID()
+      markJourney(db, c, journey, now, 'open')
+      markJourney(db, c, journey, now + 10, 'open')
+      markJourney(db, c, randomUUID(), now + 12, 'click')
+      const args = { action: 'draw' as const, revision: 1, slug: c.slug, journey }
+      const first = holdPrize(db, args, now)
+      if (!first.ok) throw Error(first.message)
+      expect(first.prize.canRespin).toBe(false)
+      expect(
+        holdPrize(db, { ...args, token: first.token, action: 'respin' }, now + 14)
+      ).toMatchObject({ ok: false, code: 'MODE_INVALID' })
+      expect(holdPrize(db, { ...args, journey: randomUUID() }, now + 15)).toMatchObject({
+        ok: false,
+        code: 'BUSY',
+      })
+      expect(db.prepare('SELECT started_ms,mode FROM journeys').all()).toEqual([
+        { started_ms: now, mode: 'spin_first' },
+      ])
+      expect(
+        holdPrize(db, { ...args, token: first.token, action: 'restore' }, first.prize.expiresAtMs)
+      ).toMatchObject({ ok: false, code: 'HOLD_EXPIRED' })
+      const last = holdPrize(db, { ...args, journey: randomUUID() }, first.prize.expiresAtMs)
+      if (!last.ok) throw Error(last.message)
+      expect(db.prepare('SELECT * FROM leads').all()).toHaveLength(0)
+      expect(db.prepare('SELECT * FROM spin_holds').all()).toHaveLength(1)
+      const at = first.prize.expiresAtMs + 1
+      expect(
+        executeAtomicSpin(
+          db,
+          {
+            token: last.token,
+            selection: { sectorId: last.prize.winningSectorId, respun: false },
+            campaignSlug: c.slug,
+            canonicalPhone: '+79000000101',
+            idempotencyKey: randomUUID(),
+            pdnConsent: true,
+            clientIp: '127.0.0.1',
+            userAgent: 'test',
+          },
+          { nowMs: at }
+        ).ok
+      ).toBe(true)
+      expect(
+        db.prepare("SELECT id FROM telegram_deliveries WHERE event_type='EXHAUSTED'").all()
+      ).toHaveLength(1)
+      expect(holdPrize(db, { ...args, journey: randomUUID() }, at + 1)).toMatchObject({
+        ok: false,
+        code: 'CAMPAIGN_EXHAUSTED',
+      })
+    } finally {
+      db.close()
+    }
+  })
+
   it('AT-01 & AT-10: public DTO hides all weights/stock/codes and falls back from AUTO_HIDE at |E|==1', () => {
     const handle = setupTestDb()
     try {
@@ -222,7 +470,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
           canonicalPhone: `+790000010${String(i).padStart(2, '0')}`,
           displayName: `Пациент ${i}`,
           pdnConsent: true,
-          marketingConsent: false,
           clientIp: '127.0.0.1',
           userAgent: 'Vitest',
         })
@@ -245,7 +492,7 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       // Only the unlimited sector remains. Its booking destination freezes on issuance.
       const booking = {
         bookingLabel: 'Записаться на уход',
-        sqnsUrl: 'https://example.test/#/service/12',
+        sqnsUrl: 'https://app3.sqns.ru/#/service/12',
       }
       handle.sqlite
         .prepare("UPDATE campaign_sectors SET result_override_json = ? WHERE id = 'fall'")
@@ -257,7 +504,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         canonicalPhone: '+79112223344',
         displayName: 'Мария',
         pdnConsent: true,
-        marketingConsent: true,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
@@ -270,7 +516,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         canonicalPhone: '+79112223344',
         displayName: 'Мария',
         pdnConsent: true,
-        marketingConsent: true,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
@@ -281,10 +526,8 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         expect(second.entitlement.code).toBe(first.entitlement.code)
         for (const spin of [first, second]) {
           expect(spin.entitlement.bookingLabel).toBe(booking.bookingLabel)
-          // The live certificate books with its own code (utm_content), the replay with the same one.
-          expect(spin.entitlement.sqnsBookingUrl).toBe(
-            `${booking.sqnsUrl}?utm_source=wheel_camp-a&utm_content=${first.entitlement.code}`
-          )
+          // Only campaign attribution is passed to SQNS.
+          expect(spin.entitlement.sqnsBookingUrl).toBe(`${booking.sqnsUrl}?utm_source=wheel_camp-a`)
         }
       }
 
@@ -297,7 +540,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
           canonicalPhone: '+79112223344',
           displayName: 'Мария',
           pdnConsent: true,
-          marketingConsent: true,
           clientIp: '127.0.0.1',
           userAgent: 'Vitest',
         },
@@ -316,7 +558,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         canonicalPhone: '+79112223344',
         displayName: 'Другое Имя',
         pdnConsent: true,
-        marketingConsent: false,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
@@ -335,7 +576,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         canonicalPhone: '+79112223344',
         displayName: 'Мария',
         pdnConsent: true,
-        marketingConsent: false,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
@@ -362,7 +602,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
           idempotencyKey: randomUUID(),
           canonicalPhone: `+7955${String(i).padStart(7, '0')}`,
           pdnConsent: true,
-          marketingConsent: false,
           clientIp: '127.0.0.1',
           userAgent: 'Vitest',
         })
@@ -382,6 +621,58 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       handle.sqlite.close()
     }
   })
+
+  it.each(['FIXED_DATE', 'RELATIVE_DAYS'] as const)(
+    'bounds holds and issue by %s even without a campaign end',
+    (mode) => {
+      const handle = setupTestDb()
+      const db = handle.sqlite
+      try {
+        const date = '2026-12-14'
+        const end = mskDateEndInclusiveMs(date)
+        seedActiveCampaign(handle, {
+          validityMode: mode,
+          validityFixedDate: mode === 'FIXED_DATE' ? date : null,
+        })
+        db.prepare(
+          'UPDATE campaigns SET redemption_hard_cutoff_date=?, appearance_config_json=?'
+        ).run(mode === 'RELATIVE_DAYS' ? date : null, JSON.stringify({ pageLayout: 'spin_first' }))
+        const c = db.prepare('SELECT * FROM campaigns').get() as DbCampaignRow
+        const sectors = db.prepare('SELECT * FROM campaign_sectors').all() as DbSectorRow[]
+        const publicAt = (now: number) =>
+          buildPublicCampaignDTO(c, sectors, getClinicSettingsRow(db), now)
+        expect(publicAt(end)).toMatchObject({ publicState: 'wheel', endsAtMs: end })
+        expect(publicAt(end + 1).publicState).toBe('ended')
+        const args = { action: 'draw' as const, revision: 1, slug: c.slug }
+        const hold = holdPrize(db, args, end - 15000)
+        if (!hold.ok) throw Error(hold.message)
+        expect(hold.prize.expiresAtMs).toBe(end + 1)
+        expect(holdPrize(db, args, end + 1)).toMatchObject({ ok: false, code: 'CAMPAIGN_ENDED' })
+        const claim = {
+          campaignSlug: c.slug,
+          canonicalPhone: '+79000000102',
+          pdnConsent: true as const,
+          idempotencyKey: randomUUID(),
+          clientIp: '127.0.0.1',
+          userAgent: 'test',
+          token: hold.token,
+          selection: { sectorId: hold.prize.winningSectorId, respun: false },
+        }
+        expect(executeAtomicSpin(db, claim, { nowMs: end + 1 })).toMatchObject({
+          ok: false,
+          code: 'CAMPAIGN_ENDED',
+        })
+        expect(db.prepare('SELECT COUNT(*) FROM leads').pluck().get()).toBe(0)
+        expect(db.prepare('SELECT SUM(issued_count) FROM campaign_sectors').pluck().get()).toBe(0)
+        expect(executeAtomicSpin(db, claim, { nowMs: end })).toMatchObject({
+          ok: true,
+          entitlement: { status: 'ISSUED', expiresAtMs: end },
+        })
+      } finally {
+        db.close()
+      }
+    }
+  )
 
   it('AT-11, AT-12, AT-13, AT-14, A8: MSK expiry boundary, frozen snapshots, mid-form cutoff, concurrent redeem race & state machine', () => {
     const handle = setupTestDb()
@@ -404,7 +695,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
           canonicalPhone: '+79221112233',
           displayName: 'Поздний визит',
           pdnConsent: true,
-          marketingConsent: false,
           clientIp: '127.0.0.1',
           userAgent: 'Vitest',
         },
@@ -426,7 +716,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
           canonicalPhone: '+79221112234',
           displayName: 'Елена',
           pdnConsent: true,
-          marketingConsent: false,
           clientIp: '127.0.0.1',
           userAgent: 'Vitest',
         },
@@ -440,7 +729,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
           canonicalPhone: '+79221112235',
           displayName: 'Ольга',
           pdnConsent: true,
-          marketingConsent: false,
           clientIp: '127.0.0.1',
           userAgent: 'Vitest',
         },
@@ -563,6 +851,183 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
     }
   })
 
+  it('applies the configured retention boundary to leads, journeys and events, leaving newer entries intact', () => {
+    const h = setupTestDb()
+    const db = h.sqlite
+    try {
+      seedActiveCampaign(h)
+      const start = Date.now()
+      db.exec('UPDATE clinic_settings SET data_retention_days=30')
+      for (const n of [0, 1]) {
+        const spin = executeAtomicSpin(
+          db,
+          {
+            campaignSlug: 'bellarti-test',
+            idempotencyKey: randomUUID(),
+            journey: randomUUID(),
+            canonicalPhone: '+7900000100' + n,
+            pdnConsent: true,
+            clientIp: '192.0.2.23',
+            userAgent: 'test',
+          },
+          { nowMs: start + n }
+        )
+        expect(spin.ok).toBe(true)
+      }
+      const boundary = start + 30 * 86_400_000
+      expect(runRetentionBatch(db, boundary).erasedLeads).toBe(0)
+      expect(runRetentionBatch(db, boundary + 1).erasedLeads).toBe(1)
+      expect(
+        db.prepare('SELECT canonical_phone FROM leads WHERE erased_at_ms IS NULL').pluck().all()
+      ).toEqual(['+79000001001'])
+      expect(db.prepare('SELECT started_ms FROM journeys').pluck().all()).toEqual([start + 1])
+      expect(db.prepare('SELECT created_at_ms FROM campaign_events').pluck().all()).toEqual([
+        start + 1,
+      ])
+      expect(runRetentionBatch(db, boundary + 1).erasedLeads).toBe(0)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('does not send the next notification if erased during a pending network call', async () => {
+    const h = setupTestDb()
+    const db = h.sqlite
+    try {
+      seedActiveCampaign(h, {
+        sectors: [{ id: 'unlimited', shortLabel: 'Подарок', weight: 1, stockCap: null }],
+      })
+      db.exec(`UPDATE clinic_settings SET telegram_chat_ids_json='["-10010010","-10010011"]'`)
+      const spin = executeAtomicSpin(db, {
+        campaignSlug: 'bellarti-test',
+        idempotencyKey: randomUUID(),
+        canonicalPhone: '+79000001000',
+        pdnConsent: true,
+        clientIp: '192.0.2.23',
+        userAgent: 'test',
+      })
+      expect(spin.ok).toBe(true)
+      const leadIds = db.prepare('SELECT id FROM leads').pluck().all() as string[]
+      expect(db.prepare('SELECT id FROM telegram_deliveries').all()).toHaveLength(2)
+      let count = 0
+      const outcome = await processPendingTelegramDeliveries(db, {
+        botToken: 'test',
+        fetchFn: async () => {
+          count++
+          eraseLeadsPiiAtomic(db, { leadIds, actorRole: 'admin_marketer', actorUserId: 'u-admin' })
+          return new Response('OK')
+        },
+      })
+      expect(count).toBe(1)
+      expect(outcome.sent).toBe(0)
+      expect(
+        db.prepare("SELECT id FROM telegram_deliveries WHERE status='CANCELLED'").all()
+      ).toHaveLength(2)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('rolls back the entire DSAR batch, then erases every campaign and entitlement status exactly once', () => {
+    const handle = setupTestDb()
+    const db = handle.sqlite
+    try {
+      const marker = 'dsar-canary@example.test'
+      const phone = '+79000000011'
+      const leadIds = ['ISSUED', 'REDEEMED', 'VOIDED', 'EXPIRED'].map((status, i) => {
+        const slug = 'erase-' + i
+        seedActiveCampaign(handle, { id: slug, slug })
+        const won = executeAtomicSpin(db, {
+          campaignSlug: slug,
+          canonicalPhone: phone,
+          displayName: marker,
+          idempotencyKey: randomUUID(),
+          journey: randomUUID(),
+          pdnConsent: true,
+          attribution: { utmSource: marker, utmCampaign: marker, referrer: marker },
+          clientIp: '192.0.2.23',
+          userAgent: marker,
+        })
+        if (!won.ok) throw Error(won.message)
+        const id = db
+          .prepare('SELECT id FROM leads WHERE opaque_id=?')
+          .pluck()
+          .get(won.leadOpaqueId) as string
+        db.prepare(
+          'UPDATE entitlements SET status=?,expires_at_ms=?,void_reason=?,redemption_note=? WHERE lead_id=?'
+        ).run(
+          status === 'EXPIRED' ? 'ISSUED' : status,
+          status === 'EXPIRED' ? 1 : won.entitlement.expiresAtMs,
+          marker,
+          marker,
+          id
+        )
+        db.prepare(
+          'UPDATE leads SET marketing_consent=1,follow_up_note=?,next_contact_ms=100 WHERE id=?'
+        ).run(marker, id)
+        db.prepare(
+          'UPDATE telegram_deliveries SET payload_text=?,last_error=? WHERE lead_id=?'
+        ).run(marker, marker, id)
+        return id
+      })
+      const erase = () =>
+        eraseLeadsPiiAtomic(db, { leadIds, actorUserId: 'u-admin', actorRole: 'admin_marketer' })
+      db.exec(`CREATE TRIGGER fail_erase BEFORE UPDATE ON leads WHEN OLD.campaign_id='erase-2'
+        BEGIN SELECT raise(ABORT,'simulated failure'); END;`)
+      expect(erase).toThrow('simulated failure')
+      expect(db.prepare('SELECT id FROM leads WHERE canonical_phone=?').all(phone)).toHaveLength(4)
+      expect(db.prepare("SELECT id FROM audit_logs WHERE action='DSAR_ERASE'").all()).toHaveLength(
+        0
+      )
+      expect(db.prepare('SELECT id FROM journeys').all()).toHaveLength(4)
+      db.exec('DROP TRIGGER fail_erase')
+      expect(erase()).toMatchObject({ erasedLeads: 4, voidedEntitlements: 2 })
+      expect(erase()).toEqual({ erasedLeads: 0, voidedEntitlements: 0, scrubbedDeliveries: 0 })
+      const redeemedId = db
+        .prepare("SELECT id FROM entitlements WHERE status='REDEEMED'")
+        .pluck()
+        .get() as string
+      const erasedCertificate = {
+        entitlementId: redeemedId,
+        actorUserId: 'u-admin',
+        actorRole: 'admin_marketer',
+        reason: 'Ошибка оператора',
+      }
+      expect(unredeemEntitlementAtomic(db, erasedCertificate)).toMatchObject({
+        ok: false,
+        code: 'ENTITLEMENT_NOT_FOUND',
+      })
+      expect(redeemEntitlementAtomic(db, erasedCertificate)).toMatchObject({
+        ok: false,
+        code: 'ENTITLEMENT_NOT_FOUND',
+      })
+      expect(db.prepare("SELECT id FROM audit_logs WHERE action='UNREDEEMED'").all()).toHaveLength(
+        0
+      )
+      expect(db.prepare("SELECT id FROM entitlements WHERE status='REDEEMED'").all()).toHaveLength(
+        1
+      )
+      expect(
+        db.prepare('SELECT id FROM entitlements WHERE recovery_token_hash IS NOT NULL').all()
+      ).toHaveLength(0)
+      expect(db.prepare('SELECT id FROM journeys').all()).toHaveLength(0)
+      for (const table of [
+        'leads',
+        'entitlements',
+        'audit_logs',
+        'campaign_events',
+        'telegram_deliveries',
+      ]) {
+        const contents = JSON.stringify(db.prepare('SELECT * FROM ' + table).all())
+        for (const value of [marker, phone, '192.0.2.23'])
+          expect(contents, table).not.toContain(value)
+      }
+      expect(JSON.stringify(exportLeads(db, { page: 1, pageSize: 20 }))).not.toContain(marker)
+    } finally {
+      db.close()
+    }
+  })
+
   it('A4, A5, A9, A10: complete 152-FZ DSAR erasure scrubs all tables & Telegram outbox handles retries + replenishment reset', async () => {
     const handle = setupTestDb()
     try {
@@ -583,7 +1048,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         displayName: 'Светлана Волкова',
         email: 'svetlana@example.ru',
         pdnConsent: true,
-        marketingConsent: true,
         attribution: {
           utmSource: 'telegram_channel',
           utmCampaign: 'svetlana@example.ru',
@@ -602,6 +1066,14 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         .prepare('SELECT id FROM leads WHERE opaque_id = ?')
         .get(spin1.leadOpaqueId) as { id: string }
 
+      writeAuditLog(handle.sqlite, {
+        category: 'ENTITLEMENT',
+        action: 'EXTEND',
+        entityType: 'entitlement',
+        entityId: spin1.entitlement.id,
+        reason: 'contact: svetlana@example.ru',
+      })
+
       // Execute complete 152-FZ erasure
       const eraseRes = eraseLeadsPiiAtomic(handle.sqlite, {
         leadIds: [leadRowBefore.id],
@@ -613,6 +1085,16 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       expect(eraseRes.voidedEntitlements).toBe(1)
       expect(eraseRes.scrubbedDeliveries).toBeGreaterThanOrEqual(1)
 
+      for (const table of [
+        'campaign_events',
+        'audit_logs',
+        'telegram_deliveries',
+        'leads',
+        'entitlements',
+      ]) {
+        const rows = handle.sqlite.prepare(`SELECT * FROM ` + table).all()
+        expect.soft(JSON.stringify(rows), table).not.toContain('svetlana@example.ru')
+      }
       // Verify ALL tables scrubbed cleanly
       const leadAfter = handle.sqlite
         .prepare('SELECT * FROM leads WHERE id = ?')
@@ -620,6 +1102,7 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       expect(leadAfter.canonical_phone).toBeNull()
       expect(leadAfter.display_name).toBeNull()
       expect(leadAfter.email).toBeNull()
+      expect(leadAfter.marketing_consent).toBe(0)
       expect(leadAfter.erased_at_ms).not.toBeNull()
       expect(JSON.parse(String(leadAfter.attribution_json))).toEqual({
         deviceType: 'mobile',
@@ -661,18 +1144,21 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         idempotencyKey: randomUUID(),
         canonicalPhone: '+79035182940', // unblocked after erasure! (INV-4.5)
         pdnConsent: true,
-        marketingConsent: false,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
       expect(spin2.ok).toBe(true)
 
+      expect(
+        handle.sqlite
+          .prepare("SELECT id FROM telegram_deliveries WHERE event_type='EXHAUSTED'")
+          .all()
+      ).toHaveLength(1)
       const ex1 = executeAtomicSpin(handle.sqlite, {
         campaignSlug: 'erasure-test',
         idempotencyKey: randomUUID(),
         canonicalPhone: '+79035182941',
         pdnConsent: true,
-        marketingConsent: false,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
@@ -681,7 +1167,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         idempotencyKey: randomUUID(),
         canonicalPhone: '+79035182942',
         pdnConsent: true,
-        marketingConsent: false,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
@@ -726,14 +1211,18 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         return new Response(JSON.stringify({ ok: true }), { status: 200 })
       }) as unknown as typeof fetch
 
-      const firstPoll = await processPendingTelegramDeliveries(handle.sqlite, {
-        limit: 1,
-        nowMs: Date.now() + 1000,
-        botToken: 'stub-token',
-        apiBaseUrl: 'http://stub.local',
-        fetchFn: stubFetch,
-      })
+      const poll = () =>
+        processPendingTelegramDeliveries(handle.sqlite, {
+          limit: 1,
+          nowMs: Date.now() + 1000,
+          botToken: 'stub-token',
+          apiBaseUrl: 'http://stub.local',
+          fetchFn: stubFetch,
+        })
+      const [firstPoll, overlap] = await Promise.all([poll(), poll()])
       expect(firstPoll.rescheduled).toBe(1)
+      expect(overlap.processed).toBe(0)
+      expect(attemptCalls).toBe(1)
 
       const secondPoll = await processPendingTelegramDeliveries(handle.sqlite, {
         limit: 10,
@@ -766,7 +1255,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         canonicalPhone: '+79161112233',
         displayName: 'Анна Соколова',
         pdnConsent: true,
-        marketingConsent: false,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
@@ -779,7 +1267,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         canonicalPhone: '+79161112244',
         displayName: 'Елена Петрова',
         pdnConsent: true,
-        marketingConsent: false,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
@@ -827,7 +1314,7 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         campaignId: 'cmp-cyr',
       })
 
-      const scopedOut = await processPendingTelegramDeliveries(handle.sqlite, {
+      const pending = processPendingTelegramDeliveries(handle.sqlite, {
         limit: 10,
         leadId: lead2Id,
         botToken: 'stub-token',
@@ -835,7 +1322,9 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         fetchFn: (async () =>
           new Response(JSON.stringify({ ok: true }), { status: 200 })) as unknown as typeof fetch,
       })
-      expect(scopedOut.sent).toBe(2)
+      expect(isSendingLeadNotification(lead2Id)).toBe(true)
+      expect((await pending).sent).toBe(2)
+      expect(isSendingLeadNotification(lead2Id)).toBe(false)
 
       const lead1Pending = handle.sqlite
         .prepare(
@@ -860,7 +1349,6 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         canonicalPhone: '+79000001101',
         displayName: 'Тест',
         pdnConsent: true,
-        marketingConsent: false,
         clientIp: '127.0.0.1',
         userAgent: 'Vitest',
       })
@@ -893,7 +1381,8 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       expect(lead().marketing_consent).toBe(1)
       expect(given.marketingAccepted).toBe(true)
       expect(given.marketingConsentSource).toBe('certificate')
-      expect(given.marketingConsentText).toBe(Object.values(MARKETING_CONSENT).join(''))
+      expect(given.marketingConsentText).toBe(MARKETING_CONSENT)
+      expect(given.marketingEdition).toBe(sha256Hex(MARKETING_CONSENT))
       // The original PDn proof stays untouched.
       expect(given.pdnAccepted).toBe(true)
 
@@ -902,7 +1391,8 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       handle.sqlite
         .prepare('UPDATE entitlements SET expires_at_ms = ? WHERE code = ?')
         .run(now + 86_400_000, res.entitlement.code)
-      expect(listExpiringFollowUps(handle.sqlite, now).items).toHaveLength(1)
+      const [entry] = listExpiringFollowUps(handle.sqlite, now).items
+      expect(getCallableLead(handle.sqlite, entry!.leadOpaqueId, now)).toBeDefined()
 
       // Withdrawal always works and takes the lead out of the call list.
       expect(
@@ -913,6 +1403,7 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         })
       ).toEqual({ ok: true, remindersEnabled: false })
       expect(lead().marketing_consent).toBe(0)
+      expect(getCallableLead(handle.sqlite, entry!.leadOpaqueId, now)).toBeUndefined()
       expect(listExpiringFollowUps(handle.sqlite, now).items).toHaveLength(0)
       const actions = handle.sqlite
         .prepare(
@@ -951,11 +1442,16 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
           canonicalPhone: phone,
           displayName: 'Тест',
           pdnConsent: true,
-          marketingConsent,
           clientIp: '127.0.0.1',
           userAgent: 'Vitest',
         })
         if (!res.ok) throw new Error('spin failed')
+        if (marketingConsent)
+          setReminderConsent(handle.sqlite, {
+            slug: 'bellarti-test',
+            recoverySecret: res.recoverySecret!,
+            enabled: true,
+          })
         return res.entitlement
       }
       const consented = spin('+79000001001', true)
@@ -972,7 +1468,11 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
 
       const queue = listExpiringFollowUps(handle.sqlite, now)
       // Only the consented lead is listed; the other is counted without name, phone or code.
-      expect(queue.items.map((i) => i.phoneHref)).toEqual(['tel:+79000001001'])
+      expect(queue.items.map((i) => i.phoneSuffix)).toEqual(['1001'])
+      expect(JSON.stringify(queue.items)).not.toContain('+79000001001')
+      expect(
+        getCallableLead(handle.sqlite, queue.items[0]!.leadOpaqueId, now)?.canonical_phone
+      ).toBe('+79000001001')
       expect(queue.withoutConsent).toBe(1)
       expect(JSON.stringify(queue.items)).not.toContain(consented.code)
 
@@ -984,13 +1484,23 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
             )
             .get(code) as { id: string }
         ).id
-      // A missed call keeps the lead in the queue with a dated note; «Записан» takes it out.
-      const missed = recordFollowUpOutcome(handle.sqlite, leadOf(consented.code), 'NO_ANSWER', '')
+      // A missed call defers the lead for a day; «Записан» takes it out.
+      const missed = recordFollowUpOutcome(
+        handle.sqlite,
+        leadOf(consented.code),
+        'NO_ANSWER',
+        '',
+        now
+      )
+      expect(getCallableLead(handle.sqlite, leadOf(consented.code), now + 86399999)).toBeUndefined()
+      expect(getCallableLead(handle.sqlite, leadOf(consented.code), now + 86400000)).toBeDefined()
       expect(missed.ok && missed.nextStatus).toBe('NEW')
-      expect(listExpiringFollowUps(handle.sqlite, now).items[0]!.lastNote).toContain(
+      expect(listExpiringFollowUps(handle.sqlite, now).items).toHaveLength(0)
+      const tomorrow = now + 86401000
+      expect(listExpiringFollowUps(handle.sqlite, tomorrow).items[0]!.lastNote).toContain(
         'Не дозвонились'
       )
-      recordFollowUpOutcome(handle.sqlite, leadOf(consented.code), 'BOOKED', 'на 14:00')
+      recordFollowUpOutcome(handle.sqlite, leadOf(consented.code), 'BOOKED', 'на 14:00', tomorrow)
       expect(listExpiringFollowUps(handle.sqlite, now).items).toEqual([])
 
       // Reception cannot touch a lead outside the callable queue: no consent, booked, far expiry.

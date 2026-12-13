@@ -1,3 +1,4 @@
+import { PRIZE_HOLD_MS } from '../../../../../shared/constants/domain'
 import { getSqlite } from '../../../../db/client'
 import {
   buildEntitlementViewDTO,
@@ -7,7 +8,13 @@ import {
 import { sha256Hex } from '../../../../utils/crypto'
 import { getAppEnv } from '../../../../utils/env'
 import { throwApiError } from '../../../../utils/errors'
-import { buildRecoveryCookieName, buildRecoveryHintCookieName } from '../../../../utils/spin-engine'
+import {
+  buildRecoveryCookieName,
+  buildRecoveryHintCookieName,
+  heldRecoveryCredential,
+  setRecoveryCookies,
+} from '../../../../utils/recovery'
+import { holdCookie } from '../../../../utils/spin-holds'
 
 /**
  * Bounded, revocable zero-PII session recovery (INV-5.2, A3).
@@ -42,7 +49,9 @@ export default defineEventHandler((event) => {
       path: `/c/${slug}`,
     })
   }
-  const recoverySecret = getCookie(event, cookieName)
+  const cookie = getCookie(event, cookieName)
+  const hold = !cookie ? getCookie(event, holdCookie(slug)) : undefined
+  const recoverySecret = hold ? heldRecoveryCredential(slug, hold) : cookie
   if (!recoverySecret || recoverySecret.length < 16) {
     clearHintCookie()
     setResponseStatus(event, 204)
@@ -86,6 +95,13 @@ export default defineEventHandler((event) => {
       })
     | undefined
 
+  const nowMs = Date.now()
+  // A normal, unclaimed hold has no certificate. Leave it untouched for /attempt restore.
+  if (hold && (!row || nowMs >= row.created_at_ms + PRIZE_HOLD_MS)) {
+    clearHintCookie()
+    setResponseStatus(event, 204)
+    return null
+  }
   if (!row) {
     // A present but unknown token was nulled by VOID / 152-FZ erasure (A3): 410 + clear cookie.
     clearCookie()
@@ -96,7 +112,6 @@ export default defineEventHandler((event) => {
     })
   }
 
-  const nowMs = Date.now()
   if (row.status === 'VOIDED' || row.lead_erased_at_ms !== null) {
     clearCookie()
     throwApiError(event, {
@@ -106,7 +121,7 @@ export default defineEventHandler((event) => {
     })
   }
 
-  if (row.recovery_expires_at_ms !== null && nowMs > row.recovery_expires_at_ms) {
+  if (row.recovery_expires_at_ms === null || nowMs >= row.recovery_expires_at_ms) {
     clearCookie()
     throwApiError(event, {
       statusCode: 404,
@@ -115,17 +130,9 @@ export default defineEventHandler((event) => {
     })
   }
 
-  const remainingSec =
-    row.recovery_expires_at_ms !== null
-      ? Math.max(60, Math.floor((row.recovery_expires_at_ms - nowMs) / 1000))
-      : 30 * 24 * 60 * 60
-  setCookie(event, hintCookieName, '1', {
-    httpOnly: true,
-    secure: isSecure,
-    sameSite: 'lax',
-    path: `/c/${slug}`,
-    maxAge: remainingSec,
-  })
+  const remainingSec = Math.ceil((row.recovery_expires_at_ms - nowMs) / 1000)
+  if (hold) deleteCookie(event, holdCookie(slug), { path: `/api/public/campaigns/${slug}` })
+  setRecoveryCookies(event, slug, remainingSec, hold ? recoverySecret : undefined)
 
   return {
     entitlement: buildEntitlementViewDTO(row, nowMs),

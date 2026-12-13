@@ -8,6 +8,7 @@ import {
   defaultFormFields,
   formConfigSchema,
   resultConfigSchema,
+  resultOverrideSchema,
   type CampaignEditorPayload,
 } from '../../shared/schemas/campaign'
 import { validateCampaignConfig } from '../../shared/domain/campaign-validation'
@@ -28,27 +29,32 @@ import {
   formatPhoneInputLive,
   normalizePhoneToE164,
 } from '../../shared/domain/phone'
-import { buildSqnsBookingUrl, withBookingPromoCode } from '../../shared/domain/sqns'
+import { buildSqnsBookingUrl, isSqnsUrl } from '../../shared/domain/sqns'
 
 function buildValidCampaignPayload(): CampaignEditorPayload {
   return {
     name: 'BELLARTI Декабрь',
     slug: 'bellarti-winter',
     isGuaranteedPrize: true,
-    startsAtDate: '2026-12-01',
-    endsAtDate: '2026-12-31',
+    startsAtDate: '2099-12-01',
+    endsAtDate: '2099-12-31',
     showCountdown: true,
     exhaustedSectorMode: 'MARK_DEPLETED',
     cooldownMode: 'INDEPENDENT',
     cooldownDays: null,
     validityMode: 'FIXED_DATE',
-    validityFixedDate: '2026-12-31',
+    validityFixedDate: '2099-12-31',
     validityRelativeDays: 14,
     redemptionHardCutoffDate: null,
     themePreset: 'brandbook-olive',
     appearance: buildDefaultAppearance('brandbook-olive'),
     form: { fields: defaultFormFields() },
-    legal: buildDefaultLegal(),
+    legal: {
+      ...buildDefaultLegal(),
+      pdnDocument: 'Test consent',
+      privacyDocument: 'Test privacy',
+      reminderDocument: 'Test reminder',
+    },
     result: buildDefaultResult(),
     sectors: buildStarterSectors('brandbook-olive'),
   }
@@ -68,12 +74,24 @@ describe('Phone normalization (INV-4.1, AT-06)', () => {
 
   it('supports valid international E.164 fallback', () => {
     expect(normalizePhoneToE164('+447911123456')).toBe('+447911123456')
+    expect(normalizePhoneToE164('+85261234567')).toBe('+85261234567')
     expect(formatPhoneInputLive('+447911123456')).toBe('+447911123456')
   })
 
-  it('preserves 10-digit 8xx numbers, handles +7 + 8... paste, and allows Backspace at 3 digits', () => {
+  it.each([
+    '+790000068421',
+    '+7 (812) 123-45-678',
+    '+789991234567',
+    '+781212345678',
+    '+4479111234567890',
+  ])('keeps an extra digit visible and rejects the whole number %s', (raw) => {
+    const formatted = formatPhoneInputLive(raw)
+    expect(formatted.replace(/\D/g, '')).toBe(raw.replace(/\D/g, ''))
+    expect(normalizePhoneToE164(formatted)).toBeNull()
+  })
+
+  it('preserves 10-digit 8xx numbers and allows Backspace at 3 digits', () => {
     expect(formatPhoneInputLive('8121234567')).toBe('+7 (812) 123-45-67')
-    expect(formatPhoneInputLive('+789991234567')).toBe('+7 (999) 123-45-67')
     expect(formatPhoneInputLive('+7 (999')).toBe('+7 (999')
     expect(formatPhoneInputLive('+7 (999)')).toBe('+7 (999')
     expect(formatPhoneInputLive('+7 (999) 1')).toBe('+7 (999) 1')
@@ -87,6 +105,9 @@ describe('Spreadsheet formula neutralization & CSV safety (AC-RED-03)', () => {
     expect(neutralizeSpreadsheetFormula('-2+3')).toBe("'-2+3")
     expect(neutralizeSpreadsheetFormula('@SUM(A1:A2)')).toBe("'@SUM(A1:A2)")
     expect(neutralizeSpreadsheetFormula('\t=1+1')).toBe("'\t=1+1")
+    expect(neutralizeSpreadsheetFormula('\r=2+2')).toBe("'\n=2+2")
+    expect(neutralizeSpreadsheetFormula('\r\n=2+2')).toBe("'\n=2+2")
+    expect(neutralizeSpreadsheetFormula('\n=2+2')).toBe("'\n=2+2")
     expect(neutralizeSpreadsheetFormula('Анна Соколова')).toBe('Анна Соколова')
 
     const csv = serializeFormulaSafeCsv(
@@ -129,24 +150,13 @@ describe('MSK helpers & SQNS post-hash UTM preservation', () => {
     expect(buildSqnsBookingUrl('javascript:alert(1)', 'bellarti')).toContain('https://app3.sqns.ru')
   })
 
-  it('carries the promo code into the booking link, inside an SQNS hash route too', () => {
-    const plain = buildSqnsBookingUrl(
-      'https://app3.sqns.ru/booking/booking?orgid=15452',
-      'bellarti'
-    )
-    expect(withBookingPromoCode(plain, 'REME-AB12CD34')).toBe(
-      'https://app3.sqns.ru/booking/booking?orgid=15452&utm_source=wheel_bellarti&utm_content=REME-AB12CD34'
-    )
-    const routed = buildSqnsBookingUrl('https://app3.sqns.ru/b?orgid=1#/combo/99', 'bellarti')
-    expect(withBookingPromoCode(routed, 'REME-AB12CD34')).toBe(
-      'https://app3.sqns.ru/b?orgid=1#/combo/99?utm_source=wheel_bellarti&utm_content=REME-AB12CD34'
-    )
-    // The clinic's own utm_content wins; no code (voided) or an unsafe link: unchanged
-    expect(withBookingPromoCode('https://app3.sqns.ru/b?utm_content=winter', 'X')).toBe(
-      'https://app3.sqns.ru/b?utm_content=winter'
-    )
-    expect(withBookingPromoCode(plain, '')).toBe(plain)
-    expect(withBookingPromoCode('javascript:alert(1)', 'X')).toBe('javascript:alert(1)')
+  it('restricts booking links to HTTPS on SQNS', () => {
+    for (const url of [
+      'https://sqns.ru.other.org',
+      'https://sqns.ru@other.ru',
+      'http://app3.sqns.ru',
+    ])
+      expect(isSqnsUrl(url)).toBe(false)
   })
 })
 
@@ -159,10 +169,51 @@ describe('Campaign countdown in the page header', () => {
 })
 
 describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.3)', () => {
+  it.each(['FIXED_DATE', 'RELATIVE_DAYS'] as const)(
+    'checks %s against the whole issue window in Moscow',
+    (mode) => {
+      const p = buildValidCampaignPayload()
+      p.validityMode = mode
+      const field = mode === 'FIXED_DATE' ? 'validityFixedDate' : 'redemptionHardCutoffDate'
+      p[field] = '2026-12-14'
+      p.startsAtDate = null
+      p.endsAtDate = null
+      const end = mskDateEndInclusiveMs('2026-12-14')
+      const check = (nowMs: number) => validateCampaignConfig(p, { nowMs })
+      expect(check(end).ready).toBe(true)
+      expect(check(end + 1).issues).toContainEqual(
+        expect.objectContaining({ field, code: 'CERTIFICATE_EXPIRES_TOO_EARLY' })
+      )
+      p.endsAtDate = '2026-12-15'
+      expect(check(end).ready).toBe(false)
+      p.endsAtDate = null
+      p.startsAtDate = '2026-12-15'
+      expect(check(end).ready).toBe(false)
+      p[field] = '2027-02-31'
+      expect(check(end).ready).toBe(false)
+    }
+  )
+
   it('passes on a valid ReMe starter campaign', () => {
     const res = validateCampaignConfig(buildValidCampaignPayload())
     expect(res.ready).toBe(true)
     expect(res.issues).toHaveLength(0)
+  })
+
+  it('flags valuation over 4000 for gifts and promo prizes only, rejects two accents', () => {
+    const payload = buildValidCampaignPayload()
+    const gift = payload.sectors.find((s) => s.prizeType === 'FREE_SERVICE_OR_GIFT')!
+    const check = () => validateCampaignConfig(payload)
+    gift.valuationRub = 4000
+    expect(check().warnings.some((w) => w.code === 'TAX_REMINDER_4000')).toBe(false)
+    gift.benefitKind = 'PROMO_PRIZE'
+    gift.valuationRub = 4000.01
+    expect(check().warnings.filter((w) => w.code === 'TAX_REMINDER_4000')).toHaveLength(1)
+    gift.valuationRub = null
+    payload.sectors[0]!.featured = payload.sectors[1]!.featured = true
+    expect(check().issues.map((i) => i.code)).toEqual(
+      expect.arrayContaining(['FEATURED_LIMIT', 'VALUATION_REQUIRED'])
+    )
   })
 
   it('warns once about prize names a phone wheel can only show small or cut', () => {
@@ -181,14 +232,19 @@ describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.
 
   it('measures cramped names in the label layout the wheel really uses', () => {
     const payload = buildValidCampaignPayload()
-    payload.sectors[0]!.shortLabel = 'Консультация'
+    payload.sectors[0]!.shortLabel = 'Мезолифт'
     const crampedIn = (textMode: 'auto' | 'tangential' | 'radial') => {
       payload.appearance.textMode = textMode
       return validateCampaignConfig(payload).warnings.some((w) => w.code === 'WHEEL_LABEL_CRAMPED')
     }
+    // The widened single-line chord fits a short word without a numbered fallback.
+    expect(crampedIn('tangential')).toBe(false)
+    payload.sectors[0]!.shortLabel = 'Массаж шеи'
     expect(crampedIn('tangential')).toBe(true)
     expect(crampedIn('radial')).toBe(false)
     expect(crampedIn('auto')).toBe(false)
+    payload.sectors[0]!.shortLabel = 'Биоревитализация'
+    expect(crampedIn('auto')).toBe(true)
 
     // Under AUTO_HIDE, depleted sectors hidden from patients do not trigger the wheel warning.
     const autoHide = buildValidCampaignPayload()
@@ -259,22 +315,33 @@ describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.
     expect(appearance.subtitle).toBe('Обложка')
   })
 
-  it('drops the retired pageLayout from stored appearance, and defaults QR/save flags off', () => {
-    // Campaigns saved with either old layout keep their appearance; the field is simply dropped.
-    for (const pageLayout of ['wheel_first', 'form_first']) {
+  it('retires the previous stock copy without hiding custom certificate text', () => {
+    const description = 'Покажите промокод администратору при визите в клинику.'
+    expect(resultConfigSchema.parse({ resultDescription: description }).resultDescription).toBe('')
+    const previous = resultOverrideSchema.parse({
+      description,
+      bookingLabel: 'Выбрать время в\u00a0клинике',
+    })
+    expect(previous.description).toBe('')
+    expect(previous.bookingLabel).toBeUndefined()
+    const custom = { description: 'Участвует весь декабрь', bookingLabel: 'Записаться к мастеру' }
+    expect(resultOverrideSchema.parse(custom)).toEqual(custom)
+  })
+
+  it('keeps saved layouts, defaults to an open form and ignores retired certificate flags', () => {
+    expect(appearanceConfigSchema.parse({}).pageLayout).toBe('form_first')
+    expect(appearanceConfigSchema.safeParse({ pageLayout: 'popup' }).success).toBe(false)
+    for (const pageLayout of ['spin_first', 'form_first']) {
       const parsed = appearanceConfigSchema.safeParse({ pageLayout, headline: 'Старая акция' })
       expect(parsed.success).toBe(true)
-      expect(parsed.data).not.toHaveProperty('pageLayout')
+      expect(parsed.data?.pageLayout).toBe(pageLayout)
       expect(parsed.data?.headline).toBe('Старая акция')
     }
     expect(appearanceConfigSchema.parse({}).backgroundOverlay).toBe(true)
     expect(appearanceConfigSchema.parse({ backgroundOverlay: false }).backgroundOverlay).toBe(false)
 
-    const defResult = resultConfigSchema.parse({})
-    expect(defResult.showResultQr).toBe(false)
-    expect(defResult.showSaveCertificate).toBe(false)
-    expect(
-      resultConfigSchema.parse({ showResultQr: true, showSaveCertificate: true }).showResultQr
-    ).toBe(true)
+    expect(resultConfigSchema.parse({ showResultQr: true, showSaveCertificate: true })).toEqual(
+      resultConfigSchema.parse({})
+    )
   })
 })

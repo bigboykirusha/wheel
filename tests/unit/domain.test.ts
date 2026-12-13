@@ -6,7 +6,6 @@ import {
 import { formatDateRangeCompact } from '../../shared/constants/presets'
 import {
   canExtendOrVoidEntitlement,
-  canRedeemEntitlement,
   canUnredeemEntitlement,
   getEffectiveEntitlementStatus,
 } from '../../shared/domain/entitlement-state'
@@ -78,10 +77,8 @@ describe('Entitlement state transitions (A8 / AT-11)', () => {
   it('computes EXPIRED deterministically at 23:59:59.999 MSK boundary', () => {
     const expiresAt = mskDateEndInclusiveMs('2026-12-14')
     expect(getEffectiveEntitlementStatus('ISSUED', expiresAt, expiresAt)).toBe('ISSUED')
-    expect(canRedeemEntitlement('ISSUED', expiresAt, expiresAt)).toBe(true)
 
     expect(getEffectiveEntitlementStatus('ISSUED', expiresAt, expiresAt + 1)).toBe('EXPIRED')
-    expect(canRedeemEntitlement('ISSUED', expiresAt, expiresAt + 1)).toBe(false)
   })
 
   it('enforces EXTEND/VOID strictly on ISSUED and UNREDEEM strictly on REDEEMED', () => {

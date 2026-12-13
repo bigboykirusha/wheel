@@ -5,14 +5,12 @@ import UiButton from '~/components/ui/UiButton.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
 import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
-import { CAMPAIGN_PLACEMENTS } from '~~/shared/constants/placements'
+import { CAMPAIGN_PLACEMENTS, LINK_CHANNELS } from '~~/shared/constants/placements'
 import UiTabs from '~/components/ui/UiTabs.vue'
-import { useToast } from '~/composables/useToast'
 import { copyTextSafely } from '~/utils/clipboard'
 import {
   buildCampaignPublicUrl,
   buildTildaInlineSnippet,
-  buildTildaPopupSnippet,
   buildTildaUtmPassthroughSnippet,
 } from '~~/shared/domain/tilda'
 
@@ -23,24 +21,25 @@ const props = defineProps<{
   slug: string
   publicOrigin: string
   isPublished: boolean
+  updatedAtMs?: number
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
 }>()
 
-const toast = useToast()
 const tab = ref<'link' | 'qr' | 'tilda'>('link')
 const placement = ref('tilda_banner')
 const placements = [
   { value: 'tilda_banner', label: CAMPAIGN_PLACEMENTS.tilda_banner },
-  { value: 'telegram', label: CAMPAIGN_PLACEMENTS.telegram },
-  { value: 'custom', label: 'Своя ссылка' },
+  ...LINK_CHANNELS,
+  { value: 'untagged', label: 'Без метки' },
+  { value: 'custom', label: 'Своя метка' },
 ]
 const linkUtmSource = ref('')
 const qrUtmSource = ref('')
-const tildaMode = ref<'popup' | 'inline' | 'utm'>('popup')
-const copiedKey = ref<string | null>(null)
+const tildaMode = ref<'inline' | 'utm'>('inline')
+const copyStatus = ref<'idle' | 'copied' | 'manual'>('idle')
 const qrSource = computed(() => qrUtmSource.value.trim() || 'qr_clinic')
 
 let copyResetTimer: number | undefined
@@ -53,28 +52,40 @@ watch(
     placement.value = 'tilda_banner'
     linkUtmSource.value = ''
     qrUtmSource.value = ''
-    tildaMode.value = 'popup'
-    copiedKey.value = null
+    tildaMode.value = 'inline'
   }
 )
 
 const shareTabs = [
   { id: 'link', label: 'Ссылка' },
-  { id: 'qr', label: CAMPAIGN_PLACEMENTS.qr_clinic },
-  { id: 'tilda', label: 'Код для Tilda' },
+  { id: 'qr', label: CAMPAIGN_PLACEMENTS.qr_clinic, compactLabel: 'QR-код' },
+  { id: 'tilda', label: 'Код для Tilda', compactLabel: 'Tilda' },
 ]
 
 const tildaModeTabs = [
-  { id: 'popup', label: 'Попап' },
   { id: 'inline', label: 'На странице' },
   { id: 'utm', label: 'UTM-метки' },
 ]
 
+const previewCover = computed(() =>
+  props.isPublished && ['telegram', 'vk', 'max', 'whatsapp'].includes(placement.value)
+    ? '/api/public/campaigns/' +
+      encodeURIComponent(props.slug) +
+      '/og.png' +
+      (props.updatedAtMs ? '?v=' + props.updatedAtMs : '')
+    : ''
+)
+const failedCover = ref('')
 const directUrl = computed(() =>
   buildCampaignPublicUrl({
     publicOrigin: props.publicOrigin,
     slug: props.slug,
-    utmSource: placement.value === 'custom' ? linkUtmSource.value : placement.value,
+    utmSource:
+      placement.value === 'untagged'
+        ? undefined
+        : placement.value === 'custom'
+          ? linkUtmSource.value
+          : placement.value,
   })
 )
 
@@ -87,9 +98,6 @@ const qrUrl = computed(() =>
 )
 
 const activeSnippet = computed(() => {
-  if (tildaMode.value === 'popup') {
-    return buildTildaPopupSnippet({ publicOrigin: props.publicOrigin, slug: props.slug })
-  }
   if (tildaMode.value === 'inline') {
     return buildTildaInlineSnippet({ publicOrigin: props.publicOrigin, slug: props.slug })
   }
@@ -100,20 +108,22 @@ function qrDownloadHref(format: 'svg' | 'png') {
   return `/api/admin/campaigns/${props.campaignId}/qr.${format}?utm_source=${encodeURIComponent(qrSource.value)}`
 }
 
-watch([tab, directUrl, qrUrl, activeSnippet], () => {
-  copiedKey.value = null
+const copyText = computed(() => {
+  if (tab.value === 'tilda') return activeSnippet.value
+  return tab.value === 'qr' ? qrUrl.value : directUrl.value
 })
 
-async function copyValue(key: string, text: string, label: string) {
+watch([() => props.open, tab, copyText], () => {
+  copyStatus.value = 'idle'
+})
+
+async function copyValue() {
+  const text = copyText.value
   const ok = await copyTextSafely(text)
-  if (ok) {
-    copiedKey.value = key
-    toast.success(label)
-    window.clearTimeout(copyResetTimer)
-    copyResetTimer = window.setTimeout(() => {
-      if (copiedKey.value === key) copiedKey.value = null
-    }, 2000)
-  }
+  if (!props.open || copyText.value !== text) return
+  window.clearTimeout(copyResetTimer)
+  copyStatus.value = ok ? 'copied' : 'manual'
+  if (ok) copyResetTimer = window.setTimeout(() => (copyStatus.value = 'idle'), 2000)
 }
 
 // The Tilda mock-up page exists only in development builds (see nuxt.config.ts).
@@ -129,6 +139,7 @@ const showTildaMockup = import.meta.dev
     @update:open="emit('update:open', $event)"
   >
     <div class="space-y-4">
+      <p class="sr-only" role="status">{{ copyStatus === 'copied' ? 'Скопировано' : '' }}</p>
       <div
         v-if="!isPublished"
         class="rounded-control border border-status-warning-border bg-status-warning-bg px-3.5 py-2.5 text-label text-status-warning"
@@ -142,10 +153,11 @@ const showTildaMockup = import.meta.dev
         variant="segmented"
         size="sm"
         stretch
+        wrap
         aria-label="Способ размещения акции"
       />
 
-      <!-- TAB 1: DIRECT LINK & TILDA BUTTON (RECOMMENDED) -->
+      <!-- Link or button -->
       <div v-if="tab === 'link'" class="space-y-4">
         <UiSelect v-model="placement" :options="placements" label="Где разместить ссылку" />
         <UiInput
@@ -162,21 +174,17 @@ const showTildaMockup = import.meta.dev
         <div>
           <p class="text-label font-medium text-ink-secondary">Ссылка на акцию</p>
           <p
-            class="mt-1.5 rounded-control border border-border bg-canvas px-3 py-2.5 font-mono text-label break-all text-ink"
+            class="mt-1.5 select-all rounded-control border border-border bg-canvas px-3 py-2.5 font-mono text-label break-all text-ink"
           >
             {{ directUrl }}
           </p>
 
           <!-- Phones: two full-width rows; from 640px side by side at their own width. -->
           <div class="mt-3 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
-            <UiButton
-              variant="primary"
-              size="sm"
-              @click="copyValue('direct', directUrl, 'Ссылка скопирована')"
-            >
-              <Check v-if="copiedKey === 'direct'" aria-hidden="true" class="size-4" />
+            <UiButton variant="primary" size="sm" @click="copyValue">
+              <Check v-if="copyStatus === 'copied'" aria-hidden="true" class="size-4" />
               <Copy v-else aria-hidden="true" class="size-4" />
-              <span>{{ copiedKey === 'direct' ? 'Скопировано' : 'Копировать ссылку' }}</span>
+              <span>{{ copyStatus === 'copied' ? 'Скопировано' : 'Копировать ссылку' }}</span>
             </UiButton>
 
             <UiButton
@@ -193,22 +201,53 @@ const showTildaMockup = import.meta.dev
           </div>
         </div>
 
+        <figure
+          v-if="previewCover"
+          class="grid gap-3 border-t border-border pt-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] sm:items-center"
+        >
+          <p
+            v-if="failedCover === previewCover"
+            class="text-label text-ink-secondary"
+            role="status"
+          >
+            Обложка не загрузилась. Ссылку можно скопировать.
+          </p>
+          <img
+            v-else
+            :key="previewCover"
+            :src="previewCover"
+            class="aspect-[1200/630] w-full rounded-control border border-border"
+            alt="Обложка опубликованной акции"
+            width="1200"
+            height="630"
+            @error="failedCover = previewCover"
+          />
+          <figcaption class="space-y-2">
+            <p class="text-label font-medium text-ink">Обложка ссылки</p>
+            <p class="text-label text-pretty text-ink-secondary">
+              Из опубликованной версии. В мессенджере прежняя картинка может сохраняться некоторое
+              время.
+            </p>
+            <UiButton
+              v-if="failedCover !== previewCover"
+              variant="ghost"
+              size="sm"
+              :href="previewCover"
+              download="ReMe-cover.png"
+              ><Download aria-hidden="true" class="size-4" />Скачать обложку</UiButton
+            >
+          </figcaption>
+        </figure>
         <div
           v-if="placement === 'tilda_banner'"
           class="border-t border-border pt-4 text-label leading-relaxed"
         >
-          <p class="font-semibold text-ink">Как поставить ссылку на кнопку или баннер в Tilda</p>
-          <ol class="mt-2 list-decimal space-y-1 pl-4 text-ink-secondary">
-            <li>Откройте нужную страницу сайта в Tilda (например, «Специальные предложения»).</li>
-            <li>
-              В настройках кнопки вставьте скопированную ссылку вместо старой ссылки GameLead.
-            </li>
-            <li>Опубликуйте страницу. Дальше призы меняются здесь, без правок сайта.</li>
-          </ol>
+          Вставьте ссылку в настройки кнопки или баннера в Tilda и опубликуйте страницу. При смене
+          призов ссылка останется прежней.
         </div>
       </div>
 
-      <!-- TAB 2: PRINTABLE QR CODE -->
+      <!-- Printable QR code -->
       <div v-else-if="tab === 'qr'" class="space-y-4">
         <UiInput
           v-model="qrUtmSource"
@@ -225,19 +264,17 @@ const showTildaMockup = import.meta.dev
           <div class="size-44 rounded-control border border-border bg-surface p-2">
             <QrCodeSvg :seed="qrUrl" fg-color="#1F1D1A" />
           </div>
-          <p class="mt-3 break-all text-center font-mono text-caption text-ink-secondary">
+          <p
+            class="mt-3 select-all break-all text-center font-mono text-caption text-ink-secondary"
+          >
             {{ qrUrl }}
           </p>
         </div>
 
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <UiButton
-            variant="primary"
-            size="sm"
-            @click="copyValue('qr-link', qrUrl, 'Ссылка для QR скопирована')"
-          >
+          <UiButton variant="primary" size="sm" @click="copyValue">
             <QrCode aria-hidden="true" class="size-4" />
-            <span>Копировать ссылку</span>
+            <span>{{ copyStatus === 'copied' ? 'Скопировано' : 'Копировать ссылку' }}</span>
           </UiButton>
           <UiButton variant="secondary" size="sm" :href="qrDownloadHref('png')" external>
             <Download aria-hidden="true" class="size-4" />
@@ -250,7 +287,7 @@ const showTildaMockup = import.meta.dev
         </div>
       </div>
 
-      <!-- TAB 3: OPTIONAL TILDA T123 EMBED / POPUP SNIPPETS -->
+      <!-- Tilda integration -->
       <div v-else class="space-y-3.5">
         <UiTabs
           v-model="tildaMode"
@@ -262,12 +299,7 @@ const showTildaMockup = import.meta.dev
         />
 
         <p class="text-caption leading-relaxed text-ink-secondary">
-          <template v-if="tildaMode === 'popup'">
-            Добавьте блок <strong>«Другое → T123 HTML-код»</strong> в конец страницы Tilda, вставьте
-            код ниже, а в ссылке любой кнопки укажите
-            <code class="font-mono text-ink">#reme-wheel</code>. Колесо загружается по клику.
-          </template>
-          <template v-else-if="tildaMode === 'inline'">
+          <template v-if="tildaMode === 'inline'">
             Добавьте блок <strong>«T123 HTML-код»</strong> в том месте страницы Tilda, где должно
             отображаться колесо. Высота подстраивается автоматически.
           </template>
@@ -283,19 +315,15 @@ const showTildaMockup = import.meta.dev
         <pre
           tabindex="0"
           aria-label="Код для вставки на сайт"
-          class="max-h-48 overflow-auto focus-visible:outline-2 focus-visible:outline-focus rounded-control border border-border bg-canvas p-3 font-mono text-caption text-ink"
+          class="max-h-48 select-all overflow-auto focus-visible:outline-2 focus-visible:outline-focus rounded-control border border-border bg-canvas p-3 font-mono text-caption text-ink"
           >{{ activeSnippet }}</pre>
 
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <UiButton
-            variant="primary"
-            size="sm"
-            @click="copyValue('snippet', activeSnippet, 'HTML-код для Tilda скопирован')"
-          >
-            <Check v-if="copiedKey === 'snippet'" aria-hidden="true" class="size-4" />
+          <UiButton variant="primary" size="sm" @click="copyValue">
+            <Check v-if="copyStatus === 'copied'" aria-hidden="true" class="size-4" />
             <Code2 v-else aria-hidden="true" class="size-4" />
             <span>{{
-              copiedKey === 'snippet' ? 'Код скопирован' : 'Копировать код для T123'
+              copyStatus === 'copied' ? 'Код скопирован' : 'Копировать код для T123'
             }}</span>
           </UiButton>
 
@@ -311,6 +339,10 @@ const showTildaMockup = import.meta.dev
           </NuxtLink>
         </div>
       </div>
+      <p v-if="copyStatus === 'manual'" role="alert" class="text-label text-status-warning">
+        Не удалось скопировать. Выделите {{ tab === 'tilda' ? 'код' : 'ссылку' }} и скопируйте
+        вручную.
+      </p>
     </div>
   </UiDialog>
 </template>

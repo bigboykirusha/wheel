@@ -96,7 +96,7 @@ describe('Better Auth + Drizzle SQLite compatibility & security config (ADR-003)
           password,
         }),
       })
-      const signInRes = await auth.handler(signInReq)
+      const signInRes = await auth.handler(signInReq.clone())
       expect(signInRes.status).toBe(200)
 
       const setCookie = signInRes.headers.get('set-cookie')
@@ -123,6 +123,26 @@ describe('Better Auth + Drizzle SQLite compatibility & security config (ADR-003)
         headers: new Headers({ cookie: cookiePair }),
       })
       expect(afterRevoke).toBeNull()
+
+      // The reset may commit while the asynchronous verifier still holds the old hash.
+      const verify = ctx.password.verify
+      const newHash = await ctx.password.hash('UpdatedStrongPassword2026!')
+      ctx.password.verify = async (credentials) => {
+        const valid = await verify(credentials)
+        const updatedAt = new Date()
+        handle.db
+          .update(schema.account)
+          .set({ password: newHash, updatedAt })
+          .where(eq(schema.account.userId, userId))
+          .run()
+        handle.db.update(schema.user).set({ updatedAt }).where(eq(schema.user.id, userId)).run()
+        handle.db.delete(schema.session).where(eq(schema.session.userId, userId)).run()
+        return valid
+      }
+      const interrupted = await auth.handler(signInReq)
+      expect(interrupted.ok).toBe(false)
+      expect(interrupted.headers.get('set-cookie')).toBeNull()
+      expect(handle.db.select().from(schema.session).all()).toHaveLength(0)
     } finally {
       handle.sqlite.close()
     }

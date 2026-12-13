@@ -1,50 +1,17 @@
+import { z } from 'zod'
 import { getSqlite } from '../../../../db/client'
-import { writeAuditLog } from '../../../../utils/audit'
-import type { DbCampaignRow } from '../../../../utils/campaign-mapper'
-import { loadAdminCampaignDetail } from '../../../../utils/campaign-service'
-import { throwApiError } from '../../../../utils/errors'
+import { changeCampaignState } from '../../../../utils/campaign-lifecycle'
+import { parseBodyOrThrow, throwApiError } from '../../../../utils/errors'
 import { requireStaff } from '../../../../utils/staff-guard'
 
 export default defineEventHandler(async (event) => {
-  const { user, clientIp } = await requireStaff(event, { roles: ['admin_marketer'] })
-  const id = getRouterParam(event, 'id')
-  const sqlite = getSqlite()
-  const existing = sqlite.prepare('SELECT * FROM campaigns WHERE id = ?').get(id) as
-    DbCampaignRow | undefined
-
-  if (!existing) {
-    throwApiError(event, {
-      statusCode: 404,
-      code: 'CAMPAIGN_NOT_FOUND',
-      message: 'Акция не найдена.',
-    })
-  }
-  if (existing.status !== 'ACTIVE' && existing.status !== 'PAUSED') {
-    throwApiError(event, {
-      statusCode: 409,
-      code: 'INVALID_STATUS_TRANSITION',
-      message: 'Завершить можно только активную или поставленную на паузу акцию.',
-    })
-  }
-
-  const nowMs = Date.now()
-  sqlite
-    .prepare(
-      "UPDATE campaigns SET status = 'ENDED', pending_draft_json = NULL, updated_at_ms = ? WHERE id = ?"
-    )
-    .run(nowMs, id)
-
-  writeAuditLog(sqlite, {
-    category: 'CONFIG',
-    action: 'CAMPAIGN_END',
-    actorUserId: user.id,
-    actorRole: user.role,
-    entityType: 'campaign',
-    entityId: id!,
-    diff: { prevStatus: existing.status, nextStatus: 'ENDED' },
-    ipAddress: clientIp,
-    createdAtMs: nowMs,
-  })
-
-  return { campaign: loadAdminCampaignDetail(sqlite, id!) }
+  const staff = await requireStaff(event, { roles: ['admin_marketer'] })
+  const id = getRouterParam(event, 'id') ?? ''
+  const body = await parseBodyOrThrow(
+    event,
+    z.strictObject({ editRevision: z.number().int().positive() }).optional()
+  )
+  const result = changeCampaignState(getSqlite(), id, 'end', staff, body?.editRevision)
+  if ('error' in result) throwApiError(event, result.error)
+  return result
 })

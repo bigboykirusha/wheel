@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { backdropPath, presetBackdrop } from '../../../../shared/constants/campaign-art'
 import { CURATED_PRESETS } from '../../../../shared/constants/presets'
 import {
   buildDefaultAppearance,
@@ -10,8 +11,16 @@ import {
 } from '../../../../shared/schemas/campaign'
 import { getSqlite } from '../../../db/client'
 import { writeAuditLog } from '../../../utils/audit'
-import { getClinicSettingsRow } from '../../../utils/campaign-mapper'
-import { getExistingSlugs, loadAdminCampaignDetail } from '../../../utils/campaign-service'
+import {
+  getClinicSettingsRow,
+  parseCampaignConfigs,
+  type DbCampaignRow,
+} from '../../../utils/campaign-mapper'
+import {
+  buildSectorDbValues,
+  getExistingSlugs,
+  loadAdminCampaignDetail,
+} from '../../../utils/campaign-service'
 import { parseBodyOrThrow } from '../../../utils/errors'
 import { requireStaff } from '../../../utils/staff-guard'
 
@@ -33,8 +42,29 @@ export default defineEventHandler(async (event) => {
 
   const name = body.name || `Новая акция — ${preset.name}`
   const appearance = buildDefaultAppearance(body.presetId)
+  appearance.backgroundImagePath = backdropPath(presetBackdrop(body.presetId).id)
+  appearance.backgroundOverlay = true
   const form = { fields: defaultFormFields() }
   const legal = buildDefaultLegal()
+  // Reuse clinic documents, never offer-specific rules, from the latest live edition.
+  const previous = sqlite
+    .prepare(
+      "SELECT * FROM campaigns WHERE status IN ('ACTIVE','PAUSED') ORDER BY published_at_ms DESC,updated_at_ms DESC LIMIT 1"
+    )
+    .get() as DbCampaignRow | undefined
+  if (previous) {
+    const clinic = parseCampaignConfigs(previous).legal
+    for (const key of [
+      'pdnConsentUrl',
+      'privacyPolicyUrl',
+      'advertisingConsentUrl',
+      'pdnDocument',
+      'privacyDocument',
+      'reminderDocument',
+      'organizerLegalLine',
+    ] as const)
+      legal[key] = clinic[key]
+  }
   const result = buildDefaultResult(settings.default_sqns_booking_url)
   const sectors = buildStarterSectors(body.presetId)
 
@@ -66,19 +96,7 @@ export default defineEventHandler(async (event) => {
     )
 
     sectors.forEach((sec, idx) => {
-      const payload = {
-        amountRub: sec.prizeType === 'FIXED_DISCOUNT' ? Number(sec.prizeValue) : null,
-        percent: sec.prizeType === 'PERCENT_DISCOUNT' ? Number(sec.prizeValue) : null,
-        giftName: sec.prizeType === 'FREE_SERVICE_OR_GIFT' ? sec.prizeValue : null,
-        shortSublabel: sec.shortSublabel,
-        serviceLine: sec.serviceLine,
-      }
-      const rules = {
-        eligibleServicesText: sec.eligibleServices,
-        minCheckRub: sec.minCheckRub ?? null,
-        stackableWithOtherPromos: false,
-        stackableWithLoyaltyBonuses: false,
-      }
+      const { prizePayloadJson, offerRulesJson } = buildSectorDbValues(sec)
       insSector.run(
         `sec_${randomUUID().slice(0, 12)}`,
         id,
@@ -87,8 +105,8 @@ export default defineEventHandler(async (event) => {
         sec.fullTitle,
         sec.colorHex,
         sec.prizeType,
-        JSON.stringify(payload),
-        JSON.stringify(rules),
+        prizePayloadJson,
+        offerRulesJson,
         sec.weight,
         sec.stockCap,
         sec.lowStockThreshold,

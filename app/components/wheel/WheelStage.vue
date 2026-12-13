@@ -39,7 +39,7 @@ const selectedIndex = computed(() =>
   props.sectors.findIndex((sector) => sector.id === props.selectedSectorId)
 )
 
-const { currentDeg, spinTo, focusSector } = useWheelSpin({
+const { currentDeg, labelDeg, spinTo, focusSector, restore } = useWheelSpin({
   rotorRef,
   pointerRef,
   pointerDeg: () => pointerDeg.value,
@@ -60,6 +60,7 @@ const wheelProps = {
 }
 
 defineExpose({
+  restore: (index: number, ratio: number) => restore(index, props.sectors.length, ratio),
   spinTo: (winIndex: number, onFinish: () => void, landingOffsetRatio: number) =>
     spinTo({
       winIndex,
@@ -128,12 +129,18 @@ defineExpose({
             depleted-hatch-color="var(--wheel-hatch)"
             :selected-sector-id="selectedSectorId"
             :landed-sector-id="landedSectorId"
-            :base-rotation-deg="currentDeg"
+            :base-rotation-deg="labelDeg"
           />
         </div>
       </div>
 
-      <!-- Stationary upright hub: flat paper, a hairline ring, the RE’ monogram. -->
+      <!-- Soft light stays fixed in the room as the engraved ring turns underneath. -->
+      <div
+        aria-hidden="true"
+        class="wheel-light pointer-events-none absolute inset-0 rounded-full"
+      />
+
+      <!-- Stationary upright hub with the RE’ monogram. -->
       <div
         aria-hidden="true"
         class="wheel-hub pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[19%] w-[19%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full"
@@ -154,10 +161,38 @@ defineExpose({
   filter: drop-shadow(0 3px 4px rgba(31, 29, 26, 0.26));
 }
 
+.wheel-light {
+  background:
+    radial-gradient(
+      closest-side,
+      transparent 86%,
+      rgb(40 22 6 / 0.13) 87%,
+      transparent 89%,
+      transparent 95%,
+      rgb(255 251 235 / 0.55) 96%,
+      rgb(42 27 9 / 0.22) 98%
+    ),
+    conic-gradient(
+      from 23deg,
+      rgb(88 49 7 / 0.11),
+      rgb(255 252 226 / 0.17) 48deg,
+      rgb(44 26 11 / 0.12) 94deg,
+      rgb(255 255 244 / 0.28) 150deg,
+      rgb(112 69 18 / 0.1) 218deg,
+      rgb(255 253 236 / 0.34) 285deg,
+      rgb(88 49 7 / 0.11)
+    );
+  mask-image: radial-gradient(closest-side, transparent 85%, #000 87%, #000 97.6%, transparent 98%);
+}
+
 .wheel-hub {
-  background: var(--wheel-hub-bg);
+  background:
+    linear-gradient(150deg, rgb(255 254 242 / 0.14), transparent 53%, rgb(93 58 17 / 0.09)),
+    var(--wheel-hub-bg);
   box-shadow:
     0 0 0 1px var(--wheel-hub-line),
-    0 6px 14px -8px rgba(31, 29, 26, 0.35);
+    inset 0 1px 1px rgb(255 251 233 / 0.42),
+    0 4px 8px -3px rgba(31, 29, 26, 0.18),
+    0 8px 22px -8px rgba(31, 29, 26, 0.28);
 }
 </style>

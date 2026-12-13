@@ -4,28 +4,28 @@ import { createStaffSchema } from '../../../../shared/schemas/admin'
 import { getSqlite } from '../../../db/client'
 import { writeAuditLog } from '../../../utils/audit'
 import { parseBodyOrThrow, throwApiError } from '../../../utils/errors'
-import { requireStaff } from '../../../utils/staff-guard'
+import { ensureSessionCurrent, requireStaff } from '../../../utils/staff-guard'
 
 export default defineEventHandler(async (event) => {
-  const { user, clientIp } = await requireStaff(event, { roles: ['admin_marketer'] })
+  const { user, session, clientIp } = await requireStaff(event, { roles: ['admin_marketer'] })
   const body = await parseBodyOrThrow(event, createStaffSchema)
 
   const sqlite = getSqlite()
   const cleanEmail = body.email.trim().toLowerCase()
-  const existing = sqlite.prepare('SELECT id FROM user WHERE LOWER(email) = ?').get(cleanEmail)
-  if (existing) {
-    throwApiError(event, {
-      statusCode: 409,
-      code: 'EMAIL_ALREADY_EXISTS',
-      message: 'Сотрудник с таким рабочим email уже существует.',
-    })
-  }
-
   const userId = randomUUID()
   const passwordHash = await hashPassword(body.password)
   const nowMs = Date.now()
 
   const tx = sqlite.transaction(() => {
+    ensureSessionCurrent(event, sqlite, session.id)
+    if (sqlite.prepare('SELECT 1 FROM user WHERE LOWER(email) = ?').get(cleanEmail)) {
+      throwApiError(event, {
+        statusCode: 409,
+        code: 'EMAIL_ALREADY_EXISTS',
+        message: 'Сотрудник с таким рабочим email уже существует.',
+      })
+    }
+
     sqlite
       .prepare(
         `INSERT INTO user (id, name, email, email_verified, role, is_active, created_at, updated_at)

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { getDb, getSqlite, type AppDatabase } from '../db/client'
+import { getDb, getSqlite, type SqliteClient } from '../db/client'
 import * as schema from '../db/schema'
 import { ADMIN_IDLE_MS, getAuth, RECEPTION_IDLE_MS, SESSION_ABSOLUTE_SECONDS } from './auth'
 import { getClientIp, isLoopbackIp } from './client-ip'
@@ -11,7 +11,7 @@ export interface StaffGuardOptions {
   roles: readonly StaffRole[]
 }
 
-export interface AuthenticatedStaff {
+interface AuthenticatedStaff {
   id: string
   name: string
   email: string
@@ -23,8 +23,23 @@ export interface AuthenticatedStaff {
  * Revokes all active sessions for a staff user in SQLite (A14).
  * Because cookieCache is disabled, revocation takes effect immediately.
  */
-export async function revokeAllUserSessions(db: AppDatabase, userId: string): Promise<void> {
-  await db.delete(schema.session).where(eq(schema.session.userId, userId))
+export function revokeAllUserSessions(sqlite: SqliteClient, userId: string): void {
+  sqlite.prepare('DELETE FROM session WHERE user_id = ?').run(userId)
+}
+
+/** A password hash can take long enough for another administrator to revoke this session. */
+export function ensureSessionCurrent(event: H3Event, sqlite: SqliteClient, sessionId: string) {
+  if (
+    !sqlite
+      .prepare('SELECT 1 FROM session WHERE id = ? AND expires_at > ?')
+      .get(sessionId, Date.now())
+  ) {
+    throwApiError(event, {
+      statusCode: 401,
+      code: 'UNAUTHORIZED',
+      message: 'Сессия завершена. Войдите снова.',
+    })
+  }
 }
 
 function isIpAllowedByClinicPolicy(clientIp: string): boolean {
@@ -93,7 +108,7 @@ export async function requireStaff(event: H3Event, options: StaffGuardOptions) {
   }
 
   if (!staffUser.isActive) {
-    await revokeAllUserSessions(db, staffUser.id)
+    revokeAllUserSessions(getSqlite(), staffUser.id)
     throwApiError(event, {
       statusCode: 403,
       code: 'ACCOUNT_DISABLED',

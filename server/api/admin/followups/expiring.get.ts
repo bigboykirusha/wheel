@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const { items, withoutConsent } = listExpiringFollowUps(sqlite)
-  // Opening the queue shows names and phone numbers: one access entry per view, no PII in it.
+  // Opening the queue shows names and masked numbers: one access entry per view, no PII in it.
   writeAuditLog(sqlite, {
     category: 'ACCESS',
     action: 'FOLLOWUP_QUEUE_VIEW',

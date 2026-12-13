@@ -1,6 +1,8 @@
+import { pluralRu } from './typography'
+
 import type { ValidityMode } from '../constants/domain'
 
-export const MSK_OFFSET_MS = 3 * 60 * 60 * 1000
+const MSK_OFFSET_MS = 3 * 60 * 60 * 1000
 const DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/
 const RU_DATE_REGEX = /^(\d{2})\.(\d{2})\.(\d{4})$/
 
@@ -146,16 +148,29 @@ export function computeRelativeMskExpiryMs(
   return relativeEnd
 }
 
-/**
- * Computes authoritative entitlement expires_at_ms per INV-7.2.
- */
-export function computeEntitlementExpiryMs(params: {
+interface CertificateValidity {
   validityMode: ValidityMode
   validityFixedDate?: string | null
   validityRelativeDays?: number | null
   redemptionHardCutoffDate?: string | null
-  winEpochMs?: number
-}): number {
+}
+
+/** Even an open-ended campaign stops issuing when its last valid certificate day ends. */
+export function issuanceEndMs(endsAtMs: number | null, validity: CertificateValidity) {
+  const cutoff =
+    validity.validityMode === 'FIXED_DATE'
+      ? validity.validityFixedDate
+      : validity.redemptionHardCutoffDate
+  if (!cutoff && validity.validityMode === 'RELATIVE_DAYS') return endsAtMs
+  const ymd = parseRuOrIsoDateToYmd(cutoff)
+  if (!ymd) return 0 // Fail closed for a legacy invalid or missing fixed date.
+  return Math.min(endsAtMs ?? Infinity, mskDateEndInclusiveMs(ymd))
+}
+
+/** Computes authoritative entitlement expires_at_ms per INV-7.2. */
+export function computeEntitlementExpiryMs(
+  params: CertificateValidity & { winEpochMs?: number }
+): number {
   const winEpochMs = params.winEpochMs ?? Date.now()
   if (params.validityMode === 'FIXED_DATE' && params.validityFixedDate) {
     return mskDateEndInclusiveMs(params.validityFixedDate)
@@ -180,7 +195,7 @@ const RU_MONTHS_GENITIVE = [
 ]
 
 /** «31 декабря 2026» from YYYY-MM-DD: the one date format patient pages use. */
-export function formatMskDateYmdLongRu(dateYmd: string): string {
+function formatMskDateYmdLongRu(dateYmd: string): string {
   const match = DATE_ONLY_REGEX.exec(dateYmd)
   if (!match) return dateYmd
   return `${Number(match[3])} ${RU_MONTHS_GENITIVE[Number(match[2]) - 1]} ${match[1]}`
@@ -218,26 +233,12 @@ export function formatCampaignCountdownMsk(
 
 /** «1 день», «3 дня», «21 день», «14 дней». */
 export function formatDaysRu(days: number): string {
-  const mod100 = days % 100
-  const mod10 = days % 10
-  const word =
-    mod100 >= 11 && mod100 <= 14
-      ? 'дней'
-      : mod10 === 1
-        ? 'день'
-        : mod10 >= 2 && mod10 <= 4
-          ? 'дня'
-          : 'дней'
+  const word = pluralRu(days, 'день', 'дня', 'дней')
   return `${days} ${word}`
 }
 
 /** How long a certificate is valid, as the patient reads it after «сертификат действует». */
-export function formatValidityRu(params: {
-  validityMode: 'FIXED_DATE' | 'RELATIVE_DAYS'
-  validityFixedDate?: string | null
-  validityRelativeDays?: number | null
-  redemptionHardCutoffDate?: string | null
-}): string {
+export function formatValidityRu(params: CertificateValidity): string {
   // Patient wording: a date in words, «включительно» instead of a clock time and a time zone.
   if (params.validityMode === 'FIXED_DATE' && params.validityFixedDate) {
     return `до ${formatMskDateYmdLongRu(params.validityFixedDate)} включительно`

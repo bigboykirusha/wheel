@@ -22,6 +22,27 @@
       "when": 1796244626986,
       "tag": "0002_revoke-sessions-on-mfa-change",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797062400000,
+      "tag": "0003_reservations_and_privacy",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797091200000,
+      "tag": "0004_participation",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797097304454,
+      "tag": "0005_data_access",
+      "breakpoints": true
     }
   ]
 }

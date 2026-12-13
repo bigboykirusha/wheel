@@ -29,7 +29,7 @@ Single-clinic, reusable Wheel of Fortune platform for Re'Me Clinic (`wheel.reme-
 
 ## Engineering & Quality Discipline
 
-- Read [frontend rules](.agents/rules/frontend.md) for frontend changes and [backend rules](.agents/rules/backend-db.md) for server and database changes. These paths apply in Codex regardless of the Antigravity metadata in the files.
+- Read [frontend rules](DESIGN.md) for frontend changes and [backend rules](.agents/rules/backend-db.md) for server and database changes.
 - Review substantial frontend changes in the running app with synthetic data. Use the project craft, motion, and browser QA skills and validate shared controls in the development-only `/design-gallery` route.
 
 - **Reuse before building:** Use existing tokens, `shared/domain/*` helpers, and `app/components/ui/*` primitives. Extract a new shared component only when used ≥2 times; avoid pointless wrapper layers.

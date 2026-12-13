@@ -14,6 +14,13 @@ export function normalizePhoneToE164(raw: string | null | undefined): string | n
   const digits = trimmed.replace(/\D/g, '')
   if (digits.length < 10 || digits.length > 15) return null
 
+  // An explicit +8… is international. Never reinterpret it as a domestic trunk prefix.
+  if (hasPlus && !digits.startsWith('7')) {
+    const candidate = `+${digits}`
+    const parsed = parsePhoneNumberFromString(candidate)
+    return parsed?.isValid() && parsed.number === candidate ? parsed.number : null
+  }
+
   // Fast, lossless handling for common Russian formats:
   // 10 digits (9000000099), 11 digits starting with 8 or 7 (89000000099, 79000000099, +79000000099)
   if (!hasPlus && digits.length === 10 && /^[3489]/.test(digits)) {
@@ -29,20 +36,6 @@ export function normalizePhoneToE164(raw: string | null | undefined): string | n
     // Allow valid synthetic/test RU 9xx numbers (e.g. +79000000099) used in AT-06
     if (/^\+7[3489]\d{9}$/.test(candidate)) return candidate
     return null
-  }
-
-  // International E.164 fallback when user explicitly enters +<country>...
-  if (hasPlus) {
-    const parsed = parsePhoneNumberFromString(`+${digits}`)
-    if (parsed?.isValid()) {
-      return parsed.number
-    }
-    return null
-  }
-
-  const parsedRu = parsePhoneNumberFromString(trimmed, 'RU')
-  if (parsedRu?.isValid()) {
-    return parsedRu.number
   }
 
   return null
@@ -79,16 +72,13 @@ export function formatPhoneInputLive(raw: string): string {
 
   // Non-RU international number starting with + and country code other than 7
   if (hasPlus && !digits.startsWith('7')) {
-    return `+${digits.slice(0, 15)}`
+    return `+${digits}`
   }
 
   let body = digits
   if (hasPlus && body.startsWith('7')) {
-    // Strip the +7 prefix, and if the user pasted an 11-digit 8.../7... after +7, drop that trunk digit too.
+    // An 8 or 7 after the country code can belong to the number. Never guess which digit is extra.
     body = body.slice(1)
-    if (body.length === 11 && (body.startsWith('8') || body.startsWith('7'))) {
-      body = body.slice(1)
-    }
   } else if (!hasPlus && (body.startsWith('8') || body.startsWith('7'))) {
     // Strip RU trunk/country prefix on 11+ digits (pasted 89xx.../79xx...) or single leading digit typed first.
     // Preserve bare 10-digit numbers starting with 8 (e.g. 8121234567) which normalizePhoneToE164 accepts as +7812...
@@ -96,14 +86,13 @@ export function formatPhoneInputLive(raw: string): string {
       body = body.slice(1)
     }
   }
-  body = body.slice(0, 10)
-
   let out = '+7'
   if (body.length > 0) out += ` (${body.slice(0, 3)}`
   // Close ')' only once the 4th digit arrives so single-tap Backspace is never trapped on ')'.
   if (body.length > 3) out += `) ${body.slice(3, 6)}`
   if (body.length > 6) out += `-${body.slice(6, 8)}`
-  if (body.length > 8) out += `-${body.slice(8, 10)}`
+  // Leave surplus digits visible so validation can flag them before consent and submission.
+  if (body.length > 8) out += `-${body.slice(8)}`
   return out
 }
 
@@ -112,7 +101,7 @@ export function formatPhoneInputLive(raw: string): string {
  */
 export function extractLookupPhoneDigits(raw: string): string {
   const digits = raw.replace(/\D/g, '')
-  if (digits.length === 11 && digits.startsWith('8')) {
+  if (!raw.trimStart().startsWith('+') && digits.length === 11 && digits.startsWith('8')) {
     return `7${digits.slice(1)}`
   }
   return digits

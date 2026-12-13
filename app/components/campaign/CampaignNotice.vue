@@ -38,15 +38,13 @@ const preset = computed(() => props.campaign?.presetId ?? props.presetId)
   <div
     data-surface="campaign"
     :data-preset="preset"
-    class="campaign-notice flex flex-col bg-[var(--cmp-canvas)] text-[var(--cmp-ink)] antialiased"
+    class="@container flex flex-col bg-[var(--cmp-canvas)] text-[var(--cmp-ink)] antialiased"
     :class="embedded ? 'min-h-full' : 'min-h-dvh'"
   >
-    <header v-if="!embedded" class="bg-[var(--cmp-header-bg)]">
-      <div class="campaign-notice-header">
-        <template v-if="campaign">
-          <CampaignBrand v-if="campaign.showLogo" :campaign="campaign" class="h-6 w-auto md:h-7" />
-        </template>
-        <RemeMark v-else variant="wordmark" crop="trimmed" class="h-6 w-auto md:h-7" />
+    <header v-if="!embedded && (!campaign || campaign.showLogo)" class="bg-[var(--cmp-header-bg)]">
+      <div class="campaign-header-inner">
+        <CampaignBrand v-if="campaign" :campaign="campaign" class="h-6 w-auto @3xl:h-7" />
+        <RemeMark v-else variant="wordmark" crop="trimmed" class="h-6 w-auto @3xl:h-7" />
       </div>
     </header>
     <main class="flex flex-1 flex-col justify-center px-[var(--cmp-gutter)] py-10 text-center">
@@ -86,23 +84,3 @@ const preset = computed(() => props.campaign?.presetId ?? props.presetId)
     </main>
   </div>
 </template>
-
-<style scoped>
-.campaign-notice-header {
-  display: flex;
-  align-items: center;
-  max-inline-size: var(--cmp-content-width);
-  min-block-size: 3.5rem;
-  margin-inline: auto;
-  padding-inline: var(--cmp-gutter);
-  background: linear-gradient(var(--cmp-hairline), var(--cmp-hairline)) bottom center /
-    calc(100% - 2 * var(--cmp-gutter)) 1px no-repeat;
-}
-
-/* Same header height as the campaign page from 768px, so the brand does not jump. */
-@media (min-width: 48rem) {
-  .campaign-notice-header {
-    min-block-size: 4.5rem;
-  }
-}
-</style>

@@ -28,7 +28,7 @@ function channelToLinear(byte: number): number {
 /**
  * Computes WCAG 2.1 relative luminance in [0, 1] for a 3- or 6-digit hex color.
  */
-export function relativeLuminance(hex: string): number {
+function relativeLuminance(hex: string): number {
   const norm = normalizeHex(hex)
   if (!norm) return 0
   const r = parseInt(norm.slice(0, 2), 16)

@@ -13,8 +13,6 @@ export default defineEventHandler(async (event) => {
     settings: {
       telegramEnabled: Boolean(row.telegram_enabled),
       telegramChatIds: safeJsonParse<string[]>(row.telegram_chat_ids_json, []),
-      telegramIncludePii: Boolean(row.telegram_include_pii),
-      telegramIncludeUtm: Boolean(row.telegram_include_utm),
       telegramBotConfigured: Boolean(env.TELEGRAM_BOT_TOKEN),
       lastTelegramTestAtMsk: row.last_telegram_test_at_ms
         ? formatMskDateTimeRu(row.last_telegram_test_at_ms)

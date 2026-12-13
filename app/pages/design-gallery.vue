@@ -26,6 +26,7 @@ import UiMenu, { type MenuItem } from '~/components/ui/UiMenu.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import UiStockGauge from '~/components/ui/UiStockGauge.vue'
 import UiSwitch from '~/components/ui/UiSwitch.vue'
+import { settingsTabs } from '~/utils/settingsTabs'
 import UiTabs from '~/components/ui/UiTabs.vue'
 import UiTextarea from '~/components/ui/UiTextarea.vue'
 import { useToast } from '~/composables/useToast'
@@ -72,6 +73,7 @@ const typeScale = [
   { token: 'text-caption', spec: '12 / 16', use: 'Мета, бейджи, подсказки' },
   { token: 'text-legal', spec: '12 / 18', use: 'Юридический текст' },
   { token: 'text-label', spec: '13 / 18', use: 'Подписи полей, вкладки, колонки' },
+  { token: 'text-data', spec: '14 / 20', use: 'Таблицы, фильтры и компактные кнопки' },
   { token: 'text-body', spec: '16 / 24', use: 'Текст кабинета, кнопки' },
   { token: 'text-body-lg', spec: '16 / 24', use: 'Текст акции, поля ввода, заголовки карточек' },
   { token: 'text-section', spec: '18 / 26', use: 'Заголовок диалога, одиночный подзаголовок' },
@@ -112,7 +114,7 @@ const sectorCount = ref('6')
 const presetOptions = STANDARD_PRESETS.map(({ id, name }) => ({ value: id, label: name }))
 const sectorOptions = ['2', '6', '8', '12'].map((count) => ({ value: count, label: count }))
 const examplePrizes = [6000, 4000, 3000, 2000, 1500, 1000, 900, 800, 700, 600, 500, 300]
-// Real service names: the wheel shrinks a long word instead of breaking it.
+// Long names exercise the numbered fallback at the minimum readable font size.
 const exampleServices = [
   'Консультация',
   'Биоревитализация',
@@ -141,20 +143,15 @@ const campaign = computed<CampaignViewModel>(() => {
     expiresDisplay: '21 день',
     showCountdown: true,
     exhaustedMode: 'MARK_DEPLETED',
-    transferability: 'PHONE_BOUND',
-    minAge: 18,
-    singleUse: true,
-    nonStackable: true,
     presetId: preset.id,
     rimStyle: preset.rimStyle,
+    pageLayout: 'form_first',
     headline: 'Подарочный сертификат на уход',
     ctaLabel: 'Крутить колесо',
     resultHeadline: 'Подарочный сертификат',
-    resultDescription: 'Покажите код администратору при визите.',
+    resultDescription: '',
     sqnsBookingUrl: '#',
     showLogo: true,
-    showResultQr: false,
-    showSaveCertificate: false,
     sectors: examplePrizes.slice(0, Number(sectorCount.value)).map((amount, index) => ({
       id: String(amount),
       shortLabel:
@@ -164,10 +161,9 @@ const campaign = computed<CampaignViewModel>(() => {
       fullTitle: 'Сертификат на уходовые процедуры',
       serviceLine: 'на уходовые процедуры',
       colorHex: preset.wedgePalette[index % preset.wedgePalette.length]!,
-      status: 'ACTIVE',
-      weight: 10,
-      stockCap: index === 2 ? 2 : null,
-      issuedCount: index === 2 ? 2 : 0,
+      featured: index === 1,
+      isDepleted: index === 2,
+      probabilityPct: index === 2 ? 0 : 100 / Math.max(1, Number(sectorCount.value) - 1),
       codeMode: 'AUTO_GENERATED',
       eligibleServices: 'Уходовые процедуры',
     })),
@@ -191,10 +187,9 @@ const campaign = computed<CampaignViewModel>(() => {
       <header class="border-b border-border pb-5">
         <h1 class="text-title font-semibold md:text-title-lg">Компоненты Re’Me Clinic</h1>
         <p class="mt-2 max-w-2xl text-body text-ink-secondary">
-          Одна линейка для страницы акции и кабинета: рамка, шкала текста и шкала контролов.
-          Контролы 44 px; 36 px только при точном указателе от 1024 px. Пациент на странице акции
-          получает свою шкалу: поля 48 px, главная кнопка 52 px (в компактной форме 44 и 48 px), у
-          чекбокса согласия есть состояние ошибки. На этом экране:
+          На сенсорных экранах область нажатия составляет минимум 44 px. С мышью на экранах от 1024
+          px высота компактных элементов уменьшается до 36 px. На странице акции высота основной
+          кнопки 52 px, в компактной форме получения подарка 44 px. Здесь действует
           <strong class="font-semibold text-ink" data-testid="density"
             >{{ dense ? 'плотная шкала, 36 px' : 'сенсорная шкала, 44 px' }}.</strong
           >
@@ -366,22 +361,18 @@ const campaign = computed<CampaignViewModel>(() => {
               />
             </div>
             <p class="text-caption text-ink-secondary">
-              Разделы настроек на узком экране тоже прокручиваются в одну строку с затуханием края.
+              На узком экране разделы настроек получают короткие названия.
             </p>
             <div class="max-w-[21rem]">
               <UiTabs
                 v-model="section"
-                :items="[
-                  { id: 'integrations', label: 'Уведомления и сайт' },
-                  { id: 'staff', label: 'Сотрудники' },
-                  { id: 'audit', label: 'Журнал действий' },
-                  { id: 'privacy', label: 'Персональные данные' },
-                ]"
+                :items="settingsTabs"
+                wrap
                 aria-label="Разделы настроек, узкий контейнер"
               />
             </div>
             <p class="text-caption text-ink-secondary">
-              Переключатель вида на телефоне занимает строку целиком и делит её поровну.
+              Переключатель вида занимает всю строку. Ширина вкладок учитывает длину названия.
             </p>
             <div class="max-w-[22.5rem]">
               <UiTabs
@@ -480,9 +471,9 @@ const campaign = computed<CampaignViewModel>(() => {
             v-model="viewport"
             label="Экран"
             :options="[
-              { value: 'desktop', label: '1440 × 900' },
-              { value: 'iphone', label: 'iPhone 17 Pro Max' },
-              { value: '360', label: '360 × 640' },
+              { value: 'desktop', label: 'Десктоп' },
+              { value: 'iphone', label: 'Смартфон' },
+              { value: '360', label: 'Компактный экран' },
             ]"
           />
           <UiSelect

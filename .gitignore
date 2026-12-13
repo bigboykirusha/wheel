@@ -25,6 +25,8 @@ coverage/
 playwright-report/
 test-results/
 tests/.tmp/
+.impeccable/
+.github/modernize/.runtime/
 
 # OS, Python & editor
 .DS_Store

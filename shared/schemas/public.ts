@@ -1,7 +1,15 @@
 import { z } from 'zod'
-import { CAMPAIGN_EVENT_TYPES } from '../constants/domain'
+import { MARKETING_CONSENT } from '../constants/domain'
+
+const journeyFields = {
+  journey: z.uuid().optional(),
+  untracked: z.boolean().optional(),
+}
 
 export const publicSpinRequestSchema = z.object({
+  revision: z.number().int().positive(),
+  ...journeyFields,
+  selection: z.object({ sectorId: z.string().max(64), respun: z.boolean() }).optional(),
   idempotencyKey: z.string().trim().min(16, 'Некорректный ключ идемпотентности').max(128),
   phone: z.string().trim().min(6, 'Введите номер телефона').max(32),
   name: z.string().trim().max(120).optional().default(''),
@@ -11,7 +19,6 @@ export const publicSpinRequestSchema = z.object({
   pdnConsent: z.literal(true, {
     error: 'Необходимо согласие на обработку персональных данных',
   }),
-  marketingConsent: z.boolean().default(false),
   /** Hidden honeypot input — must remain empty (ADR-008) */
   companyWebsite: z.string().max(200).optional().default(''),
   /** Optional ALTCHA PoW payload (when ALTCHA_ENABLED=true) */
@@ -32,22 +39,41 @@ export const publicSpinRequestSchema = z.object({
     })
     .optional(),
 })
-export type PublicSpinRequest = z.infer<typeof publicSpinRequestSchema>
 
+export const attemptSchema = z.object({
+  revision: z.number().int().positive(),
+  action: z.enum(['draw', 'respin', 'restore']),
+  ...journeyFields,
+  phone: z.string().max(32).optional(),
+  pdnConsent: z.literal(true).optional(),
+  altchaPayload: z.string().max(4096).optional(),
+})
+export interface HeldPrize {
+  winningSectorId: string
+  landingOffsetRatio: number
+  respun: boolean
+  expiresAtMs: number
+  canRespin: boolean
+}
 export const publicEventRequestSchema = z.object({
-  eventType: z.enum(CAMPAIGN_EVENT_TYPES).refine((t) => t !== 'wheel_lead_submit', {
-    message: 'wheel_lead_submit is recorded exclusively server-side',
-  }),
-  sessionHash: z.string().trim().max(128).optional(),
+  eventType: z.enum([
+    'wheel_open',
+    'wheel_spin',
+    'sqns_booking_click',
+    'form_start',
+    'form_error',
+    'certificate_shown',
+  ]),
+  ...journeyFields,
+  revision: z.number().int().positive().optional(),
+  errorKind: z.enum(['phone', 'name', 'email', 'messenger', 'visit_type', 'pdn']).optional(),
   deviceType: z.enum(['mobile', 'tablet', 'desktop']).optional(),
-  utmSource: z.string().trim().max(120).optional(),
-  utmCampaign: z.string().trim().max(120).optional(),
   readyMs: z.number().int().min(0).max(60_000).optional(),
 })
-export type PublicEventRequest = z.infer<typeof publicEventRequestSchema>
 
 export interface PublicSectorDTO {
   id: string
+  featured?: boolean
   displayOrder: number
   shortLabel: string
   shortSublabel?: string
@@ -57,20 +83,31 @@ export interface PublicSectorDTO {
   iconPath: string | null
   isDepleted: boolean
   eligibleServices: string
+  maxDiscountRub?: number | null
   minCheckRub: number | null
 }
 
 /** The participant turns certificate reminders (advertising consent, 38-FZ Art. 18) on or off. */
-export const publicReminderConsentSchema = z.object({ enabled: z.boolean() })
+export const publicReminderConsentSchema = z.discriminatedUnion('enabled', [
+  z.strictObject({ enabled: z.literal(true), consent: z.literal(MARKETING_CONSENT) }),
+  z.strictObject({ enabled: z.literal(false) }),
+])
 
 export interface EntitlementViewDTO {
+  patientEligibility?: 'ALL' | 'NEW_ONLY' | 'EXISTING_ONLY'
+  stackableWithLoyalty?: boolean
   id: string
+  organizerLegalLine?: string
+  rulesSummaryText?: string
+
+  rulesUrl?: string
   opaqueLookupToken: string
   sectorId: string
   shortLabel: string
   serviceLine: string
   fullTitle: string
   eligibleServices: string
+  maxDiscountRub?: number | null
   minCheckRub: number | null
   prizeType: 'FIXED_DISCOUNT' | 'PERCENT_DISCOUNT' | 'FREE_SERVICE_OR_GIFT'
   code: string
@@ -105,6 +142,7 @@ export interface PublicCampaignDTO {
   endsAtMs: number | null
   startsAtLabel: string
   endsAtLabel: string
+  revision: number
   updatedAtMs: number
   countdownLabel: string
   expiresDisplay: string
@@ -114,6 +152,8 @@ export interface PublicCampaignDTO {
   appearance: {
     rimStyle: 'architectural' | 'sculpted' | 'medallion'
     textMode: 'auto' | 'tangential' | 'radial'
+    allowRespin: boolean
+    pageLayout: 'form_first' | 'spin_first'
     headline: string
     ctaLabel: string
     showLogo: boolean
@@ -136,11 +176,10 @@ export interface PublicCampaignDTO {
     locked?: boolean
   }>
   legal: {
+    patientEligibility: 'ALL' | 'NEW_ONLY' | 'EXISTING_ONLY'
+    stackableWithLoyalty: boolean
     pdnConsentUrl: string
-    privacyPolicyUrl: string
-    advertisingConsentUrl: string
     rulesUrl: string
-    medicalDisclaimerText: string
     organizerLegalLine: string
     minAge: number
     singleUse: boolean
@@ -152,8 +191,6 @@ export interface PublicCampaignDTO {
     resultHeadline: string
     resultDescription: string
     sqnsBookingUrl: string
-    showResultQr: boolean
-    showSaveCertificate: boolean
     customEndedHeadline: string
     customEndedDescription: string
   }

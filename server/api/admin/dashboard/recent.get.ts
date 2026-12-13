@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
 
   const recentWinners = sqlite
     .prepare(
-      `SELECT l.opaque_id, l.display_name, l.erased_at_ms, l.created_at_ms,
+      `SELECT l.opaque_id, substr(l.canonical_phone,-4) AS tail, l.display_name, l.erased_at_ms, l.created_at_ms,
               c.name AS campaign_name, e.code, e.status, e.expires_at_ms, e.terms_snapshot_json
        FROM leads l
        JOIN campaigns c ON c.id = l.campaign_id
@@ -29,6 +29,7 @@ export default defineEventHandler(async (event) => {
     )
     .all() as Array<{
     opaque_id: string
+    tail: string | null
     display_name: string | null
     erased_at_ms: number | null
     created_at_ms: number
@@ -88,7 +89,9 @@ export default defineEventHandler(async (event) => {
       const snap = safeJsonParse<Partial<FrozenTermsSnapshot>>(w.terms_snapshot_json, {})
       return {
         opaqueId: w.opaque_id,
-        customerName: w.erased_at_ms ? '[Удалено по 152-ФЗ]' : w.display_name || 'Без имени',
+        customerName: w.erased_at_ms
+          ? '[Удалено по 152-ФЗ]'
+          : w.display_name || (w.tail ? `Гость ·· ${w.tail}` : 'Гость'),
         campaignName: w.campaign_name,
         prizeNominal: snap.shortLabel || 'Подарок',
         code: w.code,

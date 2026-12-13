@@ -2,7 +2,7 @@ export const DEFAULT_SQNS_BOOKING_URL = 'https://app3.sqns.ru/booking/booking?or
 
 /**
  * Safely appends utm_source=wheel_<slug> to an SQNS booking URL (preserving post-hash routes
- * such as #/combo/123?utm_source=wheel_bellarti) and rejects non-HTTP(S) schemes.
+ * such as #/combo/123?utm_source=wheel_bellarti) and restricts the destination to SQNS.
  */
 export function buildSqnsBookingUrl(
   rawUrl: string | null | undefined,
@@ -16,7 +16,7 @@ export function buildSqnsBookingUrl(
     return DEFAULT_SQNS_BOOKING_URL
   }
 
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+  if (!isSqnsUrl(candidate)) {
     return DEFAULT_SQNS_BOOKING_URL
   }
 
@@ -45,16 +45,19 @@ function setBookingParam(parsed: URL, key: string, value: string, overwrite: boo
   return parsed.toString()
 }
 
-/**
- * Carries the patient's promo code into the booking link as `utm_content`: the SQNS UTM report
- * then shows which certificate a booking came from. A promo code is not a recovery token (it opens
- * nothing here), and an `utm_content` the clinic put in the link itself is kept.
- * Only an already-built, safe HTTP(S) URL is touched; anything else is returned unchanged.
- */
-export function withBookingPromoCode(bookingUrl: string, promoCode: string): string {
-  const code = promoCode.trim()
-  if (!code || !isSafeHttpUrl(bookingUrl)) return bookingUrl
-  return setBookingParam(new URL(bookingUrl.trim()), 'utm_content', code, false)
+export function isSqnsUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw)
+    return (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      /(^|\.)sqns\.ru$/.test(url.hostname)
+    )
+  } catch {
+    return false
+  }
 }
 
 export function isSafeHttpUrl(url: string | null | undefined): boolean {

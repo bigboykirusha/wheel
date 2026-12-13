@@ -4,19 +4,21 @@
 //   pnpm db:seed -- --reset  wipes campaigns, leads, certificates, events, audit and staff
 //                            sessions first (staff accounts stay), then seeds again
 //
-// NODE_ENV=test (the E2E server) gets the base set only: the active BELLARTI campaign the E2E
-// suite drives and one draft. Everything else gets one campaign per preset and lifecycle state.
+// NODE_ENV=test (the E2E server) gets two live campaigns, one per entry mode,
+// and one draft. Everything else gets one campaign per preset and lifecycle state.
 // Patient activity is not written here: `pnpm db:demo` creates it through the real API.
-import Database from 'better-sqlite3'
-import { drizzle } from 'drizzle-orm/better-sqlite3'
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { hashPassword } from 'better-auth/crypto'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import './application-imports.mjs'
+const { formatMskDateYmd } = await import('../shared/domain/msk.ts')
+const { openMigratedDatabase, ensureAppendOnlyAuditTriggers } =
+  await import('../server/db/client.ts')
+const { defaultFormFields, buildDefaultAppearance, buildDefaultLegal, buildDefaultResult } =
+  await import('../shared/schemas/campaign.ts')
+const { DEFAULT_SQNS_BOOKING_URL: defaultSqns } = await import('../shared/domain/sqns.ts')
+const { getPresetById } = await import('../shared/constants/presets.ts')
 
 const dbPath = process.env.DATABASE_PATH || './data/wheel.db'
-const migrationsFolder = resolve(process.cwd(), 'drizzle')
 const reset = process.argv.includes('--reset') || process.env.SEED_RESET === '1'
 const withDemoCampaigns = process.env.NODE_ENV !== 'test'
 
@@ -27,55 +29,9 @@ if (process.env.NODE_ENV === 'production') {
   process.exit(1)
 }
 
-if (dbPath !== ':memory:') {
-  mkdirSync(dirname(resolve(dbPath)), { recursive: true })
-}
-
 const DAY = 24 * 3600 * 1000
-
-/** Mirrors `wedgePalette` of CURATED_PRESETS in shared/constants/presets.ts. */
-const PRESET_PALETTES = {
-  'brandbook-olive': ['#FFFFFF', '#E9E2D2', '#D2C6A8'],
-  'warm-travertine': ['#FAF7F2', '#7B6F4B', '#DDD3BA'],
-  'mineral-fig': ['#EDE5D6', '#6E5E45', '#B59D65'],
-  'botanical-sage': ['#FFFFFF', '#4E5D4B', '#E5E1D5'],
-  'warm-terracotta': ['#FAF7F2', '#84513E', '#DFD5C0'],
-}
-
-/** Mirrors `rimStyle` and `accentColor` of CURATED_PRESETS. */
-const PRESET_LOOK = {
-  'brandbook-olive': { rimStyle: 'architectural', accentColor: '#5A5037' },
-  'warm-travertine': { rimStyle: 'sculpted', accentColor: '#5E5438' },
-  'mineral-fig': { rimStyle: 'medallion', accentColor: '#5A5037' },
-  'botanical-sage': { rimStyle: 'architectural', accentColor: '#435240' },
-  'warm-terracotta': { rimStyle: 'sculpted', accentColor: '#7A4735' },
-}
-
-const sqlite = new Database(dbPath)
+const { sqlite } = openMigratedDatabase(dbPath)
 try {
-  sqlite.pragma('journal_mode = WAL')
-  sqlite.pragma('synchronous = NORMAL')
-  sqlite.pragma('foreign_keys = ON')
-  sqlite.pragma('busy_timeout = 5000')
-  sqlite.pragma('temp_store = MEMORY')
-
-  const db = drizzle(sqlite)
-  migrate(db, { migrationsFolder })
-
-  const AUDIT_TRIGGERS = `
-    CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update
-    BEFORE UPDATE ON audit_logs
-    BEGIN
-      SELECT RAISE(ABORT, 'audit_logs is append-only');
-    END;
-
-    CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete
-    BEFORE DELETE ON audit_logs
-    BEGIN
-      SELECT RAISE(ABORT, 'audit_logs is append-only');
-    END;
-  `
-
   // A reset is the one place the append-only audit log may be emptied: a synthetic database
   // rebuilt from scratch. The triggers come back before anything else runs.
   if (reset) {
@@ -83,33 +39,32 @@ try {
       sqlite.exec(`
         DROP TRIGGER IF EXISTS trg_audit_logs_no_update;
         DROP TRIGGER IF EXISTS trg_audit_logs_no_delete;
+        DELETE FROM spin_holds;
+        DELETE FROM journeys;
+        DELETE FROM follow_up_calls;
+        DELETE FROM campaign_versions;
         DELETE FROM telegram_deliveries;
         DELETE FROM campaign_events;
         DELETE FROM entitlements;
         DELETE FROM leads;
+        DELETE FROM policy_editions;
         DELETE FROM campaign_sectors;
         DELETE FROM campaigns;
         DELETE FROM audit_logs;
         DELETE FROM session;
       `)
-      sqlite.exec(AUDIT_TRIGGERS)
+      ensureAppendOnlyAuditTriggers(sqlite)
     })()
     console.log(`Reset demo data in ${dbPath} (staff accounts kept, staff signed out)`)
   }
 
-  sqlite.exec(AUDIT_TRIGGERS)
-
   const now = Date.now()
-  const defaultSqns = 'https://app3.sqns.ru/booking/booking?orgid=15452'
 
-  // 1. Clinic settings singleton
-  sqlite
-    .prepare(
-      `INSERT OR IGNORE INTO clinic_settings
-         (id, telegram_enabled, telegram_chat_ids_json, telegram_include_pii, telegram_include_utm, yandex_metrica_id, vk_pixel_id, default_sqns_booking_url, clinic_ip_allowlist, data_retention_days, updated_at_ms)
-       VALUES (1, 1, '[]', 0, 0, '94949330', '3386239', ?, '', 365, ?)`
+  if (process.env.E2E_FIXTURES === '1' && process.env.NODE_ENV === 'test') {
+    sqlite.exec(
+      "UPDATE clinic_settings SET yandex_metrica_id='12345678',vk_pixel_id='1234567' WHERE id=1"
     )
-    .run(defaultSqns, now)
+  }
 
   // 2. Staff accounts (idempotent)
   async function ensureStaff({ email, name, role, password }) {
@@ -155,90 +110,18 @@ try {
   })
 
   // 3. Shared campaign building blocks
-  const baseAppearance = {
-    subtitle: '',
-    ctaLabel: 'Крутить колесо',
-    showLogo: true,
-    backgroundImagePath: null,
-    logoImagePath: null,
-    metaTitle: 'Колесо подарков Re’Me Clinic',
-    metaDescription:
-      'Подарочный сертификат на процедуры клиники эстетической медицины Re’Me Clinic.',
-  }
-
-  const form = {
-    fields: [
-      {
-        id: 'fld-phone',
-        key: 'phone',
-        label: 'Номер телефона',
-        type: 'tel',
-        enabled: true,
-        required: true,
-        locked: true,
-      },
-      {
-        id: 'fld-name',
-        key: 'name',
-        label: 'Ваше имя',
-        type: 'text',
-        enabled: true,
-        required: true,
-      },
-      {
-        id: 'fld-messenger',
-        key: 'messenger',
-        label: 'Telegram или MAX',
-        type: 'text',
-        enabled: true,
-        required: false,
-      },
-      {
-        id: 'fld-email',
-        key: 'email',
-        label: 'Электронная почта',
-        type: 'email',
-        enabled: false,
-        required: false,
-      },
-      {
-        id: 'fld-visit',
-        key: 'visit_type',
-        label: 'Уже были в Re’Me?',
-        type: 'select',
-        options: ['Первичный визит', 'Постоянный пациент'],
-        enabled: false,
-        required: false,
-      },
-    ],
-  }
-
+  const form = { fields: defaultFormFields() }
   const legal = {
-    pdnConsentUrl: 'https://reme-clinic.ru/personal-data-consent',
-    privacyPolicyUrl: 'https://reme-clinic.ru/privacy-policy',
-    advertisingConsentUrl: 'https://reme-clinic.ru/advertising-consent',
+    ...buildDefaultLegal(),
+    pdnDocument: 'Учебный документ. Обработка номера телефона для выдачи тестового сертификата.',
+    privacyDocument:
+      'Учебный документ. В демонстрационной базе используются только синтетические данные.',
+    reminderDocument:
+      'Учебный документ. Разрешение на звонок о подарке можно отозвать на сертификате.',
     rulesUrl: '',
-    medicalDisclaimerText: 'Имеются противопоказания. Необходима консультация специалиста.',
-    organizerLegalLine:
-      'ООО «РАЗВИТИЕ» · ИНН 7728309333 · Лицензия на осуществление медицинской деятельности № Л041-01137-77/00654513 · Москва, пр-д Берёзовой Рощи, д. 10 (м. ЦСКА), ежедневно 10:00–21:00.',
-    minAge: 18,
-    singleUse: true,
-    nonStackable: true,
-    stackableWithLoyalty: false,
-    transferability: 'PHONE_BOUND',
-    patientEligibility: 'ALL',
     rulesSummaryText: '',
   }
-
-  const baseResult = {
-    resultHeadline: 'Подарочный сертификат',
-    resultDescription: 'Покажите промокод администратору при визите в клинику.',
-    sqnsBookingUrl: defaultSqns,
-    showResultQr: true,
-    showSaveCertificate: true,
-    customEndedHeadline: '',
-    customEndedDescription: '',
-  }
+  const baseResult = buildDefaultResult()
 
   const insCampaign = sqlite.prepare(
     `INSERT INTO campaigns
@@ -283,7 +166,13 @@ try {
       validityDays,
       hardCutoff,
       preset,
-      appearance: JSON.stringify({ ...baseAppearance, ...PRESET_LOOK[preset], ...appearance }),
+      appearance: JSON.stringify({
+        ...buildDefaultAppearance(preset),
+        metaTitle: 'Колесо подарков Re’Me Clinic',
+        metaDescription:
+          'Подарочный сертификат на процедуры клиники эстетической медицины Re’Me Clinic.',
+        ...appearance,
+      }),
       form: JSON.stringify(form),
       legal: JSON.stringify(legal),
       result: JSON.stringify({ ...baseResult, ...result }),
@@ -291,7 +180,7 @@ try {
       adminId,
       createdAtMs,
     })
-    const palette = PRESET_PALETTES[preset]
+    const palette = getPresetById(preset).wedgePalette
     sectors.forEach((s, idx) => {
       insSector.run(
         s.id ?? `${id}-${idx}`,
@@ -301,7 +190,7 @@ try {
         s.fullTitle,
         palette[idx % palette.length],
         s.prizeType,
-        JSON.stringify(s.payload),
+        JSON.stringify({ ...s.payload, featured: slug === 'first-visit' && idx === 1 }),
         JSON.stringify(s.rules),
         s.weight,
         s.stockCap,
@@ -335,7 +224,7 @@ try {
   const gift = (shortLabel, giftName, shortSublabel, serviceLine) => ({
     shortLabel,
     prizeType: 'FREE_SERVICE_OR_GIFT',
-    payload: { giftName, shortSublabel, serviceLine },
+    payload: { giftName, shortSublabel, serviceLine, benefitKind: 'GIFT', valuationRub: 2500 },
   })
 
   const campaignCount = sqlite.prepare('SELECT COUNT(*) AS cnt FROM campaigns').get().cnt
@@ -349,12 +238,15 @@ try {
       name: 'BELLARTI «Белая коза» — зимняя акция',
       status: 'ACTIVE',
       preset: 'brandbook-olive',
-      appearance: { headline: 'Подарки к вашему визиту' },
+      appearance: {
+        headline: 'Подарки к вашему визиту',
+        backgroundImagePath: '/campaign-art/arch.webp',
+      },
       result: { sqnsBookingUrl: `${defaultSqns}#/combo/bellarti` },
       startsAtMs: now - DAY,
       endsAtMs: now + 90 * DAY,
       publishedAtMs: now,
-      hardCutoff: '2027-04-30',
+      hardCutoff: formatMskDateYmd(now + 111 * DAY),
       sectors: [
         {
           id: 'sec-6000',
@@ -451,12 +343,7 @@ try {
           lowStockThreshold: 5,
         },
         {
-          ...gift(
-            'Диагностика',
-            'Диагностика кожи',
-            'кожи',
-            'аппаратная диагностика кожи в подарок'
-          ),
+          ...gift('Диагностика', 'Диагностика кожи', 'кожи', 'кожи на аппарате в подарок'),
           fullTitle: 'Аппаратная диагностика кожи в подарок',
           rules: rules('Диагностика кожи'),
           weight: 25,
@@ -482,7 +369,10 @@ try {
       status: 'ACTIVE',
       preset: 'botanical-sage',
       appearance: {
+        pageLayout: 'spin_first',
+        allowRespin: true,
         headline: 'Подарок к первому визиту',
+        backgroundImagePath: '/campaign-art/eucalyptus.webp',
         subtitle: 'Оставьте номер, и колесо выберет ваш подарок.',
       },
       startsAtMs: now - 12 * DAY,
@@ -521,12 +411,7 @@ try {
           lowStockThreshold: 5,
         },
         {
-          ...gift(
-            'Диагностика',
-            'Диагностика кожи',
-            'кожи',
-            'аппаратная диагностика кожи в подарок'
-          ),
+          ...gift('Диагностика', 'Диагностика кожи', 'кожи', 'кожи на аппарате в подарок'),
           fullTitle: 'Аппаратная диагностика кожи в подарок',
           rules: rules('Диагностика кожи'),
           weight: 15,

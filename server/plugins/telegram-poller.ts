@@ -14,8 +14,8 @@ export default defineNitroPlugin((nitroApp) => {
     try {
       const sqlite = getSqlite()
       await processPendingTelegramDeliveries(sqlite, { limit: 10 })
-    } catch (err) {
-      logger.warn({ err }, 'Telegram outbox poll cycle error')
+    } catch {
+      logger.warn('Telegram outbox poll cycle error')
     } finally {
       inFlight = false
     }

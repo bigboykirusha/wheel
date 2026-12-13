@@ -9,7 +9,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (renderingError) return
 
   const { fetchMe } = useStaffAuth()
-  const session = await fetchMe(true)
+  // The server just authenticated this very page. A second request on hydration
+  // can race the first link tap. Every later navigation still rechecks the session.
+  const hydrating = import.meta.client && nuxtApp.isHydrating && nuxtApp.payload.serverRendered
+  const session = await fetchMe(!hydrating)
 
   if (!session?.user) {
     return navigateTo({

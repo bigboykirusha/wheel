@@ -72,6 +72,36 @@ describe('Wheel geometry & probability invariants (INV-1.3, INV-2.3, AC-WHL-02)'
     }
   })
 
+  it.each([250, 256, 280, 304])(
+    'fits service names on a %ipx wheel without touching the rim',
+    (diameter) => {
+      for (const [label, width] of [
+        ['Консультация', 86.04],
+        ['Диагностика', 78.93],
+      ] as const) {
+        expect(
+          measurePhoneWedgeLabel({ label, sliceCount: 6, pointerPosition: 'top' }).cramped
+        ).toBe(false)
+        const wedge = computeSliceLabelLayout({
+          midDeg: 30,
+          sliceCount: 6,
+          label,
+          pointerPosition: 'top',
+          baseRotationDeg: -30,
+          diameter,
+          measure: () => width / 12,
+        })
+        expect(wedge.lines).toEqual([label])
+        expect((wedge.fontSize * diameter) / 500).toBeGreaterThanOrEqual(MIN_PHONE_LABEL_PX)
+        const radius = Math.hypot(wedge.x - 250, wedge.y - 250)
+        const halfWidth = (width * wedge.fontSize) / 24
+        const halfHeight = wedge.fontSize * 0.65
+        expect(halfWidth + 4).toBeLessThan((radius - halfHeight) * Math.tan(Math.PI / 6))
+        expect(Math.hypot(halfWidth, radius + halfHeight)).toBeLessThan(214)
+      }
+    }
+  )
+
   it('keeps six-sector top and bottom labels upright and reads dense wedges toward the center', () => {
     const sixTopRight = computeSliceLabelLayout({
       midDeg: 30,
@@ -179,20 +209,21 @@ describe('Wedge labels fit instead of breaking words', () => {
     // A shortened cut line refits cleanly instead of staying crushed at the 12-unit floor.
     const discount15 = dense('Скидка 15% на уход')
     expect(discount15.lines).toEqual(['Скидка 15%…'])
-    expect(discount15.fontSize).toBe(17)
+    expect(discount15.fontSize).toBe(18.8)
   })
 
-  it('reads «Авто» along the radius when reading across would cut or cramp a name', () => {
+  it('keeps a level top line unless reading along the radius actually improves legibility', () => {
     const short = ['6 000 ₽', '4 000 ₽', 'Массаж', '3 000 ₽', '−10%', '1 500 ₽']
     expect(resolveWheelTextMode({ labels: short })).toBe('tangential')
     expect(resolveWheelTextMode({ labels: short, pointerPosition: 'right' })).toBe('radial')
     expect(resolveWheelTextMode({ labels: [...short, 'Пилинг'] })).toBe('radial')
 
     const service = ['Биоревитализация лица', ...short.slice(1)]
-    expect(resolveWheelTextMode({ labels: service })).toBe('radial')
-    // A 12-letter word that fits across only below 10px also switches to radial in «Авто».
+    expect(resolveWheelTextMode({ labels: service })).toBe('tangential')
+    // If neither direction fits, the mobile renderer uses a numbered key and keeps the top horizontal.
     const consultation = ['Консультация', ...short.slice(1)]
-    expect(resolveWheelTextMode({ labels: consultation })).toBe('radial')
+    expect(resolveWheelTextMode({ labels: consultation })).toBe('tangential')
+    expect(resolveWheelTextMode({ labels: ['A', 'B'], textMode: 'radial' })).toBe('tangential')
     // The admin's explicit choice always wins.
     expect(resolveWheelTextMode({ labels: service, textMode: 'tangential' })).toBe('tangential')
   })
@@ -242,7 +273,7 @@ describe('Wedge labels fit instead of breaking words', () => {
   })
 })
 
-describe('WCAG 2.1 contrast guardrails (docs/product/06)', () => {
+describe('WCAG 2.1 contrast guardrails', () => {
   it('flags forbidden brandbook pairings and passes approved ReMe pairings', () => {
     expect(evaluateContrast('#FFFFFF', '#CFB87C').passesAA).toBe(false)
     expect(evaluateContrast('#FFFFFF', '#D6CCA6').passesAA).toBe(false)

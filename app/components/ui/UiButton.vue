@@ -74,7 +74,7 @@ const sizeClasses = computed(() => {
 const gapClass = computed(() => (props.size === 'sm' ? 'gap-1.5' : 'gap-2'))
 
 const sharedClasses = computed(() => [
-  'relative inline-flex shrink-0 items-center justify-center rounded-control font-medium transition-[background-color,border-color,color,opacity,transform] duration-[var(--duration-instant)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+  'relative inline-flex max-w-full shrink-0 items-center justify-center rounded-control font-medium transition-[background-color,border-color,color,opacity,transform] duration-[var(--duration-instant)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
   variantClasses.value,
   sizeClasses.value,
   props.block ? 'w-full' : '',

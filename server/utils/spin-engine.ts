@@ -1,18 +1,30 @@
-import { randomInt, randomUUID } from 'node:crypto'
+import { formatLeadWonTelegramText } from '../../shared/domain/telegram'
+import { markJourney } from './journeys'
+import {
+  drawSector,
+  drawPool,
+  readHold,
+  phoneBlocked,
+  contactTag,
+  hasAvailableStock,
+} from './spin-holds'
+import { randomUUID } from 'node:crypto'
+import { heldRecoveryCredential, recoveryCredential } from './recovery'
 import type { SqliteClient } from '../db/client'
 import { MARKETING_CONSENT, PDN_CONSENT } from '../../shared/constants/domain'
 import { computeEntitlementExpiryMs, formatMskDateTimeRu } from '../../shared/domain/msk'
 import { buildSqnsBookingUrl } from '../../shared/domain/sqns'
+import { checkContactFields, type ContactFields } from '../../shared/domain/contact-form'
 import type { EntitlementViewDTO } from '../../shared/schemas/public'
 import { writeAuditLog } from './audit'
 import {
   buildEntitlementViewDTO,
+  campaignEndMs,
   getClinicSettingsRow,
   parseCampaignConfigs,
   parseSectorConfigs,
   type DbCampaignRow,
   type DbEntitlementRow,
-  type DbSectorRow,
   type FrozenTermsSnapshot,
 } from './campaign-mapper'
 import {
@@ -24,7 +36,6 @@ import {
 import {
   enqueueTelegramDeliveries,
   formatExhaustedTelegramText,
-  formatLeadWonTelegramText,
   formatLowStockTelegramText,
   getConfiguredTelegramChatIds,
 } from './telegram-outbox'
@@ -33,14 +44,19 @@ const IDEMPOTENCY_WINDOW_MS = 15 * 60 * 1000 // 15 min active retry replay windo
 const MAX_RECOVERY_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 days bounded recovery TTL (A3)
 
 export interface SpinEngineInput {
+  revision?: number
+  journey?: string
+  untracked?: boolean
+  token?: string
+  selection?: { sectorId: string; respun: boolean }
   campaignSlug: string
   idempotencyKey: string
   canonicalPhone: string
+  submittedFields?: ContactFields
   displayName?: string
   email?: string
   customFields?: Record<string, string>
   pdnConsent: true
-  marketingConsent: boolean
   attribution?: {
     utmSource?: string
     utmMedium?: string
@@ -73,6 +89,11 @@ export type SpinEngineResult =
       ok: false
       statusCode: number
       code:
+        | 'OFFER_CHANGED'
+        | 'VALIDATION_ERROR'
+        | 'HOLD_EXPIRED'
+        | 'PHONE_REQUIRED'
+        | 'BUSY'
         | 'CAMPAIGN_NOT_FOUND'
         | 'CAMPAIGN_PAUSED'
         | 'CAMPAIGN_NOT_STARTED'
@@ -102,11 +123,11 @@ export function executeAtomicSpin(
   input: SpinEngineInput,
   opts?: { nowMs?: number; appOrigin?: string }
 ): SpinEngineResult {
-  const nowMs = opts?.nowMs ?? Date.now()
   const appOrigin = opts?.appOrigin ?? 'http://localhost:3000'
   const idempHash = sha256Hex(input.idempotencyKey)
 
   const tx = sqlite.transaction((): SpinEngineResult => {
+    const nowMs = opts?.nowMs ?? Date.now()
     const campaign = sqlite
       .prepare('SELECT * FROM campaigns WHERE slug = ?')
       .get(input.campaignSlug) as DbCampaignRow | undefined
@@ -123,7 +144,7 @@ export function executeAtomicSpin(
     // 1. A2 / INV-5.1: Re-read idempotency_key_hash FIRST inside BEGIN IMMEDIATE
     const existingEntitlement = sqlite
       .prepare(
-        `SELECT e.*, l.opaque_id AS lead_opaque_id, l.erased_at_ms AS lead_erased_at_ms,
+        `SELECT e.*, l.canonical_phone,l.display_name,l.email,l.custom_fields_json,l.opaque_id AS lead_opaque_id, l.erased_at_ms AS lead_erased_at_ms,
                 l.marketing_consent AS lead_marketing_consent
          FROM entitlements e
          JOIN leads l ON l.id = e.lead_id
@@ -132,7 +153,12 @@ export function executeAtomicSpin(
       .get(campaign.id, idempHash) as
       | (DbEntitlementRow & {
           idempotency_expires_at_ms: number
+          recovery_token_hash: string | null
           recovery_expires_at_ms: number | null
+          canonical_phone: string
+          display_name: string | null
+          email: string | null
+          custom_fields_json: string | null
           lead_opaque_id: string
           lead_erased_at_ms: number | null
         })
@@ -153,7 +179,25 @@ export function executeAtomicSpin(
 
       // Enforce bounded 15-minute idempotency retry window (A2, A3, INV-5.2).
       // Past window, never replay promo code — return standard zero-disclosure 409.
-      if (nowMs > existingEntitlement.idempotency_expires_at_ms) {
+      const original = JSON.parse(existingEntitlement.terms_snapshot_json) as FrozenTermsSnapshot
+      const submitted = input.submittedFields
+      const savedFields = JSON.parse(
+        existingEntitlement.custom_fields_json ?? '{}'
+      ) as Partial<ContactFields> & { visitType?: string }
+      if (
+        existingEntitlement.canonical_phone !== input.canonicalPhone ||
+        (existingEntitlement.display_name ?? '') !==
+          (submitted?.name ?? input.displayName?.trim() ?? '') ||
+        (existingEntitlement.email ?? '') !== (submitted?.email ?? input.email?.trim() ?? '') ||
+        (savedFields.messenger ?? '') !==
+          (submitted?.messenger ?? input.customFields?.messenger ?? '') ||
+        (savedFields.visit_type ?? savedFields.visitType ?? '') !==
+          (submitted?.visit_type ?? input.customFields?.visit_type ?? '') ||
+        (input.selection &&
+          (input.selection.sectorId !== existingEntitlement.sector_id ||
+            input.selection.respun !== original.respun)) ||
+        nowMs >= existingEntitlement.idempotency_expires_at_ms
+      ) {
         return {
           ok: false,
           statusCode: 409,
@@ -163,25 +207,23 @@ export function executeAtomicSpin(
         }
       }
 
-      // Refresh recovery token safely within the 15-minute idempotency retry window
-      const refreshedSecret = generateOpaqueToken(32)
-      const recoveryExpiresAtMs = Math.min(
-        existingEntitlement.expires_at_ms,
-        nowMs + MAX_RECOVERY_TTL_MS
-      )
-      sqlite
-        .prepare(
-          `UPDATE entitlements SET recovery_token_hash = ?, recovery_expires_at_ms = ? WHERE id = ?`
-        )
-        .run(sha256Hex(refreshedSecret), recoveryExpiresAtMs, existingEntitlement.id)
-      const recoveryMaxAgeSec = Math.max(60, Math.floor((recoveryExpiresAtMs - nowMs) / 1000))
+      const recoveryExpiresAtMs = existingEntitlement.recovery_expires_at_ms
+      const recoveryMaxAgeSec = Math.max(0, Math.ceil(((recoveryExpiresAtMs ?? 0) - nowMs) / 1000))
+      let recoverySecret = null
+      if (recoveryMaxAgeSec && existingEntitlement.recovery_token_hash) {
+        const candidates = [recoveryCredential(existingEntitlement.id, input.idempotencyKey)]
+        if (input.token) candidates.push(heldRecoveryCredential(input.campaignSlug, input.token))
+        // Never replace a previously issued credential (e.g. after the hold cookie was consumed).
+        recoverySecret =
+          candidates.find((s) => sha256Hex(s) === existingEntitlement.recovery_token_hash) ?? null
+      }
 
       return {
         ok: true,
         replayed: true,
         winningSectorId: existingEntitlement.sector_id,
-        landingOffsetRatio: generateSafeLandingRatio(),
-        recoverySecret: refreshedSecret,
+        landingOffsetRatio: original.landing ?? 0.5,
+        recoverySecret,
         recoveryMaxAgeSec,
         entitlement: buildEntitlementViewDTO(existingEntitlement, nowMs),
         leadOpaqueId: existingEntitlement.lead_opaque_id,
@@ -213,7 +255,8 @@ export function executeAtomicSpin(
         message: 'Акция ещё не началась.',
       }
     }
-    if (campaign.ends_at_ms !== null && nowMs > campaign.ends_at_ms) {
+    const endsAtMs = campaignEndMs(campaign)
+    if (endsAtMs !== null && nowMs > endsAtMs) {
       return {
         ok: false,
         statusCode: 409,
@@ -222,50 +265,58 @@ export function executeAtomicSpin(
       }
     }
 
-    // 3. A1 / INV-4.2 / INV-4.3: Atomic within-campaign + cross-campaign phone dedup
-    const sameCampaignLead = sqlite
-      .prepare('SELECT id FROM leads WHERE campaign_id = ? AND canonical_phone = ?')
-      .get(campaign.id, input.canonicalPhone)
-    if (sameCampaignLead) {
+    const { appearance, legal, result, form } = parseCampaignConfigs(campaign)
+    if (input.revision !== undefined && input.revision !== campaign.offer_revision)
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'OFFER_CHANGED',
+        message: 'Условия изменились. Обновите страницу.',
+      }
+    if (input.submittedFields) {
+      const { errors, values } = checkContactFields(form.fields, input.submittedFields)
+      const message = Object.values(errors)[0]
+      if (message) return { ok: false, statusCode: 400, code: 'VALIDATION_ERROR', message }
+      const customFields: Record<string, string> = {}
+      if (values.messenger) customFields.messenger = values.messenger
+      if (values.visit_type) customFields.visitType = values.visit_type
+      input = { ...input, displayName: values.name, email: values.email, customFields }
+    }
+    const needsHold = appearance.pageLayout === 'spin_first' || appearance.allowRespin
+    const hold = needsHold ? readHold(sqlite, campaign, input.token, nowMs) : undefined
+    if (hold?.contact_tag && hold.contact_tag !== contactTag(input.token!, input.canonicalPhone)) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'PHONE_REQUIRED',
+        message: 'Укажите номер телефона, с которым вы крутили колесо.',
+      }
+    }
+    if (phoneBlocked(sqlite, campaign, input.canonicalPhone, nowMs))
       return {
         ok: false,
         statusCode: 409,
         code: 'ALREADY_PARTICIPATED',
-        message:
-          'Этот номер уже участвовал в акции. Просто назовите ваш номер телефона администратору Re’Me Clinic — подарок уже закреплён за вами.',
+        message: 'Этот номер уже участвовал в акции. Назовите его администратору клиники.',
+      }
+    if (
+      needsHold &&
+      (!hold ||
+        hold.sector_id !== input.selection?.sectorId ||
+        !!hold.respun !== input.selection.respun)
+    ) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'HOLD_EXPIRED',
+        message: 'Бронь больше не действует. Попробуйте снова.',
       }
     }
-
-    if (campaign.cooldown_mode === 'CLINIC_COOLDOWN_DAYS' && campaign.cooldown_days) {
-      const cutoffMs = nowMs - campaign.cooldown_days * 24 * 60 * 60 * 1000
-      const recentClinicLead = sqlite
-        .prepare('SELECT id FROM leads WHERE canonical_phone = ? AND created_at_ms >= ?')
-        .get(input.canonicalPhone, cutoffMs)
-      if (recentClinicLead) {
-        return {
-          ok: false,
-          statusCode: 409,
-          code: 'ALREADY_PARTICIPATED',
-          message:
-            'Этот номер уже участвовал в акции клиники в течение периода ограничения. Назовите номер администратору Re’Me Clinic для проверки подарка.',
-        }
-      }
-    }
-
-    // 4. Eligible sector set E & CSPRNG draw (INV-1.1, INV-2.3, INV-2.4, A9)
-    const eligibleSectors = sqlite
-      .prepare(
-        `SELECT * FROM campaign_sectors
-         WHERE campaign_id = ? AND status = 'ACTIVE' AND weight >= 1
-           AND (stock_cap IS NULL OR issued_count < stock_cap)
-         ORDER BY display_order ASC`
-      )
-      .all(campaign.id) as DbSectorRow[]
+    const eligibleSectors = drawPool(sqlite, campaign, nowMs, hold?.token_hash)
 
     const tgConfig = getConfiguredTelegramChatIds(sqlite)
 
-    if (eligibleSectors.length === 0) {
-      // A9: Deduplicated EXHAUSTED alert
+    const notifyExhaustion = () => {
       if (!campaign.exhausted_alerted) {
         sqlite
           .prepare('UPDATE campaigns SET exhausted_alerted = 1, updated_at_ms = ? WHERE id = ?')
@@ -284,6 +335,17 @@ export function executeAtomicSpin(
           })
         }
       }
+    }
+
+    if (eligibleSectors.length === 0) {
+      if (hasAvailableStock(sqlite, campaign.id))
+        return {
+          ok: false,
+          statusCode: 409,
+          code: 'BUSY',
+          message: 'Все подарки временно забронированы.',
+        }
+      notifyExhaustion()
       return {
         ok: false,
         statusCode: 409,
@@ -292,16 +354,18 @@ export function executeAtomicSpin(
       }
     }
 
-    const totalWeight = eligibleSectors.reduce((sum, s) => sum + s.weight, 0)
-    let draw = randomInt(0, totalWeight)
-    let chosen = eligibleSectors[eligibleSectors.length - 1]!
-    for (const sec of eligibleSectors) {
-      draw -= sec.weight
-      if (draw < 0) {
-        chosen = sec
-        break
+    const chosen = hold
+      ? eligibleSectors.find((s) => s.id === hold.sector_id)
+      : drawSector(eligibleSectors)
+    if (!chosen)
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'HOLD_EXPIRED',
+        message: 'Подарок больше недоступен. Обновите страницу.',
       }
-    }
+    const landing = hold?.landing ?? generateSafeLandingRatio()
+    if (hold) sqlite.prepare('DELETE FROM spin_holds WHERE token_hash=?').run(hold.token_hash)
 
     // 5. Atomic stock decrement (INV-3.1, INV-3.2)
     const updateRes = sqlite
@@ -321,6 +385,7 @@ export function executeAtomicSpin(
     // 6. Deduplicated LOW_STOCK & DEPLETED alerts (INV-3.5, A9)
     if (chosen.stock_cap !== null) {
       const remaining = chosen.stock_cap - newIssuedCount
+      if (remaining === 0 && !hasAvailableStock(sqlite, campaign.id)) notifyExhaustion()
       if (remaining === 0 && !chosen.depleted_alerted) {
         sqlite
           .prepare(
@@ -371,7 +436,6 @@ export function executeAtomicSpin(
     }
 
     // 7. Compute frozen snapshots & inclusive MSK expiry (INV-7.2, INV-8.1)
-    const { legal, result } = parseCampaignConfigs(campaign)
     const {
       payload: sectorPayload,
       rules: sectorRules,
@@ -388,21 +452,17 @@ export function executeAtomicSpin(
     })
 
     const pdnConsentText = Object.values(PDN_CONSENT).join('')
-    const marketingConsentText = Object.values(MARKETING_CONSENT).join('')
+    const marketingConsentText = MARKETING_CONSENT
     const policyBundleText = JSON.stringify({
       pdnConsentText,
       marketingConsentText,
-      pdnConsentUrl: legal.pdnConsentUrl,
-      privacyPolicyUrl: legal.privacyPolicyUrl,
-      advertisingConsentUrl: legal.advertisingConsentUrl,
-      rulesUrl: legal.rulesUrl || '',
-      medicalDisclaimerText: legal.medicalDisclaimerText,
-      organizerLegalLine: legal.organizerLegalLine,
-      minAge: legal.minAge,
-      nonStackable: legal.nonStackable,
-      transferability: legal.transferability,
+      ...legal,
     })
     const policySha256 = sha256Hex(policyBundleText)
+    // Store one immutable document bundle per edition, not one full copy per participant.
+    sqlite
+      .prepare('INSERT OR IGNORE INTO policy_editions(sha256,content_json) VALUES (?,?)')
+      .run(policySha256, policyBundleText)
 
     const sqnsBookingUrl = buildSqnsBookingUrl(
       sectorOverride.sqnsUrl || result.sqnsBookingUrl || settings.default_sqns_booking_url,
@@ -410,6 +470,14 @@ export function executeAtomicSpin(
     )
 
     const termsSnapshot: FrozenTermsSnapshot = {
+      benefitKind:
+        sectorPayload.benefitKind ??
+        (chosen.prize_type === 'FREE_SERVICE_OR_GIFT' ? 'GIFT' : 'DISCOUNT'),
+      valuationRub: sectorPayload.valuationRub ?? null,
+      mode: appearance.pageLayout,
+      respun: !!hold?.respun,
+      landing,
+      revision: campaign.offer_revision,
       sectorId: chosen.id,
       shortLabel: chosen.short_label,
       serviceLine: sectorPayload.serviceLine || chosen.full_title,
@@ -417,6 +485,10 @@ export function executeAtomicSpin(
       prizeType: chosen.prize_type,
       eligibleServices: sectorRules.eligibleServicesText || 'Процедуры клиники Re’Me',
       minCheckRub: sectorRules.minCheckRub ?? null,
+      maxDiscountRub: sectorPayload.maxDiscountRub ?? null,
+      organizerLegalLine: legal.organizerLegalLine,
+      rulesSummaryText: legal.rulesSummaryText,
+      patientEligibility: sectorRules.patientEligibility ?? legal.patientEligibility,
       minAge: sectorRules.minAge ?? legal.minAge,
       singleUse: legal.singleUse,
       nonStackable: legal.nonStackable,
@@ -427,7 +499,6 @@ export function executeAtomicSpin(
       resultImagePath: sectorOverride.imagePath ?? null,
       bookingLabel: sectorOverride.bookingLabel || undefined,
       sqnsBookingUrl,
-      medicalDisclaimerText: legal.medicalDisclaimerText,
       rulesUrl: legal.rulesUrl || '',
       rulesSha256: policySha256,
       originalExpiresAtMs: expiresAtMs,
@@ -436,7 +507,8 @@ export function executeAtomicSpin(
 
     const consentSnapshot = {
       pdnAccepted: true,
-      marketingAccepted: Boolean(input.marketingConsent),
+      documentRevision: campaign.offer_revision,
+      marketingAccepted: false,
       pdnConsentText,
       marketingConsentText,
       pdnConsentUrl: legal.pdnConsentUrl,
@@ -458,9 +530,9 @@ export function executeAtomicSpin(
       yclid: input.attribution?.yclid || null,
       rbClickid: input.attribution?.rbClickid || null,
       ymUid: input.attribution?.ymUid || null,
-      entryUrl: input.attribution?.entryUrl || null,
-      referrer: input.attribution?.referrer || null,
-      deviceType: input.attribution?.deviceType || 'mobile',
+      entryUrl: `/c/${campaign.slug}`,
+      referrer: null,
+      deviceType: input.attribution?.deviceType ?? null,
     }
 
     // 8. Persist Lead
@@ -487,14 +559,16 @@ export function executeAtomicSpin(
         customFieldsClean,
         JSON.stringify(attribution),
         JSON.stringify(consentSnapshot),
-        input.marketingConsent ? 1 : 0,
+        0,
         nowMs
       )
 
     // 9. Persist Entitlement with unambiguous code uniqueness retry (A11, INV-3.2)
     const entitlementId = randomUUID()
     const opaqueLookupToken = generateOpaqueToken(18)
-    const recoverySecret = generateOpaqueToken(32)
+    const recoverySecret = hold
+      ? heldRecoveryCredential(input.campaignSlug, input.token!)
+      : recoveryCredential(entitlementId, input.idempotencyKey)
     const recoveryTokenHash = sha256Hex(recoverySecret)
     const recoveryExpiresAtMs = Math.min(expiresAtMs, nowMs + MAX_RECOVERY_TTL_MS)
 
@@ -562,6 +636,10 @@ export function executeAtomicSpin(
       }
     }
 
+    if (input.journey)
+      markJourney(sqlite, campaign, input.journey, nowMs, 'spin', leadId, {
+        untracked: input.untracked,
+      })
     // 10. Server-side wheel_lead_submit funnel event (A16)
     sqlite
       .prepare(
@@ -569,14 +647,7 @@ export function executeAtomicSpin(
            (campaign_id, event_type, session_hash, device_type, utm_source, utm_campaign, created_at_ms)
          VALUES (?, 'wheel_lead_submit', ?, ?, ?, ?, ?)`
       )
-      .run(
-        campaign.id,
-        idempHash.slice(0, 24),
-        attribution.deviceType,
-        attribution.utmSource,
-        attribution.utmCampaign,
-        nowMs
-      )
+      .run(campaign.id, null, attribution.deviceType, null, null, nowMs)
 
     // 11. Transactional Telegram Outbox (PII-free by default per A6 / DEC-08)
     if (tgConfig.enabled && tgConfig.chatIds.length > 0) {
@@ -592,12 +663,6 @@ export function executeAtomicSpin(
           issuedAtMs: nowMs,
           leadOpaqueId,
           appOrigin,
-          includePii: tgConfig.includePii,
-          includeUtm: tgConfig.includeUtm,
-          displayName: input.displayName,
-          canonicalPhone: input.canonicalPhone,
-          utmSource: attribution.utmSource,
-          utmCampaign: attribution.utmCampaign,
         }),
         nowMs,
       })
@@ -635,16 +700,16 @@ export function executeAtomicSpin(
       voided_by_user_id: null,
       void_reason: null,
       created_at_ms: nowMs,
-      lead_marketing_consent: input.marketingConsent ? 1 : 0,
+      lead_marketing_consent: 0,
     }
 
     return {
       ok: true,
       replayed: false,
       winningSectorId: chosen.id,
-      landingOffsetRatio: generateSafeLandingRatio(),
+      landingOffsetRatio: landing,
       recoverySecret,
-      recoveryMaxAgeSec: Math.max(60, Math.floor((recoveryExpiresAtMs - nowMs) / 1000)),
+      recoveryMaxAgeSec: Math.max(1, Math.ceil((recoveryExpiresAtMs - nowMs) / 1000)),
       entitlement: buildEntitlementViewDTO(createdRow, nowMs),
       leadOpaqueId,
     }
@@ -665,14 +730,4 @@ export function executeAtomicSpin(
     }
     throw err
   }
-}
-
-export function buildRecoveryCookieName(slug: string): string {
-  const safeSlug = slug.replace(/[^a-z0-9_-]/gi, '').slice(0, 48)
-  return `reme_rec_${safeSlug}`
-}
-
-export function buildRecoveryHintCookieName(slug: string): string {
-  const safeSlug = slug.replace(/[^a-z0-9_-]/gi, '').slice(0, 48)
-  return `reme_rec_hint_${safeSlug}`
 }

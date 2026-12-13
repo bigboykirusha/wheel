@@ -13,8 +13,8 @@ const BASE = (process.env.DEMO_BASE_URL || 'http://localhost:3000').replace(/\/$
 const host = new URL(BASE).hostname
 const isLocal =
   host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost')
-if (!isLocal) {
-  console.error(`ERROR: demo activity only runs against a local server, not ${BASE}.`)
+if (!isLocal || process.env.NODE_ENV === 'production') {
+  console.error(`ERROR: demo activity only runs against a local development server, not ${BASE}.`)
   process.exit(1)
 }
 
@@ -120,16 +120,59 @@ async function request(path, { method = 'GET', body, cookie, device = 'desktop' 
   return { res, json }
 }
 
-async function event(slug, eventType, device, utmSource) {
+async function event(slug, eventType, device, utmSource, journey) {
   await request(`/api/public/campaigns/${slug}/events`, {
     method: 'POST',
     device,
     body: {
       eventType,
-      sessionHash: randomUUID().replaceAll('-', ''),
+      journey,
       deviceType: device,
       utmSource: utmSource === 'direct' ? undefined : utmSource,
     },
+  })
+}
+
+async function draw(slug, device, body, respin = false) {
+  const url = `/api/public/campaigns/${slug}`
+  const info = await request(url)
+  if (!info.res.ok) return info
+  const campaign = info.json
+  const common = { revision: campaign.revision, journey: body.journey ?? randomUUID() }
+  let cookie
+  let selection
+  if (campaign.appearance.pageLayout === 'spin_first' || campaign.appearance.allowRespin) {
+    const withPhone = campaign.appearance.pageLayout === 'form_first'
+    const held = await request(url + '/attempt', {
+      method: 'POST',
+      device,
+      body: {
+        ...common,
+        action: 'draw',
+        ...(withPhone ? { phone: body.phone, pdnConsent: true } : {}),
+      },
+    })
+    if (!held.res.ok) return held
+    cookie = held.res.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ')
+    if (respin && held.json.canRespin) {
+      const second = await request(url + '/attempt', {
+        method: 'POST',
+        device,
+        cookie,
+        body: { ...common, action: 'respin' },
+      })
+      if (!second.res.ok) return second
+      selection = { sectorId: second.json.winningSectorId, respun: true }
+    } else selection = { sectorId: held.json.winningSectorId, respun: false }
+  }
+  return request(url + '/spin', {
+    method: 'POST',
+    device,
+    cookie,
+    body: { ...common, ...body, selection },
   })
 }
 
@@ -168,27 +211,29 @@ const plan = [
   { slug: 'morpheus-autumn', opens: 31, spins: 0, bookings: 0 },
 ]
 
-const issued = []
+const issued = new Set()
 let patientIndex = 0
 for (const { slug, opens, spins, bookings } of plan) {
+  if (!(await request('/api/public/campaigns/' + slug)).res.ok) continue
+  const entries = Array.from({ length: opens }, () => randomUUID())
   for (let i = 0; i < opens; i += 1) {
-    await event(slug, 'wheel_open', deviceFor(), weighted(CHANNELS[slug]))
+    await event(slug, 'wheel_open', deviceFor(), weighted(CHANNELS[slug]), entries[i])
   }
   for (let i = 0; i < spins; i += 1) {
     const [name, messenger] = PATIENTS[patientIndex % PATIENTS.length]
     patientIndex += 1
     const device = deviceFor()
     const utmSource = weighted(CHANNELS[slug])
-    const { res, json } = await request(`/api/public/campaigns/${slug}/spin`, {
-      method: 'POST',
+    const { res, json } = await draw(
+      slug,
       device,
-      body: {
+      {
+        journey: entries[i],
         idempotencyKey: randomUUID(),
         phone: nextPhone(),
         name,
         messenger,
         pdnConsent: true,
-        marketingConsent: rand() < 0.45,
         attribution: {
           ...(utmSource === 'direct'
             ? {}
@@ -197,16 +242,18 @@ for (const { slug, opens, spins, bookings } of plan) {
           deviceType: device,
         },
       },
-    })
+      i % 3 === 1
+    )
     if (!res.ok) {
       console.warn(`  spin ${slug} for ${name}: HTTP ${res.status} ${json?.error?.code ?? ''}`)
       continue
     }
-    await event(slug, 'wheel_spin', device, utmSource)
-    issued.push({ slug, name })
+    await event(slug, 'wheel_spin', device, utmSource, entries[i])
+    await event(slug, 'certificate_shown', device, utmSource, entries[i])
+    issued.add(json.entitlement.id)
   }
   for (let i = 0; i < bookings; i += 1) {
-    await event(slug, 'sqns_booking_click', deviceFor(), weighted(CHANNELS[slug]))
+    await event(slug, 'sqns_booking_click', deviceFor(), weighted(CHANNELS[slug]), entries[i])
   }
   console.log(`  ${slug}: ${opens} opens, ${spins} spins`)
 }
@@ -214,16 +261,16 @@ for (const { slug, opens, spins, bookings } of plan) {
 // 2. Staff: the desk redeems, the marketer works the list.
 const adminCookie = await signIn(adminEmail, adminPassword)
 const receptionCookie = await signIn(receptionEmail, receptionPassword)
-const { json: list } = await request('/api/admin/leads?pageSize=200', { cookie: adminCookie })
-const leads = (list?.items ?? list?.leads ?? []).filter((l) => l.status === 'ISSUED')
+const { json: list } = await request('/api/admin/leads', {
+  method: 'POST',
+  body: { pageSize: 200 },
+  cookie: adminCookie,
+})
+const leads = (list?.items ?? list?.leads ?? []).filter(
+  (l) => issued.has(l.entitlementId) && l.status === 'ISSUED'
+)
 
-const REDEEM_NOTES = [
-  'Применён на процедуре, пациентка записалась на курс',
-  'Применён на первом визите',
-  '',
-  'Пришла с подругой, обе записаны',
-  '',
-]
+const REDEEM_NOTES = ['Условия проверены', 'Код предъявлен гостем', '']
 let redeemed = 0
 let voided = 0
 let followed = 0
@@ -248,7 +295,7 @@ for (const [index, lead] of leads.entries()) {
     const { res } = await request(`/api/admin/entitlements/${lead.entitlementId}/void`, {
       method: 'POST',
       cookie: adminCookie,
-      body: { reason: 'Повторное участие с другого номера' },
+      body: { reason: 'Ошибка оператора' },
     })
     if (res.ok) {
       voided += 1
@@ -259,10 +306,10 @@ for (const [index, lead] of leads.entries()) {
   if (stage !== 'NEW') {
     const note =
       stage === 'BOOKED'
-        ? 'Записана на консультацию'
+        ? 'Договорились о записи'
         : stage === 'LOST'
-          ? 'Не отвечает на звонки'
-          : 'Позвонили, думает над датой'
+          ? 'Не дозвонились'
+          : 'Перезвонить позднее'
     const { res } = await request(`/api/admin/leads/${lead.opaqueId}/followup`, {
       method: 'PATCH',
       cookie: adminCookie,
@@ -273,7 +320,7 @@ for (const [index, lead] of leads.entries()) {
 }
 
 console.log(
-  `Demo activity on ${BASE}: ${issued.length} certificates issued, ${redeemed} redeemed, ${voided} voided, ${followed} follow-ups.`
+  `Demo activity on ${BASE}: ${issued.size} certificates issued, ${redeemed} redeemed, ${voided} voided, ${followed} follow-ups.`
 )
 
 // 3. Stress cases for the redeem desk, after the loop above so it cannot redeem or void them.
@@ -292,37 +339,40 @@ const STRESS = [
   },
   { name: 'Маргарита Соколова', phone: '+7 (900) 333-12-34', slugs: ['open-days'] },
 ]
-let stressIssued = 0
+const stressIds = new Set()
+const hasShared = (await request('/api/public/campaigns/open-days')).res.ok
 for (const { name, phone, slugs } of STRESS) {
   for (const slug of slugs) {
-    const { res, json } = await request(`/api/public/campaigns/${slug}/spin`, {
-      method: 'POST',
-      device: 'mobile',
-      body: {
-        idempotencyKey: randomUUID(),
-        phone,
-        name,
-        pdnConsent: true,
-        marketingConsent: true,
-        attribution: { entryUrl: `${BASE}/c/${slug}`, deviceType: 'mobile' },
-      },
+    if (slug === 'open-days' && !hasShared) continue
+    const { res, json } = await draw(slug, 'mobile', {
+      idempotencyKey: randomUUID(),
+      phone,
+      name,
+      pdnConsent: true,
+      attribution: { entryUrl: `${BASE}/c/${slug}`, deviceType: 'mobile' },
     })
-    if (res.ok) stressIssued += 1
+    if (res.ok) stressIds.add(json.entitlement.id)
     else console.warn(`  stress spin ${slug}: HTTP ${res.status} ${json?.error?.code ?? ''}`)
   }
 }
 
 // The shared code redeemed for one guest: the desk sees «Уже погашен» next to the others.
-const { json: shared } = await request('/api/admin/redeem/lookup?q=OPENDAYS&phone=1234', {
-  cookie: receptionCookie,
-})
-const sharedItem = shared?.matches?.find((m) => m.status === 'ISSUED')
-if (sharedItem) {
-  await request(`/api/admin/entitlements/${sharedItem.entitlementId}/redeem`, {
+if (hasShared) {
+  const { json: shared } = await request('/api/admin/redeem/lookup', {
     method: 'POST',
+    body: { q: 'OPENDAYS', phone: '1234' },
     cookie: receptionCookie,
-    body: { note: 'Общий промокод, проверен по номеру телефона' },
   })
+  const sharedItem = shared?.matches?.find(
+    (m) => stressIds.has(m.entitlementId) && m.status === 'ISSUED'
+  )
+  if (sharedItem) {
+    await request(`/api/admin/entitlements/${sharedItem.entitlementId}/redeem`, {
+      method: 'POST',
+      cookie: receptionCookie,
+      body: { note: 'Код предъявлен гостем' },
+    })
+  }
 }
 
 // EXPIRED cannot be reached through the API without waiting out the validity: back-date the
@@ -337,21 +387,21 @@ try {
     .prepare(
       `UPDATE entitlements SET expires_at_ms = ?
         WHERE campaign_id = 'cmp-first-visit' AND status = 'ISSUED'
-          AND lead_id IN (SELECT id FROM leads WHERE canonical_phone LIKE '%5577')`
+          AND id IN (SELECT value FROM json_each(?)) AND lead_id IN (SELECT id FROM leads WHERE canonical_phone LIKE '%5577')`
     )
-    .run(Date.now() - 3 * 24 * 60 * 60 * 1000).changes
+    .run(Date.now() - 3 * 24 * 60 * 60 * 1000, JSON.stringify([...stressIds])).changes
   // And one that burns in two days, so the call list has a long name in it.
   sqlite
     .prepare(
       `UPDATE entitlements SET expires_at_ms = ?
         WHERE campaign_id = 'cmp-bellarti-winter' AND status = 'ISSUED'
-          AND lead_id IN (SELECT id FROM leads WHERE canonical_phone LIKE '%1115577')`
+          AND id IN (SELECT value FROM json_each(?)) AND lead_id IN (SELECT id FROM leads WHERE canonical_phone LIKE '%1115577')`
     )
-    .run(Date.now() + 2 * 24 * 60 * 60 * 1000)
+    .run(Date.now() + 2 * 24 * 60 * 60 * 1000, JSON.stringify([...stressIds]))
   sqlite.close()
   if (expired === 0)
     console.warn(`  no certificate back-dated in ${dbPath}: is it the server's DB?`)
-  console.log(`Stress cases: ${stressIssued} certificates, ${expired} back-dated to EXPIRED.`)
+  console.log(`Stress cases: ${stressIds.size} certificates, ${expired} back-dated to EXPIRED.`)
 } catch (error) {
   console.warn(`  EXPIRED case skipped: ${error.message}`)
 }

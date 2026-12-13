@@ -44,28 +44,36 @@ function handleUpdate(val: boolean) {
       <span class="block text-body font-medium text-ink dense:text-data">
         <slot>{{ label }}</slot>
       </span>
-      <span v-if="description" class="mt-0.5 block text-label text-ink-muted">
+      <span
+        v-if="description"
+        :id="`${switchId}-description`"
+        class="mt-0.5 block text-label text-ink-muted"
+      >
         {{ typo(description) }}
       </span>
     </label>
 
+    <!-- Supply the known label so Reka need not read innerText and force layout on mount. -->
     <SwitchRoot
       :id="switchId"
       :model-value="modelValue"
       :disabled="disabled"
-      :aria-label="label || $slots.default ? undefined : ariaLabel"
-      class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors before:absolute before:-inset-x-1 before:-inset-y-[10px] duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50"
-      :class="modelValue ? 'border-accent bg-accent' : 'border-track-border bg-track'"
+      :aria-label="label || ariaLabel"
+      :aria-describedby="description ? `${switchId}-description` : undefined"
+      class="group inline-flex size-target shrink-0 cursor-pointer items-center rounded-control focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 dense:h-9"
       @update:model-value="handleUpdate"
     >
-      <SwitchThumb
-        class="pointer-events-none block rounded-full transition-[transform,width,height,background-color] duration-[var(--duration-fast)] motion-reduce:transition-[background-color]"
-        :class="
-          modelValue
-            ? 'size-[18px] translate-x-[22px] bg-thumb shadow-xs'
-            : 'size-3.5 translate-x-[4px] bg-track-border'
-        "
-      />
+      <span
+        class="flex h-6 w-full items-center rounded-full border transition-colors duration-[var(--duration-fast)] group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus"
+        :class="modelValue ? 'border-accent bg-accent' : 'border-track-border bg-track'"
+      >
+        <SwitchThumb
+          class="pointer-events-none block size-[18px] rounded-full transition-[transform,background-color] duration-[var(--duration-fast)] motion-reduce:transition-colors"
+          :class="
+            modelValue ? 'translate-x-[22px] bg-thumb shadow-xs' : 'translate-x-0.5 bg-track-border'
+          "
+        />
+      </span>
     </SwitchRoot>
   </div>
 </template>

@@ -1,6 +1,9 @@
+import type { PresetId, WheelRimStyle } from '../constants/presets'
+
 export type WheelTextMode = 'radial' | 'tangential' | 'auto'
 
 interface WheelSectorArtwork {
+  featured?: boolean
   id: string
   shortLabel: string
   shortSublabel?: string
@@ -64,7 +67,7 @@ export function isSectorDepleted(
   return sector.stockCap !== null && sector.issuedCount >= sector.stockCap
 }
 
-export function isSectorEligible(sector: WheelSectorInput): boolean {
+function isSectorEligible(sector: WheelSectorInput): boolean {
   if (sector.status === 'ARCHIVED') return false
   if (!Number.isFinite(sector.weight) || sector.weight < 1) return false
   return !isSectorDepleted(sector)
@@ -219,7 +222,13 @@ function cutLabelLine(line: string, maxChars: number): string {
  */
 export function fitWedgeLabel(
   text: string,
-  options: { maxFont: number; corridor: number; minCharsPerLine: number; maxLines: number }
+  options: {
+    maxFont: number
+    corridor: number
+    minCharsPerLine: number
+    maxLines: number
+    measure?: (line: string) => number
+  }
 ): { lines: string[]; fontSize: number } {
   const clean = text.trim().replace(/\s+/g, ' ')
   const longestWord = Math.max(1, ...clean.split(' ').map((word) => word.length))
@@ -228,13 +237,13 @@ export function fitWedgeLabel(
       ? Math.max(1, clean.length)
       : Math.max(options.minCharsPerLine, longestWord)
   let lines = wrapWedgeLabel(clean, perLine, options.maxLines)
-  const longestLine = Math.max(1, ...lines.map((line) => line.length))
-  let fitted = options.corridor / (longestLine * LABEL_CHAR_EM)
+  const advance = options.measure ?? ((line: string) => line.length * LABEL_CHAR_EM)
+  const fit = () => options.corridor / Math.max(1, ...lines.map(advance))
+  let fitted = fit()
   if (fitted < MIN_LABEL_FONT) {
     const maxChars = Math.max(2, Math.floor(options.corridor / (LABEL_CHAR_EM * MIN_LABEL_FONT)))
     lines = lines.map((line) => (line.length > maxChars ? cutLabelLine(line, maxChars) : line))
-    const cutLongest = Math.max(1, ...lines.map((line) => line.length))
-    fitted = options.corridor / (cutLongest * LABEL_CHAR_EM)
+    fitted = fit()
   }
   const fontSize = Math.max(MIN_LABEL_FONT, Math.min(options.maxFont, fitted))
   return { lines, fontSize: Math.round(fontSize * 10) / 10 }
@@ -260,6 +269,8 @@ export function computeSliceLabelLayout(params: {
   cy?: number
   outerRadius?: number
   hubRadius?: number
+  diameter?: number
+  measure?: (line: string) => number
 }): SliceLabelLayout {
   const {
     midDeg,
@@ -275,6 +286,9 @@ export function computeSliceLabelLayout(params: {
     hubRadius = 46,
   } = params
 
+  const minReadable = Math.ceil(
+    (MIN_PHONE_LABEL_PX * 500) / (params.diameter ?? PHONE_WHEEL_DIAMETER)
+  )
   const resolvedMode: 'radial' | 'tangential' =
     textMode === 'auto'
       ? sliceCount <= 6 && pointerPosition === 'top'
@@ -287,15 +301,39 @@ export function computeSliceLabelLayout(params: {
   if (resolvedMode === 'tangential') {
     // 2-tier tangential arc block (monumental nominal + calm descriptor beneath)
     const isWordPrize = !/\d/.test(label) && label.length > 5
-    const maxFont = sliceCount <= 3 ? 25 : sliceCount <= 4 ? 23 : isWordPrize ? 18.5 : 22
+    const maxFont = Math.max(minReadable, sliceCount <= 3 ? 26 : isWordPrize ? 19 : 23)
     const subFontSize = 12
-    const labelRadius = hubRadius + (outerRadius - hubRadius) * (sublabel ? 0.6 : 0.56)
-    const pos = polarToXY(cx, cy, labelRadius, midDeg)
+    const singleWord = isWordPrize && !/\s/.test(label) && !sublabel
+    let labelRadius =
+      hubRadius + (outerRadius - hubRadius) * (singleWord ? 0.61 : sublabel ? 0.6 : 0.56)
     // Keep tangential labels upright on both halves of the settled wheel.
     const rotationDeg = screenMid > 90 && screenMid < 270 ? midDeg + 180 : midDeg
     // The text runs across the wedge: its chord at the label radius, with a margin, is the room.
-    const chord = 2 * labelRadius * Math.sin(Math.PI / Math.max(2, sliceCount)) * 0.84
+    const halfAngle = Math.PI / Math.max(2, sliceCount)
+    let chord = 2 * labelRadius * Math.sin(halfAngle) * 0.84
+    // Match Geologica 600's advance for single Cyrillic names before the font loads.
+    const wordAdvance =
+      singleWord && /^[А-ЯЁа-яё]+$/u.test(label) ? (line: string) => line.length * 0.6 : undefined
+    const measure = params.measure ?? wordAdvance
+    if (singleWord) {
+      // For one line the corners are known. Keep each end clear of the
+      // divider at its inner edge and the rim at its outer edge.
+      const halfHeight = maxFont * 0.65
+      const inset = 5
+      if (measure && sliceCount >= 5) {
+        // A short screen leaves less room for the disc. Move just the long names
+        // out to a wider chord before falling back to a number. Leave the rim icon clear.
+        const halfWidth = (measure(label) * minReadable) / 2
+        const required = halfHeight + (halfWidth + inset) / Math.tan(halfAngle)
+        labelRadius = Math.max(labelRadius, Math.min(required, outerRadius * 0.82))
+      }
+      const side = (labelRadius - halfHeight) * Math.tan(halfAngle)
+      const rim = Math.sqrt(Math.max(0, outerRadius ** 2 - (labelRadius + halfHeight) ** 2))
+      chord = Math.max(1, 2 * (Math.min(side, rim) - inset))
+    }
+    const pos = polarToXY(cx, cy, labelRadius, midDeg)
     const { lines, fontSize } = fitWedgeLabel(label, {
+      measure,
       maxFont,
       corridor: chord,
       minCharsPerLine: sliceCount <= 4 ? 14 : 11,
@@ -325,9 +363,9 @@ export function computeSliceLabelLayout(params: {
     const isWordPrize = !/\d/.test(label) && label.length > 5
     // Centred on the radius between the hub and the rim, with clearance at both ends.
     const halfRoom = Math.min(midRadius - (hubRadius + 14), outerRadius - 10 - midRadius)
-    // 19 units keep a service name at 10px on the 270px phone wheel of the sculpted rim.
-    const maxFont = isWordPrize ? 19 : 20.5
+    const maxFont = Math.max(minReadable, isWordPrize ? 19 : 22)
     const { lines, fontSize } = fitWedgeLabel(label, {
+      measure: params.measure,
       maxFont,
       corridor: halfRoom * 2,
       minCharsPerLine: 11,
@@ -355,12 +393,13 @@ export function computeSliceLabelLayout(params: {
   const isLeftHemisphere = screenMid >= 180
   const rotationDeg = isLeftHemisphere ? midDeg + 90 : midDeg - 90
   const textAnchor = isLeftHemisphere ? 'start' : 'end'
-  const maxFont = sliceCount <= 8 ? 19 : sliceCount <= 10 ? 18 : 17
+  const maxFont = Math.max(minReadable, sliceCount <= 8 ? 20 : 18)
   const { lines, fontSize } = fitWedgeLabel(label, {
+    measure: params.measure,
     maxFont,
     corridor: anchorRadius - (hubRadius + 14),
     minCharsPerLine: sliceCount <= 8 ? 11 : 12,
-    maxLines: sliceCount <= 8 ? 2 : 1,
+    maxLines: sliceCount <= 8 && maxFont <= 20 ? 2 : 1,
   })
 
   return {
@@ -390,6 +429,7 @@ export function resolveWheelTextMode(params: {
   pointerPosition?: 'top' | 'right'
 }): 'radial' | 'tangential' {
   const { labels, textMode = 'auto', pointerPosition = 'top' } = params
+  if (labels.length === 2 && pointerPosition === 'top') return 'tangential'
   if (textMode !== 'auto') return textMode
   const sliceCount = labels.length
   if (sliceCount > 6 || pointerPosition !== 'top') return 'radial'
@@ -411,7 +451,7 @@ export function resolveWheelTextMode(params: {
   const across = measureMode('tangential')
   if (across.cuts === 0 && across.cramped === 0) return 'tangential'
   const radial = measureMode('radial')
-  if (radial.cuts < across.cuts) return 'radial'
+  if (radial.cuts < across.cuts && radial.cramped < across.cramped) return 'radial'
   if (radial.cuts === across.cuts && radial.cramped < across.cramped) return 'radial'
   return 'tangential'
 }
@@ -424,11 +464,23 @@ export function wheelPointerPosition(): 'top' | 'right' {
   return 'top'
 }
 
+/** The only visual treatment of a featured gift. It has no effect on the draw. */
+export const FEATURED_SECTOR = {
+  ink: '#332317',
+  swatch: '#CCAC7C',
+  stroke: '#8D6A3B',
+  stops: [
+    [0, '#D6B788'],
+    [0.42, '#F1DFBD'],
+    [1, '#BFA071'],
+  ],
+} as const
+
 /**
  * Rim tones for renderers that cannot read CSS tokens (the OG card). Keep in step with the
  * [data-wheel-rim] blocks in app/assets/css/tokens.css.
  */
-export const WHEEL_RIM_TONES = {
+const WHEEL_RIM_TONES = {
   architectural: {
     band: '#ECE5D8',
     bandLine: '#A89A7B',
@@ -473,13 +525,26 @@ export const WHEEL_RIM_TONES = {
   },
 } as const
 
-/** Campaign wheel width in CSS px on a 360px phone; a side pointer would take 2rem of it. */
-export function phoneWheelWidthPx(pointerPosition: 'top' | 'right'): number {
-  return pointerPosition === 'right' ? 270 : 302
+export function wheelRimTones(rim: WheelRimStyle, preset?: PresetId) {
+  const base = WHEEL_RIM_TONES[rim] ?? WHEEL_RIM_TONES.architectural
+  if (preset === 'new-year-fir' && rim === 'medallion') {
+    return { ...base, band: '#193E34', hubBg: '#193E34', pointerDot: '#843D4C' }
+  }
+  if (preset === 'anime-sakura' && rim === 'architectural') {
+    return { ...base, band: '#EFDAE3', hubBg: '#FFF5F8' }
+  }
+  return base
 }
 
+export function sectorSwatch(sector: { colorHex: string; featured?: boolean }) {
+  return sector.featured ? FEATURED_SECTOR.swatch : sector.colorHex
+}
+
+/** form_first uses 84cqw on the reference 360 × 640 screen, before any preview scaling. */
+export const PHONE_WHEEL_DIAMETER = Math.floor(360 * 0.84)
+
 /** Smallest wedge label that still reads comfortably on that phone wheel, in CSS px. */
-export const MIN_PHONE_LABEL_PX = 10
+export const MIN_PHONE_LABEL_PX = 12
 
 /**
  * How a prize name comes out on a 360px phone wheel: its size in CSS px, whether it had to be
@@ -501,8 +566,7 @@ export function measurePhoneWedgeLabel(params: {
     outerRadius: 215,
     hubRadius: 47,
   })
-  const px =
-    Math.round(((layout.fontSize * phoneWheelWidthPx(params.pointerPosition)) / 500) * 10) / 10
+  const px = Math.round(((layout.fontSize * PHONE_WHEEL_DIAMETER) / 500) * 10) / 10
   const cut = layout.lines.some((line) => line.endsWith('…'))
   const shrunk = layout.fontSize < layout.maxFontSize - 0.05
   return { px, cut, cramped: cut || (shrunk && px < MIN_PHONE_LABEL_PX) }

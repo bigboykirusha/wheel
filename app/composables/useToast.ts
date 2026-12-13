@@ -14,6 +14,12 @@ export function useToast() {
     toasts.value = toasts.value.filter((t) => t.id !== id)
   }
 
+  function dismissConfirmations() {
+    if (toasts.value.length) {
+      toasts.value = toasts.value.filter((t) => t.tone === 'warning' || t.tone === 'danger')
+    }
+  }
+
   function push(opts: {
     title: string
     description?: string
@@ -44,6 +50,7 @@ export function useToast() {
     toasts,
     push,
     dismiss,
+    dismissConfirmations,
     success: (title: string, description?: string) => push({ title, description, tone: 'success' }),
     warning: (title: string, description?: string) => push({ title, description, tone: 'warning' }),
     error: (title: string, description?: string) => push({ title, description, tone: 'danger' }),

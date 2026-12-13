@@ -1,59 +1,40 @@
-# DESIGN.md — Re’Me Clinic Wheel of Fortune
+# Re’Me Clinic
 
-The visual system for both surfaces. Engineering and product invariants stay in `AGENTS.md`; this file owns look, type, colour, components and copy. Tokens live in `app/assets/css/tokens.css`; the shared ruler (frame, type and control scales) is in `docs/design/polish/README.md`.
+Макеты проверяем на реальных страницах. Токены находятся в [tokens.css](app/assets/css/tokens.css), базовые стили и движение в [main.css](app/assets/css/main.css). В режиме разработки доступна [галерея компонентов](app/pages/design-gallery.vue).
 
-## World: architectural paper
+## Страница акции
 
-Re’Me is a clinic of aesthetic medicine. Its brandbook is print: white and warm stone paper, olive-bronze, champagne, 1px architectural hairlines, a light display face. Both surfaces are built like clinic stationery, not like an app kit:
+- Один фон на всю акцию. Пресет управляет цветом бумаги, чернил, полей и основной кнопки через `--cmp-*`. Фотография остаётся выразительнее у колеса. За текстом её смягчает подложка. Проверяйте собственные фотографии с выключенной подложкой отдельно.
+- Макет зависит от ширины контейнера акции, в том числе в конструкторе. От 56 rem колесо и форма стоят рядом. На телефоне в горизонтальной ориентации при высоте до 32 rem две колонки доступны от 34 rem. В узкой шапке у кнопки «Об акции» остаётся иконка с доступным именем.
+- Логотип и срок **акции** в шапке, срок **сертификата** на самом сертификате. Для заголовка и номинала используем Geologica 330. Короткие русские слова и единицы связывает `typo()` только при выводе.
+- В `form_first` на первом экране расположены заголовок, телефон, согласие, кнопка и живое колесо. В `spin_first` один тап запускает розыгрыш, телефон нужен для закрепления подарка. Поля и ошибки остаются в потоке документа. Ввод от 16 px, без автофокуса при загрузке.
+- Связанный с телефоном лейбл доступен экранному диктору. На экране виден плейсхолдер. Текст ошибки рядом с полем связан через `aria-describedby`, фокус переходит к первой ошибке. Согласие на обработку данных изначально пустое.
+- Кнопка «Об акции» в шапке раскрывает подарки, ограничения, организатора и правила до отправки. На самом диске нет действий по касанию сектора. Акцент цветом шампани возможен у одного подарка, вероятность не меняется.
+- Неподвижны указатель и монограмма. WAAPI вращает HTML-обёртку 2,4 с. Сектор отмечается при остановке. Вращение идёт без кнопки перемотки. При сокращённом движении и восстановлении нет повторной прокрутки. Если включена вторая попытка, показываем оба варианта выбора после первого результата.
+- На сертификате видны надзаголовок, подарок, срок, применимый минимальный чек и «Записаться». У промокода доступны копирование и загрузка PNG. «Напомнить о подарке звонком» включается отдельно в одно касание. Повторное действие отменяет напоминание.
 
-- **One ground per surface.** A page has one paper colour from the first screen to the last state. Steps change content, never the ground.
-- **Hairlines before boxes.** Structure comes from 1px rules and alignment. A card appears only when it is an object (the certificate, a form sheet, a workspace record), never as a wrapper for a wrapper.
-- **Type carries hierarchy.** Size and weight steps do the work; colour is reserved for meaning.
-- **Bronze is rare.** The olive-bronze accent marks the one main action of a screen and a few precise details (active nav, focus). Nothing else is coloured for decoration.
-- **Warm neutrals only.** No cold zinc, no mint, no lemon, no plum. Status colours are warm: sage, ochre, terracotta, stone.
+## Кабинет
 
-Modes: the campaign page is **Persuade** for a patient on a phone, often inside a Telegram or VK WebView. The clinic workspace is **Operate** for a marketer at a desk monitor and reception at the front desk.
+- Тёплый нейтральный фон, белые рабочие поверхности, тонкие разделители. Основная кнопка одна в пределах задачи. Повторяющиеся действия строк оформляем как текстовые кнопки или меню.
+- Во входной форме используем фон «Арка» и орнамент сертификата. На телефоне иллюстрация занимает узкую полосу над полями. В рабочих разделах оставляем место для данных.
+- Кегли 12 / 13 / 14 / 16 / 18 / 24 px. Числа выравниваем табличными цифрами. На сенсорных экранах цели от 44 px, ввод от 16 px. Для точного указателя на широком экране доступна плотная шкала 36 px.
+- У переключателя высота области нажатия 44 px при высоте дорожки 24 px. Вкладки настроек на телефоне используют короткие подписи из `settingsTabs`. Все четыре раздела должны быть видны сразу на ширине 360 px.
+- Цвет дублируется текстом статуса. Метрики акции открывают аналитику за всё время. Погашения считаются по дате выдачи. Устройства, переходы и анимации учитываются отдельно.
+- Конструктор показывает тот же компонент, что и публичная страница. В шапке остаются стрелка назад и команды. Переключатель «Десктоп / Смартфон» меняет макет без технических размеров, масштаба и декоративной рамки. На узком телефоне превью выбирает компактную ширину само.
+- Темы, фоны и палитры выбирают по миниатюре. Палитра меняет цвета активных секторов, «Вернуть цвета» восстанавливает исходное сочетание до выхода из настройки. Обод и направление текста настраиваются отдельно. В сравнении версий фон и колесо стоят рядом.
+- Вкладки конструктора открываются с начала панели. При переходе к ошибке показываем соответствующее поле. Миниатюры тем остаются неподвижными под курсором при прокрутке. Предпросмотр обложки ссылки загружается только в раскрытом разделе активной вкладки.
+- В «Проверке» карточки переключают сертификаты, на телефоне их можно листать стрелками. Статус и выбор для предпросмотра не меняют черновик. Ctrl+S или ⌘S сохраняет его без публикации.
+- Автоматическая картинка предназначена только для ссылки. У опубликованной акции доступны «Ссылка», «QR на стойке» и «Код для Tilda». Для проверки обложки черновика откройте «Оформление → Обложка ссылки и логотип».
 
-## Russian typography
+## Реализация
 
-- Short prepositions and conjunctions bind to the next word, numbers bind to their units, «Re’Me Clinic» never breaks, «23:59 МСК» stays on one line. Use `typo()` from `shared/domain/typography.ts` on display output only. Never apply it to data that is compared, parsed or measured (sector labels in wheel fitting, view models, payloads).
-- Numbers use `ru-RU` formatting: a no-break space between thousands, a decimal comma, `%` after a no-break space only in prose.
-- Tabular numerals for phones, codes, dates, counts and money.
-- One word for one thing: «акция» (never «кампания» in the interface), «сертификат», «промокод», «погашение».
-- Light fields carry a hairline border (`--stone-500`, 3.7:1 on white) and a lighter placeholder (`#766F61`, 5.0:1): the form must not outweigh the headline and the action.
-- Название из конструктора служит плейсхолдером и доступной подписью поля. У необязательных полей есть пометка «по желанию».
-- Patient dates are words: «до 31 декабря 2026 включительно», «21 день, но не позднее 30 апреля 2027». Clock time and «МСК» stay in the workspace, where staff need them.
-- Invalid campaign fields show a red outline and a short nudge when motion is allowed. Screen readers announce the field-specific error. The form keeps its spacing during validation.
+- Vue-компоненты пишем на TypeScript с типизированными props и emits. Страница пациента не импортирует модули кабинета. Конфигурация акции задаёт только разрешённые значения стилей. Произвольный HTML и CSS исключены.
+- Используем готовые компоненты из `app/components/ui/`, семантические токены и иконки Lucide. Цвета определяем в токенах. Сетка кратна 4 px. Для полей и кнопок используем `rounded-control`, для самостоятельных объектов `rounded-card`.
+- Состояния полей кабинета задаёт `.ui-field` для `UiInput`, `UiSelect` и `UiTextarea`. Страница акции и её служебные экраны используют общую сетку шапки `.campaign-header-inner`. Основное действие формы и ссылка на запись с сертификата оформлены через `.campaign-cta`.
+- На узких экранах исключаем горизонтальное переполнение. У иконок-действий есть доступное имя. Вставка разрешена, при копировании доступен ручной способ. Для чисел и дат используем общие форматтеры.
+- Движение ограничиваем transform и opacity. Смена цвета занимает до 150 мс, диалоги до 220 мс. Hover применяем на устройствах с точным указателем. Учитываем `prefers-reduced-motion`.
+- При ошибке сохраняем ввод и даём повторить действие. Повторная отправка использует тот же ключ идемпотентности. В пустой выдаче при активных фильтрах предлагаем сброс. В подтверждении необратимого действия называем объект.
 
-## Campaign surface
+## Проверка
 
-- **Ground.** Each preset defines one paper (`--cmp-canvas`). The header spans the page in an opaque preset colour. The holiday preset uses champagne behind its transparent wordmark. Campaign photography appears below the header. Each standard theme has four photographic backgrounds with dedicated WebP thumbnails. The hidden «После титров» theme pairs sakura and plum with two anime landscapes and two vintage pin-up illustrations featuring adult characters.
-- **Display type.** One light display step on patient pages (Geologica, `wght` 330): hero, nominal, lifecycle titles. The hero breaks the same way on phone and desktop.
-- Страница акции одна: форма открыта сразу. На телефоне форма стоит под заголовком акции, колесо сразу под ней. При вращении поля заблокированы, колесо выходит в кадр над формой. На десктопе колесо занимает левую колонку, форма правую, обе сохраняют положение.
-- **Wheel.** One drawing for every preset: a flat band with two hairlines and a hairline tick at each divider, a flat hub with the RE’ monogram, a faceted finial pointer at 12 o’clock. Presets change only tones: light stone, bronze, obsidian. A light page never gets a black rim: the darkest thing on it stays the action. A light wheel casts no shadow on the paper; its hairlines carry the edge. The rim follows the preset family (terracotta gets an umber-clay band, not olive), and no wedge repeats the exact colour of the page's main action. No pegs, no gloss, no glow. Sector tones always differ from the ground, and neighbours differ by a clear luminance step.
-- **Certificate.** A paper ticket: face and stub divided by one perforation, two tones only (white ticket, code plate in the page paper). The nominal is the largest type on the screen, the code and its copy action share one line at every width (both step down a size in a narrow stub), booking is the one filled action. A quiet confirmation line sits above a live certificate; on phones the result starts under the header.
-- Сезонный пресет «Новогодняя хвоя» выбирают для отдельной акции. Еловый фон, клюквенные сектора, золотой обод и праздничный логотип с красной шапкой и бантом сохраняют общий ритм формы и сертификата.
-- **Dark preset.** «Обсидиан и шампань» is dark through every step: ground, form sheet and ticket stub are three steps of one obsidian, champagne is the main action everywhere.
-- **Lifecycle screens.** Heading, one or two sentences, booking and the clinic phone. No decorative icon above the heading.
-
-## Workspace surface
-
-- **Ground.** Warm stone canvas, white records, warm hairlines.
-- **Scale.** Touch and narrow screens: 44px controls, 16px text in fields. Desktop with a precise pointer (`dense:`): 36px controls, 14px control text, 14px table data, 13px labels. Data is never smaller than the controls above it.
-- **Statuses.** Badge = warm tint + dot + Russian word. Success sage, warning ochre, danger terracotta, neutral stone.
-- **Danger.** Irreversible actions are quiet where they are offered (text button in danger ink, or inside a separate «опасная зона») and loud only inside their confirmation dialog.
-- **Switches.** Off is a light track with a visible outline; on is bronze. The two states differ in lightness, not only in thumb position.
-- **Swatches.** A sector colour is a small rounded square, never a circle that reads as a radio button. A preset palette is one paint-chip strip.
-- **Numbers.** KPIs are ink, not status colours; percents via `formatRuPercent` («57,7 %»).
-- **Save state.** «Сохранено» is a quiet ghost state; it becomes a button on the first edit.
-
-## Components and states
-
-- Hit areas grow outside the text box (padding plus negative margin, or a pseudo-element), never by inflating the line height.
-- Disabled controls use a neutral fill and muted ink, never a transparent brand colour.
-- Focus: a 2px ring in the surface focus colour; campaign fields add a soft bronze halo, and an invalid field keeps its red border visible.
-- Icons come from lucide at one stroke and only when they add meaning (calendar for a date, receipt with ₽ for a minimum check).
-
-## Verification
-
-Visual changes are accepted only from live screenshots and 2x crops at 1440×900, 390×844 and 360×640, reviewed by the read-only `@art-director` agent (see `CLAUDE.md`).
+Проверяйте клавиатуру, видимый фокус, длинные строки, контраст текста от 4,5:1 и границ от 3:1. Основные размеры — 360×640, 390×844 и 1440×900. Дополнительно проверяйте промежуточные ширины 768 и 1280 px и горизонтальную ориентацию. Мобильные WebView требуют отдельной проверки на телефоне.

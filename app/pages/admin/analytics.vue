@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { Monitor, Smartphone, Tablet } from '@lucide/vue'
+import type { AnalyticsResponse } from '~~/shared/domain/analytics'
+import { reportPeriod, teamReport } from '~/utils/analyticsReport'
+import JourneyComparison from '~/components/admin/JourneyComparison.vue'
+import { copyTextSafely } from '~/utils/clipboard'
+import UiDialog from '~/components/ui/UiDialog.vue'
+import { Monitor, Smartphone, Tablet, CircleHelp, ClipboardList, Copy, Check } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
 import SectorSwatch from '~/components/wheel/SectorSwatch.vue'
 import UiButton from '~/components/ui/UiButton.vue'
@@ -12,46 +17,6 @@ import UiTabs from '~/components/ui/UiTabs.vue'
 import { placementName } from '~~/shared/constants/placements'
 import { formatRuNumber, formatRuPercent } from '~~/shared/constants/presets'
 
-interface AnalyticsResponse {
-  hasData: boolean
-  kpis: {
-    views: number
-    leadSubmits: number
-    sqnsClicks: number
-    redeemed: number
-    spinRatePct: number
-    redeemRatePct: number
-  }
-  funnel: Array<{ id: string; label: string; count: number }>
-  utmBreakdown: Array<{
-    source: string
-    spins: number
-    redeemed: number
-    sharePct: number
-    redeemPct: number
-  }>
-  deviceSplit: Array<{
-    key: 'mobile' | 'tablet' | 'desktop'
-    label: string
-    count: number
-    pct: number
-  }>
-  prizeScopeCampaignName: string
-  prizeDistribution: Array<{
-    id: string
-    colorHex: string
-    label: string
-    fullTitle: string
-    issuedInPeriod: number
-    totalIssued: number
-    stockCap: number | null
-    lowStockThreshold: number
-    redeemed: number
-    redeemPct: number
-    sharePct: number
-  }>
-}
-
 definePageMeta({
   layout: false,
   middleware: ['staff-auth'],
@@ -61,14 +26,17 @@ useSeoMeta({
   title: 'Аналитика — Re’Me Clinic',
 })
 
-const campaignId = ref('ALL')
-const period = ref<'today' | '7d' | '30d' | 'all' | 'custom'>('30d')
+const route = useRoute()
+const campaignId = ref(typeof route.query.campaignId === 'string' ? route.query.campaignId : 'ALL')
+const period = ref<'today' | '7d' | '30d' | 'all' | 'custom'>(
+  route.query.period === 'all' ? 'all' : '30d'
+)
 const customFrom = ref('')
 const customTo = ref('')
 
 const { data: campaignsRes } = await useFetch<{
   campaigns: Array<{ id: string; live: { name: string } }>
-}>('/api/admin/campaigns', {
+}>('/api/admin/campaigns/options', {
   headers: import.meta.server
     ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
     : undefined,
@@ -103,6 +71,12 @@ watch(period, (val) => {
   }
 })
 
+const allHistory = computed(() => campaignId.value === 'ALL' && period.value === 'all')
+function showAllHistory() {
+  campaignId.value = 'ALL'
+  period.value = 'all'
+}
+
 const queryParams = computed(() => ({
   campaignId: campaignId.value !== 'ALL' ? campaignId.value : undefined,
   period: period.value === 'custom' ? 'all' : period.value,
@@ -110,6 +84,11 @@ const queryParams = computed(() => ({
   to: period.value === 'custom' && customTo.value ? customTo.value : undefined,
 }))
 
+const emptyRange = computed(() => period.value === 'custom' && !customFrom.value && !customTo.value)
+const invalidRange = computed(
+  () => period.value === 'custom' && !!customTo.value && customFrom.value > customTo.value
+)
+const canLoadReport = computed(() => !emptyRange.value && !invalidRange.value)
 const {
   data: analytics,
   pending: loading,
@@ -120,15 +99,38 @@ const {
   headers: import.meta.server
     ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
     : undefined,
-  watch: [queryParams],
+  enabled: canLoadReport,
 })
 
-const funnelTop = computed(() => Math.max(1, analytics.value?.funnel[0]?.count ?? 1))
+const reportOpen = ref(false)
+const copyStatus = ref<'idle' | 'copied' | 'manual'>('idle')
+const summary = computed(() => {
+  const scope = campaignOptions.value.find((option) => option.value === campaignId.value)
+  return analytics.value && scope ? teamReport(analytics.value, scope.label) : ''
+})
+watch([summary, reportOpen], () => {
+  copyStatus.value = 'idle'
+})
+async function copyReport() {
+  const value = summary.value
+  const ok = await copyTextSafely(value)
+  if (reportOpen.value && value === summary.value) copyStatus.value = ok ? 'copied' : 'manual'
+}
+const outcomes = computed(() => {
+  if (!analytics.value) return []
+  const { active, expired, voided } = analytics.value.outcomes
+  return [
+    { label: 'Действуют', count: active, color: 'bg-status-success' },
+    { label: 'Погашены', count: analytics.value.kpis.redeemed, color: 'bg-accent' },
+    { label: 'Истекли', count: expired, color: 'bg-status-warning' },
+    { label: 'Аннулированы', count: voided, color: 'bg-status-danger' },
+  ]
+})
 
-function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
+function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
   if (key === 'mobile') return Smartphone
   if (key === 'tablet') return Tablet
-  return Monitor
+  return key === 'desktop' ? Monitor : CircleHelp
 }
 </script>
 
@@ -136,16 +138,52 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
   <AdminShell
     active-section="analytics"
     page-title="Аналитика"
-    page-subtitle="Участие пациентов, источники переходов и погашение сертификатов (время московское)"
+    page-subtitle="Даты и время по Москве"
   >
+    <template #actions>
+      <UiButton
+        variant="secondary"
+        size="sm"
+        :disabled="!analytics?.hasData || !!analyticsError || loading || !canLoadReport || !summary"
+        @click="reportOpen = true"
+      >
+        <ClipboardList aria-hidden="true" class="size-4" /> Сводка для команды
+      </UiButton>
+    </template>
+    <UiDialog
+      v-model:open="reportOpen"
+      title="Сводка для команды"
+      description="Для чата или отчёта. Только общие показатели."
+    >
+      <p class="select-text whitespace-pre-line wrap-anywhere text-body tabular-nums">
+        {{ summary }}
+      </p>
+      <p v-if="copyStatus === 'manual'" role="alert" class="mt-2 text-label text-status-warning">
+        Выделите текст сводки и скопируйте его вручную.
+      </p>
+      <template #footer>
+        <UiButton variant="primary" @click="copyReport">
+          <component
+            :is="copyStatus === 'copied' ? Check : Copy"
+            class="size-4"
+            aria-hidden="true"
+          />
+          <span aria-live="polite">{{
+            copyStatus === 'copied' ? 'Скопировано' : 'Скопировать сводку'
+          }}</span>
+        </UiButton>
+      </template>
+    </UiDialog>
     <!-- Filter Bar -->
     <section>
       <div class="flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
-        <div class="flex flex-wrap items-end gap-3">
-          <div class="w-full sm:w-64">
+        <div
+          class="grid min-w-0 grid-cols-1 @[18rem]:grid-cols-[minmax(0,1fr)_8rem] items-end gap-2 sm:flex sm:flex-wrap sm:gap-3"
+        >
+          <div class="min-w-0 sm:w-64">
             <UiSelect v-model="campaignId" label="Акция" :options="campaignOptions" />
           </div>
-          <div class="w-full sm:hidden">
+          <div class="min-w-0 sm:hidden">
             <UiSelect v-model="period" label="Период" :options="periodOptions" />
           </div>
           <div class="hidden max-w-full min-w-0 sm:block">
@@ -171,8 +209,14 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
       </div>
     </section>
 
+    <p v-if="emptyRange" role="status" class="mt-3 text-data text-ink-secondary">
+      Укажите дату начала или окончания периода.
+    </p>
+    <p v-else-if="invalidRange" role="alert" class="mt-3 text-data text-status-danger">
+      Дата начала должна быть раньше окончания или совпадать с ним.
+    </p>
     <div
-      v-if="loading"
+      v-else-if="loading"
       role="status"
       aria-label="Загрузка аналитики"
       class="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:grid-cols-3 lg:grid-cols-6"
@@ -198,143 +242,74 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
     <div v-else-if="!analytics || !analytics.hasData" class="mt-6">
       <UiEmptyState
         title="За выбранный период данных ещё нет"
-        description="Как только пациенты начнут открывать страницу акции и крутить колесо, здесь появится статистика."
-      />
+        :description="
+          allHistory
+            ? 'Здесь появятся открытия страницы, выдачи и погашения сертификатов.'
+            : 'Выберите другую акцию или расширьте период.'
+        "
+      >
+        <template v-if="!allHistory" #action>
+          <UiButton variant="secondary" size="sm" @click="showAllHistory"
+            >Все акции за всё время</UiButton
+          >
+        </template>
+      </UiEmptyState>
     </div>
 
     <template v-else>
-      <!-- 6-Cell KPI Strip -->
-      <section
-        aria-label="Ключевые показатели"
-        class="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:grid-cols-3 lg:grid-cols-6 [&>div]:flex [&>div]:flex-col [&>div]:justify-between [&>div]:gap-1.5"
+      <p v-if="analytics.untrackedEntries" class="mt-4 text-label text-ink-secondary">
+        Отдельно зафиксировано открытий без сохранённого идентификатора —
+        {{ formatRuNumber(analytics.untrackedEntries) }}. Они не входят в расчёт конверсии.
+      </p>
+      <JourneyComparison
+        v-if="analytics.kpis.views"
+        :stats="analytics.kpis"
+        :cohorts="analytics.cohorts"
+      />
+      <div v-else class="mt-4 text-body text-ink-secondary">
+        За выбранный период нет входов, которые можно связать с выдачей.
+      </div>
+      <h2 class="mt-7 text-title font-semibold">Сертификаты по дате выдачи</h2>
+      <p class="mt-1 text-label text-ink-secondary">
+        {{ reportPeriod(analytics.window) }} · Выдано {{ formatRuNumber(analytics.kpis.issued) }}.
+        Учитываем также тех, кто открыл акцию раньше.
+      </p>
+      <div
+        v-if="analytics.kpis.issued"
+        class="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
       >
-        <div class="bg-surface px-4 py-4">
-          <p class="text-label font-medium text-ink-secondary">Открытия страницы</p>
-          <p
-            :key="analytics.kpis.views"
-            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
-          >
-            {{ formatRuNumber(analytics.kpis.views) }}
-          </p>
-        </div>
-        <div class="bg-surface px-4 py-4">
-          <p class="text-label font-medium text-ink-secondary">Выдано подарков</p>
-          <p
-            :key="analytics.kpis.leadSubmits"
-            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
-          >
-            {{ formatRuNumber(analytics.kpis.leadSubmits) }}
-          </p>
-        </div>
-        <div class="bg-surface px-4 py-4">
-          <p class="text-label font-medium text-ink-secondary">Переходы к записи</p>
-          <p
-            :key="analytics.kpis.sqnsClicks"
-            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
-          >
-            {{ formatRuNumber(analytics.kpis.sqnsClicks) }}
-          </p>
-        </div>
-        <div class="bg-surface px-4 py-4">
-          <p class="text-label font-medium text-ink-secondary">Погашено в клинике</p>
-          <p
-            :key="analytics.kpis.redeemed"
-            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
-          >
-            {{ formatRuNumber(analytics.kpis.redeemed) }}
-          </p>
-        </div>
-        <div class="bg-surface px-4 py-4">
-          <p class="text-label font-medium text-ink-secondary">Конверсия в участие</p>
-          <p
-            :key="analytics.kpis.spinRatePct"
-            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
-          >
-            {{ formatRuPercent(analytics.kpis.spinRatePct) }}
-          </p>
-        </div>
-        <div class="bg-surface px-4 py-4">
-          <p class="text-label font-medium text-ink-secondary">Доля погашений</p>
-          <p
-            :key="analytics.kpis.redeemRatePct"
-            class="animate-reme-rise text-title font-semibold text-ink tabular-nums"
-          >
-            {{ formatRuPercent(analytics.kpis.redeemRatePct) }}
-          </p>
-        </div>
-      </section>
-
-      <!-- Funnel + UTM / Device Grid -->
-      <div class="mt-6 grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        <!-- 5-Stage Funnel -->
-        <section class="rounded-card border border-border bg-surface p-5 lg:col-span-7">
-          <div class="flex items-center gap-2">
-            <h2 class="text-body-lg font-semibold text-ink">Воронка участия</h2>
-          </div>
-
-          <div class="mt-4 space-y-3.5">
-            <div v-for="step in analytics.funnel" :key="step.id" class="space-y-1">
-              <div class="flex items-center justify-between gap-2 text-label">
-                <span class="font-medium text-ink">{{ step.label }}</span>
-                <span class="font-semibold text-ink tabular-nums">
-                  {{ formatRuNumber(step.count) }}
-                  <span class="font-normal text-ink-secondary">
-                    ({{ formatRuPercent((step.count / funnelTop) * 100) }})
-                  </span>
-                </span>
-              </div>
-              <div class="h-2.5 overflow-hidden rounded-full bg-surface-elevated">
-                <!-- Bars grow from the left when the data arrives or the filter changes. -->
-                <div
-                  :key="`${period}-${campaignId}-${step.count}`"
-                  class="analytics-bar h-full rounded-full bg-accent"
-                  :style="{ width: `${Math.min(100, (step.count / funnelTop) * 100)}%` }"
-                />
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- UTM & Devices -->
-        <div class="space-y-5 lg:col-span-5">
-          <section class="rounded-card border border-border bg-surface p-5">
-            <h2 class="text-body-lg font-semibold text-ink">Сертификаты по источникам</h2>
-            <p v-if="!analytics.utmBreakdown.length" class="mt-3 text-caption text-ink-secondary">
-              Нет выдач за выбранный период.
+        <div class="space-y-5 lg:col-span-7">
+          <section class="rounded-card border border-border bg-surface p-4 sm:p-5">
+            <h2 class="text-body-lg font-semibold">Статусы сертификатов</h2>
+            <p class="mt-1 text-label text-pretty text-ink-secondary">
+              Текущий статус всех сертификатов, выданных за выбранный период.
             </p>
-            <template v-else>
-              <p class="mt-1 text-caption text-ink-secondary">
-                Из сертификатов, выданных за выбранный период.
-              </p>
-              <table
-                aria-label="Сертификаты по источникам"
-                class="mt-3 w-full text-label tabular-nums"
+            <div aria-hidden="true" class="mt-4 flex h-2.5 overflow-hidden rounded-full">
+              <span
+                v-for="item in outcomes"
+                :key="item.label"
+                :class="item.color"
+                :style="{ flexGrow: item.count }"
+              />
+            </div>
+            <dl class="mt-4 grid gap-x-5 gap-y-3 text-label sm:grid-cols-2">
+              <div
+                v-for="item in outcomes"
+                :key="item.label"
+                class="flex items-center justify-between gap-1"
               >
-                <thead class="border-b border-border text-ink-secondary">
-                  <tr>
-                    <th scope="col" class="pb-2 text-left font-medium">Источник</th>
-                    <th scope="col" class="pb-2 text-right font-medium">Выдано</th>
-                    <th scope="col" class="pb-2 pl-2 text-right font-medium">Погашено</th>
-                    <th scope="col" class="pb-2 pl-2 text-right font-medium">Доля</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-surface-subtle">
-                  <tr v-for="u in analytics.utmBreakdown" :key="u.source">
-                    <th scope="row" class="py-2 pr-2 text-left font-medium wrap-anywhere">
-                      {{ placementName(u.source) }}
-                    </th>
-                    <td class="py-2 text-right">{{ formatRuNumber(u.spins) }}</td>
-                    <td class="py-2 text-right">{{ formatRuNumber(u.redeemed) }}</td>
-                    <td class="py-2 pl-2 text-right text-ink-secondary">
-                      {{ formatRuPercent(u.redeemPct) }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </template>
+                <dt class="flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    :class="item.color"
+                    class="size-2 shrink-0 rounded-full"
+                  />{{ item.label }}
+                </dt>
+                <dd class="font-semibold tabular-nums">{{ formatRuNumber(item.count) }}</dd>
+              </div>
+            </dl>
           </section>
-
-          <section class="rounded-card border border-border bg-surface p-5">
+          <section class="rounded-card border border-border bg-surface p-4 sm:p-5">
             <h2 class="text-body-lg font-semibold text-ink">Устройства участников</h2>
             <div class="mt-3 space-y-2.5 text-label">
               <div
@@ -356,6 +331,48 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                 </span>
               </div>
             </div>
+          </section>
+        </div>
+
+        <!-- UTM & Devices -->
+        <div class="space-y-5 lg:col-span-5">
+          <section class="rounded-card border border-border bg-surface p-4 sm:p-5">
+            <h2 class="text-body-lg font-semibold text-ink">Сертификаты по источникам</h2>
+            <p v-if="!analytics.utmBreakdown.length" class="mt-3 text-caption text-ink-secondary">
+              Нет выдач за выбранный период.
+            </p>
+            <template v-else>
+              <table
+                aria-label="Сертификаты по источникам"
+                class="mt-3 w-full text-label tabular-nums @max-[20rem]:block @max-[20rem]:[&_:is(thead,tbody)]:block @max-[20rem]:[&_tr]:grid @max-[20rem]:[&_tr]:grid-cols-[31%_41%_28%]"
+              >
+                <thead class="border-b border-border text-ink-secondary">
+                  <tr>
+                    <th scope="col" class="pb-2 text-left font-medium @max-[20rem]:sr-only">
+                      Источник
+                    </th>
+                    <th scope="col" class="pb-2 text-right font-medium">Выдано</th>
+                    <th scope="col" class="pb-2 pl-2 text-right font-medium">Погашено</th>
+                    <th scope="col" class="pb-2 pl-2 text-right font-medium">Доля</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-surface-subtle">
+                  <tr v-for="u in analytics.utmBreakdown" :key="u.source">
+                    <th
+                      scope="row"
+                      class="py-2 pr-2 text-left font-medium wrap-anywhere @max-[20rem]:col-span-full @max-[20rem]:pb-0"
+                    >
+                      {{ placementName(u.source) }}
+                    </th>
+                    <td class="py-2 text-right">{{ formatRuNumber(u.spins) }}</td>
+                    <td class="py-2 text-right">{{ formatRuNumber(u.redeemed) }}</td>
+                    <td class="py-2 pl-2 text-right text-ink-secondary">
+                      {{ formatRuPercent(u.redeemPct) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </template>
           </section>
         </div>
       </div>
@@ -426,7 +443,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
                     <SectorSwatch :color="p.colorHex" />
                     <div class="min-w-0">
                       <p class="font-medium text-ink">{{ p.label }}</p>
-                      <p class="max-w-md text-label text-pretty text-ink-secondary">
+                      <p class="max-w-md text-label wrap-anywhere text-pretty text-ink-secondary">
                         {{ p.fullTitle }}
                       </p>
                     </div>
@@ -469,22 +486,3 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop') {
     </template>
   </AdminShell>
 </template>
-
-<style scoped>
-@keyframes analytics-bar-grow {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-.analytics-bar {
-  transform-origin: left;
-  animation: analytics-bar-grow var(--duration-reveal) var(--ease-out-standard) both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .analytics-bar {
-    animation-name: reme-fade-in;
-  }
-}
-</style>

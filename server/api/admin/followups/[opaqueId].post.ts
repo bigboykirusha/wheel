@@ -15,7 +15,14 @@ export default defineEventHandler(async (event) => {
   const body = await parseBodyOrThrow(event, recordFollowUpOutcomeSchema)
 
   const sqlite = getSqlite()
-  const result = recordFollowUpOutcome(sqlite, opaqueId, body.outcome, body.note)
+  const result = recordFollowUpOutcome(
+    sqlite,
+    opaqueId,
+    body.outcome,
+    body.note,
+    Date.now(),
+    user.id
+  )
   if (!result.ok) {
     throwApiError(event, {
       statusCode: 409,

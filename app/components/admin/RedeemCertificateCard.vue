@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Receipt } from '@lucide/vue'
+import { AlertTriangle, CheckCircle2, Clock } from '@lucide/vue'
+import CertificateTerms from '~/components/admin/CertificateTerms.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
-import UiTextarea from '~/components/ui/UiTextarea.vue'
-import { prizeRest, type RedeemLookupItem } from '~/utils/redeem'
-import { formatPrizeHeading, formatRuNumber } from '~~/shared/constants/presets'
+import UiSelect from '~/components/ui/UiSelect.vue'
+import { REDEMPTION_NOTES } from '~~/shared/constants/domain'
+import type { RedeemLookupItem } from '~/utils/redeem'
+import CertificateSeal from '~/components/brand/CertificateSeal.vue'
+import { prizeRest } from '~~/shared/domain/typography'
+import { formatPrizeHeading } from '~~/shared/constants/presets'
 import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
 
 const props = withDefaults(
@@ -107,7 +111,7 @@ watch(
 <template>
   <article
     ref="root"
-    class="rounded-card border bg-surface p-4 sm:p-5"
+    class="relative isolate overflow-hidden rounded-card border bg-surface p-4 sm:p-5"
     :class="[
       item.status === 'REDEEMED' && !compact ? 'border-status-success-border' : 'border-border',
       stale ? 'opacity-60' : '',
@@ -115,12 +119,22 @@ watch(
     :aria-busy="stale || undefined"
     :aria-labelledby="headingId"
   >
+    <div
+      v-if="!compact"
+      class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-40 overflow-hidden bg-gradient-to-b from-accent/6 to-transparent"
+      aria-hidden="true"
+    >
+      <CertificateSeal
+        class="absolute -right-14 -top-6 size-56 text-accent opacity-15 [mask-image:linear-gradient(to_bottom,transparent_31%,black_51%,transparent_80%)]"
+      />
+    </div>
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <UiBadge :tone="status.tone" dot :size="compact ? 'sm' : 'md'">{{ status.label }}</UiBadge>
       <span class="flex min-w-0 items-center gap-2">
         <UiBadge v-if="item.codeMode === 'STATIC'" tone="neutral" size="sm">Общий код</UiBadge>
         <span
-          class="font-mono text-label font-semibold wrap-anywhere text-ink-secondary tabular-nums"
+          class="font-mono font-semibold wrap-anywhere tabular-nums"
+          :class="compact ? 'text-label text-ink-secondary' : 'text-body text-ink tracking-wide'"
         >
           {{ item.code }}
         </span>
@@ -139,7 +153,7 @@ watch(
         </span>
       </template>
       <template v-else>
-        <span class="block text-title font-semibold tabular-nums">{{ item.prizeNominal }}</span>
+        <span class="block text-title-lg font-medium tabular-nums">{{ item.prizeNominal }}</span>
         <span v-if="rest" class="mt-1 block text-body text-pretty text-ink-secondary">
           {{ rest }}
         </span>
@@ -148,34 +162,23 @@ watch(
 
     <!-- Name and phone on their own lines: a long three-part name never splits the phone. -->
     <p class="text-ink" :class="compact ? 'mt-1 text-label' : 'mt-3 text-body'">
-      <span class="block font-medium text-pretty wrap-anywhere">{{ item.customerName }}</span>
-      <span class="block text-ink-secondary tabular-nums">{{ item.phoneFormatted }}</span>
+      <span v-if="item.customerName" class="block font-medium text-pretty wrap-anywhere">{{
+        item.customerName
+      }}</span>
+      <span class="block font-medium text-ink tabular-nums">{{ item.phoneFormatted }}</span>
     </p>
 
     <!-- What the administrator checks before pressing the button. -->
-    <ul
+    <div
       v-if="!compact"
-      class="mt-4 space-y-1 border-t border-border pt-4 text-body text-ink-secondary"
+      class="mt-4 space-y-2 border-t border-border pt-4 text-body text-ink-secondary"
     >
-      <li class="flex items-start gap-2 tabular-nums">
-        <CalendarClock aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-ink-muted" />
-        <span>До {{ item.expiresAtMsk }}</span>
-      </li>
-      <!-- The one condition checked by hand at the till gets its own, heavier line. -->
-      <li v-if="item.minCheckRub" class="flex items-start gap-2 font-medium text-ink tabular-nums">
-        <Receipt aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-ink-muted" />
-        <span>Чек от {{ formatRuNumber(item.minCheckRub) }} ₽</span>
-      </li>
-      <li class="text-pretty">
-        {{ item.minAge }}+ · {{ item.singleUse ? 'однократно' : 'многократно' }} ·
-        {{ item.nonStackable ? 'не суммируется с акциями' : 'суммируется с акциями' }}
-      </li>
-      <li class="text-pretty">Услуги: {{ item.eligibleServices }}</li>
-      <li v-if="item.staffNote" class="text-pretty text-ink">
+      <CertificateTerms :item="item" />
+      <p v-if="item.staffNote" class="text-pretty text-ink">
         Заметка клиники: {{ item.staffNote }}
-      </li>
-      <li class="text-label text-pretty">{{ item.campaignName }}</li>
-    </ul>
+      </p>
+      <p class="text-label text-pretty">{{ item.campaignName }}</p>
+    </div>
     <p v-else class="mt-1 text-label text-pretty text-ink-secondary">{{ item.campaignName }}</p>
 
     <!-- The outcome in words, in place: status is colour, icon and a Russian word. -->
@@ -247,14 +250,14 @@ watch(
       <p class="mt-1 text-label text-pretty text-ink-secondary">
         Отменить погашение сможет администратор.
       </p>
-      <UiTextarea
+      <UiSelect
         v-model="note"
         class="mt-3"
         label="Заметка для коллег"
-        optional-label="необязательно"
-        placeholder="Например, номер чека SQNS"
-        :rows="2"
-        :maxlength="400"
+        :options="[
+          { value: '', label: 'Без отметки' },
+          ...REDEMPTION_NOTES.map((value) => ({ value, label: value })),
+        ]"
         :disabled="pending"
       />
       <div class="mt-4 flex flex-wrap items-center gap-2 sm:flex-row-reverse sm:justify-start">

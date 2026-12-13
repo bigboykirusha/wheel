@@ -63,83 +63,6 @@ export function buildTildaUtmPassthroughSnippet(publicOrigin: string): string {
 }
 
 /**
- * Ready-to-copy Tilda T123 modal popup snippet triggered by any Tilda button with URL `#reme-wheel`.
- * Lazy-loads the iframe only on click (zero impact on Tilda page speed).
- */
-export function buildTildaPopupSnippet(params: { publicOrigin: string; slug: string }): string {
-  const cleanOrigin = params.publicOrigin.trim().replace(/\/$/, '')
-  const baseEmbedUrl = `${cleanOrigin}/c/${encodeURIComponent(params.slug.trim())}?embed=1`
-  const keysJson = JSON.stringify(FORWARDED_ATTRIBUTION_KEYS)
-
-  return `<!-- Re'Me Wheel: всплывающее окно по клику на кнопку со ссылкой #reme-wheel (блок T123) -->
-<style>
-  .reme-whl-modal { position: fixed; inset: 0; margin: auto; box-sizing: border-box; padding: 0; border: 0; width: min(calc(100% - 24px), 1040px); height: min(92dvh, 780px); max-width: none; max-height: none; background: #FAF7F2; border-radius: 18px; overflow: hidden; box-shadow: 0 24px 64px rgba(0,0,0,0.32); }
-  .reme-whl-modal::backdrop { background: rgba(24, 21, 18, 0.62); }
-  .reme-whl-close { position: absolute; top: 10px; right: 10px; z-index: 2; width: 44px; height: 44px; border-radius: 999px; border: 1px solid rgba(31,29,26,0.16); background: rgba(255,255,255,0.92); color: #1F1D1A; font-size: 20px; line-height: 1; cursor: pointer; }
-  .reme-whl-frame { width: 100%; height: 100%; border: 0; display: block; }
-  @media (max-width: 640px) { .reme-whl-modal { width: 100%; height: 100dvh; border-radius: 0; } }
-</style>
-<dialog id="reme-wheel-modal" class="reme-whl-modal" aria-label="Колесо фортуны Re'Me Clinic">
-  <button type="button" class="reme-whl-close" aria-label="Закрыть окно" autofocus>&times;</button>
-  <iframe id="reme-wheel-iframe" class="reme-whl-frame" title="Колесо фортуны Re'Me Clinic"></iframe>
-</dialog>
-<script>
-(function () {
-  var baseUrl = ${JSON.stringify(baseEmbedUrl)};
-  var expectedOrigin = ${JSON.stringify(cleanOrigin)};
-  var keys = ${keysJson};
-  var modal = document.getElementById('reme-wheel-modal');
-  var frame = document.getElementById('reme-wheel-iframe');
-  var lastTrigger = null;
-  var previousOverflow = '';
-  if (!modal || !frame) return;
-
-  function buildSrc() {
-    var u = new URL(baseUrl);
-    var sp = new URLSearchParams(window.location.search);
-    for (var i = 0; i < keys.length; i++) {
-      if (sp.has(keys[i])) u.searchParams.set(keys[i], sp.get(keys[i]));
-    }
-    if (!u.searchParams.has('utm_source')) u.searchParams.set('utm_source', 'tilda_popup');
-    return u.toString();
-  }
-
-  function openWheel(triggerEl) {
-    if (modal.open) return;
-    if (!modal.showModal) {
-      var direct = new URL(buildSrc());
-      direct.searchParams.delete('embed');
-      window.location.assign(direct);
-      return;
-    }
-    lastTrigger = triggerEl;
-    if (!frame.getAttribute('src')) frame.setAttribute('src', buildSrc());
-    previousOverflow = document.documentElement.style.overflow;
-    modal.showModal();
-    document.documentElement.style.overflow = 'hidden';
-  }
-
-  modal.querySelector('button').addEventListener('click', function () { modal.close(); });
-  modal.addEventListener('close', function () {
-    document.documentElement.style.overflow = previousOverflow;
-    if (lastTrigger) lastTrigger.focus();
-  });
-
-  document.addEventListener('click', function (e) {
-    var link = e.target.closest && e.target.closest('a[href="#reme-wheel"]');
-    if (link) { e.preventDefault(); openWheel(link); }
-    if (e.target === modal) modal.close();
-  });
-
-  window.addEventListener('message', function (e) {
-    if (e.origin !== expectedOrigin || e.source !== frame.contentWindow || !e.data) return;
-    if (modal.open && e.data.type === 'reme-wheel:close') modal.close();
-  });
-})();
-</script>`
-}
-
-/**
  * Ready-to-copy Tilda T123 inline iframe snippet with automatic height sync (no double scrollbars).
  */
 export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: string }): string {
@@ -153,8 +76,10 @@ export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: st
     id="reme-wheel-inline"
     title="Колесо фортуны Re'Me Clinic"
     loading="lazy"
+    referrerpolicy="origin"
     style="width: 100%; height: 680px; border: 0; border-radius: 18px; display: block;"
   ></iframe>
+  <a href="${baseEmbedUrl.split('?')[0]}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;min-height:44px">Открыть акцию на отдельной странице</a>
 </div>
 <script>
 (function () {
@@ -169,16 +94,39 @@ export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: st
     if (sp.has(keys[i])) u.searchParams.set(keys[i], sp.get(keys[i]));
   }
   if (!u.searchParams.has('utm_source')) u.searchParams.set('utm_source', 'tilda_inline');
+  var pending, timer;
+  function cancelReveal() { clearTimeout(timer); pending = null; }
+  function settle() {
+    if (!pending) return;
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      var target = pending;
+      pending = null;
+      if (!target || !frame.isConnected) return;
+      var y = frame.getBoundingClientRect().top + Math.min(target.top, frame.offsetHeight);
+      var viewport = window.visualViewport;
+      var top = viewport ? viewport.offsetTop : 0;
+      var height = viewport ? viewport.height : window.innerHeight;
+      if (y >= top && y + target.height <= top + height) return;
+      var margin = Math.max(0, (height - target.height) / 2);
+      window.scrollBy({ top: y - top - margin, behavior:'instant' });
+    }, 160);
+  }
+  ['touchstart','wheel','pointerdown','keydown'].forEach(function (event) {
+    window.addEventListener(event, cancelReveal, { passive: true });
+  });
+  window.addEventListener('resize', settle);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', settle);
   window.addEventListener('message', function (e) {
     if (e.origin !== expectedOrigin || e.source !== frame.contentWindow || !e.data) return;
     if (e.data.type === 'reme-wheel:resize' && Number.isFinite(e.data.height) && e.data.height > 0) {
-      frame.style.height = Math.ceil(e.data.height) + 'px';
+      var height = Math.min(12000, Math.ceil(e.data.height)) + 'px';
+      if (frame.style.height !== height) { frame.style.height = height; settle(); }
     }
-    // A step of the wheel page is out of view and the frame could not scroll this page itself.
-    if (e.data.type === 'reme-wheel:reveal' && Number.isFinite(e.data.top) && e.data.top >= 0) {
-      var y = frame.getBoundingClientRect().top + Math.min(e.data.top, frame.offsetHeight);
-      var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollBy({ top: y - 72, behavior: calm ? 'auto' : 'smooth' });
+    if (e.data.type === 'reme-wheel:reveal' && Number.isFinite(e.data.top) && e.data.top >= 0 && e.data.top <= 12000 &&
+        Number.isFinite(e.data.height) && e.data.height > 0 && e.data.height <= 12000) {
+      pending = {top:e.data.top, height:e.data.height};
+      settle();
     }
   });
   frame.src = u.toString();

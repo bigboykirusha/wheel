@@ -58,6 +58,11 @@ export const CAMPAIGN_BACKDROPS = {
   ],
 } satisfies Record<PresetId, FourBackdrops>
 
+/** The first backdrop also illustrates the theme in the picker. */
+export function presetBackdrop(preset: PresetId) {
+  return CAMPAIGN_BACKDROPS[preset][0]
+}
+
 export function backdropPath(id: string, thumbnail = false) {
   return '/campaign-art/' + id + (thumbnail ? '-thumb.webp' : '.webp')
 }

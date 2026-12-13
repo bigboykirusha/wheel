@@ -5,7 +5,7 @@ import { fileTypeFromBuffer } from 'file-type'
 import sharp from 'sharp'
 import { getAppEnv } from './env'
 
-export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024 // 5 MB (docs/engineering/04 §3)
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024 // 5 MB
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 export interface SanitizedMediaResult {

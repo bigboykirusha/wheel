@@ -17,11 +17,23 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   devtools: { enabled: false },
 
+  experimental: { externalVue: false },
+
   modules: ['@nuxt/eslint'],
 
   css: ['~/assets/css/main.css'],
 
   hooks: {
+    // Nuxt supplies the legacy flag for both bundles. Vite 8 reads dev.sourcemap.css.
+    'vite:extendConfig'(config) {
+      if (config.css?.devSourcemap === undefined) return
+      const css = config.css.devSourcemap
+      delete config.css.devSourcemap
+      const sourcemap = config.dev?.sourcemap
+      if (typeof sourcemap !== 'boolean') {
+        Object.assign(config, { dev: { ...config.dev, sourcemap: { css, ...sourcemap } } })
+      }
+    },
     'pages:extend'(pages) {
       if (process.env.NODE_ENV === 'development') return
       // Local tools: the component gallery and the Tilda mock-up page. In production the
@@ -35,6 +47,16 @@ export default defineNuxtConfig({
 
   vite: {
     plugins: [tailwindcss()],
+    // All components using inject() must share the bundled Vue SSR runtime.
+    ssr: {
+      noExternal: [
+        '@lucide/vue',
+        'reka-ui',
+        '@floating-ui/vue',
+        '@tanstack/vue-virtual',
+        /^@vueuse\//,
+      ],
+    },
     optimizeDeps: {
       include: ['altcha-lib/v1'],
     },

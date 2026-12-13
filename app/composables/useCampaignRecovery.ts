@@ -1,0 +1,234 @@
+import type { PublicScreenState } from '~~/shared/constants/presets'
+import type { EntitlementViewDTO, PublicCampaignDTO } from '~~/shared/schemas/public'
+import type { SpinSubmitResult } from './useCampaignDraw'
+
+/** Keep certificate recovery and campaign deadlines separate from the wheel animation.
+ * A late response from an earlier visit must not replace a newly submitted spin. */
+export function useCampaignRecovery(
+  slug: string,
+  publicDto: Ref<PublicCampaignDTO | undefined>,
+  refresh: () => Promise<void>,
+  cookiesBlocked: Readonly<Ref<boolean>>
+) {
+  const countdownNow = ref<number | null>(null)
+  const safeHintSlug = slug.replace(/[^a-z0-9_-]/gi, '').slice(0, 48)
+  const hasRecoveryHint = useState<boolean>(`public-recovery-hint-${slug}`, () =>
+    Boolean(
+      import.meta.server &&
+      useCookie<string | null>(`reme_rec_hint_${safeHintSlug}`, { decode: (v) => v ?? null })
+        .value === '1'
+    )
+  )
+  const screenState = ref<PublicScreenState>(
+    hasRecoveryHint.value ? 'loading' : (publicDto.value?.publicState ?? 'loading')
+  )
+  const recoveredEntitlement = ref<EntitlementViewDTO | null>(null)
+
+  watch(
+    () => publicDto.value?.publicState,
+    (next) => {
+      if (
+        next &&
+        !hasRecoveryHint.value &&
+        !recoveredEntitlement.value &&
+        screenState.value !== 'already-participated'
+      ) {
+        screenState.value = next
+      }
+    }
+  )
+
+  let recoveryController: AbortController | undefined
+  const recoveryFailed = ref(false)
+  const recoveryNotice = ref<'expired' | 'revoked' | 'unavailable' | null>(null)
+  let campaignController: AbortController | undefined
+  const checkingRecovery = ref(false)
+  let spinInFlight = false
+  let spinSettled = false
+  let deferredRecoveredEntitlement: EntitlementViewDTO | null = null
+
+  function requestRecovery() {
+    recoveryController?.abort()
+    const controller = new AbortController()
+    recoveryController = controller
+    checkingRecovery.value = true
+    void recoverCertificate(slug, controller.signal).finally(() => {
+      if (!controller.signal.aborted) checkingRecovery.value = false
+    })
+  }
+
+  async function recheckCampaign() {
+    campaignController?.abort()
+    const controller = new AbortController()
+    campaignController = controller
+    try {
+      const latest = await $fetch<PublicCampaignDTO>(`/api/public/campaigns/${slug}`, {
+        signal: controller.signal,
+      })
+      if (!controller.signal.aborted) publicDto.value = latest
+    } catch {
+      // A background refresh must preserve the displayed form or an ongoing issuance.
+    }
+  }
+
+  function syncVisibleState() {
+    if (document.hidden || spinInFlight) return
+    // With cookies blocked, the issue response is the only copy in this tab.
+    // A recovery attempt would always return 204, even just after issuance.
+    if (cookiesBlocked.value && spinSettled && !endedLocally()) return
+    if (screenState.value === 'result' || hasRecoveryHint.value || recoveryFailed.value)
+      requestRecovery()
+    else if (!spinSettled) void recheckCampaign()
+  }
+
+  onMounted(() => {
+    document.addEventListener('visibilitychange', syncVisibleState)
+    watch(
+      () => {
+        if (screenState.value === 'result') {
+          const certificate = recoveredEntitlement.value
+          return certificate?.status === 'ISSUED' ? certificate.expiresAtMs : null
+        }
+        if (screenState.value === 'prestart') return publicDto.value?.startsAtMs
+        return screenState.value === 'wheel' ? publicDto.value?.endsAtMs : null
+      },
+      (deadline, _, onCleanup) => {
+        if (!deadline) return
+        let timer: number
+        const schedule = () => {
+          const remaining = deadline + 1 - Date.now()
+          if (remaining <= 0) {
+            syncVisibleState()
+            // Recheck if a device clock is ahead of the server or the network was unavailable.
+            timer = window.setTimeout(schedule, 60_000)
+          } else timer = window.setTimeout(schedule, Math.min(remaining, 2_147_483_647))
+        }
+        schedule()
+        onCleanup(() => window.clearTimeout(timer))
+      },
+      { immediate: true }
+    )
+    watch(
+      () =>
+        screenState.value === 'wheel' &&
+        publicDto.value?.showCountdown &&
+        publicDto.value?.endsAtMs,
+      (endsAtMs, _, onCleanup) => {
+        if (!endsAtMs) return
+        const updateCountdown = () => {
+          countdownNow.value = Date.now()
+        }
+        updateCountdown()
+        const timer = window.setInterval(updateCountdown, 15_000)
+        onCleanup(() => window.clearInterval(timer))
+      },
+      { immediate: true }
+    )
+  })
+  function applyRecoveredEntitlement(entitlement: EntitlementViewDTO) {
+    recoveredEntitlement.value = entitlement
+    screenState.value = 'result'
+    hasRecoveryHint.value = false
+  }
+
+  function endedLocally() {
+    const deadline = recoveredEntitlement.value?.expiresAtMs
+    return deadline !== undefined && Date.now() > deadline
+  }
+
+  async function recoverCertificate(campaignSlug: string, signal: AbortSignal) {
+    try {
+      // 204 (no cookie in this browser) resolves to an empty body.
+      const rec = await $fetch<{ entitlement: EntitlementViewDTO } | null>(
+        `/api/public/campaigns/${campaignSlug}/recovery`,
+        {
+          method: 'POST',
+          signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : signal,
+        }
+      )
+      if (signal.aborted || (spinSettled && screenState.value !== 'result')) return
+      recoveryFailed.value = false
+      if (rec?.entitlement) {
+        recoveryNotice.value = null
+        if (spinInFlight) {
+          deferredRecoveredEntitlement = rec.entitlement
+        } else {
+          applyRecoveredEntitlement(rec.entitlement)
+        }
+        return
+      }
+      if (!spinInFlight && (hasRecoveryHint.value || recoveredEntitlement.value)) {
+        recoveryNotice.value = endedLocally() ? 'expired' : 'unavailable'
+      }
+    } catch (error) {
+      if (signal.aborted || (spinSettled && screenState.value !== 'result')) return
+      const status = (error as { statusCode?: number }).statusCode
+      if (
+        status !== 404 &&
+        status !== 410 &&
+        (hasRecoveryHint.value || recoveredEntitlement.value)
+      ) {
+        recoveryFailed.value = true
+        return
+      }
+      if (!spinInFlight && (hasRecoveryHint.value || recoveredEntitlement.value)) {
+        recoveryNotice.value =
+          status === 410 ? 'revoked' : endedLocally() ? 'expired' : 'unavailable'
+      }
+    }
+    if (spinInFlight || signal.aborted) return
+    recoveryFailed.value = false
+    hasRecoveryHint.value = false
+    if (screenState.value === 'loading' || screenState.value === 'result') {
+      recoveredEntitlement.value = null
+      spinSettled = false
+      screenState.value = publicDto.value?.publicState ?? 'loading'
+      await refresh()
+    }
+  }
+
+  onBeforeUnmount(() => {
+    document.removeEventListener('visibilitychange', syncVisibleState)
+    campaignController?.abort()
+    recoveryController?.abort()
+  })
+
+  function beginSubmission() {
+    campaignController?.abort()
+    spinInFlight = true
+  }
+
+  async function finishSubmission(result: SpinSubmitResult) {
+    spinInFlight = false
+    if (result.ok) {
+      spinSettled = true
+      deferredRecoveredEntitlement = null
+      recoveryController?.abort()
+      checkingRecovery.value = false
+      return
+    }
+    if (deferredRecoveredEntitlement && !result.nextState) {
+      applyRecoveredEntitlement(deferredRecoveredEntitlement)
+    }
+    deferredRecoveredEntitlement = null
+    if (result.nextState && result.nextState !== 'already-participated') {
+      recoveryController?.abort()
+      checkingRecovery.value = false
+      await refresh()
+    }
+  }
+  return {
+    screenState,
+    recoveredEntitlement,
+    hasRecoveryHint,
+    recoveryFailed,
+    recoveryNotice,
+    checkingRecovery,
+    countdownNow,
+    requestRecovery,
+    recheckCampaign,
+    beginSubmission,
+    finishSubmission,
+    applyRecoveredEntitlement,
+  }
+}

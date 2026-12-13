@@ -18,16 +18,20 @@ export default defineEventHandler(async (event) => {
   }
 
   const sqlite = getSqlite()
-  const rows = sqlite
-    .prepare('SELECT id FROM leads WHERE canonical_phone = ? AND erased_at_ms IS NULL')
-    .all(canonicalPhone) as Array<{ id: string }>
-
-  const result = eraseLeadsPiiAtomic(sqlite, {
-    leadIds: rows.map((r) => r.id),
-    actorUserId: user.id,
-    actorRole: user.role,
-    clientIp,
-  })
+  const result = sqlite
+    .transaction(() => {
+      const leadIds = sqlite
+        .prepare('SELECT id FROM leads WHERE canonical_phone = ? AND erased_at_ms IS NULL')
+        .pluck()
+        .all(canonicalPhone) as string[]
+      return eraseLeadsPiiAtomic(sqlite, {
+        leadIds,
+        actorUserId: user.id,
+        actorRole: user.role,
+        clientIp,
+      })
+    })
+    .immediate()
 
   return { ok: true, ...result }
 })

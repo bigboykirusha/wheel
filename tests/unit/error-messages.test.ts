@@ -53,24 +53,19 @@ describe('Russian error messages: no library English reaches staff', () => {
     [
       'legal URL',
       (p) => (p.legal.privacyPolicyUrl = 'политика'),
-      /^Форма → Ссылка на политику конфиденциальности: укажите полную ссылку/,
+      /^Предложение → Ссылка на политику конфиденциальности: укажите полную ссылку/,
     ],
-    ['empty prize label', (p) => (p.sectors[1]!.shortLabel = ''), /^Призы → приз 2 → Надпись/],
-    ['empty headline', (p) => (p.appearance.headline = ''), /^Оформление → Заголовок страницы/],
-    [
-      'short disclaimer',
-      (p) => (p.legal.medicalDisclaimerText = 'кратко'),
-      /не меньше 10 символов/,
-    ],
+    ['empty prize label', (p) => (p.sectors[1]!.shortLabel = ''), /^Подарки → приз 2 → Надпись/],
+    ['empty headline', (p) => (p.appearance.headline = ''), /^Предложение → Заголовок страницы/],
     [
       'zero cooldown',
       (p) => (p.cooldownDays = 0),
-      /^Основное → Пауза между акциями: укажите число/,
+      /^Предложение → Пауза между акциями: укажите число/,
     ],
     [
       'empty field label',
       (p) => (p.form.fields[2]!.label = ''),
-      /^Форма → поле анкеты 3 → Название поля/,
+      /^Предложение → поле анкеты 3 → Название поля/,
     ],
     ['long CTA', (p) => (p.appearance.ctaLabel = 'к'.repeat(61)), /до 60 символов/],
   ]
@@ -118,7 +113,7 @@ describe('Russian error messages: no library English reaches staff', () => {
     expect(detail.message).toBe('Укажите надпись на колесе.')
     const issue = editorIssueAt('SERVER', parseEditorPath(detail.path), 'campaign', detail.message)
     expect(issue.text).toBe('Укажите надпись на колесе.')
-    expect(issue.summary).toBe('Призы → приз 2 → Надпись на колесе: укажите надпись на колесе.')
+    expect(issue.summary).toBe('Подарки → приз 2 → Надпись на колесе: укажите надпись на колесе.')
   })
 
   it('smaller admin forms get a label and a Russian sentence', () => {

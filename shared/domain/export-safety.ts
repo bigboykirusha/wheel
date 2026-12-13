@@ -1,11 +1,12 @@
-const FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/
+const FORMULA_TRIGGER_RE = /^[=+\-@\t\r\n]/
 
 /**
  * Neutralizes CSV/XLSX formula injection triggers (=, +, -, @, \t, \r) per AC-RED-03 & OWASP.
  */
 export function neutralizeSpreadsheetFormula(value: unknown): string {
   if (value === null || value === undefined) return ''
-  const str = String(value).replace(/\0/g, '')
+  // XML readers normalize CR and CRLF to LF. Normalize both exports before the formula guard.
+  const str = String(value).replace(/\0/g, '').replace(/\r\n?/g, '\n')
   if (!str) return ''
   if (FORMULA_TRIGGER_RE.test(str)) {
     return `'${str}`

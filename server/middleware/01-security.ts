@@ -169,7 +169,7 @@ export default defineEventHandler((event) => {
     ? parseAllowedEmbedAncestors(env.TILDA_ALLOWED_ORIGINS)
     : "'none'"
 
-  // 3. Global security headers (docs/engineering/04 §3)
+  // 3. Global security headers
   setResponseHeader(event, 'X-Content-Type-Options', 'nosniff')
   setResponseHeader(event, 'Referrer-Policy', 'strict-origin-when-cross-origin')
   if (frameAncestors === "'none'") {

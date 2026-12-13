@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import ListPagination from '~/components/admin/ListPagination.vue'
 import {
   AlertTriangle,
+  ArrowRight,
+  Settings2,
+  ChartNoAxesColumn,
   Archive,
-  Copy,
   CopyPlus,
-  ExternalLink,
   Pause,
   Play,
   Plus,
@@ -14,7 +16,7 @@ import {
 } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
 import CampaignShareDialog from '~/components/admin/CampaignShareDialog.vue'
-import UiBadge from '~/components/ui/UiBadge.vue'
+import PresetPicker from '~/components/admin/PresetPicker.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
 import UiEmptyState from '~/components/ui/UiEmptyState.vue'
@@ -22,14 +24,14 @@ import UiInput from '~/components/ui/UiInput.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import UiMenu, { type MenuItem } from '~/components/ui/UiMenu.vue'
 import UiTabs from '~/components/ui/UiTabs.vue'
-import MiniWheelIcon from '~/components/wheel/MiniWheelIcon.vue'
+import { sectorSwatch } from '~~/shared/domain/wheel'
+import CampaignCover from '~/components/admin/CampaignCover.vue'
 import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
-import { copyTextSafely } from '~/utils/clipboard'
 import {
-  STANDARD_PRESETS,
   formatDateRangeCompact,
   formatRuNumber,
+  formatRuPercent,
   type CampaignStatus,
   type PresetId,
 } from '~~/shared/constants/presets'
@@ -38,8 +40,11 @@ import type { CampaignEditorPayload } from '~~/shared/schemas/campaign'
 
 interface AdminCampaignItem {
   id: string
+  editRevision: number
   status: CampaignStatus
   isArchived: boolean
+  publishedRevision: number | null
+  updatedAtMs: number
   updatedAtLabel: string
   startsAtLabel: string
   endsAtLabel: string
@@ -47,8 +52,28 @@ interface AdminCampaignItem {
   spinsCount: number
   redeemedCount: number
   failedTelegramCount: number
-  editor: CampaignEditorPayload
-  live: CampaignEditorPayload
+  hasPendingDraft: boolean
+  live: Pick<CampaignEditorPayload, 'name' | 'slug'> & {
+    presetId: PresetId
+    rimStyle?: CampaignEditorPayload['appearance']['rimStyle']
+    layout: 'form_first' | 'spin_first'
+    background: string | null
+    allowRespin: boolean
+    sectors: Array<
+      Pick<
+        CampaignEditorPayload['sectors'][number],
+        | 'id'
+        | 'shortLabel'
+        | 'status'
+        | 'colorHex'
+        | 'featured'
+        | 'weight'
+        | 'stockCap'
+        | 'issuedCount'
+        | 'lowStockThreshold'
+      >
+    >
+  }
 }
 
 interface RecentDashboardFeed {
@@ -93,12 +118,46 @@ useSeoMeta({
 const { publicOrigin } = useStaffAuth()
 const toast = useToast()
 
+type CampaignBucket = 'ALL' | CampaignStatus | 'ARCHIVED'
+interface CampaignPage {
+  campaigns: AdminCampaignItem[]
+  counts: Record<CampaignBucket, number>
+  total: number
+  totalPages: number
+  page: number
+}
+const statusFilter = useState<CampaignBucket>('campaigns:status', () => 'ALL')
+const searchQuery = useState('campaigns:search', () => '')
+const page = useState('campaigns:page', () => 1)
+const returnY = useState('campaigns:scroll', () => 0)
+const search = ref(searchQuery.value.trim())
+watch(searchQuery, (value, _, clean) => {
+  const timer = setTimeout(() => {
+    search.value = value.trim()
+  }, 220)
+  clean(() => clearTimeout(timer))
+})
+watch(
+  [search, statusFilter],
+  () => {
+    page.value = 1
+  },
+  { flush: 'sync' }
+)
+onBeforeRouteLeave((to) => {
+  returnY.value = to.path.startsWith('/admin/campaigns/') ? window.scrollY : 0
+})
+onMounted(() => {
+  if (returnY.value)
+    requestAnimationFrame(() => window.scrollTo({ top: returnY.value, behavior: 'instant' }))
+})
 const {
   data: listRes,
   pending: loading,
   error: campaignsError,
   refresh: refreshCampaigns,
-} = await useFetch<{ campaigns: AdminCampaignItem[] }>('/api/admin/campaigns', {
+} = await useFetch<CampaignPage>('/api/admin/campaigns', {
+  query: computed(() => ({ page: page.value, status: statusFilter.value, q: search.value })),
   headers: import.meta.server
     ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
     : undefined,
@@ -113,10 +172,11 @@ const { data: recentFeed, refresh: refreshRecent } = await useFetch<RecentDashbo
   }
 )
 
+watch(listRes, (next) => {
+  if (next && next.page !== page.value) page.value = next.page
+})
 const campaigns = computed(() => listRes.value?.campaigns ?? [])
-
-const statusFilter = ref<'ALL' | CampaignStatus | 'ARCHIVED'>('ALL')
-const searchQuery = ref('')
+const counts = computed(() => listRes.value?.counts)
 
 // Create campaign dialog state
 const createDialogOpen = ref(false)
@@ -134,27 +194,10 @@ watch(endConfirmCampaign, (item) => {
 })
 const busyId = ref<string | null>(null)
 
-const nonArchived = computed(() => campaigns.value.filter((c) => !c.isArchived))
-const archivedCount = computed(() => campaigns.value.filter((c) => c.isArchived).length)
 const hasFailedDeliveries = computed(() => Boolean(recentFeed.value?.failedDeliveries.length))
 
-const filteredCampaigns = computed(() => {
-  const base =
-    statusFilter.value === 'ARCHIVED'
-      ? campaigns.value.filter((c) => c.isArchived)
-      : nonArchived.value.filter(
-          (c) => statusFilter.value === 'ALL' || c.status === statusFilter.value
-        )
-
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return base
-  return base.filter(
-    (c) => c.live.name.toLowerCase().includes(q) || c.live.slug.toLowerCase().includes(q)
-  )
-})
-
 const groupedSections = computed(() => {
-  const list = filteredCampaigns.value
+  const list = campaigns.value
   if (statusFilter.value !== 'ALL') {
     return [{ title: '', list }]
   }
@@ -172,33 +215,36 @@ const groupedSections = computed(() => {
 
 const filterTabs = computed(() =>
   [
-    { id: 'ALL', label: 'Все', count: nonArchived.value.length },
+    { id: 'ALL', label: 'Все', count: counts.value?.ALL ?? 0 },
     {
       id: 'ACTIVE',
       label: 'Активные',
-      count: nonArchived.value.filter((c) => c.status === 'ACTIVE').length,
+      count: counts.value?.ACTIVE ?? 0,
     },
     {
       id: 'PAUSED',
       label: 'На паузе',
-      count: nonArchived.value.filter((c) => c.status === 'PAUSED').length,
+      count: counts.value?.PAUSED ?? 0,
     },
     {
       id: 'DRAFT',
       label: 'Черновики',
-      count: nonArchived.value.filter((c) => c.status === 'DRAFT').length,
+      count: counts.value?.DRAFT ?? 0,
     },
     {
       id: 'ENDED',
       label: 'Завершённые',
-      count: nonArchived.value.filter((c) => c.status === 'ENDED').length,
+      count: counts.value?.ENDED ?? 0,
     },
-    { id: 'ARCHIVED', label: 'Архив', count: archivedCount.value },
+    { id: 'ARCHIVED', label: 'Архив', count: counts.value?.ARCHIVED ?? 0 },
   ].filter((tab) => tab.id === 'ALL' || tab.count > 0 || tab.id === statusFilter.value)
 )
 
-/** A short list needs no search; it appears once the list is long or a query is typed. */
-const showSearch = computed(() => campaigns.value.length > 5 || searchQuery.value !== '')
+const hasFilter = computed(() => Boolean(searchQuery.value.trim()) || statusFilter.value !== 'ALL')
+/** A short list needs no search unless a query is already active. */
+const showSearch = computed(
+  () => (counts.value?.ALL ?? 0) + (counts.value?.ARCHIVED ?? 0) > 5 || searchQuery.value !== ''
+)
 
 /** Of the prizes at or under their own alert threshold, the one with the fewest left. */
 function lowStock(cmp: AdminCampaignItem) {
@@ -217,31 +263,16 @@ function lowStock(cmp: AdminCampaignItem) {
   )
 }
 
+const stockWarnings = computed(() => new Map(campaigns.value.map((cmp) => [cmp.id, lowStock(cmp)])))
+
 /** Low-stock prizes whose campaign row the current filter or search hides. */
 const hiddenLowStock = computed(() => {
-  const shown = new Set(filteredCampaigns.value.map((c) => c.id))
+  const shown = new Set(campaigns.value.map((c) => c.id))
   return (recentFeed.value?.lowStock ?? []).filter((l) => !shown.has(l.campaignId))
 })
 
-function toMiniSectors(cmp: AdminCampaignItem) {
-  return cmp.live.sectors
-    .filter((s) => s.status !== 'ARCHIVED')
-    .map((s) => ({
-      id: s.id || s.shortLabel,
-      shortLabel: s.shortLabel,
-      colorHex: s.colorHex,
-      weight: s.weight,
-      stockCap: s.stockCap,
-      issuedCount: s.issuedCount ?? 0,
-    }))
-}
-
-async function copyUrl(slug: string) {
-  const full = `${publicOrigin.value}/c/${slug}`
-  const ok = await copyTextSafely(full)
-  if (ok) {
-    toast.success('Ссылка скопирована', full)
-  }
+function coverColors(cmp: AdminCampaignItem) {
+  return cmp.live.sectors.map(sectorSwatch)
 }
 
 function openCreateDialog() {
@@ -297,7 +328,15 @@ async function runCampaignAction(
   try {
     const res = await $fetch<{ campaign: AdminCampaignItem }>(
       `/api/admin/campaigns/${cmp.id}/${action}`,
-      { method: 'POST' }
+      {
+        method: 'POST',
+        body:
+          action === 'archive'
+            ? { archived: !cmp.isArchived }
+            : action === 'end'
+              ? { editRevision: cmp.editRevision }
+              : undefined,
+      }
     )
     endConfirmCampaign.value = null
     await Promise.all([refreshCampaigns(), refreshRecent()])
@@ -320,6 +359,10 @@ async function runCampaignAction(
       )
     }
   } catch (err) {
+    if (action === 'end' && (err as { statusCode?: number }).statusCode === 409) {
+      endConfirmCampaign.value = null
+      await refreshCampaigns()
+    }
     toast.error('Операция не выполнена', extractApiErrorMessage(err))
   } finally {
     busyId.value = null
@@ -336,24 +379,20 @@ function rowMenu(cmp: AdminCampaignItem): MenuItem[] {
   const busy = busyId.value === cmp.id
   const live = cmp.status === 'ACTIVE' || cmp.status === 'PAUSED'
   const items: MenuItem[] = []
-  if (cmp.status !== 'DRAFT') {
-    items.push({
-      id: 'open',
-      label: 'Открыть страницу',
-      icon: ExternalLink,
-      href: `${publicOrigin.value}/c/${cmp.live.slug}`,
-    })
-  }
-  items.push({ id: 'copy', label: 'Скопировать ссылку', icon: Copy })
   if (live) {
     items.push(
       cmp.status === 'ACTIVE'
         ? { id: 'pause', label: 'Поставить на паузу', icon: Pause, disabled: busy }
-        : { id: 'resume', label: 'Возобновить', icon: Play, disabled: busy }
+        : {
+            id: 'resume',
+            label: cmp.isArchived ? 'Вернуть и возобновить' : 'Возобновить',
+            icon: Play,
+            disabled: busy,
+          }
     )
   }
   items.push({ id: 'clone', label: 'Дублировать', icon: CopyPlus, disabled: busy })
-  if (cmp.status === 'ENDED' || cmp.status === 'DRAFT' || cmp.status === 'PAUSED') {
+  if (cmp.isArchived || cmp.status !== 'ACTIVE') {
     items.push({
       id: 'archive',
       label: cmp.isArchived ? 'Восстановить из архива' : 'В архив',
@@ -375,8 +414,7 @@ function rowMenu(cmp: AdminCampaignItem): MenuItem[] {
 }
 
 function onRowMenu(cmp: AdminCampaignItem, id: string) {
-  if (id === 'copy') void copyUrl(cmp.live.slug)
-  else if (id === 'end') endConfirmCampaign.value = cmp
+  if (id === 'end') endConfirmCampaign.value = cmp
   else if (id === 'pause' || id === 'resume' || id === 'clone' || id === 'archive') {
     void runCampaignAction(cmp, id)
   }
@@ -411,18 +449,24 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
         to="/admin/leads?tg=failed"
         class="inline-flex min-h-11 items-center gap-2 font-medium underline underline-offset-4"
       >
-        <AlertTriangle class="size-4 shrink-0" aria-hidden="true" /> Не отправлены уведомления в
-        Сбои Telegram
+        <AlertTriangle class="size-4 shrink-0" aria-hidden="true" /> Сбои отправки в Telegram
       </NuxtLink>
     </div>
 
     <!-- Search + Status Filter -->
-    <div class="flex flex-col-reverse justify-between gap-3 lg:flex-row lg:items-center">
+    <div class="flex flex-col-reverse justify-between gap-3 @work:flex-row @work:items-center">
       <UiTabs
         v-model="statusFilter"
         :items="filterTabs"
+        wrap
         variant="segmented"
         size="sm"
+        class="max-sm:w-full *:min-w-max @max-[18rem]:*:px-1 @max-[18rem]:*:gap-1"
+        :class="{
+          '@max-[25rem]:*:basis-1/3': filterTabs.length === 4,
+          '@[17rem]:@max-[31rem]:*:basis-1/4': filterTabs.length === 5,
+          '@max-[20rem]:*:basis-1/3 @[20rem]:@max-[37rem]:*:basis-1/4': filterTabs.length === 6,
+        }"
         aria-label="Фильтр статуса акций"
       />
 
@@ -430,6 +474,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
         v-if="showSearch"
         id="campaign-search"
         v-model="searchQuery"
+        :maxlength="160"
         type="search"
         aria-label="Поиск по названию или адресу акции"
         placeholder="Поиск по названию…"
@@ -439,23 +484,27 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
 
     <!-- Loading skeleton mirrors the row grid. -->
     <div
-      v-if="loading"
+      v-if="loading && !listRes"
       class="mt-6 divide-y divide-surface-subtle overflow-hidden rounded-card border border-border bg-surface"
     >
       <div
         v-for="n in 3"
         :key="n"
-        class="grid grid-cols-1 items-center gap-4 px-5 py-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(14rem,1fr)_20.5rem]"
+        class="grid grid-cols-1 items-center gap-x-5 gap-y-2 p-4 sm:grid-cols-[1fr_auto] @work:grid-cols-[minmax(0,1fr)_minmax(13rem,22%)_19rem]"
       >
-        <div class="flex items-center gap-3.5">
-          <UiSkeleton height-class="h-10" width-class="w-10" rounded-class="rounded-control" />
+        <div class="flex items-center gap-3 sm:col-span-2 sm:gap-4 @work:col-span-1">
+          <UiSkeleton
+            height-class="h-14 sm:h-20"
+            width-class="w-16 sm:w-28"
+            rounded-class="rounded-control"
+          />
           <div class="space-y-2">
             <UiSkeleton height-class="h-4" width-class="w-[min(40vw,14rem)]" />
             <UiSkeleton height-class="h-3" width-class="w-36" />
           </div>
         </div>
         <UiSkeleton height-class="h-8" width-class="w-40" />
-        <UiSkeleton height-class="h-9" width-class="w-full" />
+        <UiSkeleton height-class="h-11 dense:h-9" width-class="w-full sm:w-72" />
       </div>
     </div>
 
@@ -472,26 +521,26 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
     </UiEmptyState>
 
     <!-- Empty State -->
-    <div v-else-if="filteredCampaigns.length === 0" class="mt-6">
+    <div v-else-if="campaigns.length === 0" class="mt-6">
       <UiEmptyState
-        title="Акции не найдены"
-        description="Сбросьте фильтр или создайте новую акцию из готового шаблона Re’Me."
+        :title="hasFilter ? 'Акции не найдены' : 'Акций пока нет'"
+        :description="
+          hasFilter
+            ? 'Попробуйте другое название или сбросьте фильтры.'
+            : 'Создайте первую акцию, чтобы настроить подарки и получить ссылку для пациентов.'
+        "
       >
-        <template #action>
+        <template v-if="hasFilter" #action>
           <UiButton variant="secondary" size="sm" @click="resetFilters">Сбросить фильтры</UiButton>
-          <UiButton variant="secondary" size="sm" @click="openCreateDialog">
-            <Plus aria-hidden="true" class="size-4" />
-            <span>Новая акция</span>
-          </UiButton>
         </template>
       </UiEmptyState>
     </div>
 
     <!-- One grid for every row: columns line up across the whole list. -->
-    <div v-else class="mt-5 space-y-6">
+    <div v-else class="mt-5 space-y-6" :aria-busy="loading">
       <section v-for="group in groupedSections" :key="group.title || 'flat'">
         <div v-if="group.title" class="mb-2 flex items-baseline gap-2">
-          <h2 class="text-label font-semibold text-ink-secondary">{{ group.title }}</h2>
+          <h2 class="text-body font-semibold text-ink">{{ group.title }}</h2>
           <span class="text-caption text-ink-secondary tabular-nums">{{ group.list.length }}</span>
         </div>
 
@@ -502,30 +551,54 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
             v-for="cmp in group.list"
             :key="cmp.id"
             :data-campaign-row="cmp.id"
-            class="relative grid grid-cols-1 items-center gap-3 px-4 py-3.5 transition-colors duration-[var(--duration-fast)] lg:grid-cols-[minmax(0,1.4fr)_minmax(12rem,1fr)_auto] hover:bg-canvas"
+            class="grid grid-cols-1 items-center gap-x-5 gap-y-2 p-4 max-sm:pb-2 sm:grid-cols-[1fr_auto] @work:grid-cols-[minmax(0,1fr)_minmax(13rem,22%)_auto] @work:py-4"
           >
-            <div class="flex min-w-0 items-center gap-3 max-sm:pr-12">
-              <div
-                class="flex size-10 shrink-0 items-center justify-center rounded-control border border-border bg-canvas p-1"
-              >
-                <MiniWheelIcon :sectors="toMiniSectors(cmp)" />
-              </div>
+            <div class="flex min-w-0 items-center gap-3 sm:col-span-2 sm:gap-4 @work:col-span-1">
+              <CampaignCover
+                :preset-id="cmp.live.presetId"
+                :rim="cmp.live.rimStyle"
+                :background="cmp.live.background"
+                :colors="coverColors(cmp)"
+                class="rounded-control border border-ink/10 @max-[17rem]:hidden"
+                :class="
+                  cmp.status === 'ACTIVE'
+                    ? 'h-14 w-16 sm:h-20 sm:w-28 xl:h-21 xl:w-31'
+                    : 'h-11 w-14 sm:h-13 sm:w-19'
+                "
+              />
               <div class="min-w-0 flex-1">
                 <!-- Padding with a matching negative margin gives the name a 44px target without moving it. -->
                 <NuxtLink
                   :to="`/admin/campaigns/${cmp.id}/edit`"
-                  class="-my-2 block py-2 text-body font-semibold text-ink hover:text-accent"
+                  class="-my-2.5 block py-2.5 text-body font-semibold text-ink hover:text-accent"
                   :title="cmp.live.name"
                 >
-                  <span class="line-clamp-2 break-words">{{ cmp.live.name }}</span>
+                  <span class="line-clamp-3 wrap-anywhere text-pretty sm:line-clamp-2">{{
+                    cmp.live.name
+                  }}</span>
                 </NuxtLink>
+                <p
+                  v-if="cmp.status === 'ACTIVE'"
+                  class="my-0.5 text-label text-pretty text-ink-secondary"
+                >
+                  {{ cmp.live.layout === 'spin_first' ? 'Сначала колесо' : 'Сначала телефон'
+                  }}<span v-if="cmp.live.allowRespin"> · Есть вторая попытка</span>
+                </p>
+                <p v-if="cmp.hasPendingDraft" class="text-label font-medium text-status-warning">
+                  Есть неопубликованные правки
+                </p>
                 <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-caption">
+                  <span
+                    v-if="cmp.publishedRevision && cmp.hasPendingDraft"
+                    class="text-ink-secondary"
+                    >Версия {{ cmp.publishedRevision }}</span
+                  >
                   <p class="text-ink-secondary tabular-nums">
                     {{ formatDateRangeCompact(cmp.startsAtLabel, cmp.endsAtLabel) }}
                   </p>
                   <NuxtLink
                     v-if="cmp.failedTelegramCount > 0"
-                    to="/admin/leads?tg=failed"
+                    :to="{ path: '/admin/leads', query: { campaignId: cmp.id, tg: 'failed' } }"
                     class="inline-flex min-h-11 items-center text-status-danger underline underline-offset-2 dense:min-h-9"
                   >
                     Telegram: {{ cmp.failedTelegramCount }}
@@ -535,62 +608,98 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
             </div>
 
             <!-- One result line; a warning only when a prize is about to run out. -->
-            <div class="min-w-0 text-body tabular-nums">
+            <div class="min-w-0 text-data tabular-nums">
               <p v-if="cmp.status === 'DRAFT' && cmp.spinsCount === 0" class="text-ink-secondary">
                 Ещё не опубликована
               </p>
-              <p v-else class="text-ink">
-                <strong class="font-semibold">{{ formatRuNumber(cmp.spinsCount) }}</strong>
-                <span class="text-ink-secondary"> выдано · </span>
-                <strong class="font-semibold">{{ formatRuNumber(cmp.redeemedCount) }}</strong>
-                <span class="text-ink-secondary"> погашено</span>
-              </p>
+              <NuxtLink
+                v-else
+                :to="{ path: '/admin/analytics', query: { campaignId: cmp.id, period: 'all' } }"
+                :title="
+                  cmp.spinsCount
+                    ? 'Доля погашений · ' +
+                      formatRuPercent((100 * cmp.redeemedCount) / cmp.spinsCount)
+                    : 'Открыть аналитику'
+                "
+                class="group flex min-h-11 items-center gap-3 rounded-sm dense:min-h-9 sm:max-w-64"
+              >
+                <div class="min-w-0 flex-1">
+                  <span class="sr-only">Аналитика акции «{{ cmp.live.name }}» за всё время. </span>
+                  <span
+                    class="flex flex-wrap justify-between gap-x-2 text-data @max-[17rem]:text-label tabular-nums text-ink-secondary [&_strong]:font-semibold [&_strong]:text-ink"
+                  >
+                    <span
+                      ><strong>{{ formatRuNumber(cmp.spinsCount) }}</strong> выдано</span
+                    >
+                    <span
+                      ><strong>{{ formatRuNumber(cmp.redeemedCount) }}</strong> погашено</span
+                    >
+                  </span>
+                  <div
+                    v-if="cmp.spinsCount"
+                    aria-hidden="true"
+                    class="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-elevated"
+                  >
+                    <div
+                      class="h-full rounded-full bg-accent"
+                      :style="{ width: (100 * cmp.redeemedCount) / cmp.spinsCount + '%' }"
+                    />
+                  </div>
+                </div>
+                <ChartNoAxesColumn
+                  aria-hidden="true"
+                  class="size-4 shrink-0 text-ink-secondary group-hover:text-accent"
+                />
+              </NuxtLink>
               <p
-                v-if="lowStock(cmp)"
+                v-if="stockWarnings.get(cmp.id)"
                 class="mt-0.5 flex items-center gap-1.5 text-label font-medium text-status-warning"
               >
                 <AlertTriangle aria-hidden="true" class="size-3.5 shrink-0" />
-                <span v-if="lowStock(cmp)!.remaining === 0">
-                  Приз «{{ lowStock(cmp)!.label }}» разобран
+                <span v-if="stockWarnings.get(cmp.id)!.remaining === 0">
+                  Приз «{{ stockWarnings.get(cmp.id)!.label }}» разобран
                 </span>
                 <span v-else>
-                  «{{ lowStock(cmp)!.label }}»: осталось {{ lowStock(cmp)!.remaining }} из
-                  {{ lowStock(cmp)!.cap }}
+                  «{{ stockWarnings.get(cmp.id)!.label }}»: осталось
+                  {{ stockWarnings.get(cmp.id)!.remaining }} из
+                  {{ stockWarnings.get(cmp.id)!.cap }}
                 </span>
               </p>
             </div>
 
-            <!-- The ghost padding hangs outside the column, so the labels align with the name. -->
             <div
-              class="-ms-3 flex flex-wrap items-center gap-x-1.5 lg:ms-0 lg:flex-nowrap lg:justify-end"
+              class="-mx-2 flex items-center justify-between gap-1 border-t border-surface-subtle pt-1 sm:justify-end sm:border-0 sm:pt-0 max-sm:*:px-1.5 max-sm:*:text-data @max-[17rem]:*:px-0.5"
             >
-              <!-- Repeated row actions stay quiet: text buttons, so names and results lead. -->
               <UiButton variant="ghost" size="sm" :to="`/admin/campaigns/${cmp.id}/edit`">
+                <Settings2 aria-hidden="true" class="hidden size-4 sm:block" />
                 Настроить
               </UiButton>
               <UiButton variant="ghost" size="sm" @click="shareCampaign = cmp">
-                <QrCode aria-hidden="true" class="size-4" />
-                <span>Ссылка и Tilda</span>
+                <QrCode aria-hidden="true" class="size-4 @max-[19rem]:hidden" />
+                <span>Ссылка<span class="@max-[17rem]:sr-only"> и Tilda</span></span>
               </UiButton>
-              <!-- Compact inline menu trigger on desktop, top-right corner on phones. -->
-              <div class="max-sm:absolute max-sm:top-3 max-sm:right-3">
-                <UiMenu label="Ещё" :items="rowMenu(cmp)" @select="(id) => onRowMenu(cmp, id)">
-                  <template #trigger>
-                    <UiButton
-                      variant="ghost"
-                      size="sm"
-                      icon-only
-                      :aria-label="`Ещё действия: ${cmp.live.name}`"
-                    >
-                      <MoreHorizontal aria-hidden="true" class="size-4" />
-                    </UiButton>
-                  </template>
-                </UiMenu>
-              </div>
+              <UiMenu label="Ещё" :items="rowMenu(cmp)" @select="(id) => onRowMenu(cmp, id)">
+                <template #trigger>
+                  <UiButton
+                    variant="ghost"
+                    size="sm"
+                    icon-only
+                    :aria-label="`Ещё действия: ${cmp.live.name}`"
+                  >
+                    <MoreHorizontal aria-hidden="true" class="size-4" />
+                  </UiButton>
+                </template>
+              </UiMenu>
             </div>
           </div>
         </div>
       </section>
+      <ListPagination
+        v-if="listRes"
+        v-model="page"
+        :total="listRes.total"
+        :total-pages="listRes.totalPages"
+      />
     </div>
 
     <!-- Recent Certificates Strip -->
@@ -598,13 +707,13 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
       v-if="(recentFeed?.recentWinners.length ?? 0) > 0"
       class="mt-8 border-t border-border pt-5"
     >
-      <div class="flex items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-body-lg font-semibold text-ink">Последние сертификаты</h2>
         <NuxtLink
           to="/admin/leads"
-          class="-my-2 inline-flex min-h-11 shrink-0 items-center text-body font-medium whitespace-nowrap text-accent dense:min-h-9 hover:underline"
+          class="-my-2 inline-flex min-h-11 shrink-0 items-center text-data font-medium whitespace-nowrap text-accent dense:min-h-9 hover:underline"
         >
-          Все заявки&nbsp;→
+          Все заявки <ArrowRight aria-hidden="true" class="ms-1 size-4" />
         </NuxtLink>
       </div>
       <div class="mt-2.5 divide-y divide-border text-body dense:text-data">
@@ -633,8 +742,9 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
     <!-- Streamlined New Campaign Dialog -->
     <UiDialog
       v-model:open="createDialogOpen"
+      :dismissible="!creatingCampaign"
       title="Новая акция Re’Me Clinic"
-      description="Укажите рабочее название и выберите фирменное оформление — призы и тексты уже заполнены как удобный шаблон."
+      description="Выберите оформление. Сроки, подарки и условия можно настроить в черновике."
       size="lg"
     >
       <form class="space-y-4" @submit.prevent="handleCreateCampaign">
@@ -647,51 +757,19 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
         />
 
         <div>
-          <span class="mb-2 block text-label font-medium text-ink-secondary">
-            Фирменная палитра колеса
-          </span>
-          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <button
-              v-for="preset in STANDARD_PRESETS"
-              :key="preset.id"
-              type="button"
-              :aria-pressed="selectedPresetId === preset.id"
-              class="flex items-start justify-between gap-3 rounded-card border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              :class="
-                selectedPresetId === preset.id
-                  ? 'border-accent bg-surface ring-1 ring-accent'
-                  : 'border-border bg-surface hover:border-border-strong'
-              "
-              @click="selectedPresetId = preset.id"
-            >
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <p class="text-body font-semibold text-ink">{{ preset.name }}</p>
-                  <UiBadge v-if="preset.id === 'brandbook-olive'" tone="brand" size="sm">
-                    По умолчанию
-                  </UiBadge>
-                </div>
-                <p class="mt-0.5 text-label text-ink-secondary">{{ preset.subtitle }}</p>
-                <!-- The palette as one paint-chip strip, as in the constructor. -->
-                <div
-                  class="mt-2.5 flex w-fit overflow-hidden rounded-[3px] border border-ink/15"
-                  aria-hidden="true"
-                >
-                  <span
-                    v-for="sw in preset.swatches"
-                    :key="sw"
-                    class="h-3.5 w-4"
-                    :style="{ backgroundColor: sw }"
-                  />
-                </div>
-              </div>
-            </button>
-          </div>
+          <span class="mb-2 block text-label font-medium text-ink-secondary"> Оформление </span>
+          <PresetPicker v-model="selectedPresetId" />
         </div>
       </form>
 
       <template #footer>
-        <UiButton size="lg" variant="secondary" @click="createDialogOpen = false">Отмена</UiButton>
+        <UiButton
+          size="lg"
+          variant="secondary"
+          :disabled="creatingCampaign"
+          @click="createDialogOpen = false"
+          >Отмена</UiButton
+        >
         <UiButton
           size="lg"
           variant="primary"
@@ -707,17 +785,28 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
     <!-- End Campaign Safety Confirmation -->
     <UiDialog
       :open="Boolean(endConfirmCampaign)"
+      :dismissible="!busyId"
       :title="`Завершить акцию «${endConfirmName}»?`"
       size="sm"
       @update:open="(v) => !v && (endConfirmCampaign = null)"
     >
       <p class="text-body text-ink-secondary">
-        Выдача новых сертификатов остановится. Если вы хотите временно приостановить акцию и затем
-        включить её снова, выберите «Поставить на паузу» в меню «Ещё». Ранее выданные сертификаты
-        останутся действительными до конца своего срока.
+        Возобновить акцию будет нельзя. Выданные сертификаты останутся действительными до конца
+        своего срока.
+        <template v-if="endConfirmCampaign?.status === 'ACTIVE'">
+          Для временной остановки выберите «Поставить на паузу».
+        </template>
+      </p>
+      <p v-if="endConfirmCampaign?.hasPendingDraft" class="mt-3 text-body font-medium text-ink">
+        Черновик с неопубликованными изменениями будет удалён.
       </p>
       <template #footer>
-        <UiButton variant="secondary" size="lg" @click="endConfirmCampaign = null">
+        <UiButton
+          variant="secondary"
+          size="lg"
+          :disabled="!!busyId"
+          @click="endConfirmCampaign = null"
+        >
           Отмена
         </UiButton>
         <UiButton
@@ -738,6 +827,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
       :campaign-id="shareCampaign.id"
       :campaign-name="shareCampaign.live.name"
       :slug="shareCampaign.live.slug"
+      :updated-at-ms="shareCampaign.updatedAtMs"
       :public-origin="publicOrigin"
       :is-published="shareCampaign.status !== 'DRAFT'"
       @update:open="(v) => !v && (shareCampaign = null)"

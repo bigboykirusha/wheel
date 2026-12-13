@@ -1,27 +1,28 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import sharp from 'sharp'
+import type { LinkCover } from '../../shared/schemas/campaign'
 import { formatRuNumber, type PresetId, type WheelRimStyle } from '../../shared/constants/presets'
 import { pickAccessibleInk } from '../../shared/domain/wcag'
 import {
   buildSlicePath,
   computeSliceLabelLayout,
+  FEATURED_SECTOR,
   polarToXY,
   resolveWheelTextMode,
-  type WheelSectorDisplay,
   type WheelTextMode,
-  WHEEL_RIM_TONES,
+  wheelRimTones,
   wheelPointerPosition,
 } from '../../shared/domain/wheel'
 import { getAppEnv } from './env'
+import { MONOGRAM_PATH, WORDMARK_PATH } from '../../shared/constants/reme-wordmark'
+import {
+  findBackdrop,
+  HOLIDAY_LOGO,
+  MANAGED_UPLOAD_PATH,
+} from '../../shared/constants/campaign-art'
+import { typo } from '../../shared/domain/typography'
 
-const WORDMARK_PATH =
-  'm42.86,32.78c0-7.25-6.08-9.1-11.51-9.1h-9.63v21.94h3.75v-3.75h5.89c1.25,0,2.53-.1,3.76-.34l3.06,4.08h4.68l-4.04-5.39c2.37-1.34,4.04-3.66,4.04-7.46Zm-11.51,8.3h-5.89v-16.59h5.89c6.15,0,7.76,3.76,7.76,8.29s-1.58,8.3-7.76,8.3Zm60.59-17.39h3.75v21.94h-3.75v-20.02l-9.24,20.02h-.88l-9.32-20.2v20.2h-.8v-21.94h4.13l8.06,17.47,8.06-17.47Zm-46.25,3.75h12.84v.8h-9.1v7.89h5.35v.8h-5.35v7.89h9.1v.8h-12.84v-18.2Zm56.57.8v7.89h5.35v.8h-5.35v7.89h9.1v.8h-12.84v-18.2h12.84v.8h-9.1Zm-36.22-.8h-4.68l-4.72-6.29h4.68l4.72,6.29Z'
-
-const MONOGRAM_PATH =
-  'm43.75,33.47c0-7.4-6.2-9.29-11.75-9.29h-9.83v22.4h3.82v-3.82h6.01c1.27,0,2.58-.1,3.84-.34l3.13,4.17h4.78l-4.12-5.5c2.42-1.37,4.12-3.73,4.12-7.61Zm-11.75,8.47h-6.01v-16.94h6.01c6.28,0,7.92,3.84,7.92,8.47s-1.62,8.47-7.92,8.47Zm30.6-20.35l4.82,6.42h-4.78l-4.82-6.42h4.78Zm-15.96,6.42h13.11v.82h-9.29v8.06h5.46v.82h-5.46v8.06h9.29v.82h-13.11v-18.58Z'
-
-const MANAGED_UPLOAD_RE = /^\/uploads\/([a-f0-9]{32,64}\.(webp|png|jpg))$/
 const OG_FONT = "'DejaVu Sans', 'Liberation Sans', 'Segoe UI', Arial, sans-serif"
 
 interface OgThemePalette {
@@ -31,7 +32,6 @@ interface OgThemePalette {
   muted: string
   ctaBg: string
   ctaInk: string
-  dark: boolean
 }
 
 const OG_PALETTES: Record<PresetId, OgThemePalette> = {
@@ -42,7 +42,6 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     muted: '#6B6456',
     ctaBg: '#5A5037',
     ctaInk: '#FFFFFF',
-    dark: false,
   },
   'warm-travertine': {
     bg: '#F3EEE5',
@@ -51,7 +50,6 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     muted: '#5C5145',
     ctaBg: '#5E5438',
     ctaInk: '#FFFFFF',
-    dark: false,
   },
   'mineral-fig': {
     bg: '#221D18',
@@ -60,7 +58,6 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     muted: '#CFC6B7',
     ctaBg: '#CFB87C',
     ctaInk: '#221D18',
-    dark: true,
   },
   'botanical-sage': {
     bg: '#F4F5F0',
@@ -69,7 +66,6 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     muted: '#4C554A',
     ctaBg: '#435240',
     ctaInk: '#FFFFFF',
-    dark: false,
   },
   'new-year-fir': {
     bg: '#12352C',
@@ -78,7 +74,6 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     muted: '#DADBC9',
     ctaBg: '#E3CA91',
     ctaInk: '#132D25',
-    dark: true,
   },
   'anime-sakura': {
     bg: '#F9EBEF',
@@ -87,7 +82,6 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     muted: '#614B59',
     ctaBg: '#704763',
     ctaInk: '#FFFFFF',
-    dark: false,
   },
   'warm-terracotta': {
     bg: '#F8F3EE',
@@ -96,7 +90,6 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     muted: '#624E45',
     ctaBg: '#7A4735',
     ctaInk: '#FFFFFF',
-    dark: false,
   },
 }
 
@@ -109,35 +102,57 @@ function escapeXml(raw: string): string {
     .replaceAll("'", '&apos;')
 }
 
-function wrapLines(text: string, maxChars: number, maxLines: number): string[] {
-  const words = text.trim().replace(/\s+/g, ' ').split(' ').filter(Boolean)
-  if (words.length === 0) return []
-  const lines: string[] = []
-  let current = ''
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word
-    if (candidate.length <= maxChars) {
-      current = candidate
-    } else if (!current) {
-      lines.push(word.slice(0, Math.max(1, maxChars - 1)) + '…')
-      if (lines.length >= maxLines) return lines
-    } else {
-      lines.push(current)
-      if (lines.length >= maxLines) {
-        const last = lines[maxLines - 1]!
-        lines[maxLines - 1] =
-          last.length >= maxChars ? `${last.slice(0, maxChars - 1)}…` : `${last}…`
-        return lines
-      }
-      current = word
-    }
+/** Never fetch a URL from campaign data. Both roots are local to the release. */
+const publicAssets = resolve(import.meta.dev ? 'public' : '.output/public')
+function artworkFile(path: string | null | undefined, backdrop = false) {
+  if (!path) return
+  const file = MANAGED_UPLOAD_PATH.test(path)
+    ? join(resolve(getAppEnv().UPLOADS_DIR), path.slice('/uploads/'.length))
+    : backdrop && findBackdrop(path)
+      ? join(publicAssets, path.slice(1))
+      : undefined
+  return file && existsSync(file) ? file : undefined
+}
+
+// Width, spacing and line breaks must be based on actual glyphs, including ₽.
+// Fit a long unbroken word in the left column. Keep the CTA on one line.
+const textStyles = {
+  title: { limit: 60, font: 'Segoe UI Semibold,DejaVu Sans 56', height: 173 },
+  subtitle: { limit: 90, font: 'Segoe UI,DejaVu Sans 28', height: 85 },
+  cta: { limit: 32, font: 'Segoe UI Semibold,DejaVu Sans 25', height: 34 },
+}
+
+async function coverText(value: string, ink: string, role: keyof typeof textStyles) {
+  const { limit, font, height } = textStyles[role]
+  const chars = Array.from(value.replace(/\s+/g, ' ').trim())
+  let label = chars.join('')
+  if (chars.length > limit) {
+    const prefix = chars
+      .slice(0, limit - 1)
+      .join('')
+      .trimEnd()
+    const space = prefix.lastIndexOf(' ')
+    label = (space > limit * 0.65 ? prefix.slice(0, space) : prefix) + '…'
   }
-  if (current) lines.push(current)
-  return lines.slice(0, maxLines)
+  const text = escapeXml(typo(label))
+  const width = role === 'cta' ? 1600 : role === 'title' && label.length <= 26 ? 450 : 510
+  return sharp({
+    text: {
+      text: '<span foreground="' + ink + '">' + text + '</span>',
+      font,
+      rgba: true,
+      width,
+      spacing: role === 'title' ? 0 : 3,
+      wrap: 'word-char',
+    },
+  })
+    .resize({ width: role === 'cta' ? 436 : 510, height, fit: 'inside', withoutEnlargement: true })
+    .png()
+    .toBuffer({ resolveWithObject: true })
 }
 
 function computeOfferSummary(
-  sectors: WheelSectorDisplay[],
+  sectors: LinkCover['sectors'],
   isGuaranteedPrize: boolean,
   subtitle: string
 ): string {
@@ -158,7 +173,8 @@ function computeOfferSummary(
 }
 
 function renderOgWheelSvg(params: {
-  sectors: WheelSectorDisplay[]
+  sectors: LinkCover['sectors']
+  presetId: PresetId
   rimStyle: WheelRimStyle
   textMode: WheelTextMode
 }): string {
@@ -170,7 +186,7 @@ function renderOgWheelSvg(params: {
   const outerRadius = 215
   const hubRadius = 47
   const pointerPosition = wheelPointerPosition()
-  const tone = WHEEL_RIM_TONES[params.rimStyle] ?? WHEEL_RIM_TONES.architectural
+  const tone = wheelRimTones(params.rimStyle, params.presetId)
   const dividerColor = tone.divider
   const dividerOpacity = 0.6
   const depletedFill = tone.depleted
@@ -189,10 +205,13 @@ function renderOgWheelSvg(params: {
       const endDeg = offsetDeg + (index + 1) * step
       const midDeg = startDeg + step / 2
       const d = buildSlicePath(cx, cy, outerRadius, startDeg, endDeg)
-      const fill = sector.isDepleted ? depletedFill : sector.colorHex
+      const accent = sector.featured && !sector.isDepleted
+      const fill = sector.isDepleted ? depletedFill : accent ? 'url(#bronze)' : sector.colorHex
       const ink = sector.isDepleted
         ? depletedInk
-        : pickAccessibleInk(sector.colorHex, '#1F1D1A', '#FAF8F4')
+        : accent
+          ? FEATURED_SECTOR.ink
+          : pickAccessibleInk(sector.colorHex, '#1F1D1A', '#FAF8F4')
 
       const layout = computeSliceLabelLayout({
         midDeg,
@@ -216,7 +235,7 @@ function renderOgWheelSvg(params: {
         .join('')
 
       return `
-        <path d="${d}" fill="${fill}" stroke="${dividerColor}" stroke-width="1.2" stroke-opacity="${dividerOpacity}" />
+        <path d="${d}" fill="${fill}" stroke="${accent ? FEATURED_SECTOR.stroke : dividerColor}" stroke-width="1.2" stroke-opacity="${dividerOpacity}" />
         <g transform="translate(${layout.x.toFixed(1)}, ${layout.y.toFixed(1)}) rotate(${layout.rotationDeg.toFixed(1)})">
           <text
             text-anchor="${layout.textAnchor}"
@@ -261,107 +280,107 @@ function renderOgWheelSvg(params: {
     </g>`
 }
 
-export interface CampaignOgRenderInput {
-  presetId: PresetId
-  rimStyle: WheelRimStyle
-  textMode: WheelTextMode
-  headline: string
-  subtitle: string
-  ctaLabel: string
-  isGuaranteedPrize: boolean
-  ogImagePath?: string | null
-  sectors: WheelSectorDisplay[]
-}
+export async function renderCampaignOgPng({
+  presetId,
+  appearance,
+  sectors,
+  isGuaranteedPrize,
+}: LinkCover): Promise<Buffer> {
+  const custom = artworkFile(appearance.ogImagePath)
+  if (custom) return sharp(custom).resize(1200, 630, { fit: 'cover' }).png().toBuffer()
 
-export async function renderCampaignOgPng(input: CampaignOgRenderInput): Promise<Buffer> {
-  // 1. Custom uploaded OG image override (sanitized safe path inside UPLOADS_DIR -> exact 1200x630 PNG)
-  const match = input.ogImagePath ? MANAGED_UPLOAD_RE.exec(input.ogImagePath) : null
-  if (match?.[1]) {
-    const filePath = join(resolve(getAppEnv().UPLOADS_DIR), match[1])
-    if (existsSync(filePath)) {
-      return sharp(filePath)
-        .resize(1200, 630, { fit: 'cover', position: 'centre' })
-        .png({ compressionLevel: 8 })
-        .toBuffer()
-    }
-  }
-
-  // 2. Dynamic minimalist architectural Re'Me OG card (1200x630)
-  const palette = OG_PALETTES[input.presetId] ?? OG_PALETTES['brandbook-olive']
-  const headlineLines = wrapLines(input.headline || 'Подарки к вашему визиту', 21, 3)
-  const headlineSize = headlineLines.length >= 3 ? 44 : 52
-  const headlineLineH = headlineLines.length >= 3 ? 54 : 62
-  const headlineStartY = headlineLines.length >= 3 ? 218 : 232
-
-  const offerLine = computeOfferSummary(input.sectors, input.isGuaranteedPrize, input.subtitle)
-  const summaryLines = wrapLines(offerLine, 40, 2)
-  const summaryStartY = headlineStartY + headlineLines.length * headlineLineH + 22
-
-  const ctaText = (input.ctaLabel || 'Участвовать в акции').trim().slice(0, 28)
-  const ctaWidth = Math.min(400, Math.max(240, ctaText.length * 13 + 72))
-
-  const darkGlow = palette.dark
-    ? `<defs>
-         <radialGradient id="og-glow" cx="76%" cy="50%" r="52%">
-           <stop offset="0%" stop-color="#CFB87C" stop-opacity="0.16" />
-           <stop offset="100%" stop-color="#241F1A" stop-opacity="0" />
-         </radialGradient>
-       </defs>
-       <rect width="1200" height="630" fill="url(#og-glow)" />`
-    : ''
+  const palette = OG_PALETTES[presetId] ?? OG_PALETTES['brandbook-olive']
+  const photo = artworkFile(appearance.backgroundImagePath, true)
+  const offer = computeOfferSummary(sectors, isGuaranteedPrize, appearance.subtitle)
+  const selectedLogo = artworkFile(appearance.logoImagePath)
+  const festive = !selectedLogo && presetId === 'new-year-fir'
+  const logoFile = selectedLogo ?? (festive ? join(publicAssets, HOLIDAY_LOGO.slice(1)) : undefined)
+  const [title, subtitle, cta, logo] = await Promise.all([
+    coverText(appearance.headline || 'Подарки к вашему визиту', palette.ink, 'title'),
+    coverText(offer, palette.muted, 'subtitle'),
+    coverText(appearance.ctaLabel || 'Крутить колесо', palette.ctaInk, 'cta'),
+    appearance.showLogo && logoFile && existsSync(logoFile)
+      ? sharp(logoFile)
+          .resize(184, 72, { fit: 'inside' })
+          .png()
+          .toBuffer({ resolveWithObject: true })
+      : null,
+  ])
+  const titleTop = Math.round(
+    (appearance.showLogo ? 302 : 263) - (title.info.height + subtitle.info.height + 30) / 2
+  )
+  const ctaWidth = Math.max(258, cta.info.width + 72)
+  const wordmark =
+    !appearance.showLogo || logo
+      ? ''
+      : `<path transform="translate(84 78) scale(1.66) translate(-21 -20.5)" d="${WORDMARK_PATH}" fill="${palette.ink}" />`
+  const logoTab =
+    logo && festive
+      ? '<path fill="#E3CA91" d="M64,28 h224 v102 q0,14 -14,14 h-196 q-14,0 -14,-14 Z" />'
+      : ''
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="${palette.bg}" />
-  ${darkGlow}
+  <defs>
+    <linearGradient id="paper">
+      <stop stop-color="${palette.bg}" stop-opacity="1" />
+      <stop offset=".37" stop-color="${palette.bg}" stop-opacity=".96" />
+      <stop offset=".73" stop-color="${palette.bg}" stop-opacity=".12" />
+      <stop offset="1" stop-color="${palette.bg}" stop-opacity=".10" />
+    </linearGradient>
+    <linearGradient id="bronze" x1="0" y1="0" x2=".9" y2="1">
+      ${FEATURED_SECTOR.stops.map(([offset, color]) => '<stop offset="' + offset + '" stop-color="' + color + '" />').join('')}
+    </linearGradient>
+    <radialGradient id="shade">
+      <stop offset=".78" stop-color="#211909" stop-opacity=".18" />
+      <stop offset="1" stop-color="#211909" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#paper)" />
+  <circle cx="891" cy="333" r="288" fill="url(#shade)" />
   <clipPath id="card-clip">
     <rect x="28" y="28" width="1144" height="574" rx="24" />
   </clipPath>
 
   <g clip-path="url(#card-clip)">
     ${renderOgWheelSvg({
-      sectors: input.sectors,
-      rimStyle: input.rimStyle,
-      textMode: input.textMode,
+      sectors,
+      presetId,
+      rimStyle: appearance.rimStyle,
+      textMode: appearance.textMode,
     })}
   </g>
 
   <rect x="28" y="28" width="1144" height="574" rx="24" fill="none" stroke="${palette.frameStroke}" stroke-width="1.5" />
 
-  <!-- Official RE'ME wordmark -->
-  <g transform="translate(84 82) scale(1.26)">
-    <path transform="translate(-20.8 -20.2)" d="${WORDMARK_PATH}" fill="${palette.ink}" />
-  </g>
-
-  <!-- Campaign headline -->
-  <text x="84" y="${headlineStartY}" fill="${palette.ink}" font-family="${OG_FONT}" font-size="${headlineSize}" font-weight="600" letter-spacing="-1">
-    ${headlineLines
-      .map(
-        (line, i) => `<tspan x="84" dy="${i === 0 ? 0 : headlineLineH}">${escapeXml(line)}</tspan>`
-      )
-      .join('')}
-  </text>
-
-  <!-- Offer value line -->
-  <text x="84" y="${summaryStartY}" fill="${palette.muted}" font-family="${OG_FONT}" font-size="23" font-weight="400">
-    ${summaryLines
-      .map((line, i) => `<tspan x="84" dy="${i === 0 ? 0 : 34}">${escapeXml(line)}</tspan>`)
-      .join('')}
-  </text>
-
-  <!-- Quiet architectural CTA pill -->
-  <rect x="84" y="486" width="${ctaWidth}" height="58" rx="14" fill="${palette.ctaBg}" />
-  <text
-    x="${84 + ctaWidth / 2}"
-    y="516"
-    text-anchor="middle"
-    dominant-baseline="central"
-    fill="${palette.ctaInk}"
-    font-family="${OG_FONT}"
-    font-size="20"
-    font-weight="600"
-  >${escapeXml(ctaText)}</text>
+  ${wordmark}
+  ${logoTab}
+  <rect x="84" y="482" width="${ctaWidth}" height="66" rx="14" fill="${palette.ctaBg}" />
 </svg>`
 
-  return sharp(Buffer.from(svg)).png({ compressionLevel: 8 }).toBuffer()
+  const background = photo
+    ? sharp(photo).resize(1200, 630, { fit: 'cover' })
+    : sharp({ create: { width: 1200, height: 630, channels: 3, background: palette.bg } })
+  return background
+    .composite([
+      { input: Buffer.from(svg) },
+      ...(logo
+        ? [
+            {
+              input: logo.data,
+              left: 84,
+              top: Math.round((festive ? 86 : 99) - logo.info.height / 2),
+            },
+          ]
+        : []),
+      {
+        input: cta.data,
+        left: Math.round(84 + (ctaWidth - cta.info.width) / 2),
+        top: Math.round(515 - cta.info.height / 2),
+      },
+      { input: title.data, left: 84, top: titleTop },
+      { input: subtitle.data, left: 84, top: titleTop + title.info.height + 30 },
+    ])
+    .png()
+    .toBuffer()
 }

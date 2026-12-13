@@ -1,3 +1,4 @@
+import { publicTerms } from '../../shared/domain/public-terms'
 import type { SqliteClient } from '../db/client'
 import type {
   CampaignStatus,
@@ -16,14 +17,17 @@ import {
   formatMskDateTimeRu,
   formatMskDateYmd,
   formatValidityRu,
+  issuanceEndMs,
 } from '../../shared/domain/msk'
-import { buildSqnsBookingUrl, withBookingPromoCode } from '../../shared/domain/sqns'
+import { buildSqnsBookingUrl } from '../../shared/domain/sqns'
 import { isSectorDepleted, resolveVisibleWheelSectors } from '../../shared/domain/wheel'
 import {
   appearanceConfigSchema,
   buildDefaultAppearance,
   buildDefaultLegal,
   buildDefaultResult,
+  certificateBookingLabel,
+  certificateNote,
   defaultFormFields,
   formConfigSchema,
   legalConfigSchema,
@@ -48,6 +52,8 @@ import type {
 } from '../../shared/schemas/public'
 
 export interface DbCampaignRow {
+  offer_revision: number
+  edit_revision: number
   id: string
   slug: string
   name: string
@@ -170,12 +176,20 @@ export function parseCampaignConfigs(row: DbCampaignRow): {
   }
 }
 
+// Legacy drafts could contain a copied 200-character title in the 180-character
+// subtitle, or a zero amount. Isolate these errors so the other conditions survive.
+const storedPrizeSchema = prizePayloadSchema.extend({
+  amountRub: prizePayloadSchema.shape.amountRub.catch(null),
+  percent: prizePayloadSchema.shape.percent.catch(null),
+  serviceLine: prizePayloadSchema.shape.serviceLine.catch(''),
+})
+
 export function parseSectorConfigs(row: DbSectorRow): {
   payload: PrizePayload
   rules: OfferRules
   override: ResultOverride
 } {
-  const payloadRes = prizePayloadSchema.safeParse(safeJsonParse(row.prize_payload_json, {}))
+  const payloadRes = storedPrizeSchema.safeParse(safeJsonParse(row.prize_payload_json, {}))
   const rulesRes = offerRulesSchema.safeParse(safeJsonParse(row.offer_rules_json, {}))
   const overrideRes = resultOverrideSchema.safeParse(safeJsonParse(row.result_override_json, {}))
   return {
@@ -192,24 +206,37 @@ export function parseSectorConfigs(row: DbSectorRow): {
   }
 }
 
-export function formatValidityDisplay(row: DbCampaignRow): string {
-  return formatValidityRu({
+function campaignValidity(row: DbCampaignRow) {
+  return {
     validityMode: row.validity_mode,
     validityFixedDate: row.validity_fixed_date,
     validityRelativeDays: row.validity_relative_days,
     redemptionHardCutoffDate: row.redemption_hard_cutoff_date,
-  })
+  }
 }
 
-export function sectorRowToEditorInput(row: DbSectorRow): SectorEditorInput {
+export function formatValidityDisplay(row: DbCampaignRow): string {
+  return formatValidityRu(campaignValidity(row))
+}
+
+export function campaignEndMs(row: DbCampaignRow) {
+  return issuanceEndMs(row.ends_at_ms, campaignValidity(row))
+}
+
+export function campaignEndLabel(row: DbCampaignRow) {
+  const end = campaignEndMs(row)
+  return end === null ? 'Бессрочно' : end ? formatMskDateRu(end) : 'Проверьте срок'
+}
+
+function sectorRowToEditorInput(row: DbSectorRow): SectorEditorInput {
   const { payload, rules, override } = parseSectorConfigs(row)
   let prizeValue: string
   if (row.prize_type === 'FIXED_DISCOUNT') {
-    prizeValue = String(payload.amountRub ?? 0)
+    prizeValue = String(payload.amountRub ?? '')
   } else if (row.prize_type === 'PERCENT_DISCOUNT') {
-    prizeValue = String(payload.percent ?? 10)
+    prizeValue = String(payload.percent ?? '')
   } else {
-    prizeValue = payload.giftName || row.full_title
+    prizeValue = payload.giftName ?? row.short_label
   }
 
   return {
@@ -219,9 +246,13 @@ export function sectorRowToEditorInput(row: DbSectorRow): SectorEditorInput {
     shortLabel: row.short_label,
     shortSublabel: payload.shortSublabel ?? '',
     fullTitle: row.full_title,
-    serviceLine: payload.serviceLine || row.full_title,
+    serviceLine: payload.serviceLine ?? '',
     colorHex: row.color_hex,
     iconPath: row.icon_path ?? null,
+    featured: payload.featured ?? false,
+    benefitKind:
+      payload.benefitKind ?? (row.prize_type === 'FREE_SERVICE_OR_GIFT' ? 'GIFT' : 'DISCOUNT'),
+    valuationRub: payload.valuationRub ?? null,
     prizeType: row.prize_type,
     prizeValue,
     minCheckRub: rules.minCheckRub ?? null,
@@ -274,23 +305,15 @@ export function campaignRowToEditorPayload(
 }
 
 /**
- * Builds strict non-PII, zero-odds, zero-stock PublicCampaignDTO (INV-1.2, AT-01, AT-10).
+ * Select displayable gifts without odds, stock or codes (INV-1.2, AT-01, AT-10).
  */
-export function buildPublicCampaignDTO(
-  campaign: DbCampaignRow,
-  sectorRows: DbSectorRow[],
-  settings: DbClinicSettingsRow,
-  nowMs: number = Date.now(),
-  altchaEnabled = false
-): PublicCampaignDTO {
-  const { presetId, appearance, form, legal, result } = parseCampaignConfigs(campaign)
-
+export function publicWheel(campaign: DbCampaignRow, sectorRows: DbSectorRow[]) {
   // Map DB sectors to WheelSectorInput ONLY in server memory for visibility resolution
   const activeSectorRows = sectorRows
     .filter((s) => s.status === 'ACTIVE')
     .sort((a, b) => a.display_order - b.display_order)
 
-  const eligibleRows = activeSectorRows.filter(
+  const hasEligible = activeSectorRows.some(
     (s) => s.weight >= 1 && (s.stock_cap === null || s.issued_count < s.stock_cap)
   )
 
@@ -315,6 +338,7 @@ export function buildPublicCampaignDTO(
     const { payload, rules } = parseSectorConfigs(raw)
     return {
       id: raw.id,
+      featured: !!payload.featured,
       displayOrder: idx,
       shortLabel: raw.short_label,
       shortSublabel: payload.shortSublabel || undefined,
@@ -325,8 +349,24 @@ export function buildPublicCampaignDTO(
       isDepleted: isSectorDepleted({ stockCap: raw.stock_cap, issuedCount: raw.issued_count }),
       eligibleServices: rules.eligibleServicesText || 'Процедуры клиники Re’Me',
       minCheckRub: rules.minCheckRub ?? null,
+      maxDiscountRub: payload.maxDiscountRub ?? null,
     }
   })
+
+  return { publicSectors, hasEligible }
+}
+
+export function buildPublicCampaignDTO(
+  campaign: DbCampaignRow,
+  sectorRows: DbSectorRow[],
+  settings: DbClinicSettingsRow,
+  nowMs: number = Date.now(),
+  altchaEnabled = false
+): PublicCampaignDTO {
+  const { presetId, appearance, form, legal, result } = parseCampaignConfigs(campaign)
+
+  const { publicSectors, hasEligible } = publicWheel(campaign, sectorRows)
+  const endsAtMs = campaignEndMs(campaign)
 
   let publicState: PublicCampaignDTO['publicState'] = 'wheel'
   if (campaign.status === 'PAUSED') {
@@ -335,9 +375,9 @@ export function buildPublicCampaignDTO(
     publicState = 'ended'
   } else if (campaign.starts_at_ms !== null && nowMs < campaign.starts_at_ms) {
     publicState = 'prestart'
-  } else if (campaign.ends_at_ms !== null && nowMs > campaign.ends_at_ms) {
+  } else if (endsAtMs !== null && nowMs > endsAtMs) {
     publicState = 'ended'
-  } else if (eligibleRows.length === 0) {
+  } else if (!hasEligible) {
     publicState = 'exhausted'
   }
 
@@ -354,18 +394,21 @@ export function buildPublicCampaignDTO(
     publicState,
     isGuaranteedPrize: Boolean(campaign.is_guaranteed_prize),
     startsAtMs: campaign.starts_at_ms,
-    endsAtMs: campaign.ends_at_ms,
+    endsAtMs,
     startsAtLabel: campaign.starts_at_ms ? formatMskDateRu(campaign.starts_at_ms) : 'Открыта',
-    endsAtLabel: campaign.ends_at_ms ? formatMskDateRu(campaign.ends_at_ms) : 'Бессрочно',
+    endsAtLabel: campaignEndLabel(campaign),
+    revision: campaign.offer_revision,
     updatedAtMs: campaign.updated_at_ms,
-    countdownLabel: formatCampaignCountdownMsk(campaign.ends_at_ms, nowMs),
+    countdownLabel: formatCampaignCountdownMsk(endsAtMs, nowMs),
     expiresDisplay: formatValidityDisplay(campaign),
-    showCountdown: Boolean(campaign.show_countdown && campaign.ends_at_ms),
+    showCountdown: Boolean(campaign.show_countdown && endsAtMs),
     exhaustedSectorMode: campaign.exhausted_sector_mode,
     themePreset: presetId,
     appearance: {
       rimStyle: appearance.rimStyle,
       textMode: appearance.textMode,
+      allowRespin: appearance.allowRespin,
+      pageLayout: appearance.pageLayout,
       headline: appearance.headline,
       ctaLabel: appearance.ctaLabel,
       showLogo: appearance.showLogo,
@@ -378,25 +421,11 @@ export function buildPublicCampaignDTO(
       metaDescription: appearance.metaDescription,
     },
     formFields: form.fields,
-    legal: {
-      pdnConsentUrl: legal.pdnConsentUrl,
-      privacyPolicyUrl: legal.privacyPolicyUrl,
-      advertisingConsentUrl: legal.advertisingConsentUrl,
-      rulesUrl: legal.rulesUrl || '',
-      medicalDisclaimerText: legal.medicalDisclaimerText,
-      organizerLegalLine: legal.organizerLegalLine,
-      minAge: legal.minAge,
-      singleUse: legal.singleUse,
-      nonStackable: legal.nonStackable,
-      transferability: legal.transferability,
-      rulesSummaryText: legal.rulesSummaryText || '',
-    },
+    legal: publicTerms(legal),
     result: {
       resultHeadline: result.resultHeadline,
       resultDescription: result.resultDescription,
       sqnsBookingUrl: effectiveSqns,
-      showResultQr: result.showResultQr,
-      showSaveCertificate: result.showSaveCertificate,
       customEndedHeadline: result.customEndedHeadline || '',
       customEndedDescription: result.customEndedDescription || '',
     },
@@ -410,6 +439,16 @@ export function buildPublicCampaignDTO(
 }
 
 export interface FrozenTermsSnapshot {
+  patientEligibility?: LegalConfig['patientEligibility']
+  maxDiscountRub?: number | null
+  organizerLegalLine?: string
+  rulesSummaryText?: string
+  benefitKind?: PrizePayload['benefitKind']
+  valuationRub?: number | null
+  mode?: AppearanceConfig['pageLayout']
+  respun?: boolean
+  landing?: number
+  revision?: number
   sectorId: string
   shortLabel: string
   serviceLine: string
@@ -427,7 +466,6 @@ export interface FrozenTermsSnapshot {
   resultImagePath: string | null
   bookingLabel?: string
   sqnsBookingUrl: string
-  medicalDisclaimerText: string
   rulesUrl: string
   rulesSha256: string
   originalExpiresAtMs: number
@@ -487,19 +525,19 @@ export function buildEntitlementViewDTO(
       ? formatMskDateTimeRu(entitlement.redeemed_at_ms)
       : null,
     resultHeadline: snap.resultHeadline || 'Подарочный сертификат',
-    resultDescription:
-      snap.resultDescription ||
-      'Покажите промокод или назовите ваш номер телефона администратору клиники при визите.',
+    resultDescription: certificateNote(snap.resultDescription),
     resultImagePath: snap.resultImagePath ?? null,
-    bookingLabel: snap.bookingLabel,
-    // A live certificate books with its own code; a used or voided one keeps the plain link.
-    sqnsBookingUrl:
-      effectiveStatus === 'ISSUED'
-        ? withBookingPromoCode(snap.sqnsBookingUrl || buildSqnsBookingUrl('', ''), entitlement.code)
-        : snap.sqnsBookingUrl || buildSqnsBookingUrl('', ''),
+    bookingLabel: certificateBookingLabel(snap.bookingLabel),
+    sqnsBookingUrl: buildSqnsBookingUrl(snap.sqnsBookingUrl, ''),
+    rulesUrl: snap.rulesUrl,
+    maxDiscountRub: snap.maxDiscountRub ?? null,
+    organizerLegalLine: snap.organizerLegalLine,
+    rulesSummaryText: snap.rulesSummaryText,
     minAge: snap.minAge ?? 18,
     singleUse: snap.singleUse ?? true,
     nonStackable: snap.nonStackable ?? true,
+    stackableWithLoyalty: snap.stackableWithLoyalty,
+    patientEligibility: snap.patientEligibility,
     transferability: snap.transferability || 'PHONE_BOUND',
     remindersEnabled: Boolean(entitlement.lead_marketing_consent),
   }

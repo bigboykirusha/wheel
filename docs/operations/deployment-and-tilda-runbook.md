@@ -16,7 +16,7 @@ Single-process production deployment, operations, and Tilda integration guide fo
 - Public host simulation: `http://wheel.localhost:3000` (`/admin/*` blocked `404`)
 - Staff host simulation: `http://admin-wheel.localhost:3000` (`/` enters staff portal)
 - Combined single-origin fallback: `http://localhost:3000`
-- The Tilda mock-up page `/admin/tilda-playground` exists only under `pnpm dev`: a production build omits it, because it would frame the live campaign (real spins and analytics events). For its popup and inline previews, add the playground origin to `TILDA_ALLOWED_ORIGINS`. For example, use `http://admin-wheel.localhost:3000` for the split-host playground. The default production allowlist contains the clinic Tilda origins.
+- The Tilda mock-up page `/admin/tilda-playground` exists only under `pnpm dev`: a production build omits it, because it would frame the live campaign (real spins and analytics events). For inline testing, add the playground origin to `TILDA_ALLOWED_ORIGINS`. For example, use `http://admin-wheel.localhost:3000` for the split-host playground. The default production allowlist contains the clinic Tilda origins.
 - The clinic site owns the analytics consent notice. Verify that it shares `reme_analytics_consent=granted` with `wheel.reme-clinic.ru` for accepted analytics. Direct visitors without a readable grant get first-party attribution only.
 
 ---
@@ -30,7 +30,7 @@ Single-process production deployment, operations, and Tilda integration guide fo
 3. **Minimum Server Requirements:**
    - **OS:** Ubuntu 24.04 LTS or Debian 12/13 (x86_64 or arm64) inside RF
    - **Compute & Disk:** 1–2 vCPU, 1–2 GB RAM, 10+ GB **local SSD/NVMe** (SQLite WAL must never run over NFS/SMB network mounts)
-   - **Runtime:** **Node.js 24 LTS (`>= 24.11.0`)** at `/usr/bin/node`, the pnpm version pinned in `package.json`, `caddy`, `sqlite3`, `age`, `tar`, `curl` *(Nuxt recommends Node 22.21+ when using the 22.x runtime locally)*
+   - **Runtime** — Node.js 24 LTS (`^24.15.0`) at `/usr/bin/node`, the pnpm version pinned in `package.json`, `caddy`, `sqlite3`, `age`, `tar`, `curl`.
 
 ---
 
@@ -77,7 +77,7 @@ LOG_LEVEL=info
 ```
 
 ### 3.4 Build, Migrate & Provision Initial Administrator (Zero Dev Fixtures)
-**Never run `pnpm db:seed` in production** (the script automatically blocks `NODE_ENV=production`).
+**Never run `pnpm db:seed` or `pnpm db:demo` in production.** The release must include `.output/`, `drizzle/`, `server/`, `shared/`, `scripts/`, `infra/`, `package.json` and installed dependencies. Migration, provisioning and restore CLIs load the application database code using Node 24. For existing installations, rehearse migration and erasure on an isolated copy first. Review the effect of retiring legacy free text on operational history before cutover.
 ```bash
 # Inside release directory /opt/reme-wheel/releases/<timestamp>
 pnpm install --frozen-lockfile
@@ -121,6 +121,8 @@ curl -fsS http://127.0.0.1:3000/api/healthz
 - **Backup & Restore Verification:**
   - Manual snapshot: `sudo systemctl start reme-wheel-backup.service`
   - Non-destructive verify drill: `sudo AGE_IDENTITY_FILE=/secure/offline-key.txt ./infra/scripts/restore.sh --verify-only /var/backups/reme-wheel/reme-wheel-<stamp>.tar.gz.age`
+  - Before a full restore, retain the latest intact database with all known erasures. By default the script reads it from `DATABASE_PATH`. If that copy was lost, set `ERASURE_SOURCE_DB` to a secure, current copy when invoking the command. Without a reliable source, keep the service offline and reconcile erasure requests before releasing the restored data. Do not use the old backup itself as the erasure source.
+  - The full restore migrates the staged copy, reapplies later erasures and retention, then compacts and checks SQLite before switching files. The verify-only drill checks the archive, leaving this recovery path untested.
   - Full restore: `sudo systemctl stop reme-wheel && sudo AGE_IDENTITY_FILE=/secure/offline-key.txt ./infra/scripts/restore.sh <archive> && sudo systemctl start reme-wheel`. Set `DATABASE_PATH` and `UPLOADS_DIR` explicitly when using custom locations.
 - **Logs:** `sudo journalctl -u reme-wheel -f` (all phones, names, emails, cookies, and tokens are redacted by Pino).
 
@@ -128,18 +130,18 @@ curl -fsS http://127.0.0.1:3000/api/healthz
 
 ## 4. Tilda Integration Guide (For Non-Technical Clinic Staff)
 
-Open **`Акции → Ссылка и Tilda`** (or the **`Ссылка и Tilda`** button in the campaign constructor header) to copy ready-made links, QR codes, and Tilda `T123` snippets for any campaign.
+Open **`Акции → Ссылка и Tilda`** (or the **`Ссылка и Tilda`** button in the campaign constructor header) to copy a direct link, QR code or T123 inline embed. Select Telegram, VK, MAX or WhatsApp in «Ссылка» to review or download the published link cover. A chat may cache an earlier image. Review unpublished artwork separately under «Оформление → Обложка ссылки и логотип».
 
 1. **Direct Link & Tilda Button/Banner (Recommended Primary Replacement for GameLead):**
    - Today `reme-clinic.ru` links out from the `Специальные предложения Re’Me` slider (`t1196`) to `game-lead.ru/...`.
    - Replace that button URL with `https://wheel.reme-clinic.ru/c/<slug>` (or `https://wheel.reme-clinic.ru/` to always open the currently active campaign) and republish the Tilda page once.
    - Optional: paste the **UTM Pass-Through** snippet once into Tilda Footer (`Настройки сайта → Ещё → HTML-код перед </body>`) so incoming `utm_*`, `yclid`, and `rb_clickid` tags automatically carry over to the wheel.
 2. **Printed Clinic QR Codes:**
-   - Download `PNG` (print) or `SVG` (vector layout) from **`Ссылка и Tilda → QR-код для клиники`** (`?utm_source=qr_clinic` included).
-3. **Optional Tilda Popup (`#reme-wheel`) or Inline Block (`T123`):**
-   - **When useful:** The popup loads the iframe when a visitor clicks the Tilda button. The inline block embeds the wheel in a Tilda promo page and adjusts its height to the campaign content. The inline snippet can scroll the Tilda page to the contact dialog or wheel when the browser cannot scroll the parent directly.
-   - **Setup:** Add block **«Другое → T123 HTML-код»** in Tilda, paste the copied snippet from **`Код для блока T123`**, and (for popup mode) set any Tilda button link to `#reme-wheel`.
-   - **Framing and recovery:** Only `/c/:slug?embed=1` can be framed, and `TILDA_ALLOWED_ORIGINS` lists each allowed parent by its exact origin. Add the exact preview origin to use a `tilda.ws` preview. Browsers can restrict storage and recovery cookies in cross-site previews. Verify certificate recovery after publishing on the same-site clinic domain.
+   - Download `PNG` (print) or `SVG` (vector layout) from **`Ссылка и Tilda → QR на стойке`** (`?utm_source=qr_clinic` included).
+3. **Inline block (T123)**
+   - Add **«Другое → T123 HTML-код»** to the target Tilda page. Paste the snippet from **«Код для Tilda → На странице»**. Retain the fallback link. The inline frame reports its height and can reveal the form or certificate in the parent page.
+   - Inventory any existing popup snippets and `#reme-wheel` links. Replace each one with a direct campaign URL or the current inline embed. Republish and check each page. Updating the dashboard alone does not change published Tilda pages.
+   - **Framing and recovery** — Only `/c/:slug?embed=1` can be framed, and `TILDA_ALLOWED_ORIGINS` lists each allowed parent by its exact origin. Add the exact preview origin to use a `tilda.ws` preview. Browsers can restrict storage and recovery cookies in cross-site previews. Verify certificate recovery after publishing on the same-site clinic domain.
 
 ---
 

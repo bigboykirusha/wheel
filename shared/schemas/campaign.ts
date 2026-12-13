@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   CODE_MODES,
+  type CampaignStatus,
   COOLDOWN_MODES,
   EXHAUSTED_SECTOR_MODES,
   PRIZE_TYPES,
@@ -57,6 +58,8 @@ export type CampaignFormField = z.infer<typeof campaignFormFieldSchema>
 export const appearanceConfigSchema = z.object({
   rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
   textMode: z.enum(['auto', 'tangential', 'radial']).default('auto'),
+  allowRespin: z.boolean().default(false),
+  pageLayout: z.enum(['form_first', 'spin_first']).default('form_first'),
   headline: z
     .string()
     .trim()
@@ -92,17 +95,23 @@ export const formConfigSchema = z.object({
 })
 export type FormConfig = z.infer<typeof formConfigSchema>
 
+export const LEGAL_DOCUMENTS = [
+  { url: 'pdnConsentUrl', text: 'pdnDocument', label: 'Согласие на обработку данных' },
+  { url: 'privacyPolicyUrl', text: 'privacyDocument', label: 'Политика конфиденциальности' },
+  { url: 'advertisingConsentUrl', text: 'reminderDocument', label: 'Согласие на звонок о подарке' },
+  { url: 'rulesUrl', text: 'rulesDocument', label: 'Правила акции' },
+] as const
+
+const documentCopy = z.string().trim().max(80_000).default('')
 export const legalConfigSchema = z.object({
+  pdnDocument: documentCopy,
+  privacyDocument: documentCopy,
+  reminderDocument: documentCopy,
+  rulesDocument: documentCopy,
   pdnConsentUrl: z.string().url().default('https://reme-clinic.ru/personal-data-consent'),
   privacyPolicyUrl: z.string().url().default('https://reme-clinic.ru/privacy-policy'),
   advertisingConsentUrl: z.string().url().default('https://reme-clinic.ru/advertising-consent'),
   rulesUrl: z.string().url().optional().or(z.literal('')),
-  medicalDisclaimerText: z
-    .string()
-    .trim()
-    .min(10)
-    .max(300)
-    .default('Имеются противопоказания. Необходима консультация специалиста.'),
   organizerLegalLine: z
     .string()
     .trim()
@@ -121,6 +130,24 @@ export const legalConfigSchema = z.object({
 })
 export type LegalConfig = z.infer<typeof legalConfigSchema>
 
+/** Drop only previous stock text, including from frozen results. Never rewrite historical records. */
+export function certificateNote(text?: string) {
+  if (!text) return ''
+  const normalized = text.trim().replace(/\s+/gu, ' ')
+  return normalized === 'Покажите промокод администратору при визите в клинику.' ||
+    normalized ===
+      'Покажите промокод или назовите ваш номер телефона администратору клиники при визите.' ||
+    normalized === 'Покажите код администратору при визите.'
+    ? ''
+    : text
+}
+
+export function certificateBookingLabel(text?: string) {
+  return text?.trim().replace(/\s+/gu, ' ') === 'Выбрать время в клинике' ? undefined : text
+}
+
+const bookingLabelSchema = z.string().trim().max(60).transform(certificateBookingLabel).optional()
+
 export const resultConfigSchema = z.object({
   resultHeadline: z
     .string()
@@ -132,19 +159,29 @@ export const resultConfigSchema = z.object({
     .string()
     .trim()
     .max(500, 'Текст под промокодом — до 500 символов.')
-    .default('Покажите промокод администратору при визите в клинику.'),
+    .default('')
+    .transform(certificateNote),
   sqnsBookingUrl: z.string().trim().max(500).default(DEFAULT_SQNS_BOOKING_URL),
-  showResultQr: z.boolean().default(false),
-  showSaveCertificate: z.boolean().default(false),
   customEndedHeadline: z.string().trim().max(160).optional(),
   customEndedDescription: z.string().trim().max(400).optional(),
 })
 export type ResultConfig = z.infer<typeof resultConfigSchema>
 
+const benefitFields = {
+  benefitKind: z.enum(['DISCOUNT', 'GIFT', 'PROMO_PRIZE']).optional(),
+  valuationRub: z.number().positive().max(5000000).multipleOf(0.01).nullable().optional(),
+  featured: z.boolean().optional(),
+}
+
+const discountAmount = z.number().positive().max(1_000_000)
+const discountPercent = z.number().int().min(1).max(100)
+const discountLimit = z.number().int().min(0).max(5_000_000).nullable().optional()
+
 export const prizePayloadSchema = z.object({
-  amountRub: z.number().positive().max(1_000_000).nullable().optional(),
-  percent: z.number().int().min(1).max(100).nullable().optional(),
-  maxDiscountRub: z.number().positive().max(1_000_000).nullable().optional(),
+  ...benefitFields,
+  amountRub: discountAmount.nullish(),
+  percent: discountPercent.nullish(),
+  maxDiscountRub: discountLimit,
   giftName: z.string().trim().max(160).nullable().optional(),
   conditionText: z.string().trim().max(240).nullable().optional(),
   shortSublabel: z.string().trim().max(24).optional(),
@@ -165,14 +202,15 @@ export type OfferRules = z.infer<typeof offerRulesSchema>
 
 export const resultOverrideSchema = z.object({
   headline: z.string().trim().max(120).optional(),
-  description: z.string().trim().max(500).optional(),
-  bookingLabel: z.string().trim().max(60).optional(),
+  description: z.string().trim().max(500).transform(certificateNote).optional(),
+  bookingLabel: bookingLabelSchema,
   sqnsUrl: z.string().trim().max(500).optional(),
   imagePath: z.string().trim().max(260).nullable().optional(),
 })
 export type ResultOverride = z.infer<typeof resultOverrideSchema>
 
-export const sectorInputSchema = z.object({
+const sectorInputSchema = z.object({
+  ...benefitFields,
   id: z.string().min(1).max(64).optional(),
   displayOrder: z.number().int().min(0).max(50).optional(),
   status: z.enum(['ACTIVE', 'ARCHIVED']).default('ACTIVE'),
@@ -193,7 +231,7 @@ export const sectorInputSchema = z.object({
   prizeType: z.enum(PRIZE_TYPES),
   prizeValue: z.string().trim().max(160, 'Значение подарка — до 160 символов.').default(''),
   minCheckRub: z.number().int().min(0).max(5_000_000).nullable().optional().default(null),
-  maxDiscountRub: z.number().int().min(0).max(5_000_000).nullable().optional().default(null),
+  maxDiscountRub: discountLimit.default(null),
   eligibleServices: z.string().trim().max(240).optional().default('Процедуры клиники Re’Me'),
   weight: z.number().int().min(0).max(9999),
   stockCap: z.number().int().min(1).max(1_000_000).nullable(),
@@ -211,12 +249,28 @@ export const sectorInputSchema = z.object({
   staticCode: z.string().trim().max(32).nullable().optional(),
   lowStockThreshold: z.number().int().min(1).max(1000).default(5),
   resultHeadlineOverride: z.string().trim().max(120).optional().default(''),
-  resultDescriptionOverride: z.string().trim().max(500).optional().default(''),
-  bookingLabel: z.string().trim().max(60).optional(),
+  resultDescriptionOverride: z
+    .string()
+    .trim()
+    .max(500)
+    .transform(certificateNote)
+    .optional()
+    .default(''),
+  bookingLabel: bookingLabelSchema,
   sqnsUrlOverride: z.string().trim().max(500).optional().default(''),
   resultImagePath: z.string().trim().max(260).nullable().optional(),
 })
 export type SectorEditorInput = z.infer<typeof sectorInputSchema>
+
+/** The editor accepts a blank draft. Published discounts must fit the stored prize format. */
+export function readDiscountValue(sector: Pick<SectorEditorInput, 'prizeType' | 'prizeValue'>) {
+  if (sector.prizeType === 'FREE_SERVICE_OR_GIFT') return null
+  const raw = sector.prizeValue.trim().replace(',', '.')
+  if (!/^\d+(?:\.\d+)?$/.test(raw)) return null
+  const schema = sector.prizeType === 'FIXED_DISCOUNT' ? discountAmount : discountPercent
+  const result = schema.safeParse(Number(raw))
+  return result.success ? result.data : null
+}
 
 export const campaignEditorPayloadSchema = z.object({
   name: z
@@ -247,10 +301,35 @@ export const campaignEditorPayloadSchema = z.object({
   legal: legalConfigSchema,
   result: resultConfigSchema,
   sectors: z.array(sectorInputSchema).min(2).max(24),
-  /** For ACTIVE campaigns: saveToDraft=true stores changes in pending_draft_json without altering live site */
-  saveToDraft: z.boolean().optional(),
+  editRevision: z.number().int().positive().optional(),
 })
 export type CampaignEditorPayload = z.infer<typeof campaignEditorPayloadSchema>
+
+/** Only the artwork goes to the preview. No weights, inventory, codes or contact settings. */
+export const linkCoverSchema = z.object({
+  presetId: z.enum(PRESET_IDS),
+  isGuaranteedPrize: z.boolean(),
+  appearance: appearanceConfigSchema.pick({
+    rimStyle: true,
+    textMode: true,
+    headline: true,
+    subtitle: true,
+    ctaLabel: true,
+    showLogo: true,
+    logoImagePath: true,
+    ogImagePath: true,
+    backgroundImagePath: true,
+  }),
+  sectors: z
+    .array(
+      sectorInputSchema
+        .pick({ shortLabel: true, colorHex: true, featured: true })
+        .extend({ isDepleted: z.boolean() })
+    )
+    .min(1)
+    .max(24),
+})
+export type LinkCover = z.infer<typeof linkCoverSchema>
 
 export const createCampaignSchema = z.object({
   presetId: z.enum(PRESET_IDS).default('brandbook-olive'),
@@ -274,15 +353,15 @@ export function defaultFormFields(): CampaignFormField[] {
       key: 'name',
       label: 'Ваше имя',
       type: 'text',
-      enabled: true,
-      required: true,
+      enabled: false,
+      required: false,
     },
     {
       id: 'fld-messenger',
       key: 'messenger',
       label: 'Telegram или MAX',
       type: 'text',
-      enabled: true,
+      enabled: false,
       required: false,
     },
     {
@@ -384,6 +463,8 @@ export function buildStarterSectors(presetId: PresetId): SectorEditorInput[] {
       serviceLine: '45 минут авторского массажа лица, шеи и декольте в подарок',
       colorHex: c(2),
       prizeType: 'FREE_SERVICE_OR_GIFT',
+      benefitKind: 'GIFT',
+      valuationRub: 2500,
       prizeValue: 'Массаж лица 45 мин',
       minCheckRub: null,
       maxDiscountRub: null,
@@ -473,3 +554,26 @@ export function buildStarterSectors(presetId: PresetId): SectorEditorInput[] {
     },
   ]
 }
+
+export interface AdminCampaignDetailDTO {
+  id: string
+  status: CampaignStatus
+  isArchived: boolean
+  publishedRevision: number | null
+  publishedAtMs: number | null
+  updatedAtMs: number
+  updatedAtLabel: string
+  startsAtLabel: string
+  endsAtLabel: string
+  expiresDisplay: string
+  spinsCount: number
+  redeemedCount: number
+  failedTelegramCount: number
+  hasPendingDraft: boolean
+  /** The active editor payload (pending draft if present, else live published config) */
+  editor: CampaignEditorPayload
+  /** Live published payload (always reflects what /c/:slug renders when ACTIVE) */
+  live: CampaignEditorPayload
+}
+
+export type AdminCampaignDetailResponse = { campaign: AdminCampaignDetailDTO }

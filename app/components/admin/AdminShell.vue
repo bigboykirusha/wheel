@@ -128,26 +128,29 @@ watch(
       К содержанию
     </a>
     <!-- Unified Single-Row Clinic Portal Topbar -->
-    <header class="no-print sticky top-0 z-header border-b border-border bg-surface">
+    <header class="no-print @container sticky top-0 z-header border-b border-border bg-surface">
       <div
         class="mx-auto flex h-15 max-w-frame items-center justify-between gap-4 px-frame-gutter md:px-frame-gutter-wide"
       >
-        <div class="flex min-w-0 items-center gap-6">
+        <div class="flex min-w-0 items-center gap-6 lg:gap-9">
           <NuxtLink
             :to="isReception ? '/admin/redeem' : '/admin/campaigns'"
             aria-label="Кабинет Re’Me Clinic"
             class="flex min-h-11 shrink-0 items-center gap-2.5"
           >
-            <RemeMark variant="wordmark" crop="trimmed" class="h-[18px] w-auto text-ink" />
+            <RemeMark variant="wordmark" crop="trimmed" class="h-5 w-auto text-ink" />
           </NuxtLink>
 
-          <nav aria-label="Разделы портала клиники" class="hidden h-15 items-center gap-5 md:flex">
+          <nav
+            aria-label="Разделы портала клиники"
+            class="hidden h-15 items-center gap-5 @[44rem]:flex lg:gap-6"
+          >
             <NuxtLink
               v-for="item in visibleNav"
               :key="item.key"
               :to="item.to"
               :aria-current="activeSection === item.key ? 'page' : undefined"
-              class="relative inline-flex h-full min-w-11 shrink-0 items-center justify-center gap-1.5 text-label font-medium transition-colors duration-[var(--duration-fast)]"
+              class="relative inline-flex h-full min-w-11 shrink-0 items-center justify-center gap-1.5 text-data font-medium transition-colors duration-[var(--duration-fast)]"
               :class="activeSection === item.key ? 'text-ink' : 'text-ink-secondary hover:text-ink'"
             >
               <span>{{ item.label }}</span>
@@ -162,7 +165,7 @@ watch(
 
         <!-- Staff menu: identity and sign out -->
         <div class="flex min-h-11 shrink-0 items-center gap-2.5">
-          <div class="hidden md:block">
+          <div class="hidden @[44rem]:block">
             <UiMenu :items="staffMenu" label="Меню сотрудника" @select="onStaffMenu">
               <template #trigger>
                 <button
@@ -198,7 +201,7 @@ watch(
             aria-label="Меню разделов"
             :aria-expanded="mobileMenuOpen"
             :aria-controls="mobileMenuId"
-            class="inline-flex size-11 items-center justify-center rounded-control border border-border bg-surface text-ink md:hidden"
+            class="inline-flex size-11 items-center justify-center rounded-control border border-border bg-surface text-ink @[44rem]:hidden"
             @click="toggleMobileMenu"
             @keydown.esc="closeMobileMenu"
           >
@@ -212,7 +215,7 @@ watch(
       <div
         v-show="mobileMenuOpen"
         :id="mobileMenuId"
-        class="max-h-[calc(100dvh-3.75rem)] overflow-y-auto overscroll-contain border-t border-border bg-surface px-frame-gutter py-3 md:hidden"
+        class="max-h-[calc(100dvh-3.75rem)] overflow-y-auto overscroll-contain border-t border-border bg-surface px-frame-gutter py-3 @[44rem]:hidden"
         @keydown.esc="closeMobileMenu"
       >
         <nav aria-label="Разделы портала клиники" class="space-y-1">
@@ -271,17 +274,17 @@ watch(
       <div v-else :class="narrow ? 'max-w-work' : undefined">
         <div
           v-if="pageTitle || $slots.actions"
-          class="mb-6 flex flex-wrap items-end justify-between gap-3"
+          class="mb-5 flex flex-wrap items-center justify-between gap-3 md:mb-6"
         >
           <div v-if="pageTitle" class="min-w-0">
             <h1 class="text-title font-semibold text-balance text-ink">
               {{ pageTitle }}
             </h1>
-            <p v-if="pageSubtitle" class="mt-1 text-body text-ink-secondary">
+            <p v-if="pageSubtitle" class="mt-1 text-data text-ink-secondary">
               {{ pageSubtitle }}
             </p>
           </div>
-          <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
+          <div v-if="$slots.actions" class="flex max-w-full flex-wrap items-center gap-2">
             <slot name="actions" />
           </div>
         </div>

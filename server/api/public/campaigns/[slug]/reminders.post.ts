@@ -2,7 +2,7 @@ import { publicReminderConsentSchema } from '../../../../../shared/schemas/publi
 import { getSqlite } from '../../../../db/client'
 import { parseBodyOrThrow, throwApiError } from '../../../../utils/errors'
 import { setReminderConsent } from '../../../../utils/reminder-consent'
-import { buildRecoveryCookieName } from '../../../../utils/spin-engine'
+import { buildRecoveryCookieName } from '../../../../utils/recovery'
 
 /**
  * The winner turns certificate reminders on or off from the certificate itself (38-FZ Art. 18).

@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Switch a prepared release and verify its health after restart.
 #
-# Deploy a newly built release directory (containing .output, drizzle, scripts, infra, package.json, node_modules):
+# Deploy a newly built release directory (containing .output, drizzle, scripts, server, shared, infra, package.json, node_modules):
 #   sudo ./infra/scripts/deploy-release.sh /opt/reme-wheel/releases/20261202T150000Z
 #
 # Roll back to a previous release directory:

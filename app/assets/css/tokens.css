@@ -13,7 +13,6 @@
   /* Re'Me Warm Mineral & Brandbook Primitives */
   --reme-white: #ffffff;
   --reme-porcelain: #faf9f6;
-  --reme-alabaster: #faf7f2;
   --reme-stone-50: #f7f5f0;
   --reme-stone-300: #ddd3ba;
   --reme-stone-400: #c7beb0;
@@ -48,7 +47,7 @@
   --stone-ink-600: #57524a;
   --stone-ink-900: #1d1b18;
 
-  /* Warm status primitives: sage, ochre, terracotta (docs/product/06 §2).
+  /* Warm status primitives: sage, ochre, terracotta.
      Ink on its tint: success 6.8:1, warning 5.8:1, danger 6.3:1. */
   --status-success-bg: #eef2ea;
   --status-success-border: #d2dccb;
@@ -169,7 +168,6 @@
   --cmp-canvas: #f7f5f1;
   --cmp-header-bg: var(--cmp-canvas);
   --cmp-hairline: #e3dccd;
-  --cmp-header-border: var(--cmp-hairline);
   /* A hairline the eye still finds (3.7:1 on white, ≥3.2:1 on every light ground), not a frame. */
   --cmp-input-border: var(--stone-500);
   /* Fields follow the preset: white paper on light pages, a raised obsidian step on the dark one. */
@@ -182,14 +180,11 @@
   --cmp-panel-border: #e5dfd3;
   --cmp-ink: var(--reme-ink-900);
   --cmp-ink-secondary: var(--reme-stone-700);
-  --cmp-ink-muted: var(--cmp-ink-secondary);
   --cmp-panel-ink: var(--cmp-ink);
   --cmp-panel-ink-muted: var(--cmp-ink-secondary);
   --cmp-accent: var(--reme-olive-600);
   --cmp-accent-hover: var(--reme-olive-700);
   --cmp-accent-ink: var(--reme-white);
-  /* The page's main action stands on the canvas, not on a panel. It has its own pair so a dark
-     preset can light it up without repainting panel buttons and focus rings. */
   --cmp-cta-bg: var(--cmp-accent);
   --cmp-cta-bg-hover: var(--cmp-accent-hover);
   --cmp-cta-ink: var(--cmp-accent-ink);
@@ -226,11 +221,6 @@
   --cmp-cert-code-plate-bg: color-mix(in srgb, var(--cmp-canvas) 45%, var(--cmp-cert-stub-bg));
   --cmp-cert-code-plate-border: var(--cmp-cert-stub-border);
   --cmp-form-danger-ink: var(--status-danger-ink);
-  /* Booking on the stub uses the panel accent; mineral-fig repaints it below. */
-  --cmp-cert-cta-bg: var(--cmp-accent);
-  --cmp-cert-cta-bg-hover: var(--cmp-accent-hover);
-  --cmp-cert-cta-ink: var(--cmp-accent-ink);
-  --cmp-result-stage-bg: transparent;
   /* One horizontal frame for the header and content on every preset. */
   --cmp-content-width: 73rem;
   --cmp-gutter: clamp(1.25rem, 4cqw, 2rem);
@@ -274,7 +264,6 @@
   --cmp-panel-border: rgba(207, 184, 124, 0.24);
   --cmp-ink: #f5efe4;
   --cmp-ink-secondary: #cfc6b7;
-  --cmp-ink-muted: #c6bcac;
   --cmp-panel-ink: #f5efe4;
   --cmp-panel-ink-muted: #c6bcac;
   --cmp-form-danger-ink: #f0a69c;
@@ -286,10 +275,6 @@
   --cmp-accent: var(--reme-champagne);
   --cmp-accent-hover: #dcc896;
   --cmp-accent-ink: var(--reme-obsidian);
-  /* On the dark ground the main action turns champagne with obsidian ink: 8.4:1. */
-  --cmp-cta-bg: var(--reme-champagne);
-  --cmp-cta-bg-hover: #dcc896;
-  --cmp-cta-ink: var(--reme-obsidian);
   --cmp-danger-bg: #3d2120;
   /* Status plates: opaque tints one step off the obsidian ground; ink 7.4:1 and up. */
   --cmp-status-success-bg: #262a1f;
@@ -316,10 +301,6 @@
   --cmp-cert-code-bg: rgba(245, 239, 228, 0.07);
   --cmp-cert-code-plate-bg: rgba(245, 239, 228, 0.035);
   --cmp-cert-face-accent: var(--reme-champagne);
-  /* Booking keeps the page's one main action: champagne with obsidian ink. */
-  --cmp-cert-cta-bg: var(--cmp-cta-bg);
-  --cmp-cert-cta-bg-hover: var(--cmp-cta-bg-hover);
-  --cmp-cert-cta-ink: var(--cmp-cta-ink);
 }
 
 [data-surface='campaign'][data-preset='new-year-fir'] {
@@ -334,9 +315,6 @@
   --cmp-accent: #e3ca91;
   --cmp-accent-hover: #f2dfae;
   --cmp-accent-ink: #132d25;
-  --cmp-cta-bg: var(--cmp-accent);
-  --cmp-cta-bg-hover: var(--cmp-accent-hover);
-  --cmp-cta-ink: var(--cmp-accent-ink);
   --cmp-cert-face-bg: #102d26;
   --cmp-cert-stub-bg: #193e34;
   --cmp-cert-face-accent: var(--cmp-accent);
@@ -422,8 +400,8 @@
   --wheel-depleted: #f2efe8;
   --wheel-depleted-ink: var(--reme-stone-700);
   --wheel-hatch: #c2b9a9;
-  /* Flat stationery: the rim's hairlines carry the edge, no cast shadow on the paper. */
-  --wheel-shadow: none;
+  /* A diffuse shadow keeps the rim legible over the campaign photograph. */
+  --wheel-shadow: 0 14px 36px -18px rgb(58 44 23 / 26%), 0 3px 8px -5px rgb(58 44 23 / 18%);
 }
 
 /* A bronze band, not a black frame: the darkest thing on a light page stays the action. */
@@ -445,7 +423,7 @@
   --wheel-depleted: #eae3d6;
   --wheel-depleted-ink: #5f5447;
   --wheel-hatch: #b9ae9a;
-  --wheel-shadow: none;
+  --wheel-shadow: 0 14px 36px -18px rgb(58 44 23 / 26%), 0 3px 8px -5px rgb(58 44 23 / 18%);
 }
 
 /* Warm clay: the sculpted band turns umber clay instead of olive bronze, so the rim, the

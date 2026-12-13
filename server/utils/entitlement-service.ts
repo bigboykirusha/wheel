@@ -54,7 +54,8 @@ export function redeemEntitlementAtomic(
              redeemed_at_ms = ?,
              redeemed_by_user_id = ?,
              redemption_note = COALESCE(?, redemption_note)
-         WHERE id = ? AND status = 'ISSUED' AND expires_at_ms >= ?`
+         WHERE id = ? AND status = 'ISSUED' AND expires_at_ms >= ?
+           AND EXISTS (SELECT 1 FROM leads WHERE id = entitlements.lead_id AND erased_at_ms IS NULL)`
       )
       .run(nowMs, params.actorUserId, cleanNote, params.entitlementId, nowMs)
 
@@ -81,6 +82,7 @@ export function redeemEntitlementAtomic(
       .prepare(
         `SELECT e.id, e.status, e.expires_at_ms, e.redeemed_at_ms, u.name AS redeemed_by_name
          FROM entitlements e
+         JOIN leads l ON l.id = e.lead_id AND l.erased_at_ms IS NULL
          LEFT JOIN user u ON u.id = e.redeemed_by_user_id
          WHERE e.id = ?`
       )
@@ -139,14 +141,49 @@ export function redeemEntitlementAtomic(
   return tx.immediate()
 }
 
+type EntitlementState = Pick<DbEntitlementRow, 'id' | 'status' | 'expires_at_ms'>
+
+// Read within the same immediate transaction as the mutation and its audit entry.
+function loadIssuedEntitlement(
+  sqlite: SqliteClient,
+  id: string,
+  action: 'extend' | 'void'
+): { ok: true; row: EntitlementState } | ServiceErrorResult {
+  const row = sqlite
+    .prepare(
+      `SELECT e.id, e.status, e.expires_at_ms FROM entitlements e
+       JOIN leads l ON l.id = e.lead_id AND l.erased_at_ms IS NULL
+       WHERE e.id = ?`
+    )
+    .get(id) as EntitlementState | undefined
+  if (!row) {
+    return {
+      ok: false,
+      statusCode: 404,
+      code: 'ENTITLEMENT_NOT_FOUND',
+      message: 'Сертификат не найден.',
+    }
+  }
+  if (canExtendOrVoidEntitlement(row.status)) return { ok: true, row }
+  const redeemed = row.status === 'REDEEMED'
+  const message =
+    action === 'extend'
+      ? redeemed
+        ? 'Нельзя продлить уже погашенный сертификат.'
+        : 'Нельзя продлить аннулированный сертификат.'
+      : redeemed
+        ? 'Погашенный сертификат нельзя аннулировать напрямую — сначала отмените погашение.'
+        : 'Сертификат уже аннулирован.'
+  return { ok: false, statusCode: 409, code: 'INVALID_TRANSITION', message }
+}
+
+const EXTEND_MAX_DAYS = 366
+
 /**
  * Audited expiry extension (A8, INV-9.3, INV-9.4, AT-12).
  * Allowed strictly on unredeemed ISSUED (active or expired), even when parent campaign is ENDED.
  * Preserves terms_snapshot.originalExpiresAtMsk immutably.
  */
-/** The furthest an extension may reach, counted from today. */
-export const EXTEND_MAX_DAYS = 366
-
 export function extendEntitlementAtomic(
   sqlite: SqliteClient,
   params: {
@@ -181,31 +218,9 @@ export function extendEntitlementAtomic(
 
   const tx = sqlite.transaction(
     (): { ok: true; expiresAtMs: number; expiresAtMsk: string } | ServiceErrorResult => {
-      const row = sqlite
-        .prepare('SELECT id, status, expires_at_ms FROM entitlements WHERE id = ?')
-        .get(params.entitlementId) as
-        { id: string; status: DbEntitlementRow['status']; expires_at_ms: number } | undefined
-
-      if (!row) {
-        return {
-          ok: false,
-          statusCode: 404,
-          code: 'ENTITLEMENT_NOT_FOUND',
-          message: 'Сертификат не найден.',
-        }
-      }
-
-      if (!canExtendOrVoidEntitlement(row.status)) {
-        return {
-          ok: false,
-          statusCode: 409,
-          code: 'INVALID_TRANSITION',
-          message:
-            row.status === 'REDEEMED'
-              ? 'Нельзя продлить уже погашенный сертификат.'
-              : 'Нельзя продлить аннулированный сертификат.',
-        }
-      }
+      const issued = loadIssuedEntitlement(sqlite, params.entitlementId, 'extend')
+      if (!issued.ok) return issued
+      const { row } = issued
 
       // Extending moves the end later, never earlier, and at most EXTEND_MAX_DAYS ahead of today.
       if (newExpiresAtMs <= row.expires_at_ms) {
@@ -277,31 +292,9 @@ export function voidEntitlementAtomic(
   const nowMs = params.nowMs ?? Date.now()
 
   const tx = sqlite.transaction((): { ok: true } | ServiceErrorResult => {
-    const row = sqlite
-      .prepare('SELECT id, status, expires_at_ms FROM entitlements WHERE id = ?')
-      .get(params.entitlementId) as
-      { id: string; status: DbEntitlementRow['status']; expires_at_ms: number } | undefined
-
-    if (!row) {
-      return {
-        ok: false,
-        statusCode: 404,
-        code: 'ENTITLEMENT_NOT_FOUND',
-        message: 'Сертификат не найден.',
-      }
-    }
-
-    if (!canExtendOrVoidEntitlement(row.status)) {
-      return {
-        ok: false,
-        statusCode: 409,
-        code: 'INVALID_TRANSITION',
-        message:
-          row.status === 'REDEEMED'
-            ? 'Погашенный сертификат нельзя аннулировать напрямую — сначала отмените погашение.'
-            : 'Сертификат уже аннулирован.',
-      }
-    }
+    const issued = loadIssuedEntitlement(sqlite, params.entitlementId, 'void')
+    if (!issued.ok) return issued
+    const { row } = issued
 
     const prevEffective = getEffectiveEntitlementStatus(row.status, row.expires_at_ms, nowMs)
     sqlite
@@ -357,7 +350,9 @@ export function unredeemEntitlementAtomic(
     (): { ok: true; effectiveStatus: 'ISSUED' | 'EXPIRED' } | ServiceErrorResult => {
       const row = sqlite
         .prepare(
-          'SELECT id, status, expires_at_ms, redeemed_at_ms, redeemed_by_user_id FROM entitlements WHERE id = ?'
+          `SELECT e.id, e.status, e.expires_at_ms, e.redeemed_at_ms, e.redeemed_by_user_id
+           FROM entitlements e JOIN leads l ON l.id = e.lead_id AND l.erased_at_ms IS NULL
+           WHERE e.id = ?`
         )
         .get(params.entitlementId) as
         | {
@@ -439,7 +434,7 @@ export function eraseLeadsPiiAtomic(
   sqlite: SqliteClient,
   params: {
     leadIds: string[]
-    actorUserId: string
+    actorUserId: string | null
     actorRole: string
     clientIp?: string
     nowMs?: number
@@ -515,7 +510,7 @@ export function eraseLeadsPiiAtomic(
       const oldConsent = safeJsonParse<Record<string, unknown>>(lead.consent_snapshot_json, {})
       const safeConsent = {
         pdnAccepted: Boolean(oldConsent.pdnAccepted),
-        marketingAccepted: Boolean(oldConsent.marketingAccepted),
+        marketingAccepted: false,
         pdnConsentUrl: oldConsent.pdnConsentUrl ?? null,
         privacyPolicyUrl: oldConsent.privacyPolicyUrl ?? null,
         advertisingConsentUrl: oldConsent.advertisingConsentUrl ?? null,
@@ -531,7 +526,7 @@ export function eraseLeadsPiiAtomic(
                display_name = NULL,
                email = NULL,
                custom_fields_json = NULL,
-               follow_up_note = NULL,
+               follow_up_note = NULL, marketing_consent = 0, next_contact_ms = NULL, contact_attempts = 0,
                attribution_json = ?,
                consent_snapshot_json = ?,
                erased_at_ms = ?,
@@ -545,6 +540,8 @@ export function eraseLeadsPiiAtomic(
           params.actorUserId,
           leadId
         )
+      sqlite.prepare('DELETE FROM journeys WHERE lead_id = ?').run(leadId)
+      sqlite.prepare('DELETE FROM follow_up_calls WHERE lead_id = ?').run(leadId)
       erasedLeads += 1
 
       // 3. Cancel PENDING and scrub payload_text & last_error on ALL telegram_deliveries for this lead (A4)

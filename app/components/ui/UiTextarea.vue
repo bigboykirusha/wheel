@@ -71,8 +71,7 @@ function onInput(e: Event) {
       :aria-label="label ? undefined : ariaLabel"
       :aria-describedby="error || hint ? areaId + '-message' : undefined"
       :aria-invalid="error ? 'true' : undefined"
-      class="w-full resize-none rounded-control border bg-surface px-3 py-2 text-body-lg leading-relaxed text-ink dense:text-data shadow-[var(--shadow-control)] placeholder:text-ink-muted transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus disabled:cursor-not-allowed disabled:bg-surface-elevated disabled:opacity-60"
-      :class="error ? 'border-status-danger' : 'border-control-border hover:border-ink-muted'"
+      class="ui-field block w-full resize-y px-3 py-2 leading-relaxed placeholder:text-ink-muted"
       @input="onInput"
     />
 

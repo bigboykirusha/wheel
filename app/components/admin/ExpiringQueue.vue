@@ -14,8 +14,7 @@ interface ExpiringItem {
   leadOpaqueId: string
   campaignName: string
   customerName: string
-  phoneFormatted: string
-  phoneHref: string
+  phoneSuffix: string
   prizeNominal: string
   prizeTitle: string
   expiresAtLabel: string
@@ -37,7 +36,7 @@ const toast = useToast()
 const panelId = useId()
 const open = ref(false)
 
-// The count is safe to show at once; the list with phone numbers loads only when opened.
+// The count is safe to show at once; the list with masked numbers loads only when opened.
 const { data: summary } = await useFetch<ExpiringResponse>('/api/admin/followups/expiring', {
   query: { summary: '1' },
   default: () => ({ windowDays: 7, count: 0, withoutConsent: 0, items: [] }),
@@ -49,6 +48,7 @@ const loadError = ref<string | null>(null)
 const savingId = ref<string | null>(null)
 
 async function load() {
+  if (loading.value) return
   loading.value = true
   loadError.value = null
   try {
@@ -64,7 +64,8 @@ async function load() {
 
 async function toggle() {
   open.value = !open.value
-  if (open.value) await load()
+  confirmingLost.value = null
+  if (open.value && !savingId.value) await load()
 }
 
 const OUTCOMES: FollowUpOutcome[] = ['BOOKED', 'CONTACTED', 'NO_ANSWER', 'LOST']
@@ -77,7 +78,29 @@ function outcomeLabel(item: ExpiringItem, outcome: FollowUpOutcome) {
     : FOLLOW_UP_OUTCOME_LABELS[outcome]
 }
 
+async function call(item: ExpiringItem) {
+  if (savingId.value) return
+  savingId.value = item.leadOpaqueId
+  try {
+    const { phone } = await $fetch<{ phone: string }>(
+      '/api/admin/followups/' + encodeURIComponent(item.leadOpaqueId) + '/call',
+      { method: 'POST' }
+    )
+    if (!/^\+7\d{10}$/.test(phone)) throw new Error('Некорректный номер')
+    window.location.assign('tel:' + phone)
+  } catch (err) {
+    toast.error(
+      'Не удалось открыть телефон',
+      extractApiErrorMessage(err, 'Проверьте связь и попробуйте ещё раз.')
+    )
+    await load()
+  } finally {
+    savingId.value = null
+  }
+}
+
 async function record(item: ExpiringItem, outcome: FollowUpOutcome) {
+  if (savingId.value) return
   if (outcome === 'LOST' && confirmingLost.value !== item.leadOpaqueId) {
     confirmingLost.value = item.leadOpaqueId
     return
@@ -85,20 +108,16 @@ async function record(item: ExpiringItem, outcome: FollowUpOutcome) {
   confirmingLost.value = null
   savingId.value = item.leadOpaqueId
   try {
-    const res = await $fetch<{ followUpStatus: FollowUpStatus; lastNote: string }>(
-      `/api/admin/followups/${encodeURIComponent(item.leadOpaqueId)}`,
-      { method: 'POST', body: { outcome } }
-    )
-    if (outcome === 'BOOKED' || outcome === 'LOST') {
-      items.value = items.value.filter((i) => i.leadOpaqueId !== item.leadOpaqueId)
-      if (summary.value) summary.value.count = Math.max(0, summary.value.count - 1)
-    } else {
-      item.followUpStatus = res.followUpStatus
-      item.lastNote = res.lastNote
-    }
+    await $fetch(`/api/admin/followups/${encodeURIComponent(item.leadOpaqueId)}`, {
+      method: 'POST',
+      body: { outcome },
+    })
+    items.value = items.value.filter((i) => i.leadOpaqueId !== item.leadOpaqueId)
+    if (summary.value) summary.value.count = Math.max(0, summary.value.count - 1)
     toast.success(FOLLOW_UP_OUTCOME_LABELS[outcome], item.customerName)
   } catch (err) {
     toast.error('Не удалось сохранить', extractApiErrorMessage(err, 'Попробуйте ещё раз.'))
+    if ((err as { statusCode?: number }).statusCode === 409) await load()
   } finally {
     savingId.value = null
   }
@@ -139,12 +158,7 @@ function daysLeftLabel(days: number) {
         }}
       </p>
 
-      <div
-        v-if="loading && items.length === 0"
-        role="status"
-        aria-label="Загружаем список"
-        class="mt-4 space-y-5"
-      >
+      <div v-if="loading" role="status" aria-label="Загружаем список" class="mt-4 space-y-5">
         <div v-for="n in 2" :key="n" class="space-y-2">
           <UiSkeleton height-class="h-4" width-class="w-3/4" />
           <UiSkeleton height-class="h-3" width-class="w-1/2" />
@@ -194,13 +208,15 @@ function daysLeftLabel(days: number) {
             {{ item.lastNote }}
           </p>
 
-          <a
-            :href="item.phoneHref"
+          <button
+            type="button"
+            :disabled="!!savingId"
             class="inline-flex min-h-11 w-fit items-center gap-2 rounded-control text-body font-medium text-ink tabular-nums underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-focus"
+            @click="call(item)"
           >
             <Phone aria-hidden="true" class="size-4 text-ink-muted" />
-            {{ item.phoneFormatted }}
-          </a>
+            Позвонить · ••• {{ item.phoneSuffix }}
+          </button>
           <div
             class="flex flex-wrap gap-2"
             role="group"
@@ -213,7 +229,7 @@ function daysLeftLabel(days: number) {
               :variant="
                 outcome === 'LOST' && confirmingLost === item.leadOpaqueId ? 'danger' : 'secondary'
               "
-              :disabled="savingId === item.leadOpaqueId"
+              :disabled="!!savingId"
               @click="record(item, outcome)"
             >
               {{ outcomeLabel(item, outcome) }}

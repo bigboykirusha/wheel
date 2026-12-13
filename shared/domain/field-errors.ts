@@ -2,11 +2,11 @@ import type { ValidationIssue, ValidationTab } from './campaign-validation'
 
 /** Constructor tabs as the tab bar names them. */
 const EDITOR_TAB_LABELS: Record<ValidationTab, string> = {
-  campaign: 'Основное',
-  sectors: 'Призы',
+  campaign: 'Предложение',
+  sectors: 'Подарки',
   appearance: 'Оформление',
-  form: 'Форма',
-  result: 'Сертификат',
+  form: 'Предложение',
+  result: 'Проверка',
 }
 
 /** Where each constructor field lives and the label staff see on it (list positions dropped). */
@@ -19,11 +19,12 @@ const EDITOR_FIELDS: Record<string, { tab: ValidationTab; label: string }> = {
   validityRelativeDays: { tab: 'campaign', label: 'Сколько дней действует' },
   redemptionHardCutoffDate: { tab: 'campaign', label: 'Крайняя дата погашения' },
   cooldownDays: { tab: 'campaign', label: 'Пауза между акциями' },
-  'appearance.metaTitle': { tab: 'campaign', label: 'Заголовок при отправке ссылки' },
-  'appearance.metaDescription': { tab: 'campaign', label: 'Описание при отправке ссылки' },
-  'appearance.headline': { tab: 'appearance', label: 'Заголовок страницы' },
-  'appearance.subtitle': { tab: 'appearance', label: 'Описание на автоматической обложке ссылки' },
-  'appearance.ctaLabel': { tab: 'appearance', label: 'Текст кнопки запуска колеса' },
+  'appearance.metaTitle': { tab: 'appearance', label: 'Заголовок при отправке ссылки' },
+  'appearance.metaDescription': { tab: 'appearance', label: 'Описание при отправке ссылки' },
+  'appearance.headline': { tab: 'campaign', label: 'Заголовок страницы' },
+  'appearance.subtitle': { tab: 'appearance', label: 'Подпись на картинке' },
+  'appearance.pageLayout': { tab: 'campaign', label: 'Первый экран' },
+  'appearance.ctaLabel': { tab: 'campaign', label: 'Текст кнопки запуска колеса' },
   'form.fields.label': { tab: 'form', label: 'Название поля' },
   'form.fields.options': { tab: 'form', label: 'Варианты ответа' },
   'legal.pdnConsentUrl': {
@@ -36,11 +37,11 @@ const EDITOR_FIELDS: Record<string, { tab: ValidationTab; label: string }> = {
     label: 'Ссылка на согласие на рекламные рассылки',
   },
   'legal.rulesUrl': { tab: 'form', label: 'Ссылка на полные правила акции' },
-  'legal.rulesSummaryText': { tab: 'form', label: 'Дополнительные условия акции' },
-  'legal.medicalDisclaimerText': {
-    tab: 'form',
-    label: 'Предупреждение о медицинских противопоказаниях',
-  },
+  'legal.pdnDocument': { tab: 'form', label: 'Согласие на обработку данных' },
+  'legal.privacyDocument': { tab: 'form', label: 'Политика конфиденциальности' },
+  'legal.reminderDocument': { tab: 'form', label: 'Согласие на звонок о подарке' },
+  'legal.rulesDocument': { tab: 'form', label: 'Правила акции' },
+  'legal.rulesSummaryText': { tab: 'form', label: 'Коротко об условиях акции' },
   'legal.organizerLegalLine': { tab: 'form', label: 'Реквизиты оператора ПДн' },
   'result.resultHeadline': { tab: 'result', label: 'Надзаголовок сертификата' },
   'result.resultDescription': { tab: 'result', label: 'Как воспользоваться подарком' },
@@ -51,6 +52,7 @@ const EDITOR_FIELDS: Record<string, { tab: ValidationTab; label: string }> = {
   'sectors.fullTitle': { tab: 'sectors', label: 'Полное описание подарка' },
   'sectors.eligibleServices': { tab: 'sectors', label: 'На какие услуги действует' },
   'sectors.minCheckRub': { tab: 'sectors', label: 'Минимальный чек' },
+  'sectors.maxDiscountRub': { tab: 'sectors', label: 'Максимальная скидка' },
   'sectors.weight': { tab: 'sectors', label: 'Частота (вес)' },
   'sectors.stockCap': { tab: 'sectors', label: 'Количество' },
   'sectors.shortSublabel': { tab: 'sectors', label: 'Вторая строка на колесе' },

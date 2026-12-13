@@ -8,7 +8,6 @@ import {
   mskDaysUntil,
 } from '../../shared/domain/follow-up'
 import { formatMskDateLongRu, formatMskDateTimeRu } from '../../shared/domain/msk'
-import { formatPhoneDisplay } from '../../shared/domain/phone'
 import type { FollowUpOutcome } from '../../shared/schemas/admin'
 import type { SqliteClient } from '../db/client'
 import { safeJsonParse, type FrozenTermsSnapshot } from './campaign-mapper'
@@ -18,7 +17,7 @@ import { safeJsonParse, type FrozenTermsSnapshot } from './campaign-mapper'
  * separate advertising consent under the current text, which names phone calls; consents given
  * under an older text (personal offers, no channels named) do not count.
  */
-const CURRENT_MARKETING_TEXT = Object.values(MARKETING_CONSENT).join('')
+const CURRENT_MARKETING_TEXT = MARKETING_CONSENT
 
 const CLOSED = FOLLOW_UP_CLOSED_STATUSES.map((s) => `'${s}'`).join(', ')
 
@@ -26,7 +25,7 @@ const CLOSED = FOLLOW_UP_CLOSED_STATUSES.map((s) => `'${s}'`).join(', ')
 const IN_QUEUE = `
   e.status = 'ISSUED'
   AND e.expires_at_ms >= @now AND e.expires_at_ms <= @windowEnd
-  AND l.erased_at_ms IS NULL
+  AND l.erased_at_ms IS NULL AND coalesce(l.next_contact_ms,0)<=@now AND l.contact_attempts<3
   AND l.follow_up_status NOT IN (${CLOSED})`
 
 const CALLABLE = `
@@ -45,12 +44,11 @@ interface ExpiringRow {
   terms_snapshot_json: string
 }
 
-export interface ExpiringFollowUpItem {
+interface ExpiringFollowUpItem {
   leadOpaqueId: string
   campaignName: string
   customerName: string
-  phoneFormatted: string
-  phoneHref: string
+  phoneSuffix: string
   prizeNominal: string
   prizeTitle: string
   expiresAtMs: number
@@ -108,8 +106,7 @@ export function listExpiringFollowUps(
       leadOpaqueId: row.lead_opaque_id,
       campaignName: row.campaign_name,
       customerName: row.customer_name || 'Без имени',
-      phoneFormatted: formatPhoneDisplay(row.canonical_phone),
-      phoneHref: `tel:${row.canonical_phone}`,
+      phoneSuffix: row.canonical_phone.slice(-4),
       prizeNominal: snap.shortLabel || 'Подарок',
       prizeTitle: snap.fullTitle || 'Подарочный сертификат',
       expiresAtMs: row.expires_at_ms,
@@ -120,6 +117,25 @@ export function listExpiringFollowUps(
     }
   })
   return { items, withoutConsent: countExpiringFollowUps(sqlite, nowMs).withoutConsent }
+}
+
+/** Recheck the live consent, expiry and next eligible time for each action.
+ * The list is a snapshot and must never contain a reusable call link. */
+export function getCallableLead(sqlite: SqliteClient, opaqueId: string, nowMs = Date.now()) {
+  return sqlite
+    .prepare(
+      `SELECT l.id, l.canonical_phone,l.follow_up_status,l.follow_up_note
+       FROM leads l JOIN entitlements e ON e.lead_id=l.id
+      WHERE l.opaque_id=@opaqueId AND ${IN_QUEUE} AND ${CALLABLE}`
+    )
+    .get({ ...queueParams(nowMs), opaqueId }) as
+    | {
+        id: string
+        canonical_phone: string
+        follow_up_status: FollowUpStatus
+        follow_up_note: string | null
+      }
+    | undefined
 }
 
 export type RecordOutcomeResult =
@@ -142,24 +158,38 @@ export function recordFollowUpOutcome(
   opaqueId: string,
   outcome: FollowUpOutcome,
   comment: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  actorId: string | null = null
 ): RecordOutcomeResult {
-  const lead = sqlite
-    .prepare(
-      `SELECT l.id, l.follow_up_status, l.follow_up_note
-         FROM leads l JOIN entitlements e ON e.lead_id = l.id
-        WHERE l.opaque_id = @opaqueId AND ${IN_QUEUE} AND ${CALLABLE}`
-    )
-    .get({ ...queueParams(nowMs), opaqueId }) as
-    { id: string; follow_up_status: FollowUpStatus; follow_up_note: string | null } | undefined
-  if (!lead) return { ok: false, reason: 'NOT_IN_QUEUE' }
+  return sqlite
+    .transaction((): RecordOutcomeResult => {
+      const lead = getCallableLead(sqlite, opaqueId, nowMs)
+      if (!lead) return { ok: false, reason: 'NOT_IN_QUEUE' }
 
-  const nextStatus = followUpStatusAfter(outcome, lead.follow_up_status)
-  const line = [formatMskDateTimeRu(nowMs), FOLLOW_UP_OUTCOME_LABELS[outcome], comment.trim()]
-    .filter(Boolean)
-    .join(' · ')
-  sqlite
-    .prepare('UPDATE leads SET follow_up_status = ?, follow_up_note = ? WHERE id = ?')
-    .run(nextStatus, appendFollowUpNote(lead.follow_up_note, line), lead.id)
-  return { ok: true, leadId: lead.id, prevStatus: lead.follow_up_status, nextStatus, line }
+      const nextStatus = followUpStatusAfter(outcome, lead.follow_up_status)
+      const line = [formatMskDateTimeRu(nowMs), FOLLOW_UP_OUTCOME_LABELS[outcome], comment.trim()]
+        .filter(Boolean)
+        .join(' · ')
+      const nextContact = ['NO_ANSWER', 'CONTACTED'].includes(outcome) ? nowMs + 86400000 : null
+      sqlite
+        .prepare(
+          'INSERT INTO follow_up_calls(lead_id,actor_id,outcome,called_ms,next_contact_ms) VALUES(?,?,?,?,?)'
+        )
+        .run(lead.id, actorId, outcome, nowMs, nextContact)
+      sqlite
+        .prepare(
+          'UPDATE leads SET contact_attempts=contact_attempts+1,next_contact_ms=?,follow_up_status = ?, follow_up_note = ? WHERE id = ?'
+        )
+        .run(nextContact, nextStatus, appendFollowUpNote(lead.follow_up_note, line), lead.id)
+      if (outcome !== 'NO_ANSWER')
+        sqlite
+          .prepare('UPDATE journeys SET contacted_ms=coalesce(contacted_ms,?) WHERE lead_id=?')
+          .run(nowMs, lead.id)
+      if (outcome === 'BOOKED')
+        sqlite
+          .prepare('UPDATE journeys SET booked_ms=coalesce(booked_ms,?) WHERE lead_id=?')
+          .run(nowMs, lead.id)
+      return { ok: true, leadId: lead.id, prevStatus: lead.follow_up_status, nextStatus, line }
+    })
+    .immediate()
 }

@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm'
-import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import {
+  check,
+  index,
+  integer,
+  real,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core'
 
 /* -------------------------------------------------------------------------- */
 /* Better Auth Managed Tables (email+password)               */
@@ -100,7 +109,7 @@ export const clinicSettings = sqliteTable(
   'clinic_settings',
   {
     id: integer('id').primaryKey().default(1),
-    telegramEnabled: integer('telegram_enabled', { mode: 'boolean' }).notNull().default(true),
+    telegramEnabled: integer('telegram_enabled', { mode: 'boolean' }).notNull().default(false),
     telegramChatIdsJson: text('telegram_chat_ids_json').notNull().default('[]'),
     telegramIncludePii: integer('telegram_include_pii', { mode: 'boolean' })
       .notNull()
@@ -110,8 +119,8 @@ export const clinicSettings = sqliteTable(
       .default(false),
     lastTelegramTestAtMs: integer('last_telegram_test_at_ms'),
     lastTelegramTestStatus: text('last_telegram_test_status'),
-    yandexMetricaId: text('yandex_metrica_id').notNull().default('94949330'),
-    vkPixelId: text('vk_pixel_id').notNull().default('3386239'),
+    yandexMetricaId: text('yandex_metrica_id').notNull().default(''),
+    vkPixelId: text('vk_pixel_id').notNull().default(''),
     defaultSqnsBookingUrl: text('default_sqns_booking_url').notNull().default(''),
     clinicIpAllowlist: text('clinic_ip_allowlist').notNull().default(''),
     dataRetentionDays: integer('data_retention_days').notNull().default(365),
@@ -145,6 +154,8 @@ export const campaigns = sqliteTable(
     formConfigJson: text('form_config_json').notNull().default('{}'),
     legalConfigJson: text('legal_config_json').notNull().default('{}'),
     resultConfigJson: text('result_config_json').notNull().default('{}'),
+    editRevision: integer('edit_revision').notNull().default(1),
+    offerRevision: integer('offer_revision').notNull().default(1),
     pendingDraftJson: text('pending_draft_json'),
     telegramOverrideJson: text('telegram_override_json'),
     publishedAtMs: integer('published_at_ms'),
@@ -237,6 +248,8 @@ export const leads = sqliteTable(
     email: text('email'),
     customFieldsJson: text('custom_fields_json'),
     followUpStatus: text('follow_up_status').notNull().default('NEW'),
+    nextContactMs: integer('next_contact_ms'),
+    contactAttempts: integer('contact_attempts').notNull().default(0),
     followUpNote: text('follow_up_note'),
     attributionJson: text('attribution_json').notNull().default('{}'),
     consentSnapshotJson: text('consent_snapshot_json').notNull(),
@@ -252,6 +265,9 @@ export const leads = sqliteTable(
     index('idx_leads_phone_created')
       .on(table.canonicalPhone, table.createdAtMs)
       .where(sql`${table.canonicalPhone} IS NOT NULL`),
+    index('leads_retention')
+      .on(table.createdAtMs)
+      .where(sql`${table.erasedAtMs} IS NULL`),
     index('idx_leads_campaign_created').on(table.campaignId, table.createdAtMs),
     check(
       'chk_leads_followup_status',
@@ -305,6 +321,8 @@ export const entitlements = sqliteTable(
     uniqueIndex('uq_entitlements_recovery')
       .on(table.campaignId, table.recoveryTokenHash)
       .where(sql`${table.recoveryTokenHash} IS NOT NULL`),
+    index('entitlements_campaign_period').on(table.campaignId, table.createdAtMs),
+    index('entitlements_period').on(table.createdAtMs),
     index('idx_entitlements_code_upper').on(sql`UPPER(${table.code})`),
     index('idx_entitlements_redeemed_by')
       .on(table.redeemedByUserId, table.redeemedAtMs)
@@ -338,6 +356,9 @@ export const telegramDeliveries = sqliteTable(
       .on(table.nextAttemptAtMs)
       .where(sql`${table.status} = 'PENDING'`),
     index('idx_tg_outbox_lead').on(table.leadId),
+    index('outbox_failed_campaign')
+      .on(table.campaignId)
+      .where(sql`${table.status} = 'FAILED'`),
     check(
       'chk_tg_event_type',
       sql`${table.eventType} IN ('LEAD_WON','LOW_STOCK','EXHAUSTED','TEST','OPS_ALERT')`
@@ -362,6 +383,7 @@ export const campaignEvents = sqliteTable(
     createdAtMs: integer('created_at_ms').notNull(),
   },
   (table) => [
+    index('events_retention').on(table.createdAtMs),
     index('idx_events_campaign_type_created').on(
       table.campaignId,
       table.eventType,
@@ -398,4 +420,98 @@ export const auditLogs = sqliteTable(
     index('idx_audit_entity').on(table.entityType, table.entityId, table.createdAtMs),
     check('chk_audit_category', sql`${table.category} IN ('CONFIG','ENTITLEMENT','ACCESS','AUTH')`),
   ]
+)
+
+export const spinHolds = sqliteTable(
+  'spin_holds',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    campaignId: text('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    sectorId: text('sector_id').notNull(),
+    landing: real('landing').notNull(),
+    respun: integer('respun').notNull().default(0),
+    expiresMs: integer('expires_ms').notNull(),
+    contactTag: text('contact_tag'),
+    attemptHash: text('attempt_hash'),
+  },
+  (t) => [
+    index('hold_inventory').on(t.campaignId, t.sectorId, t.expiresMs),
+    index('hold_expiry').on(t.expiresMs),
+    uniqueIndex('hold_attempt').on(t.attemptHash),
+    check('hold_landing', sql`${t.landing} BETWEEN 0.12 AND 0.88`),
+    check('hold_retry', sql`${t.respun} IN (0,1)`),
+  ]
+)
+
+export const journeys = sqliteTable(
+  'journeys',
+  {
+    id: text('id').primaryKey(),
+    campaignId: text('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    mode: text('mode').notNull(),
+    startedMs: integer('started_ms').notNull(),
+    inputMs: integer('input_ms'),
+    errorMs: integer('error_ms'),
+    spinMs: integer('spin_ms'),
+    respinMs: integer('respin_ms'),
+    issuedMs: integer('issued_ms'),
+    shownMs: integer('shown_ms'),
+    clickedMs: integer('clicked_ms'),
+    bookedMs: integer('booked_ms'),
+    visitedMs: integer('visited_ms'),
+    visitedBy: text('visited_by'),
+    visitedSource: text('visited_source'),
+    contactedMs: integer('contacted_ms'),
+    untracked: integer('untracked', { mode: 'boolean' }).notNull().default(false),
+    errorKind: text('error_kind'),
+    rejection: text('rejection'),
+    leadId: text('lead_id')
+      .unique()
+      .references(() => leads.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    index('journeys_period').on(t.startedMs, t.campaignId),
+    index('journeys_campaign_period').on(t.campaignId, t.startedMs),
+    check('journey_mode', sql`${t.mode} IN ('form_first','spin_first')`),
+  ]
+)
+export const followUpCalls = sqliteTable(
+  'follow_up_calls',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    leadId: text('lead_id')
+      .notNull()
+      .references(() => leads.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
+    outcome: text('outcome').notNull(),
+    calledMs: integer('called_ms').notNull(),
+    nextContactMs: integer('next_contact_ms'),
+  },
+  (t) => [
+    index('calls_lead').on(t.leadId, t.calledMs),
+    check('call_outcome', sql`${t.outcome} IN ('NO_ANSWER','CONTACTED','BOOKED','LOST')`),
+  ]
+)
+
+export const policyEditions = sqliteTable('policy_editions', {
+  sha256: text('sha256').primaryKey(),
+  contentJson: text('content_json').notNull(),
+})
+
+export const campaignVersions = sqliteTable(
+  'campaign_versions',
+  {
+    campaignId: text('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    publishedMs: integer('published_ms').notNull(),
+    payloadJson: text('payload_json').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.campaignId, t.revision] })]
 )

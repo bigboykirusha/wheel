@@ -1,8 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import { formatRuPercent } from '../../shared/constants/presets'
-import { typo } from '../../shared/domain/typography'
+import { formatPrizeChance, formatRuPercent } from '../../shared/constants/presets'
+import { typo, prizeRest } from '../../shared/domain/typography'
+import { prizeLimits, prizeSubtitle } from '../../shared/domain/public-terms'
+
+it('keeps the service details and both limits on screen and on the downloaded voucher', () => {
+  const gift = {
+    shortLabel: 'Уход',
+    fullTitle: 'Программа ухода: диагностика и маска',
+    serviceLine: 'программа ухода',
+  }
+  expect(prizeSubtitle(gift)).toBe(gift.fullTitle)
+  expect(prizeSubtitle({ ...gift, serviceLine: 'на два посещения' })).toBe('на два посещения')
+  expect(prizeLimits({ minCheckRub: 8000, maxDiscountRub: 2000 })).toEqual([
+    'При чеке от 8 000 ₽',
+    'Скидка до 2 000 ₽',
+  ])
+})
 
 const NBSP = ' '
+
+it('omits a repeated gift heading only at a complete word boundary', () => {
+  expect(prizeRest('Консультация', 'консультация косметолога с планом ухода')).toBe(
+    'косметолога с планом ухода'
+  )
+  expect(prizeRest('1 000 ₽', 'Сертификат 1 000 ₽ на уход')).toBe('на уход')
+  expect(prizeRest('Массаж', 'Массажный комплекс')).toBe('Массажный комплекс')
+  expect(prizeRest('Массаж', '45 минут авторского массажа')).toBe('45 минут авторского массажа')
+})
 
 describe('typo', () => {
   it('returns an empty string for empty input', () => {
@@ -36,6 +60,14 @@ describe('typo', () => {
     expect(typo('Вагон')).toBe('Вагон')
     expect(typo('Иван')).toBe('Иван')
   })
+})
+
+it('keeps tiny eligible probabilities distinct from depletion and certainty', () => {
+  expect(formatPrizeChance(0)).toBe('0 %')
+  expect(formatPrizeChance(0.001)).toBe('<0,1 %')
+  expect(formatPrizeChance(1 / 3)).toBe('0,3 %')
+  expect(formatPrizeChance(99.999)).toBe('>99,9 %')
+  expect(formatPrizeChance(100)).toBe('100 %')
 })
 
 describe('formatRuPercent', () => {

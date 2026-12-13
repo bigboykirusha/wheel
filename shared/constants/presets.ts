@@ -3,7 +3,7 @@ import type {
   EntitlementEffectiveStatus as EntitlementStatus,
   PrizeType,
 } from './domain'
-import type { WheelSectorDisplay, WheelSectorInput } from '../domain/wheel'
+import type { WheelSectorDisplay } from '../domain/wheel'
 
 export type { CampaignStatus, EntitlementStatus, PrizeType }
 
@@ -44,11 +44,11 @@ export interface CuratedPreset {
   wedgePalette: string[]
 }
 
-export type CampaignSectorView = (WheelSectorInput | WheelSectorDisplay) & {
+export type CampaignSectorView = WheelSectorDisplay & {
   fullTitle: string
   serviceLine: string
   codeMode?: 'AUTO_GENERATED' | 'STATIC'
-  staticCode?: string
+  maxDiscountRub?: number | null
   minCheckRub?: number | null
   eligibleServices: string
   resultHeadlineOverride?: string
@@ -70,6 +70,7 @@ export interface CampaignFormFieldView {
 }
 
 export interface CampaignViewModel {
+  revision?: number
   id: string
   slug: string
   name: string
@@ -79,30 +80,32 @@ export interface CampaignViewModel {
   expiresDisplay: string
   showCountdown: boolean
   exhaustedMode: 'MARK_DEPLETED' | 'AUTO_HIDE'
-  transferability: 'PHONE_BOUND' | 'TRANSFERABLE'
-  minAge: number
-  singleUse: boolean
-  nonStackable: boolean
   presetId: PresetId
   rimStyle: WheelRimStyle
   textMode?: 'auto' | 'tangential' | 'radial'
+  allowRespin?: boolean
+  rulesUrl?: string
+  rulesSummaryText?: string
+
+  organizerLegalLine?: string
+  minAge?: number
+  singleUse?: boolean
+  transferability?: 'PHONE_BOUND' | 'TRANSFERABLE'
+  nonStackable?: boolean
+  patientEligibility?: 'ALL' | 'NEW_ONLY' | 'EXISTING_ONLY'
+  stackableWithLoyalty?: boolean
+  pageLayout: 'form_first' | 'spin_first'
   headline: string
   ctaLabel: string
   resultHeadline: string
   resultDescription: string
   sqnsBookingUrl: string
   showLogo: boolean
-  showResultQr: boolean
-  showSaveCertificate: boolean
   backgroundImagePath?: string | null
   backgroundOverlay?: boolean
   logoImagePath?: string | null
   pdnConsentUrl?: string
-  privacyPolicyUrl?: string
-  advertisingConsentUrl?: string
-  rulesUrl?: string
-  rulesSummaryText?: string
-  medicalDisclaimerText?: string
+
   customEndedHeadline?: string
   customEndedDescription?: string
   sectors: CampaignSectorView[]
@@ -220,6 +223,13 @@ export function formatRuPercent(value: number | string): string {
   if (!Number.isFinite(n)) return '—'
   const rounded = Math.round(n * 10) / 10
   return `${String(rounded).replace('.', ',')}\u00A0%`
+}
+
+/** Never present a rare prize as impossible, or a likely one as guaranteed. */
+export function formatPrizeChance(value: number): string {
+  if (value > 0 && value < 0.1) return '<0,1 %'
+  if (value > 99.9 && value < 100) return '>99,9 %'
+  return formatRuPercent(value)
 }
 
 export function formatPrizeHeading(nominal: string, title: string): string {

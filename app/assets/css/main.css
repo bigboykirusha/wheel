@@ -35,6 +35,22 @@
     background-color: var(--stone-50);
   }
 
+  ::selection {
+    color: var(--surface-accent-ink);
+    background: var(--surface-accent);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--surface-accent);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :is(button, select, summary):not(:disabled, [aria-disabled='true']) {
+      cursor: pointer;
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--surface-focus);
     outline-offset: 2px;
@@ -85,6 +101,75 @@ select.ui-select::picker-icon {
 
 /* Components, so utilities on the element (w-full, px-4) still win. */
 @layer components {
+  /* Tab panels and pressed options are different controls with the same visual states. */
+  .ui-segmented {
+    @apply gap-0.5 rounded-control bg-surface-elevated p-0.5 ring-1 ring-border ring-inset;
+  }
+
+  .ui-segmented > button {
+    @apply inline-flex min-h-target min-w-target items-center justify-center gap-1 rounded-sm px-2.5 text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 dense:min-h-8 hover:text-ink;
+
+    &:is([aria-pressed='true'], [aria-selected='true']) {
+      @apply bg-surface text-accent;
+      box-shadow:
+        inset 0 0 0 1px var(--surface-control-border),
+        var(--shadow-control);
+    }
+  }
+
+  /* The input wrapper, native select and textarea share one outline and focus state. */
+  .ui-field {
+    @apply rounded-control border border-control-border bg-surface text-body text-ink shadow-[var(--shadow-control)] dense:text-data;
+    transition: border-color var(--duration-fast);
+
+    &:is(:disabled, [data-disabled]) {
+      @apply cursor-not-allowed bg-surface-elevated text-ink-muted;
+      box-shadow: none;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover:not(
+          :disabled,
+          [data-disabled],
+          [aria-invalid='true'],
+          [data-invalid],
+          :focus-within
+        ) {
+        border-color: var(--surface-ink-muted);
+      }
+    }
+
+    &:focus-within {
+      border-color: var(--surface-focus);
+      outline: 2px solid var(--surface-focus);
+      outline-offset: 1px;
+    }
+
+    &:is([aria-invalid='true'], [data-invalid]) {
+      border-color: var(--surface-status-danger);
+      outline-color: var(--surface-status-danger);
+    }
+  }
+
+  .campaign-header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    max-inline-size: var(--cmp-content-width);
+    min-block-size: 3.5rem;
+    margin-inline: auto;
+    padding-inline: var(--cmp-gutter);
+    background: linear-gradient(var(--cmp-hairline), var(--cmp-hairline)) bottom center /
+      calc(100% - 2 * var(--cmp-gutter)) 1px no-repeat;
+  }
+
+  @container (min-width: 48rem) {
+    .campaign-header-inner {
+      min-block-size: 4.5rem;
+    }
+  }
+
   /*
    * The patient's one main action: the form submit, booking from the lifecycle and error screens.
    * Everything else on the campaign surface is a text link.
@@ -95,7 +180,10 @@ select.ui-select::picker-icon {
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    padding-inline: 1.25rem;
+    padding: 0.5rem 1.25rem;
+    text-align: center;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
     color: var(--cmp-cta-ink);
     background: var(--cmp-cta-bg);
     /* Transparent, so the button keeps its edge in forced-colors mode. */
@@ -116,7 +204,7 @@ select.ui-select::picker-icon {
 
   .campaign-cta:active:not(:disabled, [aria-disabled='true']) {
     background: var(--cmp-cta-bg-hover);
-    transform: scale(0.97);
+    transform: scale(0.985);
   }
 
   .campaign-cta:disabled,
@@ -243,6 +331,7 @@ select.ui-select::picker-icon {
 }
 
 .reme-toast-leave-active {
+  pointer-events: none;
   position: absolute;
   inset-inline: 0;
   animation: reme-pop-out var(--duration-fast) var(--ease-out-standard) both;
@@ -320,7 +409,7 @@ select.ui-select::picker-icon {
   }
 }
 
-/* Clean print styles for Certificate & 156-FZ Consent Proof */
+/* Paper copies of certificates and consent records. */
 @media print {
   .no-print {
     display: none !important;

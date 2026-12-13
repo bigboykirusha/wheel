@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import type { SqliteClient } from '../db/client'
-import { formatMskDateTimeRu } from '../../shared/domain/msk'
-import { formatPhoneDisplay } from '../../shared/domain/phone'
 import { getAppEnv } from './env'
 import { logger } from './logger'
 import { getClinicSettingsRow, safeJsonParse } from './campaign-mapper'
@@ -14,8 +12,6 @@ const RETRY_DELAYS_MS = [30_000, 120_000, 600_000, 1_800_000, 7_200_000] as cons
 export function getConfiguredTelegramChatIds(sqlite: SqliteClient): {
   enabled: boolean
   chatIds: string[]
-  includePii: boolean
-  includeUtm: boolean
 } {
   const settings = getClinicSettingsRow(sqlite)
   const chatIds = safeJsonParse<string[]>(settings.telegram_chat_ids_json, []).filter(
@@ -24,52 +20,7 @@ export function getConfiguredTelegramChatIds(sqlite: SqliteClient): {
   return {
     enabled: Boolean(settings.telegram_enabled),
     chatIds,
-    includePii: Boolean(settings.telegram_include_pii),
-    includeUtm: Boolean(settings.telegram_include_utm),
   }
-}
-
-/**
- * Formats a Telegram alert for a new prize issuance.
- * Privacy-conscious default (A6, DEC-08, AC-NTF-01):
- * ZERO patient phone, name, email, or custom fields unless telegram_include_pii is explicitly enabled.
- */
-export function formatLeadWonTelegramText(params: {
-  campaignName: string
-  prizeTitle: string
-  shortLabel: string
-  issuedAtMs: number
-  leadOpaqueId: string
-  appOrigin: string
-  includePii: boolean
-  includeUtm: boolean
-  displayName?: string | null
-  canonicalPhone?: string | null
-  utmSource?: string | null
-  utmCampaign?: string | null
-}): string {
-  const lines = [
-    'Новый сертификат Re’Me Clinic',
-    '',
-    `Акция: ${params.campaignName}`,
-    `Подарок: ${params.shortLabel} — ${params.prizeTitle}`,
-    `Время: ${formatMskDateTimeRu(params.issuedAtMs)}`,
-  ]
-
-  if (params.includePii) {
-    lines.push('')
-    if (params.displayName) lines.push(`Пациент: ${params.displayName}`)
-    if (params.canonicalPhone) lines.push(`Телефон: ${formatPhoneDisplay(params.canonicalPhone)}`)
-  }
-
-  if (params.includeUtm && (params.utmSource || params.utmCampaign)) {
-    const utmParts = [params.utmSource, params.utmCampaign].filter(Boolean).join(' / ')
-    lines.push(`Источник: ${utmParts}`)
-  }
-
-  const base = params.appOrigin.replace(/\/$/, '')
-  lines.push('', `Карточка заявки: ${base}/admin/leads/${params.leadOpaqueId}`)
-  return lines.join('\n')
 }
 
 export function formatLowStockTelegramText(params: {
@@ -196,13 +147,10 @@ export async function sendTelegramBotMessage(
     }
 
     let retryAfterSec: number | undefined
-    let description = `HTTP ${res.status}`
     try {
       const body = (await res.json()) as {
-        description?: string
         parameters?: { retry_after?: number }
       }
-      if (body.description) description = `HTTP ${res.status}: ${body.description}`
       if (body.parameters?.retry_after) retryAfterSec = body.parameters.retry_after
     } catch {
       // ignore unparseable response
@@ -211,25 +159,35 @@ export async function sendTelegramBotMessage(
     return {
       ok: false,
       httpStatus: res.status,
-      errorMessage: description.slice(0, 300),
+      errorMessage: 'HTTP ' + res.status,
       retryAfterSec,
     }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Network error'
+  } catch {
     return {
       ok: false,
       httpStatus: null,
-      errorMessage: message.slice(0, 300),
+      errorMessage: 'Ошибка соединения с Telegram',
     }
   }
 }
 
 interface PendingDeliveryRow {
   id: string
+  lead_id: string | null
   chat_id: string
   payload_text: string
   attempt_count: number
   max_attempts: number
+}
+
+// The outbox poller and staff retries run in the same Nitro process (ADR-001).
+const inFlight = new Map<string, string | null>()
+
+export function isSendingLeadNotification(leadId: string) {
+  for (const activeLead of inFlight.values()) {
+    if (activeLead === leadId) return true
+  }
+  return false
 }
 
 /**
@@ -250,10 +208,12 @@ export async function processPendingTelegramDeliveries(
   const nowMs = opts?.nowMs ?? Date.now()
   const limit = opts?.limit ?? 10
 
+  if (!getConfiguredTelegramChatIds(sqlite).enabled)
+    return { processed: 0, sent: 0, failed: 0, rescheduled: 0 }
   const due = opts?.leadId
     ? (sqlite
         .prepare(
-          `SELECT id, chat_id, payload_text, attempt_count, max_attempts
+          `SELECT id, lead_id, chat_id, payload_text, attempt_count, max_attempts
            FROM telegram_deliveries
            WHERE status = 'PENDING' AND next_attempt_at_ms <= ? AND lead_id = ?
            ORDER BY created_at_ms ASC
@@ -262,7 +222,7 @@ export async function processPendingTelegramDeliveries(
         .all(nowMs, opts.leadId, limit) as PendingDeliveryRow[])
     : (sqlite
         .prepare(
-          `SELECT id, chat_id, payload_text, attempt_count, max_attempts
+          `SELECT id, lead_id, chat_id, payload_text, attempt_count, max_attempts
            FROM telegram_deliveries
            WHERE status = 'PENDING' AND next_attempt_at_ms <= ?
            ORDER BY created_at_ms ASC
@@ -290,44 +250,62 @@ export async function processPendingTelegramDeliveries(
      WHERE id = ? AND status = 'PENDING'`
   )
 
+  // Erasure or a settings change can occur while the previous fetch is in flight.
+  const stillPending = sqlite.prepare(
+    `SELECT 1 FROM telegram_deliveries WHERE id=? AND status='PENDING'
+     AND attempt_count=? AND next_attempt_at_ms<=?
+     AND (SELECT telegram_enabled FROM clinic_settings WHERE id=1)=1`
+  )
   for (const row of due) {
+    if (inFlight.has(row.id) || !stillPending.get(row.id, row.attempt_count, nowMs)) continue
     const nextAttemptCount = row.attempt_count + 1
-    const result = await sendTelegramBotMessage(row.chat_id, row.payload_text, opts)
+    inFlight.set(row.id, row.lead_id)
+    let result: TelegramSendResult
+    try {
+      result = await sendTelegramBotMessage(row.chat_id, row.payload_text, opts)
+    } finally {
+      inFlight.delete(row.id)
+    }
     const finishedMs = opts?.nowMs ?? Date.now()
 
     if (result.ok) {
-      markSent.run(nextAttemptCount, finishedMs, result.httpStatus, finishedMs, row.id)
-      sent += 1
+      sent += markSent.run(
+        nextAttemptCount,
+        finishedMs,
+        result.httpStatus,
+        finishedMs,
+        row.id
+      ).changes
       continue
     }
 
     const unrecoverableConfig =
       result.httpStatus === null && result.errorMessage?.includes('TELEGRAM_BOT_TOKEN')
     if (unrecoverableConfig || nextAttemptCount >= row.max_attempts) {
-      markFailed.run(
+      const { changes } = markFailed.run(
         nextAttemptCount,
         result.httpStatus,
         result.errorMessage ?? 'Delivery failed',
         finishedMs,
         row.id
       )
-      failed += 1
+      if (!changes) continue
+      failed += changes
       logger.warn({ deliveryId: row.id, httpStatus: result.httpStatus }, 'Telegram delivery failed')
     } else {
       const delayMs = result.retryAfterSec
         ? result.retryAfterSec * 1000
         : (RETRY_DELAYS_MS[Math.min(nextAttemptCount - 1, RETRY_DELAYS_MS.length - 1)] ?? 600_000)
-      markRetry.run(
+      rescheduled += markRetry.run(
         nextAttemptCount,
         finishedMs + delayMs,
         result.httpStatus,
         result.errorMessage ?? 'Transient error',
         finishedMs,
         row.id
-      )
-      rescheduled += 1
+      ).changes
     }
   }
 
-  return { processed: due.length, sent, failed, rescheduled }
+  return { processed: sent + failed + rescheduled, sent, failed, rescheduled }
 }

@@ -1,35 +1,85 @@
 import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { rmSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { createServer } from 'node:net'
+import { setTimeout as delay } from 'node:timers/promises'
 
-const dbPath = resolve(process.cwd(), process.env.DATABASE_PATH || './data/e2e-wheel.db')
-for (const suffix of ['', '-wal', '-shm']) {
-  rmSync(`${dbPath}${suffix}`, { force: true })
-}
-
-execFileSync(process.execPath, [resolve(process.cwd(), 'scripts/seed.mjs')], {
-  stdio: 'inherit',
-  env: {
-    ...process.env,
-    DATABASE_PATH: dbPath,
-    NODE_ENV: 'test',
+const host = '127.0.0.1'
+const fixtures = [
+  {
+    port: 3123,
+    name: 'e2e',
+    publicOrigin: 'http://127.0.0.1:3123',
+    adminOrigin: 'http://127.0.0.1:3123',
   },
-})
-
-const child = spawn(process.execPath, [resolve(process.cwd(), '.output/server/index.mjs')], {
-  stdio: 'inherit',
-  env: {
-    ...process.env,
-    DATABASE_PATH: dbPath,
+  {
+    port: 3124,
+    name: 'e2e-multi-host',
+    publicOrigin: 'http://wheel.localhost:3124',
+    adminOrigin: 'http://admin-wheel.localhost:3124',
   },
-})
+]
 
-const forwardSignal = (sig) => {
-  if (!child.killed) child.kill(sig)
+// Own the Nitro processes directly. Stopping a shell wrapper on Windows can leave SQLite locked.
+export default async function startServers() {
+  const children = []
+  async function stop() {
+    await Promise.all(
+      children.map(async (child) => {
+        if (child.exitCode !== null || child.signalCode !== null) return
+        const done = once(child, 'exit')
+        child.kill()
+        await done
+      })
+    )
+  }
+
+  try {
+    for (const { port, name, publicOrigin, adminOrigin } of fixtures) {
+      // Never reset a database while another test run owns the port.
+      const probe = createServer().listen(port, host)
+      await once(probe, 'listening')
+      probe.close()
+      await once(probe, 'close')
+
+      const env = {
+        ...process.env,
+        HOST: host,
+        PORT: String(port),
+        NODE_ENV: 'production',
+        E2E_FIXTURES: '1',
+        TELEGRAM_BOT_TOKEN: '',
+        DATABASE_PATH: './data/' + name + '-wheel.db',
+        UPLOADS_DIR: './data/' + name + '-uploads',
+        PUBLIC_APP_ORIGIN: publicOrigin,
+        ADMIN_APP_ORIGIN: adminOrigin,
+        NUXT_PUBLIC_APP_ORIGIN: publicOrigin,
+        BETTER_AUTH_URL: adminOrigin,
+        BETTER_AUTH_SECRET: 'e2e-only-test-secret-key-at-least-32-characters-long',
+        SPIN_RATE_LIMIT_PER_HOUR_PER_IP: '100',
+        TILDA_ALLOWED_ORIGINS:
+          port === 3124 ? 'http://tilda.localhost:3125' : 'http://127.0.0.1:3125',
+      }
+      for (const suffix of ['', '-wal', '-shm']) rmSync(env.DATABASE_PATH + suffix, { force: true })
+      execFileSync(process.execPath, ['scripts/seed.mjs'], { env: { ...env, NODE_ENV: 'test' } })
+      const child = spawn(process.execPath, ['.output/server/index.mjs'], { env, stdio: 'inherit' })
+      await once(child, 'spawn')
+      children.push(child)
+      const deadline = Date.now() + 45_000
+      while (true) {
+        if (child.exitCode !== null || child.signalCode || Date.now() >= deadline) {
+          throw new Error('Nitro did not become ready on port ' + port)
+        }
+        const response = await fetch('http://' + host + ':' + port + '/api/healthz', {
+          signal: AbortSignal.timeout(1500),
+        }).catch(() => null)
+        if (response?.ok) break
+        await delay(250)
+      }
+    }
+    return stop
+  } catch (error) {
+    await stop()
+    throw error
+  }
 }
-process.on('SIGINT', () => forwardSignal('SIGINT'))
-process.on('SIGTERM', () => forwardSignal('SIGTERM'))
-
-child.on('exit', (code) => {
-  process.exit(code ?? 0)
-})

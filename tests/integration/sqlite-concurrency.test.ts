@@ -1,14 +1,17 @@
-import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { executeAtomicSpin } from '../../server/utils/spin-engine'
+import { eraseLeadsPiiAtomic } from '../../server/utils/entitlement-service'
+import { once } from 'node:events'
+import { Worker } from 'node:worker_threads'
+import type { SpinEngineInput, SpinEngineResult } from '../../server/utils/spin-engine'
+import { createTestDb, seedActiveCampaign } from './campaign-fixture'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDatabaseHandle, runDatabaseMigrations } from '../../server/db/client'
-import {
-  MIN_AUTO_CODE_RANDOM_LENGTH,
-  UNAMBIGUOUS_CODE_ALPHABET,
-} from '../../shared/constants/domain'
-
 let tempDir = ''
 
 beforeEach(() => {
@@ -21,18 +24,6 @@ afterEach(() => {
     tempDir = ''
   }
 })
-
-function generateCode(prefix: string): string {
-  let out = ''
-  for (let i = 0; i < MIN_AUTO_CODE_RANDOM_LENGTH; i++) {
-    out += UNAMBIGUOUS_CODE_ALPHABET[randomInt(0, UNAMBIGUOUS_CODE_ALPHABET.length)]
-  }
-  return `${prefix}${out}`
-}
-
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex')
-}
 
 describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)', () => {
   it('applies WAL pragmas, Drizzle migrations, and append-only audit_logs triggers', () => {
@@ -69,157 +60,233 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
     }
   })
 
-  it('serializes stock_cap=1 bursts (AT-04), cross-campaign cooldown (A1), and idempotent double-tap (A2) via BEGIN IMMEDIATE', () => {
-    const dbPath = join(tempDir, 'concurrency.db')
-    const handle = createDatabaseHandle(dbPath)
+  it('upgrades 0002 with free text and an old outbox atomically and preserves the append-only journal', () => {
+    const meta = join(tempDir, 'meta')
+    mkdirSync(meta)
+    const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'))
+    journal.entries = journal.entries.slice(0, 3)
+    for (const entry of journal.entries)
+      copyFileSync('drizzle/' + entry.tag + '.sql', join(tempDir, entry.tag + '.sql'))
+    writeFileSync(join(meta, '_journal.json'), JSON.stringify(journal))
+    const h = createTestDb(':memory:', tempDir)
+    const db = h.sqlite
     try {
-      runDatabaseMigrations(handle)
-      const now = Date.now()
-
-      const insertCampaign = handle.sqlite.prepare(`
-        INSERT INTO campaigns (id, slug, name, status, is_guaranteed_prize, cooldown_mode, cooldown_days, created_at_ms, updated_at_ms)
-        VALUES (?, ?, ?, 'ACTIVE', 1, ?, ?, ?, ?)
-      `)
-      insertCampaign.run('cmp-a', 'campaign-a', 'Campaign A', 'CLINIC_COOLDOWN_DAYS', 30, now, now)
-      insertCampaign.run('cmp-b', 'campaign-b', 'Campaign B', 'CLINIC_COOLDOWN_DAYS', 30, now, now)
-
-      const insertSector = handle.sqlite.prepare(`
-        INSERT INTO campaign_sectors (id, campaign_id, display_order, status, short_label, full_title, color_hex, prize_type, weight, stock_cap, issued_count, code_mode, code_prefix, created_at_ms, updated_at_ms)
-        VALUES (?, ?, ?, 'ACTIVE', ?, ?, '#7B6F4B', 'FIXED_DISCOUNT', ?, ?, 0, 'AUTO_GENERATED', 'REME-', ?, ?)
-      `)
-      // Campaign A: 1 hero prize (stock=1, high weight) + 1 unlimited fallback
-      insertSector.run('sec-hero', 'cmp-a', 0, '6 000 ₽', 'Скидка 6 000 ₽', 900, 1, now, now)
-      insertSector.run('sec-fall', 'cmp-a', 1, '1 000 ₽', 'Скидка 1 000 ₽', 100, null, now, now)
-      // Campaign B: 1 unlimited fallback
-      insertSector.run('sec-b1', 'cmp-b', 0, '1 500 ₽', 'Скидка 1 500 ₽', 100, null, now, now)
-
-      type SpinResult =
-        | { ok: true; replayed: boolean; sectorId: string; code: string }
-        | { ok: false; code: 'ALREADY_PARTICIPATED' }
-
-      const runAtomicSpin = handle.sqlite.transaction(
-        (campaignId: string, phone: string, idempotencyKey: string): SpinResult => {
-          const idempHash = sha256(idempotencyKey)
-
-          // A2: re-read idempotency key FIRST inside BEGIN IMMEDIATE
-          const existing = handle.sqlite
-            .prepare(
-              `SELECT sector_id, code FROM entitlements WHERE campaign_id = ? AND idempotency_key_hash = ?`
-            )
-            .get(campaignId, idempHash) as { sector_id: string; code: string } | undefined
-          if (existing) {
-            return { ok: true, replayed: true, sectorId: existing.sector_id, code: existing.code }
-          }
-
-          // A1: atomic cross-campaign cooldown check
-          const campaign = handle.sqlite
-            .prepare(`SELECT cooldown_mode, cooldown_days FROM campaigns WHERE id = ?`)
-            .get(campaignId) as { cooldown_mode: string; cooldown_days: number | null }
-
-          const sameCampaignLead = handle.sqlite
-            .prepare(`SELECT id FROM leads WHERE campaign_id = ? AND canonical_phone = ?`)
-            .get(campaignId, phone)
-          if (sameCampaignLead) {
-            return { ok: false, code: 'ALREADY_PARTICIPATED' }
-          }
-
-          if (campaign.cooldown_mode === 'CLINIC_COOLDOWN_DAYS' && campaign.cooldown_days) {
-            const cutoff = now - campaign.cooldown_days * 24 * 60 * 60 * 1000
-            const recentClinicLead = handle.sqlite
-              .prepare(`SELECT id FROM leads WHERE canonical_phone = ? AND created_at_ms >= ?`)
-              .get(phone, cutoff)
-            if (recentClinicLead) {
-              return { ok: false, code: 'ALREADY_PARTICIPATED' }
-            }
-          }
-
-          const eligible = handle.sqlite
-            .prepare(
-              `SELECT id, weight, code_prefix FROM campaign_sectors
-               WHERE campaign_id = ? AND status = 'ACTIVE' AND (stock_cap IS NULL OR issued_count < stock_cap)
-               ORDER BY display_order ASC`
-            )
-            .all(campaignId) as Array<{ id: string; weight: number; code_prefix: string }>
-
-          const totalWeight = eligible.reduce((sum, s) => sum + s.weight, 0)
-          let draw = randomInt(0, totalWeight)
-          let chosen = eligible[eligible.length - 1]!
-          for (const sec of eligible) {
-            draw -= sec.weight
-            if (draw < 0) {
-              chosen = sec
-              break
-            }
-          }
-
-          handle.sqlite
-            .prepare(`UPDATE campaign_sectors SET issued_count = issued_count + 1 WHERE id = ?`)
-            .run(chosen.id)
-
-          const leadId = randomUUID()
-          handle.sqlite
-            .prepare(
-              `INSERT INTO leads (id, opaque_id, campaign_id, canonical_phone, consent_snapshot_json, marketing_consent, created_at_ms)
-               VALUES (?, ?, ?, ?, '{}', 0, ?)`
-            )
-            .run(leadId, randomBytes(16).toString('base64url'), campaignId, phone, now)
-
-          const code = generateCode(chosen.code_prefix)
-          handle.sqlite
-            .prepare(
-              `INSERT INTO entitlements (id, lead_id, campaign_id, sector_id, idempotency_key_hash, idempotency_expires_at_ms, opaque_lookup_token, code, code_mode, status, expires_at_ms, terms_snapshot_json, created_at_ms)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'AUTO_GENERATED', 'ISSUED', ?, '{}', ?)`
-            )
-            .run(
-              randomUUID(),
-              leadId,
-              campaignId,
-              chosen.id,
-              idempHash,
-              now + 15 * 60 * 1000,
-              randomBytes(16).toString('base64url'),
-              code,
-              now + 7 * 24 * 60 * 60 * 1000,
-              now
-            )
-
-          return { ok: true, replayed: false, sectorId: chosen.id, code }
-        }
-      )
-
-      // 1. AT-04: 25 distinct phones contend for stock_cap=1 hero prize
-      const results = Array.from({ length: 25 }, (_, i) =>
-        runAtomicSpin.immediate('cmp-a', `+790000000${String(i).padStart(2, '0')}`, randomUUID())
-      )
-      const wins = results.filter((r) => r.ok)
-      const heroWins = wins.filter((r) => r.ok && r.sectorId === 'sec-hero')
-      const fallbackWins = wins.filter((r) => r.ok && r.sectorId === 'sec-fall')
-      expect(wins.length).toBe(25)
-      expect(heroWins.length).toBe(1)
-      expect(fallbackWins.length).toBe(24)
-
-      const heroRow = handle.sqlite
-        .prepare(`SELECT issued_count, stock_cap FROM campaign_sectors WHERE id = 'sec-hero'`)
-        .get() as { issued_count: number; stock_cap: number }
-      expect(heroRow.issued_count).toBe(1)
-
-      // 2. A2: Double-tap with same idempotencyKey replays exact committed result
-      const doubleTapKey = randomUUID()
-      const firstTap = runAtomicSpin.immediate('cmp-a', '+79111111111', doubleTapKey)
-      const secondTap = runAtomicSpin.immediate('cmp-a', '+79111111111', doubleTapKey)
-      expect(firstTap.ok).toBe(true)
-      expect(secondTap.ok).toBe(true)
-      if (firstTap.ok && secondTap.ok) {
-        expect(firstTap.replayed).toBe(false)
-        expect(secondTap.replayed).toBe(true)
-        expect(secondTap.code).toBe(firstTap.code)
-      }
-
-      // 3. A1: Same phone attempting Campaign B under 30-day clinic cooldown is blocked
-      const crossCampaignAttempt = runAtomicSpin.immediate('cmp-b', '+79111111111', randomUUID())
-      expect(crossCampaignAttempt).toEqual({ ok: false, code: 'ALREADY_PARTICIPATED' })
+      seedActiveCampaign(h)
+      db.exec(`INSERT OR IGNORE INTO clinic_settings(id,updated_at_ms) VALUES(1,1);
+        UPDATE clinic_settings SET telegram_include_pii=0, telegram_include_utm=0, data_retention_days=90;
+        UPDATE campaigns SET appearance_config_json='{"pageLayout":"wheel_first"}';
+        INSERT INTO audit_logs(category,action,entity_type,entity_id,reason,diff_json,created_at_ms)
+          VALUES('ENTITLEMENT','VOID','entitlement','e','legacy-private','{"data":{"note":"legacy-private"}}',101);
+        INSERT INTO campaign_events(campaign_id,event_type,session_hash,utm_source,utm_campaign,created_at_ms)
+          VALUES('cmp-1','wheel_open','legacy-private','legacy-private','legacy-private',101);
+        INSERT INTO leads(id,opaque_id,campaign_id,canonical_phone,follow_up_note,consent_snapshot_json,marketing_consent,created_at_ms)
+          VALUES('l','opaque','cmp-1','+79001111111','legacy-private','{}',1,101);
+        INSERT INTO entitlements(id,lead_id,campaign_id,sector_id,idempotency_key_hash,idempotency_expires_at_ms,opaque_lookup_token,code,code_mode,status,expires_at_ms,terms_snapshot_json,redemption_note,void_reason,created_at_ms)
+          VALUES('e','l','cmp-1','cmp-1-fall','key',102,'lookup','REME-00000001','AUTO_GENERATED','VOIDED',105,'{}','legacy-private','legacy-private',101);
+        INSERT INTO telegram_deliveries(id,event_type,lead_id,campaign_id,chat_id,payload_text,next_attempt_at_ms,created_at_ms,updated_at_ms)
+          VALUES('d','LEAD_WON','l','cmp-1','1','legacy-private',101,101,101);
+        CREATE TRIGGER inject_migration_failure BEFORE UPDATE ON telegram_deliveries BEGIN SELECT RAISE(ABORT,'fail upgrade'); END;`)
+      expect(() => runDatabaseMigrations(h)).toThrow()
+      expect(db.prepare('SELECT reason FROM audit_logs').pluck().get()).toBe('legacy-private')
+      expect(() => db.exec('UPDATE audit_logs SET reason=NULL')).toThrow(/append-only/)
+      db.exec('DROP TRIGGER inject_migration_failure')
+      runDatabaseMigrations(h)
+      runDatabaseMigrations(h)
+      for (const table of [
+        'audit_logs',
+        'campaign_events',
+        'leads',
+        'entitlements',
+        'telegram_deliveries',
+      ])
+        expect(JSON.stringify(db.prepare('SELECT * FROM ' + table).all()), table).not.toContain(
+          'legacy-private'
+        )
+      expect(db.prepare('SELECT action,created_at_ms FROM audit_logs WHERE id=1').get()).toEqual({
+        action: 'VOID',
+        created_at_ms: 101,
+      })
+      expect(
+        db.prepare("SELECT count(*) FROM audit_logs WHERE action='PRIVACY_MIGRATION'").pluck().get()
+      ).toBe(1)
+      expect(db.prepare('SELECT status FROM telegram_deliveries').pluck().get()).toBe('CANCELLED')
+      expect(db.prepare('SELECT marketing_consent FROM leads').pluck().get()).toBe(0)
+      expect(db.prepare('SELECT data_retention_days FROM clinic_settings').pluck().get()).toBe(90)
+      expect(
+        db
+          .prepare("SELECT json_extract(appearance_config_json,'$.pageLayout') FROM campaigns")
+          .pluck()
+          .get()
+      ).toBe('spin_first')
+      expect(() => db.exec('DELETE FROM audit_logs')).toThrow(/append-only/)
+      expect(() => db.exec('UPDATE audit_logs SET reason=NULL')).toThrow(/append-only/)
+      expect(db.pragma('integrity_check', { simple: true })).toBe('ok')
+      expect(db.pragma('foreign_key_check')).toEqual([])
     } finally {
-      handle.sqlite.close()
+      db.close()
     }
   })
+
+  it('reapplies newer erasures to an offline restore without touching the source', async () => {
+    const live = join(tempDir, 'source.db')
+    const stage = join(tempDir, 'private-backup.db')
+    const oldest = join(tempDir, 'before-leads.db')
+    const handle = createTestDb(live)
+    const db = handle.sqlite
+    const script = fileURLToPath(new URL('../../scripts/restore-erasures.mjs', import.meta.url))
+    try {
+      seedActiveCampaign(handle)
+      db.prepare(
+        'INSERT INTO session(id,token,user_id,created_at,updated_at,expires_at) VALUES (?,?,?,?,?,?)'
+      ).run('staff', randomUUID(), 'u-admin', Date.now(), Date.now(), Date.now() + 3600000)
+      await db.backup(oldest)
+      for (const phone of ['+79160000001', '+79160000002']) {
+        const issued = executeAtomicSpin(db, {
+          campaignSlug: 'bellarti-test',
+          canonicalPhone: phone,
+          idempotencyKey: randomUUID(),
+          pdnConsent: true,
+          clientIp: '127.0.0.1',
+          userAgent: 'Test',
+        })
+        expect(issued.ok).toBe(true)
+      }
+      await db.backup(stage)
+      db.prepare('DELETE FROM session').run()
+      const id = db
+        .prepare('SELECT id FROM leads WHERE canonical_phone=?')
+        .pluck()
+        .get('+79160000001') as string
+      eraseLeadsPiiAtomic(db, { leadIds: [id], actorRole: 'system', actorUserId: null })
+      const auditCount = () => db.prepare('SELECT count(*) FROM audit_logs').pluck().get()
+      const before = auditCount()
+      const run = (dest: string, source = live) =>
+        execFileSync(process.execPath, [script, dest, source], { stdio: 'pipe' })
+      expect(() => run(live)).toThrow()
+      // A first restore to a date before signup must not lose the erasure for the second restore.
+      run(oldest)
+      run(oldest)
+      const emptyCopy = createDatabaseHandle(oldest).sqlite
+      try {
+        expect(emptyCopy.prepare('SELECT count(*) FROM leads').pluck().get()).toBe(0)
+        expect(emptyCopy.prepare('SELECT count(*) FROM session').pluck().get()).toBe(0)
+        expect(
+          emptyCopy
+            .prepare("SELECT entity_id FROM audit_logs WHERE action='DSAR_ERASE_RETAINED'")
+            .pluck()
+            .all()
+        ).toEqual([id])
+      } finally {
+        emptyCopy.close()
+      }
+      run(stage, oldest)
+      run(stage, oldest)
+      expect(auditCount()).toBe(before)
+      const copy = createDatabaseHandle(stage).sqlite
+      try {
+        expect(copy.prepare('SELECT count(*) FROM session').pluck().get()).toBe(0)
+        expect(
+          copy.prepare('SELECT canonical_phone FROM leads WHERE id=?').pluck().get(id)
+        ).toBeNull()
+        expect(
+          copy
+            .prepare('SELECT status,recovery_token_hash FROM entitlements WHERE lead_id=?')
+            .get(id)
+        ).toEqual({ status: 'VOIDED', recovery_token_hash: null })
+        expect(
+          copy.prepare("SELECT count(*) FROM audit_logs WHERE action='DSAR_ERASE'").pluck().get()
+        ).toBe(1)
+        expect(
+          copy
+            .prepare(
+              "SELECT count(*) FROM telegram_deliveries WHERE lead_id=? AND status='PENDING'"
+            )
+            .pluck()
+            .get(id)
+        ).toBe(0)
+        expect(copy.prepare('SELECT canonical_phone FROM leads WHERE id!=?').pluck().get(id)).toBe(
+          '+79160000002'
+        )
+        expect(copy.pragma('foreign_key_check')).toEqual([])
+      } finally {
+        copy.close()
+      }
+    } finally {
+      db.close()
+    }
+  }, 30000)
+
+  it('serializes real draws from separate database connections, including last stock, retries and clinic cooldown', async () => {
+    const path = join(tempDir, 'race.db')
+    const h = createTestDb(path)
+    const workers: Worker[] = []
+    try {
+      seedActiveCampaign(h, {
+        isGuaranteed: false,
+        sectors: [{ id: 'only', weight: 1, stockCap: 1, shortLabel: 'Подарок' }],
+      })
+      for (const slug of ['first', 'second'])
+        seedActiveCampaign(h, {
+          slug,
+          id: slug,
+          cooldownMode: 'CLINIC_COOLDOWN_DAYS',
+          cooldownDays: 14,
+        })
+      await Promise.all(
+        [0, 1].map(async () => {
+          const worker = new Worker(new URL('./spin-worker.mjs', import.meta.url), {
+            workerData: path,
+          })
+          workers.push(worker)
+          expect(await once(worker, 'message')).toEqual(['ready'])
+        })
+      )
+      const input = (campaignSlug: string, canonicalPhone: string): SpinEngineInput => ({
+        campaignSlug,
+        canonicalPhone,
+        idempotencyKey: randomUUID(),
+        pdnConsent: true,
+        clientIp: '127.0.0.1',
+        userAgent: 'Integration',
+      })
+      const race = (a: SpinEngineInput, b: SpinEngineInput) =>
+        Promise.all(
+          workers.map(async (w, i) => {
+            const result = once(w, 'message')
+            w.postMessage(i ? b : a)
+            return (await result)[0] as SpinEngineResult
+          })
+        )
+      const last = await race(
+        input('bellarti-test', '+79160000001'),
+        input('bellarti-test', '+79160000002')
+      )
+      expect(last.filter((r) => r.ok)).toHaveLength(1)
+      expect(last.find((r) => !r.ok)).toMatchObject({ code: 'CAMPAIGN_EXHAUSTED' })
+      expect(
+        h.sqlite.prepare("SELECT issued_count FROM campaign_sectors WHERE id='only'").pluck().get()
+      ).toBe(1)
+      const first = input('first', '+79160000003')
+      const twice = await race(first, first)
+      expect(twice.filter((r) => r.ok && r.replayed)).toHaveLength(1)
+      expect(twice.filter((r) => r.ok && !r.replayed)).toHaveLength(1)
+      expect(new Set(twice.map((r) => r.ok && r.entitlement.code)).size).toBe(1)
+      const cross = await race(input('first', '+79160000004'), input('second', '+79160000004'))
+      expect(cross.filter((r) => r.ok)).toHaveLength(1)
+      expect(cross.find((r) => !r.ok)).toMatchObject({ code: 'ALREADY_PARTICIPATED' })
+      expect(h.sqlite.prepare('SELECT COUNT(*) FROM entitlements').pluck().get()).toBe(3)
+      expect(h.sqlite.pragma('foreign_key_check')).toEqual([])
+      expect(h.sqlite.pragma('integrity_check', { simple: true })).toBe('ok')
+      await Promise.all(
+        workers.map(async (worker) => {
+          const exit = once(worker, 'exit')
+          worker.postMessage(null)
+          await exit
+        })
+      )
+    } finally {
+      await Promise.all(workers.map((worker) => worker.terminate()))
+      h.sqlite.close()
+    }
+  }, 30000)
 })

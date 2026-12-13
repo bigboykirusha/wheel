@@ -1,5 +1,5 @@
 import { isIP } from 'node:net'
-import { isSafeHttpUrl } from '../../../../shared/domain/sqns'
+import { isSqnsUrl } from '../../../../shared/domain/sqns'
 import { updateClinicSettingsSchema } from '../../../../shared/schemas/admin'
 import { getSqlite } from '../../../db/client'
 import { writeAuditLog } from '../../../utils/audit'
@@ -14,24 +14,11 @@ export default defineEventHandler(async (event) => {
   const sqlite = getSqlite()
   const current = getClinicSettingsRow(sqlite)
 
-  // DEC-08 / A6: Enabling PII in Telegram alerts requires explicit confirmation flag
-  if (
-    body.telegramIncludePii === true &&
-    !current.telegram_include_pii &&
-    body.telegramIncludePiiConfirmed !== true
-  ) {
-    throwApiError(event, {
-      statusCode: 400,
-      code: 'PII_CONFIRMATION_REQUIRED',
-      message: 'Включение персональных данных в Telegram требует явного подтверждения.',
-    })
-  }
-
-  if (body.defaultSqnsBookingUrl && !isSafeHttpUrl(body.defaultSqnsBookingUrl)) {
+  if (body.defaultSqnsBookingUrl && !isSqnsUrl(body.defaultSqnsBookingUrl)) {
     throwApiError(event, {
       statusCode: 400,
       code: 'INVALID_SQNS_URL',
-      message: 'Ссылка SQNS должна начинаться с https://.',
+      message: 'Укажите адрес записи на https://sqns.ru или его поддомене.',
     })
   }
 
@@ -42,18 +29,6 @@ export default defineEventHandler(async (event) => {
     body.telegramChatIds !== undefined
       ? JSON.stringify(body.telegramChatIds.map((c) => c.trim()).filter(Boolean))
       : current.telegram_chat_ids_json
-  const nextIncludePii =
-    body.telegramIncludePii !== undefined
-      ? body.telegramIncludePii
-        ? 1
-        : 0
-      : current.telegram_include_pii
-  const nextIncludeUtm =
-    body.telegramIncludeUtm !== undefined
-      ? body.telegramIncludeUtm
-        ? 1
-        : 0
-      : current.telegram_include_utm
   const nextYm =
     body.yandexMetricaId !== undefined ? body.yandexMetricaId.trim() : current.yandex_metrica_id
   const nextVk = body.vkPixelId !== undefined ? body.vkPixelId.trim() : current.vk_pixel_id
@@ -91,12 +66,12 @@ export default defineEventHandler(async (event) => {
     body.dataRetentionDays !== undefined ? body.dataRetentionDays : current.data_retention_days
 
   sqlite
-    .prepare(
-      `UPDATE clinic_settings
+    .transaction(() => {
+      sqlite
+        .prepare(
+          `UPDATE clinic_settings
        SET telegram_enabled = ?,
            telegram_chat_ids_json = ?,
-           telegram_include_pii = ?,
-           telegram_include_utm = ?,
            yandex_metrica_id = ?,
            vk_pixel_id = ?,
            default_sqns_booking_url = ?,
@@ -104,42 +79,35 @@ export default defineEventHandler(async (event) => {
            data_retention_days = ?,
            updated_at_ms = ?
        WHERE id = 1`
-    )
-    .run(
-      nextEnabled,
-      nextChatIds,
-      nextIncludePii,
-      nextIncludeUtm,
-      nextYm,
-      nextVk,
-      nextSqns,
-      nextIpAllowlist,
-      nextRetention,
-      nowMs
-    )
+        )
+        .run(
+          nextEnabled,
+          nextChatIds,
+          nextYm,
+          nextVk,
+          nextSqns,
+          nextIpAllowlist,
+          nextRetention,
+          nowMs
+        )
 
-  const action =
-    body.telegramIncludePii === true && !current.telegram_include_pii
-      ? 'TELEGRAM_PII_ENABLED'
-      : 'SETTINGS_UPDATE'
-
-  writeAuditLog(sqlite, {
-    category: 'CONFIG',
-    action,
-    actorUserId: user.id,
-    actorRole: user.role,
-    entityType: 'clinic_settings',
-    entityId: '1',
-    diff: {
-      telegramEnabled: Boolean(nextEnabled),
-      telegramIncludePii: Boolean(nextIncludePii),
-      telegramIncludeUtm: Boolean(nextIncludeUtm),
-      chatCount: safeJsonParse<string[]>(nextChatIds, []).length,
-      dataRetentionDays: nextRetention,
-    },
-    ipAddress: clientIp,
-    createdAtMs: nowMs,
-  })
+      writeAuditLog(sqlite, {
+        category: 'CONFIG',
+        action: 'SETTINGS_UPDATE',
+        actorUserId: user.id,
+        actorRole: user.role,
+        entityType: 'clinic_settings',
+        entityId: '1',
+        diff: {
+          telegramEnabled: Boolean(nextEnabled),
+          chatCount: safeJsonParse<string[]>(nextChatIds, []).length,
+          dataRetentionDays: nextRetention,
+        },
+        ipAddress: clientIp,
+        createdAtMs: nowMs,
+      })
+    })
+    .immediate()
 
   return { ok: true }
 })

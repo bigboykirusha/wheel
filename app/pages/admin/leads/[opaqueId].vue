@@ -1,29 +1,15 @@
 <script setup lang="ts">
-import {
-  ArrowLeft,
-  CalendarClock,
-  FileCheck2,
-  Phone,
-  Printer,
-  RefreshCw,
-  RotateCcw,
-  ShieldAlert,
-  TicketCheck,
-  Trash2,
-  XCircle,
-} from '@lucide/vue'
+import { ArrowLeft, Phone, RefreshCw, ShieldAlert, Trash2 } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
-import UiInput from '~/components/ui/UiInput.vue'
-import UiSelect from '~/components/ui/UiSelect.vue'
+import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
-import UiTextarea from '~/components/ui/UiTextarea.vue'
 import { extractApiErrorMessage } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
-import { formatPrizeHeading, formatRuNumber } from '~~/shared/constants/presets'
-import type { EntitlementEffectiveStatus, FollowUpStatus } from '~~/shared/constants/domain'
+import { formatPrizeHeading } from '~~/shared/constants/presets'
+import CertificateTerms from '~/components/admin/CertificateTerms.vue'
 import { mediumName, placementName } from '~~/shared/constants/placements'
 import {
   formatAuditActionRu,
@@ -31,91 +17,10 @@ import {
   formatTelegramDeliveryStatusRu,
 } from '~~/shared/domain/audit-labels'
 import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
-import { formatMskDateYmd } from '~~/shared/domain/msk'
-
-interface LeadDetailDTO {
-  leadId: string
-  opaqueId: string
-  entitlementId: string
-  campaignId: string
-  campaignName: string
-  campaignSlug: string
-  campaignStatus: string
-  customerName: string
-  canonicalPhone: string
-  phoneFormatted: string
-  email: string
-  messenger: string
-  visitType: string
-  prizeNominal: string
-  prizeTitle: string
-  eligibleServices: string
-  minCheckRub: number | null
-  minAge: number
-  singleUse: boolean
-  nonStackable: boolean
-  transferability: string
-  code: string
-  codeMode: 'AUTO_GENERATED' | 'STATIC'
-  status: EntitlementEffectiveStatus
-  followUpStatus: FollowUpStatus
-  staffNote: string
-  issuedAtMsk: string
-  expiresAtMs: number
-  expiresAtMsk: string
-  originalExpiresAtMsk: string
-  redeemedAtMsk: string | null
-  redeemedBy: string | null
-  redemptionNote: string | null
-  voidedAtMsk: string | null
-  voidedBy: string | null
-  voidReason: string | null
-  isErased: boolean
-  erasedAtMsk: string | null
-  attribution: {
-    utmSource: string
-    utmMedium: string
-    utmCampaign: string
-    entryUrl: string
-    deviceType: string
-  }
-  consentSnapshot: {
-    pdnAccepted: boolean
-    marketingAccepted: boolean
-    pdnConsentText: string
-    marketingConsentText: string
-    marketingChangedAtMsk: string | null
-    pdnConsentUrl: string
-    privacyPolicyUrl: string
-    advertisingConsentUrl: string
-    policySha256: string
-    capturedAtMsk: string
-    ipAddress: string
-    userAgent: string
-  }
-  deliveries: Array<{
-    id: string
-    eventType: string
-    chatId: string
-    status: string
-    attemptCount: number
-    maxAttempts: number
-    sentAtMsk: string | null
-    updatedAtMsk: string
-    lastHttpStatus: number | null
-    lastError: string | null
-  }>
-  audit: Array<{
-    id: number
-    category: string
-    action: string
-    actorName: string
-    actorRole: string
-    reason: string | null
-    diff: Record<string, unknown> | null
-    timestampMsk: string
-  }>
-}
+import type { LeadDetailDTO } from '~~/shared/domain/lead-detail'
+import LeadConsentProof from '~/components/admin/leads/LeadConsentProof.vue'
+import LeadFollowUp from '~/components/admin/leads/LeadFollowUp.vue'
+import LeadCertificateActions from '~/components/admin/leads/LeadCertificateActions.vue'
 
 const returnQueue = useLeadQueueReturn()
 onBeforeRouteLeave((to) => {
@@ -142,193 +47,18 @@ const {
     : undefined,
 })
 
-const lead = computed(() => res.value?.lead ?? null)
+const lead = computed(() => (res.value?.lead.opaqueId === opaqueId.value ? res.value.lead : null))
 
-useSeoMeta({
-  title: () =>
-    lead.value
-      ? `${lead.value.customerName} · ${lead.value.code} — Re’Me Clinic`
-      : 'Заявка — Re’Me Clinic',
-})
+useSeoMeta({ title: 'Заявка — Re’Me Clinic' })
 
-// Follow-up editor
-const followUpStatus = ref<FollowUpStatus>('NEW')
-const staffNote = ref('')
-const savingFollowUp = ref(false)
-let lastSyncedFollowUp: { opaqueId: string; status: FollowUpStatus; note: string } | null = null
-
-watch(
-  lead,
-  (val) => {
-    if (!val) return
-    const switchingLead = lastSyncedFollowUp?.opaqueId !== val.opaqueId
-    const dirty =
-      lastSyncedFollowUp !== null &&
-      (followUpStatus.value !== lastSyncedFollowUp.status ||
-        staffNote.value !== lastSyncedFollowUp.note)
-    if (switchingLead || !dirty) {
-      followUpStatus.value = val.followUpStatus
-      staffNote.value = val.staffNote
-      lastSyncedFollowUp = {
-        opaqueId: val.opaqueId,
-        status: val.followUpStatus,
-        note: val.staffNote,
-      }
-    }
-  },
-  { immediate: true }
-)
-
-const followUpOptions = [
-  { value: 'NEW', label: 'Новая заявка' },
-  { value: 'CONTACTED', label: 'Связались с пациентом' },
-  { value: 'BOOKED', label: 'Записан на приём' },
-  { value: 'WON', label: 'Визит состоялся' },
-  { value: 'LOST', label: 'Отказ / не актуально' },
-]
-
-// Action dialogs
-const redeemOpen = ref(false)
-const redeemNote = ref('')
-
-const extendOpen = ref(false)
-const extendDate = ref('')
-const extendReason = ref('')
-
-const voidOpen = ref(false)
-const voidReason = ref('')
-
-const unredeemOpen = ref(false)
-const unredeemReason = ref('')
-
-const consentOpen = ref(false)
 const eraseOpen = ref(false)
 
 const actionBusy = ref(false)
 const retryingTg = ref(false)
 
-function openExtend() {
-  if (!lead.value) return
-  const baseMs = Math.max(Date.now(), lead.value.expiresAtMs) + 14 * 86_400_000
-  extendDate.value = formatMskDateYmd(baseMs)
-  extendReason.value = ''
-  extendOpen.value = true
-}
-
-async function saveFollowUp() {
-  if (!lead.value || savingFollowUp.value) return
-  savingFollowUp.value = true
-  try {
-    await $fetch(`/api/admin/leads/${lead.value.opaqueId}/followup`, {
-      method: 'PATCH',
-      body: {
-        followUpStatus: followUpStatus.value,
-        followUpNote: staffNote.value,
-      },
-    })
-    lastSyncedFollowUp = {
-      opaqueId: lead.value.opaqueId,
-      status: followUpStatus.value,
-      note: staffNote.value,
-    }
-    toast.success('Статус и заметка сохранены')
-    await refresh()
-  } catch (err) {
-    toast.error('Не удалось сохранить', extractApiErrorMessage(err))
-  } finally {
-    savingFollowUp.value = false
-  }
-}
-
-async function handleRedeem() {
-  if (!lead.value || actionBusy.value) return
-  actionBusy.value = true
-  try {
-    await $fetch(`/api/admin/entitlements/${lead.value.entitlementId}/redeem`, {
-      method: 'POST',
-      body: { note: redeemNote.value.trim() },
-    })
-    redeemOpen.value = false
-    redeemNote.value = ''
-    toast.success('Сертификат погашен')
-    await refresh()
-  } catch (err) {
-    toast.error('Не удалось погасить', extractApiErrorMessage(err))
-  } finally {
-    actionBusy.value = false
-  }
-}
-
-async function handleExtend() {
-  if (!lead.value || actionBusy.value) return
-  if (extendReason.value.trim().length < 3) {
-    toast.error('Укажите причину продления (минимум 3 символа)')
-    return
-  }
-  actionBusy.value = true
-  try {
-    await $fetch(`/api/admin/entitlements/${lead.value.entitlementId}/extend`, {
-      method: 'POST',
-      body: {
-        newExpiresDate: extendDate.value,
-        reason: extendReason.value.trim(),
-      },
-    })
-    extendOpen.value = false
-    toast.success('Срок действия продлён', 'Исходная дата сохранена в истории условий.')
-    await refresh()
-  } catch (err) {
-    toast.error('Не удалось продлить срок', extractApiErrorMessage(err))
-  } finally {
-    actionBusy.value = false
-  }
-}
-
-async function handleVoid() {
-  if (!lead.value || actionBusy.value) return
-  if (voidReason.value.trim().length < 3) {
-    toast.error('Укажите причину аннулирования (минимум 3 символа)')
-    return
-  }
-  actionBusy.value = true
-  try {
-    await $fetch(`/api/admin/entitlements/${lead.value.entitlementId}/void`, {
-      method: 'POST',
-      body: { reason: voidReason.value.trim() },
-    })
-    voidOpen.value = false
-    voidReason.value = ''
-    toast.info('Сертификат аннулирован', 'Он больше не откроется в браузере пациента.')
-    await refresh()
-  } catch (err) {
-    toast.error('Не удалось аннулировать', extractApiErrorMessage(err))
-  } finally {
-    actionBusy.value = false
-  }
-}
-
-async function handleUnredeem() {
-  if (!lead.value || actionBusy.value) return
-  if (unredeemReason.value.trim().length < 3) {
-    toast.error('Укажите причину отмены погашения (минимум 3 символа)')
-    return
-  }
-  actionBusy.value = true
-  try {
-    await $fetch(`/api/admin/entitlements/${lead.value.entitlementId}/unredeem`, {
-      method: 'POST',
-      body: { reason: unredeemReason.value.trim() },
-    })
-    unredeemOpen.value = false
-    unredeemReason.value = ''
-    toast.success('Погашение отменено', 'Событие зафиксировано в журнале аудита.')
-    await refresh()
-  } catch (err) {
-    toast.error('Не удалось отменить погашение', extractApiErrorMessage(err))
-  } finally {
-    actionBusy.value = false
-  }
-}
+watch(opaqueId, () => {
+  eraseOpen.value = false
+})
 
 async function handleTelegramRetry() {
   if (!lead.value || retryingTg.value) return
@@ -383,12 +113,6 @@ async function handleEraseLead() {
   }
 }
 
-function printConsent() {
-  if (import.meta.client) {
-    window.print()
-  }
-}
-
 /** Erasure scrubs free text to a marker; show it in words, not as a technical token. */
 function humanReason(reason: string | null | undefined): string {
   return reason === '[ERASED]' ? 'удалена вместе с персональными данными' : reason || ''
@@ -407,25 +131,28 @@ function humanReason(reason: string | null | undefined): string {
       </NuxtLink>
     </div>
 
-    <div v-if="loading" class="space-y-4">
+    <div v-if="loading && !lead" class="space-y-4">
       <div class="rounded-card border border-border bg-surface p-6">
         <UiSkeleton height-class="h-6" width-class="w-64" />
         <UiSkeleton class="mt-3" height-class="h-4" width-class="w-40" />
       </div>
     </div>
 
-    <div
-      v-else-if="loadError || !lead"
-      class="rounded-card border border-border bg-surface p-8 text-center"
+    <UiEmptyState
+      v-else-if="loadError && loadError.statusCode !== 404"
+      tone="danger"
+      title="Не удалось загрузить заявку"
+      description="Проверьте соединение и попробуйте ещё раз."
     >
-      <p class="text-body-lg font-semibold text-ink">Заявка не найдена</p>
-      <p class="mt-1 text-label text-ink-secondary">
-        Проверьте ссылку или вернитесь в общий список заявок.
-      </p>
-      <div class="mt-4">
-        <UiButton to="/admin/leads">К списку заявок</UiButton>
-      </div>
-    </div>
+      <UiButton variant="secondary" size="sm" @click="refresh()">Повторить</UiButton>
+    </UiEmptyState>
+    <UiEmptyState
+      v-else-if="!lead"
+      title="Заявка не найдена"
+      description="Проверьте ссылку или вернитесь в общий список заявок."
+    >
+      <UiButton to="/admin/leads">К списку заявок</UiButton>
+    </UiEmptyState>
 
     <!-- Two columns from lg: the lead and its certificate on the left, channel details on the right;
          the action log runs full width. DOM order equals reading order on a phone. -->
@@ -452,7 +179,7 @@ function humanReason(reason: string | null | undefined): string {
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="min-w-0 text-title font-semibold wrap-anywhere text-ink">
-                  {{ lead.customerName }}
+                  {{ lead.customerName || 'Гость ·· ' + lead.canonicalPhone.slice(-4) }}
                 </h1>
                 <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="md">
                   {{ formatEntitlementStatusRu(lead.status).label }}
@@ -462,14 +189,13 @@ function humanReason(reason: string | null | undefined): string {
               <div
                 class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body wrap-anywhere"
               >
-                <a
+                <span
                   v-if="!lead.isErased && lead.canonicalPhone"
-                  :href="`tel:${lead.canonicalPhone}`"
-                  class="inline-flex min-h-11 items-center gap-1.5 font-medium text-accent tabular-nums dense:min-h-9 hover:underline"
+                  class="inline-flex items-center gap-1.5 font-medium tabular-nums"
                 >
                   <Phone aria-hidden="true" class="size-4" />
                   <span>{{ lead.phoneFormatted }}</span>
-                </a>
+                </span>
                 <span v-else class="text-ink-secondary">{{ lead.phoneFormatted }}</span>
                 <span v-if="lead.email" class="text-label text-ink-secondary">{{
                   lead.email
@@ -502,7 +228,7 @@ function humanReason(reason: string | null | undefined): string {
                 {{ lead.code }}
               </p>
               <p class="text-label text-ink-secondary">
-                {{ lead.codeMode === 'STATIC' ? 'Общий статический' : 'Индивидуальный' }}
+                {{ lead.codeMode === 'STATIC' ? 'Общий' : 'Индивидуальный' }}
               </p>
             </div>
           </div>
@@ -510,94 +236,24 @@ function humanReason(reason: string | null | undefined): string {
 
         <!-- Frozen Terms & Audited Entitlement Controls -->
         <section class="rounded-card border border-border bg-surface p-5">
-          <!-- Actions always sit under the prize, whatever the status, so the eye finds them. -->
           <div class="flex flex-col items-start gap-3">
-            <div>
-              <h2 class="text-body-lg font-semibold wrap-anywhere text-ink">
-                {{ formatPrizeHeading(lead.prizeNominal, lead.prizeTitle) }}
-              </h2>
-              <p class="mt-0.5 text-label text-ink-secondary">
-                Условия зафиксированы на момент выдачи и не меняются при редактировании акции.
-              </p>
-            </div>
+            <h2 class="text-body-lg font-semibold wrap-anywhere text-ink">
+              {{ formatPrizeHeading(lead.prizeNominal, lead.prizeTitle) }}
+            </h2>
+            <CertificateTerms :item="lead" class="text-data" />
 
-            <!-- Audited actions. Phones: «Погасить» across the card, then two equal halves. -->
-            <div
-              v-if="!lead.isErased"
-              class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center"
-            >
-              <UiButton
-                v-if="lead.status === 'ISSUED'"
-                variant="primary"
-                size="sm"
-                class="max-sm:col-span-2"
-                @click="redeemOpen = true"
-              >
-                <TicketCheck aria-hidden="true" class="size-4" />
-                <span>Погасить</span>
-              </UiButton>
-              <UiButton
-                v-if="lead.status === 'ISSUED' || lead.status === 'EXPIRED'"
-                variant="secondary"
-                size="sm"
-                @click="openExtend"
-              >
-                <CalendarClock aria-hidden="true" class="size-4" />
-                <!-- A phone half-width cell fits «Продлить»; the name stays «Продлить срок». -->
-                <span>Продлить<span class="max-sm:sr-only"> срок</span></span>
-              </UiButton>
-              <UiButton
-                v-if="lead.status === 'ISSUED' || lead.status === 'EXPIRED'"
-                variant="danger-quiet"
-                size="sm"
-                @click="voidOpen = true"
-              >
-                <XCircle aria-hidden="true" class="size-4" />
-                <span>Аннулировать</span>
-              </UiButton>
-              <UiButton
-                v-if="lead.status === 'REDEEMED'"
-                variant="secondary"
-                size="sm"
-                class="max-sm:col-span-2"
-                @click="unredeemOpen = true"
-              >
-                <RotateCcw aria-hidden="true" class="size-4" />
-                <span>Отменить погашение</span>
-              </UiButton>
-            </div>
+            <LeadCertificateActions
+              v-if="!lead.isErased && lead.status !== 'VOIDED'"
+              :key="lead.entitlementId"
+              :lead="lead"
+              @saved="refresh()"
+            />
           </div>
 
           <dl
+            v-if="lead.redeemedAtMsk || lead.voidedAtMsk"
             class="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 text-body wrap-anywhere sm:grid-cols-2"
           >
-            <div>
-              <dt class="text-label text-ink-secondary">Доступные услуги</dt>
-              <dd class="mt-0.5 font-medium text-ink">{{ lead.eligibleServices }}</dd>
-            </div>
-            <div>
-              <dt class="text-label text-ink-secondary">
-                {{ lead.status === 'EXPIRED' ? 'Истёк' : 'Действует до' }}
-              </dt>
-              <dd class="mt-0.5 font-medium text-ink tabular-nums">
-                {{ lead.expiresAtMsk }}
-                <span
-                  v-if="lead.originalExpiresAtMsk !== lead.expiresAtMsk"
-                  class="block text-label font-normal text-ink-secondary"
-                >
-                  Исходно: {{ lead.originalExpiresAtMsk }}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt class="text-label text-ink-secondary">Ограничения</dt>
-              <dd class="mt-0.5 text-ink">
-                <template v-if="lead.minCheckRub"
-                  >Чек от {{ formatRuNumber(lead.minCheckRub) }} ₽ · </template
-                >{{ lead.minAge }}+ · {{ lead.singleUse ? 'разовое применение' : 'многоразовый' }} ·
-                {{ lead.nonStackable ? 'не\u00A0суммируется' : 'суммируется' }}
-              </dd>
-            </div>
             <div v-if="lead.redeemedAtMsk">
               <dt class="text-label text-ink-secondary">Погашение</dt>
               <dd class="mt-0.5 text-ink tabular-nums">
@@ -620,36 +276,7 @@ function humanReason(reason: string | null | undefined): string {
           </dl>
         </section>
 
-        <!-- Follow-up -->
-        <section class="rounded-card border border-border bg-surface p-5">
-          <h2 class="text-body-lg font-semibold text-ink">Обработка заявки</h2>
-          <div class="mt-3 space-y-3">
-            <UiSelect
-              v-model="followUpStatus"
-              label="Этап работы"
-              :options="followUpOptions"
-              :disabled="lead.isErased"
-            />
-            <UiTextarea
-              v-model="staffNote"
-              label="Внутренняя заметка клиники"
-              placeholder="Договорились о записи на четверг, уточнить удобное время…"
-              :rows="3"
-              :maxlength="1000"
-              :disabled="lead.isErased"
-              hint="Не вносите медицинские диагнозы и клинические сведения (152‑ФЗ)."
-            />
-            <UiButton
-              variant="secondary"
-              size="sm"
-              :disabled="lead.isErased"
-              :loading="savingFollowUp"
-              @click="saveFollowUp"
-            >
-              Сохранить изменения
-            </UiButton>
-          </div>
-        </section>
+        <LeadFollowUp :key="lead.opaqueId" :lead="lead" @saved="refresh()" />
       </div>
 
       <!-- Telegram Deliveries + Attribution + Personal data -->
@@ -720,10 +347,7 @@ function humanReason(reason: string | null | undefined): string {
         <section class="rounded-card border border-border bg-surface p-5">
           <h2 class="mb-3 text-body-lg font-semibold text-ink">Персональные данные</h2>
           <div class="flex flex-wrap items-center gap-2">
-            <UiButton variant="secondary" size="sm" @click="consentOpen = true">
-              <FileCheck2 aria-hidden="true" class="size-4" />
-              <span>Подтверждение согласия</span>
-            </UiButton>
+            <LeadConsentProof v-if="!lead.isErased" :lead="lead" />
             <UiButton
               v-if="!lead.isErased"
               variant="danger-quiet"
@@ -764,176 +388,11 @@ function humanReason(reason: string | null | undefined): string {
       </section>
     </div>
 
-    <!-- Redeem Dialog -->
-    <UiDialog v-model:open="redeemOpen" title="Погасить сертификат" size="sm">
-      <UiTextarea
-        v-model="redeemNote"
-        label="Заметка администратора"
-        optional-label="необязательно"
-        placeholder="Например: применён на процедуре Bellarti"
-        :rows="2"
-      />
-      <template #footer>
-        <UiButton variant="secondary" size="lg" @click="redeemOpen = false">Отмена</UiButton>
-        <UiButton variant="primary" size="lg" :loading="actionBusy" @click="handleRedeem">
-          Погасить
-        </UiButton>
-      </template>
-    </UiDialog>
-
-    <!-- Extend Dialog -->
-    <UiDialog
-      v-model:open="extendOpen"
-      title="Продлить срок действия"
-      description="Новый срок действует включительно до 23:59 МСК выбранной даты. Требуется причина для аудита."
-      size="sm"
-    >
-      <form id="extend-entitlement-form" class="space-y-3" @submit.prevent="handleExtend">
-        <UiInput
-          v-model="extendDate"
-          type="date"
-          :min="formatMskDateYmd(Math.max(Date.now(), (lead?.expiresAtMs ?? 0) + 86_400_000))"
-          :max="formatMskDateYmd(Date.now() + 366 * 86_400_000)"
-          label="Новая дата окончания (МСК)"
-          hint="Позже текущего срока, не дальше года вперёд"
-          size="md"
-        />
-        <UiTextarea
-          v-model="extendReason"
-          label="Причина продления"
-          required
-          placeholder="Например: перенос записи пациента по просьбе"
-          :rows="2"
-        />
-      </form>
-      <template #footer>
-        <UiButton variant="secondary" size="lg" @click="extendOpen = false">Отмена</UiButton>
-        <UiButton
-          form="extend-entitlement-form"
-          type="submit"
-          variant="primary"
-          size="lg"
-          :loading="actionBusy"
-        >
-          Продлить срок
-        </UiButton>
-      </template>
-    </UiDialog>
-
-    <!-- Void Dialog -->
-    <UiDialog
-      v-model:open="voidOpen"
-      title="Аннулировать сертификат"
-      description="Остаток тиража не возвращается, повторное участие по номеру не открывается, а сертификат перестанет отображаться у пациента."
-      size="sm"
-    >
-      <UiTextarea
-        v-model="voidReason"
-        label="Причина аннулирования"
-        required
-        placeholder="Например: дублирующее обращение или ошибка участия"
-        :rows="2"
-      />
-      <template #footer>
-        <UiButton variant="secondary" size="lg" @click="voidOpen = false">Отмена</UiButton>
-        <UiButton variant="danger" size="lg" :loading="actionBusy" @click="handleVoid">
-          Аннулировать
-        </UiButton>
-      </template>
-    </UiDialog>
-
-    <!-- Unredeem Dialog -->
-    <UiDialog
-      v-model:open="unredeemOpen"
-      title="Отменить погашение"
-      description="Сертификат вернётся в статус «Действует» (или «Истёк», если срок уже прошёл). Событие записывается в журнал аудита."
-      size="sm"
-    >
-      <UiTextarea
-        v-model="unredeemReason"
-        label="Причина отмены погашения"
-        required
-        placeholder="Например: ошибочное погашение не того сертификата"
-        :rows="2"
-      />
-      <template #footer>
-        <UiButton variant="secondary" size="lg" @click="unredeemOpen = false">Отмена</UiButton>
-        <UiButton variant="primary" size="lg" :loading="actionBusy" @click="handleUnredeem">
-          Отменить погашение
-        </UiButton>
-      </template>
-    </UiDialog>
-
-    <!-- 152-FZ / 156-FZ Consent Proof Dialog -->
-    <UiDialog v-model:open="consentOpen" title="Подтверждение согласия" size="md">
-      <div v-if="lead" class="consent-proof space-y-2.5 text-label">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-ink-secondary">Согласие на обработку ПДн (152‑ФЗ)</span>
-          <UiBadge :tone="lead.consentSnapshot.pdnAccepted ? 'success' : 'danger'" size="sm">
-            {{ lead.consentSnapshot.pdnAccepted ? 'Получено' : 'Нет' }}
-          </UiBadge>
-        </div>
-        <p v-if="lead.consentSnapshot.pdnConsentText" class="text-ink-secondary">
-          {{ lead.consentSnapshot.pdnConsentText }}
-        </p>
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-ink-secondary">Согласие на рекламные сообщения</span>
-          <UiBadge :tone="lead.consentSnapshot.marketingAccepted ? 'success' : 'neutral'" size="sm">
-            {{ lead.consentSnapshot.marketingAccepted ? 'Получено' : 'Не дано' }}
-          </UiBadge>
-        </div>
-        <p v-if="lead.consentSnapshot.marketingConsentText" class="text-ink-secondary">
-          {{ lead.consentSnapshot.marketingConsentText }}
-        </p>
-        <p v-if="lead.consentSnapshot.marketingChangedAtMsk" class="text-ink-secondary">
-          {{
-            lead.consentSnapshot.marketingAccepted
-              ? 'Дано на сертификате'
-              : 'Отозвано на сертификате'
-          }}
-          {{ lead.consentSnapshot.marketingChangedAtMsk }} МСК
-        </p>
-        <div class="space-y-1 border-t border-border pt-2.5">
-          <p><strong>Дата фиксации (МСК):</strong> {{ lead.consentSnapshot.capturedAtMsk }}</p>
-          <p>
-            <strong>ID заявки:</strong> <span class="font-mono">{{ lead.opaqueId }}</span>
-          </p>
-          <p>
-            <strong>Код сертификата:</strong> <span class="font-mono">{{ lead.code }}</span>
-          </p>
-          <p><strong>IP-адрес:</strong> {{ lead.consentSnapshot.ipAddress }}</p>
-          <p class="break-all"><strong>User-Agent:</strong> {{ lead.consentSnapshot.userAgent }}</p>
-          <p class="break-all">
-            <strong>SHA-256 реквизитов согласий и условий акции:</strong>
-            {{ ' ' }}<span class="font-mono">{{ lead.consentSnapshot.policySha256 }}</span>
-          </p>
-          <p class="break-all">
-            <strong>Согласие ПДн:</strong> {{ lead.consentSnapshot.pdnConsentUrl }}
-          </p>
-          <p class="break-all">
-            <strong>Политика конфиденциальности:</strong>
-            {{ ' ' }}{{ lead.consentSnapshot.privacyPolicyUrl }}
-          </p>
-          <p class="break-all">
-            <strong>Рекламное согласие:</strong> {{ lead.consentSnapshot.advertisingConsentUrl }}
-          </p>
-        </div>
-      </div>
-
-      <template #footer>
-        <UiButton variant="secondary" size="lg" class="no-print" @click="consentOpen = false">
-          Закрыть
-        </UiButton>
-        <UiButton variant="primary" size="lg" class="no-print" @click="printConsent">
-          <Printer aria-hidden="true" class="size-4" />
-          <span>Печать / PDF</span>
-        </UiButton>
-      </template>
-    </UiDialog>
-
     <!-- Single-Lead 152-FZ Erasure Dialog -->
     <UiDialog
+      v-if="lead && !lead.isErased"
       v-model:open="eraseOpen"
+      :dismissible="!actionBusy"
       title="Удалить персональные данные по 152‑ФЗ?"
       description="Действие необратимо. Все открытые сертификаты этой заявки будут аннулированы, контактные данные и тексты Telegram-сообщений будут полностью очищены."
       size="sm"
@@ -950,7 +409,9 @@ function humanReason(reason: string | null | undefined): string {
         </div>
       </div>
       <template #footer>
-        <UiButton variant="secondary" size="lg" @click="eraseOpen = false">Отмена</UiButton>
+        <UiButton variant="secondary" size="lg" :disabled="actionBusy" @click="eraseOpen = false"
+          >Отмена</UiButton
+        >
         <UiButton variant="danger" size="lg" :loading="actionBusy" @click="handleEraseLead">
           Удалить навсегда
         </UiButton>
@@ -958,35 +419,3 @@ function humanReason(reason: string | null | undefined): string {
     </UiDialog>
   </AdminShell>
 </template>
-
-<style>
-@media print {
-  body:has(.consent-proof) > :not(:has(.consent-proof)) {
-    display: none !important;
-  }
-
-  body:has(.consent-proof) {
-    overflow: visible !important;
-  }
-
-  [role='dialog']:has(.consent-proof) {
-    position: static;
-    display: block;
-    width: auto;
-    max-width: none;
-    max-height: none;
-    overflow: visible;
-    translate: none;
-    border: 0;
-    box-shadow: none;
-  }
-
-  [role='dialog']:has(.consent-proof) :is([data-dialog-close], :has(> .no-print)) {
-    display: none;
-  }
-
-  [role='dialog'] :has(> .consent-proof) {
-    overflow: visible;
-  }
-}
-</style>

@@ -14,8 +14,9 @@ const props = withDefaults(
     type?: 'text' | 'tel' | 'email' | 'password' | 'number' | 'search' | 'url' | 'date'
     placeholder?: string
     autocomplete?: string
-    inputmode?: 'text' | 'tel' | 'email' | 'numeric' | 'url' | 'search'
+    inputmode?: 'text' | 'tel' | 'email' | 'numeric' | 'decimal' | 'url' | 'search'
     enterkeyhint?: 'search' | 'go' | 'done' | 'next' | 'enter' | 'send'
+    searchIcon?: boolean
     spellcheck?: boolean
     disabled?: boolean
     required?: boolean
@@ -39,6 +40,7 @@ const props = withDefaults(
     autocomplete: undefined,
     inputmode: undefined,
     enterkeyhint: undefined,
+    searchIcon: true,
     spellcheck: undefined,
     disabled: false,
     required: false,
@@ -61,6 +63,7 @@ const inputId = computed(() => props.id || `ui-input-${uid}`)
 const errId = computed(() => `${inputId.value}-err`)
 const input = ref<HTMLInputElement | null>(null)
 const isSearch = computed(() => props.type === 'search')
+const showSearchIcon = computed(() => isSearch.value && props.searchIcon)
 const hasValue = computed(() => String(props.modelValue ?? '').length > 0)
 
 function onInput(e: Event) {
@@ -99,17 +102,14 @@ function onBoxClick(event: MouseEvent) {
     </label>
 
     <div
-      class="flex cursor-text items-center overflow-hidden rounded-control border bg-surface shadow-[var(--shadow-control)] transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-within:border-focus focus-within:ring-2 focus-within:ring-focus"
-      :class="[
-        error ? 'border-status-danger' : 'border-control-border hover:border-ink-muted',
-        disabled ? 'bg-surface-elevated opacity-60' : '',
-        // A fixed box: the clear button appearing with the first character must not grow it.
-        size === 'md' ? 'h-11' : 'h-11 dense:h-9',
-      ]"
+      class="ui-field flex items-center overflow-hidden"
+      :data-invalid="error ? '' : undefined"
+      :data-disabled="disabled ? '' : undefined"
+      :class="[disabled ? '' : 'cursor-text', size === 'md' ? 'h-11 text-body' : 'h-11 dense:h-9']"
       @click="onBoxClick"
     >
       <div
-        v-if="$slots.prefix || isSearch"
+        v-if="$slots.prefix || showSearchIcon"
         class="flex shrink-0 items-center pl-3 text-caption text-ink-muted select-none"
       >
         <slot name="prefix">
@@ -135,11 +135,11 @@ function onBoxClick(event: MouseEvent) {
         :aria-label="label ? undefined : ariaLabel"
         :aria-invalid="error ? 'true' : undefined"
         :aria-describedby="error ? errId : hint ? inputId + '-hint' : undefined"
-        class="min-w-0 flex-1 self-stretch bg-transparent text-body-lg text-ink dense:text-data placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+        class="min-w-0 flex-1 self-stretch bg-transparent focus:text-clip text-ellipsis placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
         :class="[
           mono || type === 'number' || type === 'tel' ? 'tabular-nums' : '',
           mono ? 'font-mono' : '',
-          $slots.prefix || isSearch ? 'pl-2' : 'pl-3',
+          $slots.prefix || showSearchIcon ? 'pl-2' : 'pl-3',
           (isSearch && hasValue && !disabled) || $slots.trailing ? 'pr-1' : 'pr-3',
         ]"
         @input="onInput"

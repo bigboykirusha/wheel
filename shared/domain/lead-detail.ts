@@ -1,0 +1,87 @@
+import type { EntitlementEffectiveStatus, FollowUpStatus } from '../constants/domain'
+
+export interface LeadDetailDTO {
+  leadId: string
+  opaqueId: string
+  entitlementId: string
+  campaignId: string
+  campaignName: string
+  campaignSlug: string
+  campaignStatus: string
+  customerName: string
+  canonicalPhone: string
+  phoneFormatted: string
+  email: string
+  messenger: string
+  visitType: string
+  prizeNominal: string
+  prizeTitle: string
+  eligibleServices: string
+  minCheckRub: number | null
+  maxDiscountRub: number | null
+  minAge: number
+  singleUse: boolean
+  nonStackable: boolean
+  transferability: string
+  code: string
+  codeMode: 'AUTO_GENERATED' | 'STATIC'
+  status: EntitlementEffectiveStatus
+  followUpStatus: FollowUpStatus
+  staffNote: string
+  issuedAtMsk: string
+  expiresAtMs: number
+  expiresAtMsk: string
+  originalExpiresAtMsk: string
+  redeemedAtMsk: string | null
+  redeemedBy: string | null
+  redemptionNote: string | null
+  voidedAtMsk: string | null
+  voidedBy: string | null
+  voidReason: string | null
+  isErased: boolean
+  erasedAtMsk: string | null
+  attribution: {
+    utmSource: string
+    utmMedium: string
+    utmCampaign: string
+    entryUrl: string
+    deviceType: string
+  }
+  consentSnapshot: {
+    pdnAccepted: boolean
+    marketingAccepted: boolean
+    pdnConsentText: string
+    marketingConsentText: string
+    marketingChangedAtMsk: string | null
+    pdnConsentUrl: string
+    privacyPolicyUrl: string
+    advertisingConsentUrl: string
+    policySha256: string
+    documents: Array<{ label: string; content: string }>
+    capturedAtMsk: string
+    ipAddress: string
+    userAgent: string
+  }
+  deliveries: Array<{
+    id: string
+    eventType: string
+    chatId: string
+    status: string
+    attemptCount: number
+    maxAttempts: number
+    sentAtMsk: string | null
+    updatedAtMsk: string
+    lastHttpStatus: number | null
+    lastError: string | null
+  }>
+  audit: Array<{
+    id: number
+    category: string
+    action: string
+    actorName: string
+    actorRole: string
+    reason: string | null
+    diff: Record<string, unknown> | null
+    timestampMsk: string
+  }>
+}

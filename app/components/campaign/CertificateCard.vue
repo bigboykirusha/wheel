@@ -8,21 +8,22 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Phone,
   ReceiptRussianRuble,
 } from '@lucide/vue'
+import CertificateSeal from '~/components/brand/CertificateSeal.vue'
 import CampaignBrand from './CampaignBrand.vue'
 import { useToast } from '~/composables/useToast'
 import { copyTextSafely } from '~/utils/clipboard'
 import { CLINIC_PHONE } from '~~/shared/constants/clinic'
 import { MARKETING_CONSENT } from '~~/shared/constants/domain'
-import { isSafeHttpUrl } from '~~/shared/domain/sqns'
 import { typo } from '~~/shared/domain/typography'
-import {
-  formatRuNumber,
-  type CampaignSectorView,
-  type CampaignViewModel,
-  type EntitlementStatus,
+import { prizeLimits, prizeSubtitle } from '~~/shared/domain/public-terms'
+import type {
+  CampaignSectorView,
+  CampaignViewModel,
+  EntitlementStatus,
 } from '~~/shared/constants/presets'
 import type { EntitlementViewDTO } from '~~/shared/schemas/public'
 
@@ -33,14 +34,16 @@ const props = withDefaults(
     code: string
     entitlement?: EntitlementViewDTO | null
     entitlementStatus?: EntitlementStatus
+    cookiesBlocked?: boolean
 
-    /** Arrived from a spin just now: the card rises in and its parts follow in turn. */
+    /** Only a newly issued certificate gets an entrance. */
     arriving?: boolean
   }>(),
   {
     entitlement: null,
     sector: undefined,
     entitlementStatus: 'ISSUED',
+    cookiesBlocked: false,
     arriving: false,
   }
 )
@@ -63,14 +66,9 @@ const isActiveVoucher = computed(() => effectiveStatus.value === 'ISSUED')
 const effectiveCodeMode = computed(() => props.entitlement?.codeMode ?? props.sector?.codeMode)
 const isStaticCode = computed(() => effectiveCodeMode.value === 'STATIC')
 
-const effectiveNominal = computed(
-  () => props.entitlement?.shortLabel ?? props.sector?.shortLabel ?? ''
-)
-
-const serviceSubtitle = computed(() => {
-  const prize = props.entitlement ?? props.sector
-  return prize?.serviceLine?.trim() || prize?.fullTitle || ''
-})
+const prize = computed(() => props.entitlement ?? props.sector)
+const serviceSubtitle = computed(() => (prize.value ? prizeSubtitle(prize.value) : ''))
+const limits = computed(() => (prize.value ? prizeLimits(prize.value) : []))
 
 const effectiveHeadline = computed(
   () =>
@@ -99,8 +97,7 @@ const effectiveSqnsUrl = computed(
     props.campaign.sqnsBookingUrl
 )
 
-// Reminders are the separate advertising consent (38-FZ Art. 18), asked here after the win rather
-// than on the form. In the admin preview there is no entitlement, so the switch only flips locally.
+// The button explicitly requests a phone reminder. Nothing happens on issue or restore.
 const remindersOn = ref(props.entitlement?.remindersEnabled ?? false)
 const remindersBusy = ref(false)
 watch(
@@ -108,11 +105,6 @@ watch(
   (value) => {
     remindersOn.value = value ?? false
   }
-)
-const advertisingUrl = computed(() =>
-  isSafeHttpUrl(props.campaign.advertisingConsentUrl)
-    ? props.campaign.advertisingConsentUrl
-    : 'https://reme-clinic.ru/advertising-consent'
 )
 async function setReminders(enabled: boolean) {
   if (remindersBusy.value) return
@@ -124,7 +116,7 @@ async function setReminders(enabled: boolean) {
   try {
     const res = await $fetch<{ remindersEnabled: boolean }>(
       `/api/public/campaigns/${encodeURIComponent(props.campaign.slug)}/reminders`,
-      { method: 'POST', body: { enabled } }
+      { method: 'POST', body: enabled ? { enabled, consent: MARKETING_CONSENT } : { enabled } }
     )
     remindersOn.value = res.remindersEnabled
   } catch {
@@ -138,11 +130,6 @@ async function setReminders(enabled: boolean) {
 }
 
 const effectiveRedeemedLabel = computed(() => props.entitlement?.redeemedAtMskLabel || 'ранее')
-
-const minimumCheckText = computed(() => {
-  const amount = (props.entitlement ?? props.sector)?.minCheckRub
-  return amount ? `При чеке от ${formatRuNumber(amount)} ₽` : ''
-})
 
 const statusBanner = computed(() => {
   if (effectiveStatus.value === 'REDEEMED') {
@@ -172,6 +159,53 @@ const statusBanner = computed(() => {
   return null
 })
 
+const artwork = computed(() => {
+  if (props.entitlement) return props.entitlement
+  const sector = props.sector
+  if (!sector) return null
+  return {
+    code: props.code,
+    codeMode: sector.codeMode ?? ('AUTO_GENERATED' as const),
+    shortLabel: sector.shortLabel,
+    fullTitle: sector.fullTitle ?? '',
+    serviceLine: sector.serviceLine,
+    minCheckRub: sector.minCheckRub ?? null,
+    maxDiscountRub: sector.maxDiscountRub,
+    expiresAtMskLabel: effectiveExpiresDisplay.value,
+    minAge: props.campaign.minAge ?? 0,
+    singleUse: !!props.campaign.singleUse,
+    nonStackable: !!props.campaign.nonStackable,
+  }
+})
+const saveLabel = computed(() =>
+  props.entitlement ? 'Сохранить сертификат как картинку' : 'Скачать образец сертификата'
+)
+const savingImage = ref(false)
+async function saveImage() {
+  const voucher = artwork.value
+  const sample = !props.entitlement
+  if (!voucher || !isActiveVoucher.value || savingImage.value) return
+  savingImage.value = true
+  try {
+    const { certificateImage } = await import('~/utils/certificateImage')
+    const blob = await certificateImage(voucher, props.campaign.presetId, sample)
+    if (artwork.value !== voucher || !isActiveVoucher.value) return
+    const download = document.createElement('a')
+    download.href = URL.createObjectURL(blob)
+    download.download = sample ? 'ReMe-sample.png' : 'ReMe-certificate.png'
+    // Let WebKit finish reading the blob before releasing it.
+    window.setTimeout(() => URL.revokeObjectURL(download.href), 30_000)
+    download.click()
+  } catch {
+    toast.error(
+      'Картинку не удалось сохранить',
+      'Можно сделать снимок экрана или скопировать промокод.'
+    )
+  } finally {
+    savingImage.value = false
+  }
+}
+
 async function handleCopy() {
   const ok = await copyTextSafely(props.code)
   if (!ok) {
@@ -189,25 +223,9 @@ async function handleCopy() {
 
 <template>
   <div
-    class="@container mx-auto flex w-full max-w-[var(--cmp-certificate-width)] flex-1 flex-col justify-start @3xl:justify-center"
+    class="@container mx-auto flex w-full max-w-[var(--cmp-certificate-width)] flex-1 flex-col justify-center"
   >
-    <div class="flex w-full flex-col px-[var(--cmp-gutter)] pt-5 pb-8 @3xl:pt-12 @3xl:pb-16">
-      <!-- The peak of the page: a display title in the start screen's voice, then the ticket.
-           It is the screen's one h1, where focus lands after the spin. -->
-      <header v-if="!statusBanner" class="mb-5 @3xl:mb-8">
-        <h1
-          tabindex="-1"
-          class="reme-display text-title-lg tracking-[-0.025em] text-[var(--cmp-ink)] focus:outline-none @3xl:text-[2.75rem] @3xl:leading-[1.08]"
-        >
-          Подарок ваш
-        </h1>
-        <p
-          class="mt-1.5 text-body text-pretty text-[var(--cmp-ink-secondary)] @3xl:mt-2 @3xl:text-body-lg"
-        >
-          {{ typo('Он закреплён за вашим номером телефона, промокод ниже.') }}
-        </p>
-      </header>
-
+    <div class="flex w-full flex-col px-[var(--cmp-gutter)] pt-5 pb-12 @3xl:pt-12 @3xl:pb-16">
       <!-- Non-Active Entitlement Banner (REDEEMED / EXPIRED / VOIDED) -->
       <div
         v-if="statusBanner"
@@ -228,15 +246,20 @@ async function handleCopy() {
       >
         <div class="grid grid-cols-1 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <div
-            class="relative isolate flex flex-col gap-4 overflow-hidden bg-[var(--cmp-cert-face-bg)] p-5 text-[var(--cmp-cert-face-ink)] @3xl:gap-6 @3xl:p-8"
+            class="certificate-face relative isolate flex flex-col gap-3 overflow-hidden bg-[var(--cmp-cert-face-bg)] p-4 text-[var(--cmp-cert-face-ink)] @3xl:gap-6 @3xl:p-8"
           >
+            <CertificateSeal
+              class="voucher-seal absolute -z-10 text-[var(--cmp-cert-face-accent)]"
+            />
             <div class="flex items-center justify-between gap-4">
-              <CampaignBrand
-                :campaign="campaign"
-                class="h-5 w-auto max-w-[45%] [&.holiday-wordmark]:brightness-0 [&.holiday-wordmark]:invert"
-              />
+              <span class="hidden max-w-[45%] @3xl:block">
+                <CampaignBrand
+                  :campaign="campaign"
+                  class="h-5 w-auto max-w-full [&.holiday-wordmark]:brightness-0 [&.holiday-wordmark]:invert"
+                />
+              </span>
               <span
-                class="text-right text-label font-medium wrap-anywhere text-[var(--cmp-cert-face-accent)]"
+                class="text-label font-medium text-pretty wrap-anywhere @3xl:text-right text-[var(--cmp-cert-face-accent)]"
               >
                 {{ typo(effectiveHeadline) }}
               </span>
@@ -250,24 +273,22 @@ async function handleCopy() {
             />
 
             <div>
-              <component
-                :is="statusBanner ? 'h1' : 'h2'"
-                :tabindex="statusBanner ? -1 : undefined"
-                class="reme-display text-[clamp(2.25rem,10cqw,3.75rem)] leading-[1.02] tracking-[-0.035em] wrap-break-word tabular-nums"
+              <h1
+                tabindex="-1"
+                class="reme-display focus:outline-none text-[clamp(2.25rem,11cqw,3.75rem)] leading-[1.02] tracking-[-0.035em] wrap-break-word tabular-nums"
                 :class="effectiveStatus === 'VOIDED' ? 'line-through' : ''"
               >
-                {{ typo(effectiveNominal) }}
-              </component>
+                {{ typo(prize?.shortLabel ?? '') }}
+              </h1>
               <p
-                v-if="serviceSubtitle && serviceSubtitle !== effectiveNominal"
+                v-if="serviceSubtitle"
                 class="mt-2 max-w-[34ch] text-body-lg font-medium text-pretty wrap-break-word @3xl:text-section"
               >
                 {{ typo(serviceSubtitle) }}
               </p>
 
-              <!-- The two conditions a patient plans around: until when, and from what bill. -->
               <ul
-                class="mt-5 space-y-1.5 border-t border-[var(--cmp-cert-face-border)] pt-4 text-body tabular-nums"
+                class="mt-3 space-y-1.5 text-pretty border-t border-[var(--cmp-cert-face-border)] pt-3 text-data tabular-nums @3xl:mt-5 @3xl:pt-4 @3xl:text-body"
               >
                 <li class="flex items-start gap-2">
                   <!-- A box one line tall centres the icon on the first line of text. -->
@@ -284,7 +305,7 @@ async function handleCopy() {
                     )
                   }}</span>
                 </li>
-                <li v-if="minimumCheckText" class="flex items-start gap-2">
+                <li v-for="limit in limits" :key="limit" class="flex items-start gap-2">
                   <span class="flex h-lh shrink-0 items-center">
                     <ReceiptRussianRuble
                       class="size-4"
@@ -292,7 +313,7 @@ async function handleCopy() {
                       aria-hidden="true"
                     />
                   </span>
-                  <span>{{ typo(minimumCheckText) }}</span>
+                  <span>{{ typo(limit) }}</span>
                 </li>
               </ul>
             </div>
@@ -300,8 +321,25 @@ async function handleCopy() {
 
           <!-- The stub tears off along a perforation: the one divider on the card. -->
           <div
-            class="flex flex-col gap-4 border-t border-dashed border-[var(--cmp-cert-stub-border)] bg-[var(--cmp-cert-stub-bg)] p-5 text-[var(--cmp-cert-stub-ink)] @3xl:border-t-0 @3xl:border-l @3xl:p-8"
+            class="flex flex-col gap-3 border-t border-dashed border-[var(--cmp-cert-stub-border)] bg-[var(--cmp-cert-stub-bg)] p-4 @3xl:gap-4 text-[var(--cmp-cert-stub-ink)] @3xl:border-t-0 @3xl:border-l @3xl:p-8"
           >
+            <a
+              v-if="isActiveVoucher"
+              data-booking
+              :href="effectiveSqnsUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="campaign-cta w-full"
+              @click.stop="emit('sqnsClick')"
+            >
+              <span class="min-w-0 text-center text-balance wrap-break-word">{{
+                typo(
+                  (entitlement ? entitlement.bookingLabel : sector?.bookingLabel) || 'Записаться'
+                )
+              }}</span>
+              <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
+            </a>
+
             <div v-if="effectiveStatus !== 'VOIDED'" class="space-y-2">
               <span class="block text-label font-medium text-[var(--cmp-cert-stub-muted)]">
                 {{ isStaticCode ? 'Промокод акции (по номеру телефона)' : 'Персональный промокод' }}
@@ -324,72 +362,71 @@ async function handleCopy() {
                 >
                   {{ code }}
                 </span>
-                <button
-                  v-if="isActiveVoucher"
-                  type="button"
-                  class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control-token)-4px)] px-2.5 text-body font-medium transition-colors duration-[var(--duration-fast)] hover:bg-[color-mix(in_srgb,var(--cmp-cert-stub-ink)_7%,transparent)] focus-visible:-outline-offset-2"
-                  @click.stop="handleCopy"
-                >
-                  <Check v-if="copied" class="animate-reme-mark size-4" aria-hidden="true" />
-                  <Copy v-else class="size-4" aria-hidden="true" />
-                  <!-- Both words keep the button's width; only the current one is read out. In a
+                <div v-if="isActiveVoucher" class="flex shrink-0 items-center">
+                  <button
+                    type="button"
+                    title="Копировать промокод"
+                    class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control-token)-4px)] px-2.5 text-body font-medium transition-colors duration-[var(--duration-fast)] hover:bg-[color-mix(in_srgb,var(--cmp-cert-stub-ink)_7%,transparent)] focus-visible:-outline-offset-2"
+                    @click.stop="handleCopy"
+                  >
+                    <Check v-if="copied" class="animate-reme-mark size-4" aria-hidden="true" />
+                    <Copy v-else class="size-4" aria-hidden="true" />
+                    <!-- Both words keep the button's width; only the current one is read out. In a
                        narrow stub (320px phones, the two-column ticket on tablets) the code steps down
                        a size and the button keeps only its icon, so a generated code stays on one line (a long
                        static code may still wrap rather than overflow);
                        the word remains the button's accessible name. -->
-                  <span class="grid @max-[17.5rem]/code:sr-only">
-                    <span
-                      class="certificate-copy-label col-start-1 row-start-1"
-                      :class="{ 'opacity-0': copied }"
-                      :aria-hidden="copied || undefined"
-                      >Копировать</span
-                    >
-                    <span
-                      class="certificate-copy-label col-start-1 row-start-1"
-                      :class="{ 'opacity-0': !copied }"
-                      :aria-hidden="!copied || undefined"
-                      >Готово</span
-                    >
-                  </span>
-                </button>
+                    <span class="grid @max-[21.5rem]/code:sr-only">
+                      <span
+                        class="certificate-copy-label col-start-1 row-start-1"
+                        :class="{ 'opacity-0': copied }"
+                        :aria-hidden="copied || undefined"
+                        >Копировать</span
+                      >
+                      <span
+                        class="certificate-copy-label col-start-1 row-start-1"
+                        :class="{ 'opacity-0': !copied }"
+                        :aria-hidden="!copied || undefined"
+                        >Готово</span
+                      >
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="!artwork"
+                    :aria-busy="savingImage || undefined"
+                    :aria-label="saveLabel"
+                    :title="saveLabel"
+                    class="grid size-11 place-items-center rounded-[calc(var(--radius-control-token)-4px)] transition-colors duration-[var(--duration-fast)] hover:bg-[color-mix(in_srgb,var(--cmp-cert-stub-ink)_7%,transparent)] focus-visible:-outline-offset-2"
+                    @click.stop="saveImage"
+                  >
+                    <Download aria-hidden="true" class="size-[18px]" />
+                  </button>
+                </div>
               </div>
               <p class="sr-only" aria-live="polite">{{ copied ? 'Промокод скопирован' : '' }}</p>
               <p
-                v-if="isActiveVoucher && (isStaticCode || effectiveDescription)"
+                v-if="isActiveVoucher && effectiveDescription"
                 class="text-body wrap-anywhere text-[var(--cmp-cert-stub-muted)]"
               >
-                {{
-                  isStaticCode
-                    ? typo('Назовите промокод и номер телефона администратору при визите.')
-                    : typo(effectiveDescription)
-                }}
+                {{ typo(effectiveDescription) }}
               </p>
             </div>
 
             <div class="no-print space-y-2">
-              <a
-                :href="effectiveSqnsUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="flex min-h-[3.25rem] w-full items-center justify-center gap-2 rounded-control bg-[var(--cmp-cert-cta-bg)] px-5 text-center text-body-lg font-medium text-[var(--cmp-cert-cta-ink)] transition-[background-color,transform] duration-[var(--duration-instant)] motion-safe:active:scale-[0.98] hover:bg-[var(--cmp-cert-cta-bg-hover)]"
-                @click.stop="emit('sqnsClick')"
+              <p
+                v-if="cookiesBlocked && isActiveVoucher"
+                class="text-label text-[var(--cmp-cert-stub-muted)]"
               >
-                <span class="min-w-0 text-center text-balance wrap-break-word">{{
-                  typo(
-                    (entitlement ? entitlement.bookingLabel : sector?.bookingLabel) ||
-                      'Записаться в Re’Me Clinic'
-                  )
-                }}</span>
-                <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
-              </a>
-
-              <div v-if="isActiveVoucher || remindersOn">
+                Сохраните сертификат. Без cookie он доступен только до закрытия или обновления
+                страницы.
+              </p>
+              <div v-else-if="isActiveVoucher || remindersOn" class="flex flex-col">
                 <button
                   type="button"
-                  class="flex min-h-11 w-full items-center justify-center gap-2 rounded-control border border-[var(--cmp-cert-stub-control-border)] px-4 text-body font-medium text-[var(--cmp-cert-stub-ink)] transition-colors hover:bg-[var(--cmp-cert-code-bg)] aria-disabled:opacity-60"
+                  class="flex min-h-11 w-full items-center justify-center gap-2 rounded-control border border-[var(--cmp-cert-stub-control-border)] px-2 py-2 text-data font-medium @md:px-4 @md:text-body text-[var(--cmp-cert-stub-ink)] transition-colors hover:bg-[var(--cmp-cert-code-bg)] aria-disabled:opacity-60"
                   :aria-disabled="remindersBusy || undefined"
                   :aria-busy="remindersBusy || undefined"
-                  :aria-describedby="remindersOn ? undefined : 'certificate-reminder-consent'"
                   @click.stop="setReminders(!remindersOn)"
                 >
                   <component
@@ -397,23 +434,10 @@ async function handleCopy() {
                     class="size-4 shrink-0"
                     aria-hidden="true"
                   />
-                  <span>{{ remindersOn ? 'Не напоминать' : 'Напомнить о подарке' }}</span>
+                  <span aria-live="polite">{{
+                    remindersOn ? 'Отменить напоминание' : MARKETING_CONSENT
+                  }}</span>
                 </button>
-                <p
-                  v-if="!remindersOn"
-                  id="certificate-reminder-consent"
-                  class="mt-2 text-label text-[var(--cmp-cert-stub-muted)]"
-                >
-                  {{ MARKETING_CONSENT.beforeLink
-                  }}<a
-                    :href="advertisingUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="underline underline-offset-2"
-                    @click.stop
-                    >{{ MARKETING_CONSENT.consentLink }}</a
-                  >{{ MARKETING_CONSENT.afterLink }}
-                </p>
               </div>
 
               <!-- A secondary action is a link: the stub keeps one filled button. -->
@@ -436,21 +460,42 @@ async function handleCopy() {
 </template>
 
 <style scoped>
-/* Calm fade-in without bounce or staggered cascade. */
-/* The ticket is drawn up out of the wheel: it rises, settles to full size and unmasks from the
-   bottom edge, like a slip pulled from an envelope. */
+.voucher-seal {
+  width: clamp(10rem, 42cqw, 17.5rem);
+  right: -13%;
+  bottom: -2.5rem;
+  mask-image: linear-gradient(to right, transparent 5%, #000 56%);
+  opacity: 0.29;
+}
+.certificate-face {
+  background-image: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--cmp-accent) 9%, transparent),
+    transparent 45%,
+    color-mix(in srgb, var(--cmp-accent) 12%, transparent)
+  );
+}
+.certificate-face::before {
+  position: absolute;
+  content: '';
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(
+    95deg,
+    var(--cmp-cert-face-accent),
+    var(--reme-champagne) 24%,
+    var(--cmp-cert-face-accent) 60%,
+    var(--reme-champagne)
+  );
+  opacity: 0.78;
+}
+
 @keyframes certificate-draw {
   from {
     opacity: 0;
-    transform: translateY(1.5rem) scale(0.96);
-    clip-path: inset(35% 0 0 0 round var(--radius-card-token));
-  }
-  60% {
-    opacity: 1;
-  }
-  to {
-    transform: none;
-    clip-path: inset(0 0 0 0 round var(--radius-card-token));
+    transform: translateY(0.75rem);
   }
 }
 

@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto'
+import { markJourney } from '../../../../utils/journeys'
+import type { DbCampaignRow } from '../../../../utils/campaign-mapper'
 import { publicEventRequestSchema } from '../../../../../shared/schemas/public'
 import { getSqlite } from '../../../../db/client'
 import { getClientIp } from '../../../../utils/client-ip'
@@ -28,14 +31,55 @@ export default defineEventHandler(async (event) => {
 
   const sqlite = getSqlite()
   const campaign = sqlite
-    .prepare("SELECT id FROM campaigns WHERE slug = ? AND status != 'DRAFT'")
-    .get(slug) as { id: string } | undefined
+    .prepare("SELECT * FROM campaigns WHERE slug = ? AND status != 'DRAFT'")
+    .get(slug) as DbCampaignRow | undefined
 
   if (!campaign) {
     setResponseStatus(event, 204)
     return null
   }
 
+  const now = Date.now()
+  const canOpen =
+    campaign.status === 'ACTIVE' &&
+    (campaign.ends_at_ms === null || now <= campaign.ends_at_ms) &&
+    (campaign.starts_at_ms === null || now >= campaign.starts_at_ms) &&
+    (body.revision === undefined || campaign.offer_revision === body.revision)
+  if (
+    body.eventType === 'wheel_open' &&
+    (!canOpen ||
+      !sqlite
+        .prepare(
+          "SELECT 1 FROM campaign_sectors WHERE campaign_id=? AND status='ACTIVE' AND weight>0 AND (stock_cap IS NULL OR issued_count<stock_cap) LIMIT 1"
+        )
+        .get(campaign.id))
+  ) {
+    setResponseStatus(event, 204)
+    return null
+  }
+  if (body.journey || body.eventType === 'wheel_open') {
+    const steps = {
+      wheel_open: 'open',
+      form_start: 'input',
+      form_error: 'error',
+      certificate_shown: 'shown',
+      sqns_booking_click: 'click',
+    } as const
+    if (body.eventType !== 'wheel_spin')
+      markJourney(
+        sqlite,
+        campaign,
+        body.journey ?? randomUUID(),
+        now,
+        steps[body.eventType],
+        undefined,
+        { untracked: !body.journey || body.untracked, errorKind: body.errorKind }
+      )
+  }
+  if (['form_start', 'form_error', 'certificate_shown'].includes(body.eventType)) {
+    setResponseStatus(event, 204)
+    return null
+  }
   sqlite
     .prepare(
       `INSERT INTO campaign_events
@@ -45,10 +89,10 @@ export default defineEventHandler(async (event) => {
     .run(
       campaign.id,
       body.eventType,
-      body.sessionHash ?? null,
+      null,
       body.deviceType ?? null,
-      body.utmSource ?? null,
-      body.utmCampaign ?? null,
+      null,
+      null,
       body.readyMs ?? null,
       Date.now()
     )

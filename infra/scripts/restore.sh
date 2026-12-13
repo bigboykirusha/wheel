@@ -78,6 +78,16 @@ if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet reme-whee
   exit 1
 fi
 
+# Reapply deletions performed since the backup while the service is stopped.
+# In disaster recovery a separately preserved, up-to-date database may be supplied.
+ERASURE_SOURCE_DB="${ERASURE_SOURCE_DB:-$DB_PATH}"
+if [[ ! -s "$ERASURE_SOURCE_DB" ]]; then
+  echo "ERROR: Provide the latest erasure source database via ERASURE_SOURCE_DB before restoring." >&2
+  exit 1
+fi
+RELEASE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+node "$RELEASE_ROOT/scripts/restore-erasures.mjs" "$TMP_DIR/wheel.db" "$ERASURE_SOURCE_DB"
+
 mkdir -p "$(dirname "$DB_PATH")"
 DB_STAGE="$(mktemp "$(dirname "$DB_PATH")/.restore-wheel.XXXXXX")"
 install -m 600 -o "$SERVICE_USER" -g "$SERVICE_GROUP" "$TMP_DIR/wheel.db" "$DB_STAGE"

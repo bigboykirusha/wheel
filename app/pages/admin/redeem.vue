@@ -42,14 +42,14 @@ const queryText = ref('')
 const staticPhoneQuery = ref('')
 const searching = ref(false)
 const lookupError = ref<string | null>(null)
-/** The last answer and the query it answers: it stays on screen while the next search runs. */
-const result = ref<RedeemLookupResponse | null>(null)
-const resultKey = ref('')
-const currentKey = computed(() => `${queryText.value.trim()}|${staticPhoneQuery.value.trim()}`)
-/** Cards from a previous query stay visible, dimmed and locked, so no one redeems the wrong guest. */
-const stale = computed(
-  () => searching.value || (result.value !== null && resultKey.value !== currentKey.value)
+/** Only the matching lookup can expose a patient or redemption action. */
+const result = ref<(RedeemLookupResponse & { phone: string }) | null>(null)
+const query = computed(() => queryText.value.trim())
+const phone = computed(() => staticPhoneQuery.value.trim())
+const currentResult = computed(
+  () => result.value?.query === query.value && result.value.phone === phone.value
 )
+const stale = computed(() => searching.value || !currentResult.value)
 
 const showHistorical = ref(false)
 const showShiftLog = ref(false)
@@ -76,30 +76,46 @@ const keptInPlace = ref<string[]>([])
 const activeMatches = computed(() =>
   matches.value.filter((m) => m.status === 'ISSUED' || keptInPlace.value.includes(m.entitlementId))
 )
-const issuedCount = computed(() => matches.value.filter((m) => m.status === 'ISSUED').length)
+const chosenId = ref<string | null>(null)
+watch(
+  [query, phone],
+  () => {
+    chosenId.value = null
+  },
+  { flush: 'sync' }
+)
+const candidates = computed(() => result.value?.candidates ?? [])
+function choose(id: string | null) {
+  chosenId.value = id
+  void executeLookup()
+}
 const historicalMatches = computed(() =>
   matches.value.filter((m) => m.status !== 'ISSUED' && !keptInPlace.value.includes(m.entitlementId))
 )
 
 /** The shared-code prompt belongs to the code it answered, not to whatever is typed now. */
 const showPhonePrompt = computed(
-  () =>
-    Boolean(result.value?.requirePhoneForStaticCode) &&
-    resultKey.value.split('|')[0] === queryText.value.trim()
+  () => Boolean(result.value?.requirePhoneForStaticCode) && result.value?.query === query.value
 )
 /** A shared code waits for the guest's phone: no list until 4 digits are typed. */
 const awaitingPhone = computed(
   () =>
     Boolean(result.value?.requirePhoneForStaticCode) &&
-    extractLookupPhoneDigits(resultKey.value.split('|')[1] ?? '').length < 4
+    extractLookupPhoneDigits(result.value?.phone ?? '').length < 4
 )
 const showResults = computed(
-  () => result.value !== null && !result.value.testCodeRejected && !awaitingPhone.value
+  () =>
+    result.value !== null &&
+    currentResult.value &&
+    !result.value.testCodeRejected &&
+    !awaitingPhone.value
 )
 const firstLoading = computed(
   () =>
     searching.value &&
-    (result.value === null || (matches.value.length === 0 && !awaitingPhone.value))
+    (!currentResult.value ||
+      !result.value ||
+      (matches.value.length === 0 && candidates.value.length === 0 && !awaitingPhone.value))
 )
 
 /** Nothing to give: the answer reception needs first, in words, before any detail. */
@@ -116,10 +132,9 @@ const historicalVerdict = computed(() => {
 })
 
 const emptyTitle = computed(() => {
-  const [q = '', phone = ''] = resultKey.value.split('|')
   return result.value?.requirePhoneForStaticCode
-    ? `По коду «${q.toUpperCase()}» и телефону «${phone}» сертификатов нет`
-    : `По запросу «${q}» сертификатов нет`
+    ? `По коду «${query.value.toUpperCase()}» и телефону «${phone.value}» сертификатов нет`
+    : `По запросу «${query.value}» сертификатов нет`
 })
 const emptyHint = computed(() =>
   result.value?.requirePhoneForStaticCode
@@ -136,28 +151,28 @@ function cancelLookup() {
   lookupRequest = undefined
 }
 
-async function executeLookup() {
+async function executeLookup(background = false) {
+  const q = query.value
+  const submittedPhone = phone.value
+  if (!q || (background && searching.value)) return
   cancelLookup()
-  const q = queryText.value.trim()
-  if (!q) return
-
-  const phone = staticPhoneQuery.value.trim()
   const request = new AbortController()
   lookupRequest = request
-  searching.value = true
+  searching.value = !background
   lookupError.value = null
   try {
     const answer = await $fetch<RedeemLookupResponse>('/api/admin/redeem/lookup', {
-      query: { q, phone: phone || undefined },
+      method: 'POST',
+      body: { q, phone: submittedPhone || undefined, candidateId: chosenId.value ?? undefined },
       signal: request.signal,
     })
     if (lookupRequest !== request) return
-    result.value = answer
-    resultKey.value = `${q}|${phone}`
+    result.value = { ...answer, phone: submittedPhone }
+    if (background) return
     showHistorical.value =
       answer.matches.length > 0 && answer.matches.every((match) => match.status !== 'ISSUED')
   } catch (error) {
-    if (lookupRequest !== request) return
+    if (lookupRequest !== request || background) return
     // The last answer stays (locked as stale): the shared-code phone field keeps what was typed.
     lookupError.value = extractApiErrorMessage(error, 'Сервер не ответил.')
   } finally {
@@ -175,26 +190,8 @@ function scheduleLookup() {
   if (searching.value) debounceTimer = setTimeout(() => void executeLookup(), 240)
 }
 
-/** Re-read the current query without hiding the results, so cards stay where they are. */
-async function refreshLookup() {
-  const q = queryText.value.trim()
-  if (!q) return
-  const phone = staticPhoneQuery.value.trim()
-  try {
-    const answer = await $fetch<RedeemLookupResponse>('/api/admin/redeem/lookup', {
-      query: { q, phone: phone || undefined },
-    })
-    if (currentKey.value === `${q}|${phone}`) {
-      result.value = answer
-      resultKey.value = `${q}|${phone}`
-    }
-  } catch {
-    // Keep the card as it is; the next search reads the server state again.
-  }
-}
-
 watch(
-  () => queryText.value.trim(),
+  query,
   (q) => {
     staticPhoneQuery.value = ''
     keptInPlace.value = []
@@ -203,7 +200,6 @@ watch(
       searching.value = false
       lookupError.value = null
       result.value = null
-      resultKey.value = ''
       return
     }
     scheduleLookup()
@@ -212,7 +208,7 @@ watch(
 )
 
 watch(
-  () => staticPhoneQuery.value.trim(),
+  phone,
   () => {
     if (result.value?.requirePhoneForStaticCode) scheduleLookup()
   },
@@ -257,10 +253,12 @@ function settleWithin(work: Promise<unknown>, ms: number) {
 
 async function redeemCertificate(item: RedeemLookupItem, note: string): Promise<string | null> {
   keptInPlace.value = [...keptInPlace.value, item.entitlementId]
-  const startedFor = currentKey.value
+  const startedFor = query.value
+  const startedPhone = phone.value
   // The search changed while the request ran: the card is gone, so the outcome goes to a toast.
   const cardGone = () =>
-    currentKey.value !== startedFor ||
+    query.value !== startedFor ||
+    phone.value !== startedPhone ||
     !result.value?.matches.some((m) => m.entitlementId === item.entitlementId)
   try {
     const done = await $fetch<{ redeemedAtMsk?: string; redeemedBy?: string }>(
@@ -274,7 +272,7 @@ async function redeemCertificate(item: RedeemLookupItem, note: string): Promise<
   } catch (err) {
     const message = extractApiErrorMessage(err, 'Не удалось погасить сертификат.')
     // Re-read the status: redeemed at another desk, or here with the answer lost on the way.
-    await settleWithin(refreshLookup(), 2500)
+    if (!cardGone()) await settleWithin(executeLookup(true), 2500)
     if (cardGone()) {
       toast.error('Погашение не прошло', `${item.code} · ${message}`)
       return null
@@ -298,13 +296,14 @@ onBeforeUnmount(cancelLookup)
 <template>
   <AdminShell active-section="redeem" narrow page-title="Погашение подарка">
     <!-- Search runs as you type and on Enter; the button is for touch. -->
-    <form class="border-b border-border pb-6" @submit.prevent="executeLookup">
+    <form @submit.prevent="executeLookup()">
       <div class="flex items-end gap-2">
         <UiInput
           id="redeem-lookup-input"
           ref="searchInput"
           v-model="queryText"
           type="search"
+          :search-icon="false"
           size="md"
           label="Код или телефон"
           placeholder="REME-… или 4567"
@@ -313,10 +312,20 @@ onBeforeUnmount(cancelLookup)
           :spellcheck="false"
           class="min-w-0 flex-1"
         />
-        <UiButton type="submit" variant="secondary" size="lg" :loading="searching">
+        <UiButton
+          type="submit"
+          variant="primary"
+          size="lg"
+          class="max-sm:px-3"
+          :loading="searching"
+        >
           Найти
         </UiButton>
       </div>
+
+      <p class="mt-2 text-label text-pretty text-ink-secondary">
+        Введите промокод целиком или последние 4–7 цифр телефона. Поиск начнётся автоматически.
+      </p>
 
       <!-- Shared promo code (INV-3.4): the guest's phone picks their certificate. -->
       <div
@@ -329,8 +338,12 @@ onBeforeUnmount(cancelLookup)
         </p>
         <p class="mt-1 text-body text-pretty text-ink">
           {{ typo('Код') }}
-          <strong class="font-mono tabular-nums">{{ result.query.toUpperCase() }}</strong>
-          {{ typo('получили несколько пациентов. Введите телефон или его последние 4 цифры.') }}
+          <strong class="font-mono tabular-nums wrap-anywhere">{{
+            result.query.toUpperCase()
+          }}</strong>
+          {{
+            typo('может быть у нескольких пациентов. Введите телефон или его последние 4 цифры.')
+          }}
         </p>
         <UiInput
           v-model="staticPhoneQuery"
@@ -352,7 +365,7 @@ onBeforeUnmount(cancelLookup)
       <p class="min-w-0 text-body text-pretty text-status-danger">
         <span class="font-semibold">Не удалось проверить сертификат.</span> {{ lookupError }}
       </p>
-      <UiButton variant="secondary" @click="executeLookup">Повторить</UiButton>
+      <UiButton variant="secondary" @click="executeLookup()">Повторить</UiButton>
     </div>
 
     <!-- INV-10.3: TEST-* codes are refused outright -->
@@ -403,7 +416,16 @@ onBeforeUnmount(cancelLookup)
     </div>
 
     <section v-else-if="showResults" class="mt-6" :aria-busy="stale || undefined">
-      <div v-if="matches.length === 0" class="py-2">
+      <button
+        v-if="chosenId"
+        type="button"
+        class="mb-3 min-h-11 text-body text-ink underline underline-offset-4"
+        :disabled="stale"
+        @click="choose(null)"
+      >
+        К списку совпадений
+      </button>
+      <div v-if="!matches.length && !candidates.length" class="py-2">
         <h2 class="text-section font-semibold text-pretty wrap-anywhere text-ink">
           {{ emptyTitle }}
         </h2>
@@ -413,32 +435,41 @@ onBeforeUnmount(cancelLookup)
         </UiButton>
       </div>
 
-      <!-- Active vouchers (nearest expiry first); ones acted on here keep their place. -->
-      <div v-if="activeMatches.length > 0" class="space-y-3">
-        <div
-          v-if="activeMatches.length > 1"
-          class="flex flex-wrap items-baseline justify-between gap-x-3"
-        >
-          <h2 class="text-section font-semibold text-ink">
-            {{
-              issuedCount > 1
-                ? `Действующие сертификаты: ${issuedCount}`
-                : issuedCount === 1
-                  ? 'Действующий сертификат'
-                  : 'Результат погашения'
-            }}
-          </h2>
-          <span v-if="issuedCount > 1" class="text-label text-ink-secondary">
-            Сначала истекающие
-          </span>
+      <div v-if="candidates.length" class="space-y-3">
+        <h2 class="text-section font-semibold text-ink">Совпадений {{ candidates.length }}</h2>
+        <div class="overflow-hidden rounded-card border border-border bg-surface">
+          <p class="px-4 py-3 text-body text-ink-secondary">
+            Уточните у гостя подарок и последние знаки кода.
+          </p>
+          <button
+            v-for="item in candidates"
+            :key="item.entitlementId"
+            type="button"
+            :disabled="stale"
+            class="flex min-h-16 w-full items-center justify-between gap-3 border-t border-border px-4 py-3 text-start hover:bg-surface-elevated"
+            @click="choose(item.entitlementId)"
+          >
+            <span
+              ><strong class="block text-body text-ink"
+                >{{ item.prizeNominal }} · …{{ item.codeSuffix }}</strong
+              ><span class="text-caption text-ink-secondary"
+                >{{ item.campaignName }} ·
+                {{ item.status === 'ISSUED' ? 'до ' + item.expiresAtMsk : 'не действует' }}</span
+              ></span
+            >
+            <span class="shrink-0 text-label text-ink">{{
+              item.phoneSuffix ? '••• ' + item.phoneSuffix : '—'
+            }}</span>
+          </button>
         </div>
-        <h2 v-else class="sr-only">Найденный сертификат</h2>
-
+      </div>
+      <div v-if="activeMatches.length" class="space-y-3">
+        <h2 class="sr-only">Найденный сертификат</h2>
         <RedeemCertificateCard
           v-for="item in activeMatches"
           :key="item.entitlementId"
           :item="item"
-          :primary="issuedCount <= 1"
+          :primary="true"
           :stale="stale"
           :show-lead-link="isAdmin"
           :redeem="redeemCertificate"
@@ -485,7 +516,7 @@ onBeforeUnmount(cancelLookup)
     </section>
 
     <!-- The shift's own redemptions, then the call list: both fold away. -->
-    <section class="mt-12 border-t border-border">
+    <section class="mt-6 border-t border-border sm:mt-8">
       <button
         type="button"
         class="flex min-h-12 w-full items-center justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-focus"

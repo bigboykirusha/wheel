@@ -1,3 +1,5 @@
+import type { LeadListItemDTO } from '../../shared/schemas/admin'
+import { z } from 'zod'
 import type { SqliteClient } from '../db/client'
 import { getEffectiveEntitlementStatus } from '../../shared/domain/entitlement-state'
 import {
@@ -12,6 +14,25 @@ import { safeJsonParse, type DbEntitlementRow, type FrozenTermsSnapshot } from '
 // Search matches the prize itself (its label and title), not the whole frozen terms: those carry
 // shared words like «Консультация» in every certificate's eligible services.
 const PRIZE_TEXT = `ulower(COALESCE(json_extract(e.terms_snapshot_json, '$.shortLabel'), '') || ' ' || COALESCE(json_extract(e.terms_snapshot_json, '$.fullTitle'), '') || ' ' || COALESCE(json_extract(e.terms_snapshot_json, '$.serviceLine'), ''))`
+
+export const leadFilters = z
+  .object({
+    search: z.string().trim().max(150).optional(),
+    campaignId: z.string().max(100).optional(),
+    status: z.string().max(32).optional(),
+    followUpStatus: z.string().max(32).optional(),
+    tgFailed: z.literal('1').optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+    page: z.number().int().min(1).default(1),
+    pageSize: z.number().int().min(1).max(500).default(20),
+  })
+  .transform(({ tgFailed, from, to, ...q }) => ({
+    ...q,
+    onlyTelegramFailed: tgFailed === '1',
+    fromDate: from,
+    toDate: to,
+  }))
 
 export interface LeadQueryFilters {
   search?: string
@@ -54,42 +75,6 @@ interface LeadJoinedRow {
   tg_status: string | null
   tg_error: string | null
   tg_sent_at_ms: number | null
-}
-
-export interface LeadListItemDTO {
-  leadId: string
-  opaqueId: string
-  entitlementId: string
-  campaignId: string
-  campaignName: string
-  campaignSlug: string
-  customerName: string
-  canonicalPhone: string
-  phoneFormatted: string
-  email: string
-  messenger: string
-  prizeNominal: string
-  prizeTitle: string
-  eligibleServices: string
-  minCheckRub: number | null
-  code: string
-  codeMode: 'AUTO_GENERATED' | 'STATIC'
-  status: 'ISSUED' | 'REDEEMED' | 'EXPIRED' | 'VOIDED'
-  followUpStatus: 'NEW' | 'CONTACTED' | 'BOOKED' | 'WON' | 'LOST'
-  staffNote: string
-  issuedAtMsk: string
-  expiresAtMsk: string
-  redeemedAtMsk: string | null
-  redeemedBy: string | null
-  voidReason: string | null
-  telegramStatus: 'SENT' | 'FAILED' | 'PENDING' | 'CANCELLED' | 'NONE'
-  telegramError: string | null
-  utmSource: string
-  utmMedium: string
-  utmCampaign: string
-  deviceType: string
-  marketingConsent: boolean
-  isErased: boolean
 }
 
 export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
@@ -212,7 +197,7 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
        JOIN campaigns c ON c.id = l.campaign_id
        LEFT JOIN user u ON u.id = e.redeemed_by_user_id
        WHERE ${whereSql}
-       ORDER BY l.created_at_ms DESC
+       ORDER BY l.created_at_ms DESC,l.id
        LIMIT ? OFFSET ?`
     )
     .all(...params, pageSize, offset) as LeadJoinedRow[]
@@ -229,12 +214,15 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
       campaignId: r.campaign_id,
       campaignName: r.campaign_name,
       campaignSlug: r.campaign_slug,
-      customerName: isErased ? '[Удалено по 152-ФЗ]' : r.display_name || 'Без имени',
+      customerName: isErased ? '[Удалено по 152-ФЗ]' : r.display_name || '',
       canonicalPhone: r.canonical_phone || '',
       phoneFormatted: r.canonical_phone ? formatPhoneDisplay(r.canonical_phone) : '—',
       email: r.email || '',
       messenger: custom.messenger || '',
       prizeNominal: snap.shortLabel || 'Подарок',
+      benefitKind:
+        snap.benefitKind ?? (snap.prizeType === 'FREE_SERVICE_OR_GIFT' ? 'GIFT' : 'DISCOUNT'),
+      valuationRub: snap.valuationRub ?? null,
       prizeTitle: snap.fullTitle || 'Сертификат Re’Me',
       eligibleServices: snap.eligibleServices || '',
       minCheckRub: snap.minCheckRub ?? null,
@@ -250,10 +238,10 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
       voidReason: r.void_reason || null,
       telegramStatus: (r.tg_status as LeadListItemDTO['telegramStatus']) || 'NONE',
       telegramError: r.tg_error || null,
-      utmSource: attr.utmSource || 'direct',
+      utmSource: attr.utmSource || 'Не указан',
       utmMedium: attr.utmMedium || '',
       utmCampaign: attr.utmCampaign || '',
-      deviceType: attr.deviceType || 'mobile',
+      deviceType: attr.deviceType || 'unknown',
       marketingConsent: Boolean(r.marketing_consent),
       isErased,
     }

@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import ListPagination from '~/components/admin/ListPagination.vue'
+import { useToast } from '~/composables/useToast'
+import { formatMskDateYmd } from '~~/shared/domain/msk'
 import {
   AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
   Download,
   FileSpreadsheet,
   SearchX,
+  SlidersHorizontal,
 } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
@@ -15,41 +18,14 @@ import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
-import type { EntitlementEffectiveStatus, FollowUpStatus } from '~~/shared/constants/domain'
+import type { LeadListItemDTO } from '~~/shared/schemas/admin'
+import { FOLLOW_UP_STATUSES, type FollowUpStatus } from '~~/shared/constants/domain'
 import { placementName } from '~~/shared/constants/placements'
 import { formatTelegramDeliveryStatusRu } from '~~/shared/domain/audit-labels'
 import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
 
-interface LeadListItem {
-  leadId: string
-  opaqueId: string
-  entitlementId: string
-  campaignId: string
-  campaignName: string
-  campaignSlug: string
-  customerName: string
-  canonicalPhone: string
-  phoneFormatted: string
-  email: string
-  messenger: string
-  prizeNominal: string
-  prizeTitle: string
-  code: string
-  codeMode: 'AUTO_GENERATED' | 'STATIC'
-  status: EntitlementEffectiveStatus
-  followUpStatus: FollowUpStatus
-  staffNote: string
-  issuedAtMsk: string
-  expiresAtMsk: string
-  redeemedAtMsk: string | null
-  telegramStatus: 'SENT' | 'FAILED' | 'PENDING' | 'CANCELLED' | 'NONE'
-  telegramError: string | null
-  utmSource: string
-  isErased: boolean
-}
-
 interface LeadsResponse {
-  items: LeadListItem[]
+  items: LeadListItemDTO[]
   total: number
   page: number
   pageSize: number
@@ -147,7 +123,7 @@ watch([campaignId, statusFilter, followUpFilter, onlyTgFailed], () => {
 })
 
 const { data: campaignsRes } = await useFetch<{ campaigns: CampaignOptionItem[] }>(
-  '/api/admin/campaigns',
+  '/api/admin/campaigns/options',
   {
     headers: import.meta.server
       ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
@@ -167,17 +143,17 @@ const queryParams = computed(() => ({
 
 const {
   data: leadsRes,
-  pending: loading,
+  status: leadsStatus,
   error: leadsError,
   refresh: refreshLeads,
 } = await useFetch<LeadsResponse>('/api/admin/leads', {
-  query: queryParams,
-  headers: import.meta.server
-    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
-    : undefined,
-  watch: [queryParams],
+  method: 'POST',
+  server: false,
+  body: queryParams,
 })
 
+// The client-only search starts idle on the server. Keep its first render identical during hydration.
+const loading = computed(() => leadsStatus.value === 'idle' || leadsStatus.value === 'pending')
 const leads = computed(() => leadsRes.value?.items ?? [])
 const total = computed(() => leadsRes.value?.total ?? 0)
 const totalPages = computed(() => leadsRes.value?.totalPages ?? 1)
@@ -208,24 +184,39 @@ const statusOptions = [
   { value: 'VOIDED', label: 'Аннулирован' },
 ]
 
+const followUpLabels: Record<FollowUpStatus, string> = {
+  NEW: 'Новая',
+  CONTACTED: 'Связались',
+  BOOKED: 'Записан',
+  WON: 'Визит состоялся',
+  LOST: 'Отказ',
+}
 const followUpOptions = [
   { value: 'ALL', label: 'Все этапы работы' },
-  { value: 'NEW', label: 'Новая' },
-  { value: 'CONTACTED', label: 'Связались' },
-  { value: 'BOOKED', label: 'Записан' },
-  { value: 'WON', label: 'Визит состоялся' },
-  { value: 'LOST', label: 'Отказ' },
+  ...FOLLOW_UP_STATUSES.map((value) => ({ value, label: followUpLabels[value] })),
 ]
 
-function buildExportUrl(ext: 'csv' | 'xlsx') {
-  const params = new URLSearchParams()
-  if (debouncedSearch.value) params.set('search', debouncedSearch.value)
-  if (campaignId.value !== 'ALL') params.set('campaignId', campaignId.value)
-  if (statusFilter.value !== 'ALL') params.set('status', statusFilter.value)
-  if (followUpFilter.value !== 'ALL') params.set('followUpStatus', followUpFilter.value)
-  if (onlyTgFailed.value) params.set('tgFailed', '1')
-  const qs = params.toString()
-  return `/api/admin/leads/export.${ext}${qs ? `?${qs}` : ''}`
+const exporting = ref(false)
+const toast = useToast()
+async function exportFile(ext: 'csv' | 'xlsx') {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const data = await $fetch<Blob>(`/api/admin/leads/export.${ext}`, {
+      method: 'POST',
+      body: { ...queryParams.value, search: search.value || undefined },
+      responseType: 'blob',
+    })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(data)
+    a.download = `reme-leads-${formatMskDateYmd(Date.now())}.${ext}`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  } catch {
+    toast.error('Не удалось выгрузить заявки', 'Повторите попытку.')
+  } finally {
+    exporting.value = false
+  }
 }
 
 const hasActiveFilters = computed(
@@ -247,17 +238,6 @@ function resetFilters() {
   page.value = 1
 }
 
-function followUpLabel(s: FollowUpStatus) {
-  const map: Record<FollowUpStatus, string> = {
-    NEW: 'Новая',
-    CONTACTED: 'Связались',
-    BOOKED: 'Записан',
-    WON: 'Визит состоялся',
-    LOST: 'Отказ',
-  }
-  return map[s]
-}
-
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
 })
@@ -265,17 +245,6 @@ onBeforeUnmount(() => {
 
 <template>
   <AdminShell active-section="leads" page-title="Заявки и сертификаты">
-    <template #actions>
-      <UiButton variant="secondary" size="sm" :href="buildExportUrl('csv')" external>
-        <Download aria-hidden="true" class="size-4" />
-        <span>Экспорт CSV</span>
-      </UiButton>
-      <UiButton variant="secondary" size="sm" :href="buildExportUrl('xlsx')" external>
-        <FileSpreadsheet aria-hidden="true" class="size-4 text-accent" />
-        <span>Экспорт XLSX</span>
-      </UiButton>
-    </template>
-
     <!-- Telegram Failure Banner -->
     <div
       v-if="failedTelegramCount > 0"
@@ -299,28 +268,29 @@ onBeforeUnmount(() => {
 
     <!-- Filters Toolbar -->
     <section aria-label="Фильтры заявок" class="border-y border-border py-3">
-      <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 lg:grid-cols-12">
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 @work:grid-cols-12">
         <UiInput
           v-model="search"
           type="search"
           aria-label="Поиск по имени, телефону, коду или подарку"
-          placeholder="Имя, телефон или код"
-          class="lg:col-span-4"
+          placeholder="Имя, телефон, код"
+          class="@work:col-span-4"
         />
 
         <UiButton
           variant="secondary"
           size="sm"
-          class="lg:hidden"
+          class="max-sm:size-target max-sm:px-0 @work:hidden"
           :aria-expanded="mobileFiltersOpen"
           aria-controls="lead-filters"
           @click="mobileFiltersOpen = !mobileFiltersOpen"
         >
-          Фильтры
+          <SlidersHorizontal aria-hidden="true" class="size-4" />
+          <span class="max-sm:sr-only">Фильтры</span>
         </UiButton>
         <div
           id="lead-filters"
-          class="col-span-2 min-w-0 gap-2 lg:col-span-8 lg:grid lg:grid-cols-3"
+          class="col-span-2 min-w-0 gap-2 @work:col-span-8 @work:grid @work:grid-cols-3"
           :class="mobileFiltersOpen ? 'grid' : 'hidden'"
         >
           <div class="min-w-0">
@@ -348,7 +318,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- On phones the Telegram filter lives with the other filters. -->
-          <UiCheckbox v-model="onlyTgFailed" compact class="lg:hidden">
+          <UiCheckbox v-model="onlyTgFailed" compact class="@work:hidden">
             Только сбои Telegram
           </UiCheckbox>
         </div>
@@ -357,14 +327,16 @@ onBeforeUnmount(() => {
       <div
         class="mt-2 flex flex-wrap items-center justify-between gap-2 text-label text-ink-secondary"
       >
-        <span v-if="!leadsError" class="tabular-nums">Найдено заявок: {{ total }}</span>
-        <span v-else />
+        <span role="status" class="tabular-nums">
+          <template v-if="loading">Загружаем заявки…</template>
+          <template v-else-if="!leadsError">Найдено заявок: {{ total }}</template>
+        </span>
         <div class="flex items-center gap-3">
-          <UiCheckbox v-model="onlyTgFailed" compact class="max-lg:hidden">
+          <UiCheckbox v-model="onlyTgFailed" compact class="@max-work:hidden">
             Только сбои Telegram
           </UiCheckbox>
           <button
-            v-if="hasActiveFilters"
+            v-if="hasActiveFilters && (leads.length || leadsError)"
             type="button"
             class="min-h-11 font-medium text-accent dense:min-h-9 hover:underline"
             @click="resetFilters"
@@ -376,7 +348,7 @@ onBeforeUnmount(() => {
     </section>
 
     <!-- Loading Skeleton -->
-    <div v-if="loading" class="mt-5 space-y-2.5">
+    <div v-if="loading" class="mt-5 space-y-2.5" aria-hidden="true">
       <div v-for="n in 5" :key="n" class="rounded-card border border-border bg-surface p-4">
         <UiSkeleton height-class="h-4" width-class="w-2/3" />
         <UiSkeleton class="mt-2" height-class="h-3" width-class="w-1/3" />
@@ -415,10 +387,18 @@ onBeforeUnmount(() => {
     <!-- Desktop Semantic Table -->
     <template v-else>
       <div
-        class="mt-5 hidden overflow-hidden rounded-card border border-border bg-surface lg:block"
+        class="mt-5 hidden overflow-hidden rounded-card border border-border bg-surface @work:block"
       >
         <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-left">
+          <table class="w-full table-fixed border-collapse text-left">
+            <colgroup>
+              <col class="w-[21%]" />
+              <col class="w-[17%]" />
+              <col class="w-[21%]" />
+              <col class="w-36" />
+              <col />
+              <col class="w-32" />
+            </colgroup>
             <thead>
               <tr
                 class="border-b border-border bg-canvas text-label font-medium text-ink-secondary"
@@ -437,28 +417,31 @@ onBeforeUnmount(() => {
                 :key="lead.opaqueId"
                 class="transition-colors hover:bg-canvas"
               >
-                <td class="max-w-64 py-3 pr-3 pl-5">
+                <td class="py-3 pr-3 pl-5">
                   <NuxtLink
                     :to="`/admin/leads/${lead.opaqueId}`"
-                    class="block font-medium wrap-anywhere text-ink hover:text-accent hover:underline"
+                    class="line-clamp-2 font-medium wrap-anywhere text-ink hover:text-accent hover:underline"
                   >
-                    {{ lead.customerName }}
+                    {{ lead.customerName || lead.phoneFormatted }}
                   </NuxtLink>
-                  <span class="text-label text-ink-secondary tabular-nums">
+                  <span v-if="lead.customerName" class="text-label text-ink-secondary tabular-nums">
                     {{ lead.phoneFormatted }}
                   </span>
                 </td>
-                <td class="min-w-36 px-3 py-3">
+                <td class="px-3 py-3 wrap-anywhere">
                   <p class="font-medium text-pretty text-ink">{{ lead.prizeNominal }}</p>
-                  <p class="font-mono text-label whitespace-nowrap text-ink-secondary">
+                  <p class="font-mono text-label wrap-anywhere text-ink-secondary">
                     {{ lead.code }}
                   </p>
                 </td>
                 <td class="px-3 py-3">
-                  <p class="line-clamp-2 max-w-80 text-pretty text-ink" :title="lead.campaignName">
+                  <p
+                    class="line-clamp-2 max-w-80 wrap-anywhere text-pretty text-ink"
+                    :title="lead.campaignName"
+                  >
                     {{ lead.campaignName }}
                   </p>
-                  <p class="max-w-80 text-label wrap-anywhere text-ink-secondary">
+                  <p class="line-clamp-2 max-w-80 text-label wrap-anywhere text-ink-secondary">
                     Источник: {{ placementName(lead.utmSource) }}
                   </p>
                 </td>
@@ -473,7 +456,7 @@ onBeforeUnmount(() => {
                 <td class="px-3 py-3">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-label text-ink-secondary">
-                      {{ followUpLabel(lead.followUpStatus) }}
+                      {{ followUpLabels[lead.followUpStatus] }}
                     </span>
                     <UiBadge
                       v-if="lead.telegramStatus !== 'NONE'"
@@ -487,7 +470,9 @@ onBeforeUnmount(() => {
                 <td
                   class="py-3 pr-5 pl-3 text-right text-label whitespace-nowrap text-ink-secondary tabular-nums"
                 >
-                  <span>{{ lead.issuedAtMsk }}</span>
+                  <span class="block text-ink">{{ lead.issuedAtMsk.slice(0, 10) }}</span>{{
+                    lead.issuedAtMsk.slice(12)
+                  }}
                 </td>
               </tr>
             </tbody>
@@ -496,20 +481,20 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Mobile Card Stack -->
-      <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:hidden">
+      <div class="mt-5 grid gap-3 sm:grid-cols-2 @work:hidden">
         <NuxtLink
           v-for="lead in leads"
           :key="lead.opaqueId"
           :to="`/admin/leads/${lead.opaqueId}`"
-          class="block rounded-card border border-border bg-surface p-4"
+          class="@container block min-w-0 rounded-card border border-border bg-surface p-4 wrap-anywhere hover:border-accent max-[22rem]:px-3"
         >
           <!-- Same order as the table row: who, status; what and code; where from and when. -->
-          <div class="flex items-start justify-between gap-3">
+          <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
             <div class="min-w-0">
-              <p class="text-body-lg font-semibold wrap-anywhere text-ink">
-                {{ lead.customerName }}
+              <p class="text-body font-semibold text-ink @[16rem]:text-body-lg">
+                {{ lead.customerName || lead.phoneFormatted }}
               </p>
-              <p class="mt-0.5 text-label text-ink-secondary tabular-nums">
+              <p v-if="lead.customerName" class="mt-0.5 text-label text-ink-secondary tabular-nums">
                 {{ lead.phoneFormatted }}
               </p>
             </div>
@@ -517,18 +502,24 @@ onBeforeUnmount(() => {
               formatEntitlementStatusRu(lead.status).label
             }}</UiBadge>
           </div>
-          <p class="mt-3 font-medium wrap-anywhere text-ink">
+          <p
+            class="mt-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 font-medium wrap-anywhere text-ink"
+          >
             {{ lead.prizeNominal }}
             <span class="font-mono text-label font-normal text-ink-secondary">{{ lead.code }}</span>
           </p>
-          <p class="mt-1 text-label text-pretty text-ink-secondary">
+          <p class="mt-1 line-clamp-2 text-label text-pretty text-ink-secondary">
             {{ lead.campaignName }}
+          </p>
+          <p class="mt-1 flex flex-wrap justify-between gap-x-2 text-label text-ink-secondary">
+            <span>Источник: {{ placementName(lead.utmSource) }}</span>
+            <span class="tabular-nums">До {{ lead.expiresAtMsk.slice(0, 10) }}</span>
           </p>
           <div
             class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-2.5 text-label text-ink-secondary"
           >
             <span>
-              {{ followUpLabel(lead.followUpStatus) }}
+              {{ followUpLabels[lead.followUpStatus] }}
               <span v-if="lead.telegramStatus === 'FAILED'" class="text-status-danger">
                 · сбой Telegram</span
               >
@@ -538,35 +529,32 @@ onBeforeUnmount(() => {
         </NuxtLink>
       </div>
 
-      <!-- Pagination -->
-      <div
-        v-if="totalPages > 1"
-        class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-label"
-      >
-        <span class="text-ink-secondary tabular-nums">
-          Страница {{ page }} из {{ totalPages }} (всего {{ total }})
-        </span>
-        <div class="flex items-center gap-2">
-          <UiButton
-            variant="secondary"
-            size="sm"
-            :disabled="page <= 1"
-            @click="page = Math.max(1, page - 1)"
-          >
-            <ChevronLeft aria-hidden="true" class="size-4" />
-            <span>Назад</span>
-          </UiButton>
-          <UiButton
-            variant="secondary"
-            size="sm"
-            :disabled="page >= totalPages"
-            @click="page = Math.min(totalPages, page + 1)"
-          >
-            <span>Вперёд</span>
-            <ChevronRight aria-hidden="true" class="size-4" />
-          </UiButton>
-        </div>
-      </div>
+      <ListPagination v-model="page" :total="total" :total-pages="totalPages" />
     </template>
+    <details class="group mt-6 border-t border-border">
+      <summary
+        class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-body font-medium text-ink [&::-webkit-details-marker]:hidden"
+      >
+        Выгрузить заявки для бухгалтерии
+        <ChevronDown
+          aria-hidden="true"
+          class="size-4 shrink-0 text-ink-secondary group-open:rotate-180"
+        />
+      </summary>
+      <p class="mb-3 text-caption text-ink-secondary">
+        Все страницы по текущему фильтру. В файле есть персональные данные, тип приза, стоимость и
+        отметка о превышении 4 000 ₽.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <UiButton variant="secondary" size="sm" :disabled="exporting" @click="exportFile('csv')">
+          <Download aria-hidden="true" class="size-4" />
+          <span>Экспорт CSV</span>
+        </UiButton>
+        <UiButton variant="secondary" size="sm" :disabled="exporting" @click="exportFile('xlsx')">
+          <FileSpreadsheet aria-hidden="true" class="size-4 text-accent" />
+          <span>Экспорт XLSX</span>
+        </UiButton>
+      </div>
+    </details>
   </AdminShell>
 </template>

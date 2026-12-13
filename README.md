@@ -2,6 +2,8 @@
 
 Платформа акций «колесо фортуны» для Re’Me Clinic: публичная страница акции (`/c/<slug>`, в том числе внутри Tilda) и кабинет клиники (`/admin`: акции, погашение, заявки, аналитика, настройки). Один процесс Nuxt 4 + Nitro, одна база SQLite.
 
+- [План и прогресс](docs/RETHINK_PLAN.md) · [Продолжение работы в новой сессии](docs/SESSION_HANDOFF.md)
+- [Проверки до запуска в клинике](docs/README.md)
 - Правила работы и инварианты: [`AGENTS.md`](AGENTS.md)
 - Продукт и критерии приёмки: [`docs/product/README.md`](docs/product/README.md)
 - Архитектура и ADR: [`docs/engineering/README.md`](docs/engineering/README.md)
@@ -10,7 +12,7 @@
 
 ## Локальный запуск
 
-Нужны Node.js 24 LTS (24.15+) и pnpm 10+. Установленный Nuxt объявляет поддержку Node `^22.22.3 || ^24.15.0 || >=26`; на более старых 22.x он работает с предупреждением, хотя `engines` в `package.json` пока допускает `>=22.14`.
+Для разработки и релиза используйте Node.js `^24.15.0` и версию pnpm из поля `packageManager` в `package.json`. CLI загрузки данных и миграций использует поддержку TypeScript в Node 24.
 
 ```sh
 pnpm install
@@ -26,11 +28,13 @@ pnpm db:demo                  # по желанию, не чаще раза в �
 
 ```sh
 pnpm check        # typecheck, ESLint, Prettier, Vitest
+pnpm knip         # проверка неиспользуемых файлов, зависимостей и экспортов
 pnpm build        # production-сборка в .output/
 pnpm test:e2e     # Playwright на production-сборке: 360×640 Android, 390×844 WebKit, 1440×900
+pnpm test:timing  # 120 выдач и 20 погашений на синтетических данных
 ```
 
-E2E поднимает собственные серверы на портах 3123–3124 со своими базами в `data/e2e-*.db`.
+E2E запускает серверы на портах 3123–3124 с отдельными базами в `data/e2e-*.db`. Для проверки Tilda нужен также порт 3125. Переменная `E2E_SCREENSHOTS=1` включает локальные снимки в `test-results/screenshots/`. Для записи сценария с респином задайте `REME_VIDEO=.tmp/review`. Запускайте E2E и замеры по очереди, они используют одни и те же тестовые базы и порты.
 
 ## Переменные окружения
 

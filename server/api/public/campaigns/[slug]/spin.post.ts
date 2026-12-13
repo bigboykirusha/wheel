@@ -1,17 +1,15 @@
+import { holdCookie } from '../../../../utils/spin-holds'
+import { recordRejection } from '../../../../utils/journeys'
 import { normalizePhoneToE164 } from '../../../../../shared/domain/phone'
 import { publicSpinRequestSchema } from '../../../../../shared/schemas/public'
 import { getSqlite } from '../../../../db/client'
 import { verifyAltchaPayload } from '../../../../utils/altcha'
-import { parseCampaignConfigs, type DbCampaignRow } from '../../../../utils/campaign-mapper'
 import { getClientIp } from '../../../../utils/client-ip'
 import { getAppEnv } from '../../../../utils/env'
 import { parseBodyOrThrow, throwApiError } from '../../../../utils/errors'
 import { checkSpinIpRateLimit } from '../../../../utils/rate-limit'
-import {
-  buildRecoveryCookieName,
-  buildRecoveryHintCookieName,
-  executeAtomicSpin,
-} from '../../../../utils/spin-engine'
+import { setRecoveryCookies } from '../../../../utils/recovery'
+import { executeAtomicSpin } from '../../../../utils/spin-engine'
 
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug')?.trim().toLowerCase()
@@ -71,77 +69,26 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // 6. Validate campaign-configured required fields before transaction
+  // Campaign-specific validation follows idempotency lookup inside the transaction.
   const sqlite = getSqlite()
-  const campaignRow = sqlite.prepare('SELECT * FROM campaigns WHERE slug = ?').get(slug) as
-    DbCampaignRow | undefined
-
-  if (!campaignRow || campaignRow.status === 'DRAFT') {
-    throwApiError(event, {
-      statusCode: 404,
-      code: 'CAMPAIGN_NOT_FOUND',
-      message: 'Акция не найдена.',
-    })
-  }
-
-  const { form } = parseCampaignConfigs(campaignRow)
-  const enabledFields = new Set(
-    form.fields.filter((field) => field.enabled).map((field) => field.key)
-  )
-  for (const field of form.fields) {
-    if (!field.enabled || field.key === 'phone') continue
-    if (field.key === 'name' && field.required && !body.name) {
-      throwApiError(event, {
-        statusCode: 400,
-        code: 'VALIDATION_ERROR',
-        message: `Заполните поле «${field.label}».`,
-      })
-    }
-    if (field.key === 'messenger' && field.required && !body.messenger) {
-      throwApiError(event, {
-        statusCode: 400,
-        code: 'VALIDATION_ERROR',
-        message: `Заполните поле «${field.label}».`,
-      })
-    }
-    if (field.key === 'email' && (field.required || body.email)) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) {
-        throwApiError(event, {
-          statusCode: 400,
-          code: 'VALIDATION_ERROR',
-          message: 'Введите корректный адрес электронной почты.',
-        })
-      }
-    }
-    if (
-      field.key === 'visit_type' &&
-      (field.required || body.visitType) &&
-      !field.options?.includes(body.visitType)
-    ) {
-      throwApiError(event, {
-        statusCode: 400,
-        code: 'VALIDATION_ERROR',
-        message: `Выберите значение для поля «${field.label}».`,
-      })
-    }
-  }
-
-  const customFields: Record<string, string> = {}
-  if (enabledFields.has('messenger') && body.messenger) customFields.messenger = body.messenger
-  if (enabledFields.has('visit_type') && body.visitType) customFields.visitType = body.visitType
-
-  // 7. Execute synchronous BEGIN IMMEDIATE atomic spin (A1, A2, A3, A9, A11, A16)
   const result = executeAtomicSpin(
     sqlite,
     {
       campaignSlug: slug,
+      revision: body.revision,
+      journey: body.journey,
+      untracked: body.untracked,
+      token: getCookie(event, holdCookie(slug)),
+      selection: body.selection,
       idempotencyKey: body.idempotencyKey,
       canonicalPhone,
-      displayName: enabledFields.has('name') ? body.name : '',
-      email: enabledFields.has('email') ? body.email : '',
-      customFields,
+      submittedFields: {
+        name: body.name,
+        email: body.email,
+        messenger: body.messenger,
+        visit_type: body.visitType,
+      },
       pdnConsent: true,
-      marketingConsent: body.marketingConsent,
       attribution: body.attribution,
       clientIp,
       userAgent,
@@ -150,6 +97,7 @@ export default defineEventHandler(async (event) => {
   )
 
   if (!result.ok) {
+    recordRejection(sqlite, slug, body.journey, result.code)
     throwApiError(event, {
       statusCode: result.statusCode,
       code: result.code,
@@ -157,24 +105,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // 8. Set HttpOnly bounded revocable host-only recovery cookie scoped strictly to this campaign (A3),
-  // plus a zero-secret 1-byte SSR hint cookie on /c/<slug> so reloads never flash the wheel before recovery.
+  deleteCookie(event, holdCookie(slug), { path: `/api/public/campaigns/${slug}` })
   if (result.recoverySecret) {
-    const isSecure = env.NODE_ENV === 'production' && env.PUBLIC_APP_ORIGIN.startsWith('https://')
-    setCookie(event, buildRecoveryCookieName(slug), result.recoverySecret, {
-      httpOnly: true,
-      secure: isSecure,
-      sameSite: 'lax',
-      path: `/api/public/campaigns/${slug}`,
-      maxAge: result.recoveryMaxAgeSec,
-    })
-    setCookie(event, buildRecoveryHintCookieName(slug), '1', {
-      httpOnly: true,
-      secure: isSecure,
-      sameSite: 'lax',
-      path: `/c/${slug}`,
-      maxAge: result.recoveryMaxAgeSec,
-    })
+    setRecoveryCookies(event, slug, result.recoveryMaxAgeSec, result.recoverySecret)
   }
 
   setResponseHeader(event, 'Cache-Control', 'no-store')

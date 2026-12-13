@@ -1,8 +1,8 @@
 import { RESERVED_SLUGS } from '../constants/domain'
 import { evaluateContrast, pickAccessibleInk } from './wcag'
-import { mskDateEndInclusiveMs, mskDateStartMs, parseRuOrIsoDateToYmd } from './msk'
+import { formatMskDateYmd, parseRuOrIsoDateToYmd } from './msk'
 import { lowerFirst } from './field-errors'
-import { isSafeHttpUrl } from './sqns'
+import { isSafeHttpUrl, isSqnsUrl } from './sqns'
 import {
   maxPhoneLabelChars,
   measurePhoneWedgeLabel,
@@ -10,7 +10,12 @@ import {
   resolveWheelTextMode,
   wheelPointerPosition,
 } from './wheel'
-import { campaignEditorPayloadSchema, type CampaignEditorPayload } from '../schemas/campaign'
+import {
+  campaignEditorPayloadSchema,
+  LEGAL_DOCUMENTS,
+  readDiscountValue,
+  type CampaignEditorPayload,
+} from '../schemas/campaign'
 
 export type ValidationTab = 'campaign' | 'appearance' | 'sectors' | 'form' | 'result'
 
@@ -27,8 +32,9 @@ export interface ValidationIssue {
   fieldMessage?: string
 }
 
-/** Problems a saved draft may not contain: each would break a database rule or a live entitlement. */
+/** Direct saves must be representable in storage and preserve live entitlements. */
 export const DRAFT_SAVE_BLOCKERS: ReadonlySet<string> = new Set([
+  'DUPLICATE_SECTOR_ID',
   'INVALID_SLUG',
   'RESERVED_SLUG',
   'DUPLICATE_SLUG',
@@ -38,10 +44,14 @@ export const DRAFT_SAVE_BLOCKERS: ReadonlySet<string> = new Set([
   'STOCK_BELOW_ISSUED',
   'CANNOT_DELETE_ISSUED_SECTOR',
   'ZERO_WEIGHT_ACTIVE',
+  'INVALID_FIXED_DISCOUNT',
+  'INVALID_PERCENT_DISCOUNT',
 ])
 
 /** A running campaign keeps its edits aside until publish, so only entitlement rules block. */
 export const LIVE_DRAFT_SAVE_BLOCKERS: ReadonlySet<string> = new Set([
+  'PUBLISHED_SLUG',
+  'DUPLICATE_SECTOR_ID',
   'FORBIDDEN_TEST_PREFIX',
   'FORBIDDEN_TEST_STATIC',
   'STOCK_BELOW_ISSUED',
@@ -57,8 +67,10 @@ export interface PublishReadinessResult {
 export function validateCampaignConfig(
   payload: CampaignEditorPayload,
   opts?: {
+    nowMs?: number
     existingSlugs?: ReadonlySet<string>
     currentSlug?: string
+    published?: boolean
     existingSectorsById?: ReadonlyMap<string, { issuedCount: number }>
   }
 ): PublishReadinessResult {
@@ -108,7 +120,27 @@ export function validateCampaignConfig(
     })
   }
 
+  if (opts?.published && opts.currentSlug !== cleanSlug) {
+    issues.push({
+      code: 'PUBLISHED_SLUG',
+      tab: 'campaign',
+      field: 'slug',
+      severity: 'blocker',
+      message: 'Адрес опубликованной акции остаётся прежним для восстановления сертификатов.',
+    })
+  }
+  const ids = payload.sectors.map((sector) => sector.id).filter(Boolean)
+  if (new Set(ids).size !== ids.length) {
+    issues.push({
+      code: 'DUPLICATE_SECTOR_ID',
+      tab: 'sectors',
+      severity: 'blocker',
+      message: 'В списке дважды указан один и тот же приз.',
+    })
+  }
+
   // 2. Schedule validation (MSK)
+  const today = formatMskDateYmd(opts?.nowMs ?? Date.now())
   const startYmd = parseRuOrIsoDateToYmd(payload.startsAtDate)
   const endYmd = parseRuOrIsoDateToYmd(payload.endsAtDate)
   if (payload.startsAtDate && !startYmd) {
@@ -129,31 +161,53 @@ export function validateCampaignConfig(
       message: 'Некорректная дата окончания акции (МСК).',
     })
   }
-  if (startYmd && endYmd) {
-    if (mskDateEndInclusiveMs(endYmd) <= mskDateStartMs(startYmd)) {
-      issues.push({
-        code: 'INVALID_SCHEDULE_RANGE',
-        tab: 'campaign',
-        field: 'endsAtDate',
-        severity: 'blocker',
-        message: 'Дата окончания акции должна быть позже даты старта (МСК).',
-      })
-    }
+  if (startYmd && endYmd && endYmd < startYmd) {
+    issues.push({
+      code: 'INVALID_SCHEDULE_RANGE',
+      tab: 'campaign',
+      field: 'endsAtDate',
+      severity: 'blocker',
+      message: 'Дата окончания акции не может быть раньше даты старта (МСК).',
+    })
+  } else if (endYmd && endYmd < today) {
+    issues.push({
+      code: 'CAMPAIGN_ALREADY_ENDED',
+      tab: 'campaign',
+      field: 'endsAtDate',
+      severity: 'blocker',
+      message: 'Дата окончания акции уже прошла. Укажите сегодняшнюю или более позднюю дату.',
+    })
   }
 
   // 3. Validity mode & cooldown checks
-  if (payload.validityMode === 'FIXED_DATE') {
-    const fixedYmd = parseRuOrIsoDateToYmd(payload.validityFixedDate)
-    if (!fixedYmd) {
-      issues.push({
-        code: 'MISSING_FIXED_EXPIRY',
-        tab: 'campaign',
-        field: 'validityFixedDate',
-        severity: 'blocker',
-        message: 'Укажите фиксированную дату окончания действия сертификата (МСК).',
-      })
-    }
-  } else if (!payload.validityRelativeDays || payload.validityRelativeDays < 1) {
+  const fixed = payload.validityMode === 'FIXED_DATE'
+  const field = fixed ? 'validityFixedDate' : 'redemptionHardCutoffDate'
+  const deadline = parseRuOrIsoDateToYmd(payload[field])
+  if ((fixed || payload[field]) && !deadline) {
+    issues.push({
+      code: fixed ? 'MISSING_FIXED_EXPIRY' : 'INVALID_REDEMPTION_CUTOFF',
+      tab: 'campaign',
+      field,
+      severity: 'blocker',
+      message: 'Укажите корректную дату окончания действия сертификата (МСК).',
+    })
+  }
+  if (
+    deadline &&
+    (deadline < today || (startYmd && deadline < startYmd) || (endYmd && deadline < endYmd))
+  ) {
+    issues.push({
+      code: 'CERTIFICATE_EXPIRES_TOO_EARLY',
+      tab: 'campaign',
+      field,
+      severity: 'blocker',
+      message:
+        deadline < today
+          ? 'Срок действия сертификата уже истёк. Выберите новую дату.'
+          : 'Сертификат должен действовать до последнего дня акции включительно.',
+    })
+  }
+  if (!fixed && (!payload.validityRelativeDays || payload.validityRelativeDays < 1)) {
     issues.push({
       code: 'INVALID_RELATIVE_DAYS',
       tab: 'campaign',
@@ -272,39 +326,43 @@ export function validateCampaignConfig(
       }
     }
 
-    // Prize type value sanity
-    if (sec.prizeType === 'FIXED_DISCOUNT') {
-      const amt = Number(sec.prizeValue)
-      if (!Number.isFinite(amt) || amt <= 0) {
+    if (sec.prizeType !== 'FREE_SERVICE_OR_GIFT' && readDiscountValue(sec) === null) {
+      const fixed = sec.prizeType === 'FIXED_DISCOUNT'
+      issues.push(
+        sectorIssue(
+          sec.prizeValue.trim() ? 'INVALID_' + sec.prizeType : 'DISCOUNT_REQUIRED',
+          'sectors.prizeValue',
+          fixed
+            ? 'Укажите сумму больше нуля и не более 1 000 000 ₽.'
+            : 'Укажите целое число от 1 до 100%.'
+        )
+      )
+    }
+
+    if (sec.prizeType === 'FREE_SERVICE_OR_GIFT') {
+      if (!sec.valuationRub || sec.benefitKind === 'DISCOUNT')
         issues.push(
           sectorIssue(
-            'INVALID_FIXED_DISCOUNT',
-            'sectors.prizeValue',
-            'Укажите сумму скидки в рублях числом больше нуля.'
+            'VALUATION_REQUIRED',
+            'sectors.valuationRub',
+            'Укажите категорию и оценочную стоимость подарка.'
           )
         )
-      } else if (amt > 4000) {
+      else if (sec.valuationRub > 4000)
         warnings.push({
           code: 'TAX_REMINDER_4000',
           tab: 'sectors',
           severity: 'warning',
-          message: `Приз «${sec.shortLabel}»: номинал свыше 4 000 ₽ требует согласования формулировки с юристом (НК РФ ст. 217).`,
+          message: `«${sec.shortLabel}» дороже 4 000 ₽. Передайте сведения бухгалтерии.`,
         })
-      }
-    } else if (sec.prizeType === 'PERCENT_DISCOUNT') {
-      const pct = Number(sec.prizeValue)
-      if (!Number.isFinite(pct) || pct < 1 || pct > 100) {
-        issues.push(
-          sectorIssue(
-            'INVALID_PERCENT_DISCOUNT',
-            'sectors.prizeValue',
-            'Укажите скидку от 1 до 100%.'
-          )
-        )
-      }
+    } else if (sec.benefitKind && sec.benefitKind !== 'DISCOUNT') {
+      issues.push(sectorIssue('BENEFIT_TYPE', 'sectors.benefitKind', 'Проверьте категорию скидки.'))
     }
-
-    if (sec.sqnsUrlOverride && !isSafeHttpUrl(sec.sqnsUrlOverride)) {
+    if (sec.featured && activeSectors.filter((s) => s.featured).length > 1)
+      issues.push(
+        sectorIssue('FEATURED_LIMIT', 'sectors.featured', 'Выделить можно только один подарок.')
+      )
+    if (sec.sqnsUrlOverride && !isSqnsUrl(sec.sqnsUrlOverride)) {
       issues.push(
         sectorIssue(
           'INVALID_SECTOR_SQNS_URL',
@@ -386,8 +444,8 @@ export function validateCampaignConfig(
         severity: 'warning',
         message:
           cramped.length === 1
-            ? `Надпись ${names} на колесе в телефоне получится мелкой или обрезанной. При ${visibleWheelSectors.length} призах помещается около ${limit} знаков в слове.`
-            : `Надписи ${names} на колесе в телефоне получатся мелкими или обрезанными. При ${visibleWheelSectors.length} призах помещается около ${limit} знаков в слове.`,
+            ? `Надпись ${names} на узком экране может замениться номером. При ${visibleWheelSectors.length} призах помещается около ${limit} знаков в слове.`
+            : `Надписи ${names} на узком экране могут замениться номерами. При ${visibleWheelSectors.length} призах помещается около ${limit} знаков в слове.`,
       })
     }
   }
@@ -444,6 +502,18 @@ export function validateCampaignConfig(
   }
 
   // 6. Legal & Result URLs check (FR-FRM-03)
+  for (const { url, text, label } of LEGAL_DOCUMENTS) {
+    if (payload.legal[url] && !payload.legal[text]?.trim()) {
+      issues.push({
+        code: 'MISSING_DOCUMENT_COPY',
+        tab: 'form',
+        field: `legal.${text}`,
+        severity: 'blocker',
+        message: `Добавьте текст документа «${label}» для этой редакции.`,
+        fieldMessage: 'Вставьте полный текст по указанной ссылке.',
+      })
+    }
+  }
   const legalUrlLabels = {
     pdnConsentUrl: 'согласие об обработке персональных данных',
     privacyPolicyUrl: 'политику конфиденциальности',
@@ -462,15 +532,6 @@ export function validateCampaignConfig(
       fieldMessage: 'Укажите полную ссылку, начиная с https://.',
     })
   }
-  if (!payload.legal.medicalDisclaimerText.trim()) {
-    issues.push({
-      code: 'MISSING_MEDICAL_DISCLAIMER',
-      tab: 'form',
-      field: 'legal.medicalDisclaimerText',
-      severity: 'blocker',
-      message: 'Обязательный текст 38-ФЗ о противопоказаниях не может быть пустым.',
-    })
-  }
   if (payload.legal.rulesUrl && !isSafeHttpUrl(payload.legal.rulesUrl)) {
     issues.push({
       code: 'INVALID_RULES_URL',
@@ -480,7 +541,7 @@ export function validateCampaignConfig(
       message: 'Укажите корректную ссылку на полные правила акции.',
     })
   }
-  if (payload.result.sqnsBookingUrl && !isSafeHttpUrl(payload.result.sqnsBookingUrl)) {
+  if (payload.result.sqnsBookingUrl && !isSqnsUrl(payload.result.sqnsBookingUrl)) {
     issues.push({
       code: 'INVALID_SQNS_URL',
       tab: 'result',

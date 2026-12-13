@@ -1,3 +1,5 @@
+import type { LeadDetailDTO } from '../../../../shared/domain/lead-detail'
+import { LEGAL_DOCUMENTS } from '../../../../shared/schemas/campaign'
 import { getEffectiveEntitlementStatus } from '../../../../shared/domain/entitlement-state'
 import { formatMskDateTimeRu } from '../../../../shared/domain/msk'
 import { formatPhoneDisplay } from '../../../../shared/domain/phone'
@@ -146,6 +148,14 @@ export default defineEventHandler(async (event) => {
   const consent = safeJsonParse<Record<string, unknown>>(row.consent_snapshot_json, {})
   const custom = safeJsonParse<Record<string, string>>(row.custom_fields_json, {})
   const isErased = row.erased_at_ms !== null
+  const edition =
+    typeof consent.policySha256 === 'string'
+      ? (sqlite
+          .prepare('SELECT content_json FROM policy_editions WHERE sha256=?')
+          .pluck()
+          .get(consent.policySha256) as string | undefined)
+      : undefined
+  const documents = safeJsonParse<Record<string, string>>(edition, {})
 
   return {
     lead: {
@@ -156,16 +166,17 @@ export default defineEventHandler(async (event) => {
       campaignName: row.campaign_name,
       campaignSlug: row.campaign_slug,
       campaignStatus: row.campaign_status,
-      customerName: isErased ? '[Удалено по 152-ФЗ]' : row.display_name || 'Без имени',
+      customerName: isErased ? '[Удалено по 152-ФЗ]' : row.display_name || '',
       canonicalPhone: row.canonical_phone || '',
       phoneFormatted: row.canonical_phone ? formatPhoneDisplay(row.canonical_phone) : '—',
       email: row.email || '',
       messenger: custom.messenger || '',
-      visitType: custom.visitType || '',
+      visitType: custom.visit_type || custom.visitType || '',
       prizeNominal: snap.shortLabel || 'Подарок',
       prizeTitle: snap.fullTitle || 'Подарочный сертификат',
       eligibleServices: snap.eligibleServices || 'Процедуры клиники Re’Me',
       minCheckRub: snap.minCheckRub ?? null,
+      maxDiscountRub: snap.maxDiscountRub ?? null,
       minAge: snap.minAge ?? 18,
       singleUse: snap.singleUse ?? true,
       nonStackable: snap.nonStackable ?? true,
@@ -188,13 +199,16 @@ export default defineEventHandler(async (event) => {
       isErased,
       erasedAtMsk: row.erased_at_ms ? formatMskDateTimeRu(row.erased_at_ms) : null,
       attribution: {
-        utmSource: attr.utmSource || 'direct',
+        utmSource: attr.utmSource || 'Не указан',
         utmMedium: attr.utmMedium || '—',
         utmCampaign: attr.utmCampaign || '—',
         entryUrl: attr.entryUrl || '—',
-        deviceType: attr.deviceType || 'mobile',
+        deviceType: attr.deviceType || 'unknown',
       },
       consentSnapshot: {
+        documents: LEGAL_DOCUMENTS.flatMap(({ label, text, url }) =>
+          documents[url] && documents[text] ? [{ label, content: documents[text] }] : []
+        ),
         pdnAccepted: Boolean(consent.pdnAccepted),
         marketingAccepted: Boolean(consent.marketingAccepted),
         pdnConsentText: typeof consent.pdnConsentText === 'string' ? consent.pdnConsentText : '',
@@ -243,6 +257,6 @@ export default defineEventHandler(async (event) => {
         diff: safeJsonParse(a.diff_json, null),
         timestampMsk: formatMskDateTimeRu(a.created_at_ms),
       })),
-    },
+    } satisfies LeadDetailDTO,
   }
 })

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { extractLookupPhoneDigits } from '../../shared/domain/phone'
 import { parseRedeemQuery } from '../../shared/domain/redeem-lookup'
 
 describe('parseRedeemQuery', () => {
@@ -17,9 +18,12 @@ describe('parseRedeemQuery', () => {
     }
   })
 
-  it('keeps the last digits of a phone, and the last ten of a full number', () => {
+  it('keeps local suffixes and the country code of explicit international numbers', () => {
     expect(parseRedeemQuery('4567').phoneSuffix).toBe('4567')
     expect(parseRedeemQuery('8 (900) 000-31-05').phoneSuffix).toBe('9000003105')
     expect(parseRedeemQuery('+7 900 000-31-05').phoneSuffix).toBe('9000003105')
+    expect(extractLookupPhoneDigits('8 (900) 000-31-05')).toBe('79000003105')
+    expect(extractLookupPhoneDigits(' +852 6123 4567')).toBe('85261234567')
+    expect(parseRedeemQuery('+852 6123 4567').phoneSuffix).toBe('85261234567')
   })
 })

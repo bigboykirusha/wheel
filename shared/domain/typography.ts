@@ -86,3 +86,24 @@ export function typo(text: string | null | undefined): string {
   out = out.replace(SHORT_WORD_PATTERN, `$1$2${NBSP}`)
   return out
 }
+
+/**
+ * The card leads with the nominal; the title follows. «Сертификат 3 000 ₽ на …» drops the words up
+ * to the nominal; any other title («Скидка 10% …», «45 минут авторского массажа …») is kept whole.
+ */
+export function prizeRest(nominal: string, title: string) {
+  if (!title || !nominal) return title
+  const at = title.toLowerCase().indexOf(nominal.toLowerCase())
+  const before = title.slice(0, Math.max(0, at)).trim()
+  const after = title.slice(at + nominal.length)
+  if (at < 0 || !/^(сертификат)?$/i.test(before) || (after && !/^\s/.test(after))) return title
+  return after.trim()
+}
+
+export function pluralRu(count: number, one: string, few: string, many: string) {
+  const mod10 = count % 10
+  const mod100 = count % 100
+  if (mod10 === 1 && mod100 !== 11) return one
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few
+  return many
+}

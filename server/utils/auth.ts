@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { betterAuth } from 'better-auth'
+import { createAuthMiddleware } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { isLoopbackHostname, safeHostname, safeOrigin } from '../../shared/domain/hosts'
 import { getDb, type AppDatabase } from '../db/client'
@@ -13,6 +14,9 @@ export const RECEPTION_IDLE_MS = 4 * 60 * 60 * 1000 // 4h idle TTL for reception
 export function createAuth(db: AppDatabase, env: AppEnv = getAppEnv()) {
   const useSecureCookies =
     env.NODE_ENV === 'production' && env.ADMIN_APP_ORIGIN.startsWith('https://')
+  // Password verification is asynchronous. A reset, role change or deactivation
+  // can revoke all sessions while this particular request is still in flight.
+  const signInStarted = new WeakMap<Request, number>()
 
   return betterAuth({
     appName: "Re'Me Clinic Wheel",
@@ -59,16 +63,22 @@ export function createAuth(db: AppDatabase, env: AppEnv = getAppEnv()) {
         },
       },
     },
+    hooks: {
+      before: createAuthMiddleware(async ({ request, path }) => {
+        if (path === '/sign-in/email' && request) signInStarted.set(request, Date.now())
+      }),
+    },
     databaseHooks: {
       session: {
         create: {
-          before: async (session) => {
-            const [u] = await db
-              .select({ isActive: schema.user.isActive })
+          before: async (session, ctx) => {
+            const started = ctx?.request && signInStarted.get(ctx.request)
+            const u = db
+              .select({ isActive: schema.user.isActive, updatedAt: schema.user.updatedAt })
               .from(schema.user)
               .where(eq(schema.user.id, session.userId))
-              .limit(1)
-            if (!u || !u.isActive) {
+              .get()
+            if (!started || !u?.isActive || u.updatedAt.getTime() > started) {
               return false
             }
             return { data: session }

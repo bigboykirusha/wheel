@@ -2,12 +2,15 @@
 import {
   buildSlicePath,
   computeSliceLabelLayout,
+  FEATURED_SECTOR,
   polarToXY,
+  MIN_PHONE_LABEL_PX,
+  PHONE_WHEEL_DIAMETER,
   resolveWheelTextMode,
   type WheelSectorDisplay,
   type WheelTextMode,
 } from '~~/shared/domain/wheel'
-import { pickAccessibleInk } from '~~/shared/domain/wcag'
+import { hasLowAdjacentSeparation, pickAccessibleInk } from '~~/shared/domain/wcag'
 
 const props = withDefaults(
   defineProps<{
@@ -49,6 +52,8 @@ const props = withDefaults(
 )
 
 const uid = useId()
+const bronzeId = `bronze-${uid}`
+const sheenId = `wheel-sheen-${uid}`
 const hatchId = `wheel-hatch-${uid}`
 const highlightClipId = `wheel-highlight-clip-${uid}`
 
@@ -90,6 +95,31 @@ const rimTicks = computed(() =>
   })
 )
 
+// ResizeObserver reports the untransformed diameter, including in a scaled editor preview.
+const disc = useTemplateRef<SVGSVGElement>('disc')
+const diameter = ref(PHONE_WHEEL_DIAMETER)
+const measure = shallowRef<(line: string) => number>()
+let sizeObserver: ResizeObserver | undefined
+
+onMounted(async () => {
+  const svg = disc.value
+  if (!svg) return
+  sizeObserver = new ResizeObserver(([entry]) => {
+    if (entry?.contentRect.width) diameter.value = entry.contentRect.width
+  })
+  sizeObserver.observe(svg)
+  const font = getComputedStyle(svg.querySelector('text') ?? svg).fontFamily
+  const spec = '600 100px ' + font
+  await document.fonts.load(spec, 'Подарок 0123456789 ₽').catch(() => [])
+  if (!svg.isConnected) return
+  const context = document.createElement('canvas').getContext('2d')
+  if (context) {
+    context.font = spec
+    measure.value = (line) => context.measureText(line).width / 100
+  }
+})
+onBeforeUnmount(() => sizeObserver?.disconnect())
+
 const computedSlices = computed(() => {
   const list = props.sectors
   const step = sliceDeg.value
@@ -98,46 +128,49 @@ const computedSlices = computed(() => {
     const endDeg = (index + 1) * step
     const midDeg = startDeg + step / 2
     const path = buildSlicePath(cx, cy, outerRadius, startDeg, endDeg)
-    const fill = sector.isDepleted ? props.depletedFill : sector.colorHex
+    const fill = sector.isDepleted
+      ? props.depletedFill
+      : sector.featured
+        ? `url(#${bronzeId})`
+        : sector.colorHex
     const ink = sector.isDepleted
       ? props.depletedInk
-      : sector.textColorHex || pickAccessibleInk(sector.colorHex, '#1F1D1A', '#FAF8F4')
+      : sector.featured
+        ? FEATURED_SECTOR.ink
+        : sector.textColorHex || pickAccessibleInk(sector.colorHex, '#1F1D1A', '#FAF8F4')
 
-    // A depleted prize says so in the descriptor line; dense wheels rely on the hatch and strike.
-    const sublabel = sector.isDepleted ? 'разобран' : sector.shortSublabel
+    const previous = list[(index + list.length - 1) % list.length]!
+    const lowSeparation = hasLowAdjacentSeparation(sector.colorHex, previous.colorHex)
+    const descriptor = sector.isDepleted ? 'разобран' : sector.shortSublabel
+    const options = {
+      midDeg,
+      sliceCount: list.length,
+      baseRotationDeg: props.baseRotationDeg,
+      textMode: textLayout.value,
+      pointerPosition: props.pointerPosition,
+      cx,
+      cy,
+      outerRadius,
+      hubRadius,
+      diameter: diameter.value,
+      measure: measure.value,
+    }
+    const label = computeSliceLabelLayout({
+      ...options,
+      label: sector.shortLabel,
+      sublabel:
+        list.length <= 6 && diameter.value >= 500 && descriptor && descriptor.length <= 14
+          ? descriptor
+          : undefined,
+    })
+    // The numbered key points to the complete offer in the campaign details. Never squeeze
+    // a long name into illegible type or show only the first half of a discount amount.
+    const numbered =
+      (label.fontSize * diameter.value) / 500 < MIN_PHONE_LABEL_PX ||
+      label.lines.some((line) => line.endsWith('…'))
     const labelLayout = roundPoint(
-      computeSliceLabelLayout({
-        midDeg,
-        sliceCount: list.length,
-        label: sector.shortLabel,
-        sublabel: list.length <= 6 ? sublabel : undefined,
-        baseRotationDeg: props.baseRotationDeg,
-        textMode: textLayout.value,
-        pointerPosition: props.pointerPosition,
-        cx,
-        cy,
-        outerRadius,
-        hubRadius,
-      })
+      numbered ? computeSliceLabelLayout({ ...options, label: '№' + (index + 1) }) : label
     )
-
-    // Small wheels hide the descriptor (it would render under ~9px) and centre the nominal instead.
-    const compactLayout = labelLayout.sublabel
-      ? roundPoint(
-          computeSliceLabelLayout({
-            midDeg,
-            sliceCount: list.length,
-            label: sector.shortLabel,
-            baseRotationDeg: props.baseRotationDeg,
-            textMode: textLayout.value,
-            pointerPosition: props.pointerPosition,
-            cx,
-            cy,
-            outerRadius,
-            hubRadius,
-          })
-        )
-      : null
 
     const iconPos =
       sector.iconPath && MANAGED_ICON_PATH.test(sector.iconPath)
@@ -150,7 +183,7 @@ const computedSlices = computed(() => {
       fill,
       ink,
       labelLayout,
-      compactLayout,
+      lowSeparation,
       iconPos,
     }
   })
@@ -165,11 +198,25 @@ const highlightedItem = computed(() => {
 
 <template>
   <svg
+    ref="disc"
     viewBox="0 0 500 500"
     class="block h-full w-full overflow-visible select-none"
     aria-hidden="true"
   >
     <defs>
+      <linearGradient :id="bronzeId" x1="0" y1="0" x2=".9" y2="1">
+        <stop
+          v-for="[offset, color] in FEATURED_SECTOR.stops"
+          :key="offset"
+          :offset="offset"
+          :stop-color="color"
+        />
+      </linearGradient>
+      <linearGradient :id="sheenId">
+        <stop stop-color="#FFFBE3" stop-opacity="0" />
+        <stop offset=".53" stop-color="#FFFBE3" stop-opacity=".34" />
+        <stop offset="1" stop-color="#FFFBE3" stop-opacity="0" />
+      </linearGradient>
       <!-- Subtle matte diagonal hatch for exhausted prizes (low opacity so text stays 100% crisp) -->
       <pattern
         :id="hatchId"
@@ -194,7 +241,7 @@ const highlightedItem = computed(() => {
       </clipPath>
     </defs>
 
-    <!-- Rim: a flat band between two hairlines, a tick at each divider. Tones come from
+    <!-- Rim: engraved ticks between hairlines, with a longer mark at each divider. Tones come from
          [data-wheel-rim] tokens, so every preset shares one drawing. -->
     <circle cx="250" cy="250" r="245" fill="var(--wheel-band)" />
     <circle
@@ -212,6 +259,17 @@ const highlightedItem = computed(() => {
       fill="none"
       stroke="var(--wheel-band-line)"
       stroke-width="1"
+    />
+    <circle
+      cx="250"
+      cy="250"
+      r="236"
+      fill="none"
+      stroke="var(--wheel-band-tick)"
+      stroke-width="4"
+      pathLength="120"
+      stroke-dasharray=".09 .91"
+      stroke-opacity=".52"
     />
     <g aria-hidden="true">
       <line
@@ -239,9 +297,11 @@ const highlightedItem = computed(() => {
         <path
           :d="item.path"
           :fill="item.fill"
-          :stroke="dividerColor"
-          :stroke-width="dividerWidth"
-          :stroke-opacity="dividerOpacity"
+          :stroke="
+            item.sector.featured && !item.sector.isDepleted ? FEATURED_SECTOR.stroke : dividerColor
+          "
+          :stroke-width="item.lowSeparation ? dividerWidth * 1.25 : dividerWidth"
+          :stroke-opacity="item.lowSeparation ? 1 : dividerOpacity"
           stroke-linejoin="round"
         />
 
@@ -263,43 +323,8 @@ const highlightedItem = computed(() => {
           aria-hidden="true"
         />
 
-        <!-- 2-Tier Active Label OR Non-Overlapping Depleted Treatment -->
         <g
-          v-if="item.compactLayout"
-          class="wheel-label-compact"
-          :transform="`rotate(${item.compactLayout.rotationDeg.toFixed(2)} ${item.compactLayout.x.toFixed(2)} ${item.compactLayout.y.toFixed(2)})`"
-          pointer-events="none"
-        >
-          <text
-            :x="item.compactLayout.x"
-            :y="item.compactLayout.y"
-            :fill="item.ink"
-            :text-anchor="item.compactLayout.textAnchor"
-            :font-size="item.compactLayout.fontSize"
-            :font-family="labelFontFamily"
-            :font-weight="item.sector.isDepleted ? 500 : 600"
-            :letter-spacing="item.compactLayout.fontSize >= 18 ? '-0.02em' : '0em'"
-            :text-decoration="item.sector.isDepleted ? 'line-through' : undefined"
-            class="tabular-nums"
-          >
-            <tspan
-              v-for="(line, lineIdx) in item.compactLayout.lines"
-              :key="lineIdx"
-              :x="item.compactLayout.x"
-              :y="
-                item.compactLayout.y +
-                (lineIdx - (item.compactLayout.lines.length - 1) / 2) *
-                  item.compactLayout.lineHeight +
-                item.compactLayout.fontSize * 0.34
-              "
-            >
-              {{ line }}
-            </tspan>
-          </text>
-        </g>
-
-        <g
-          :class="item.compactLayout ? 'wheel-label-full' : undefined"
+          class="wheel-label"
           :transform="`rotate(${item.labelLayout.rotationDeg.toFixed(2)} ${item.labelLayout.x.toFixed(2)} ${item.labelLayout.y.toFixed(2)})`"
           pointer-events="none"
         >
@@ -367,6 +392,13 @@ const highlightedItem = computed(() => {
       :stroke-opacity="retainingRingOpacity"
       pointer-events="none"
     />
+    <g
+      v-if="landedSectorId && highlightedItem"
+      :clip-path="`url(#${highlightClipId})`"
+      pointer-events="none"
+    >
+      <rect x="0" y="0" width="160" height="500" :fill="`url(#${sheenId})`" class="wheel-sheen" />
+    </g>
     <!-- Clean Inner-Clipped Highlight for Selected / Winning Sector -->
     <path
       v-if="highlightedItem"
@@ -386,7 +418,7 @@ const highlightedItem = computed(() => {
 /* After the spin the other wedges step back, so the eye lands on the prize under the pointer. */
 @keyframes wheel-wedge-rest {
   to {
-    opacity: 0.42;
+    opacity: 0.64;
   }
 }
 
@@ -394,12 +426,30 @@ const highlightedItem = computed(() => {
   animation: wheel-wedge-rest var(--duration-reveal) var(--ease-out-standard) both;
 }
 
-.wheel-win-outline {
-  animation: reme-fade-in var(--duration-reveal) var(--ease-out-standard) both;
+.wheel-sheen {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wheel-sheen {
+    animation: wheel-sheen 340ms var(--ease-out-standard) both;
+  }
+}
+@keyframes wheel-sheen {
+  from {
+    transform: translateX(-180px) skewX(-14deg);
+    opacity: 0;
+  }
+  30%,
+  68% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(635px) skewX(-14deg);
+    opacity: 0;
+  }
 }
 
-/* The full two-tier label is the default; a host layout may switch narrow wheels to the compact one. */
-.wheel-label-compact {
-  display: none;
+.wheel-win-outline {
+  animation: reme-fade-in var(--duration-reveal) var(--ease-out-standard) both;
 }
 </style>

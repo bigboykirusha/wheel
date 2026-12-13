@@ -1,0 +1,1 @@
+CREATE INDEX `outbox_failed_campaign` ON `telegram_deliveries` (`campaign_id`) WHERE "telegram_deliveries"."status" = 'FAILED';
