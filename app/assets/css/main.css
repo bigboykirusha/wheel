@@ -113,14 +113,17 @@ select.ui-select::picker-icon {
       @apply bg-surface text-accent;
       box-shadow:
         inset 0 0 0 1px var(--surface-control-border),
-        var(--shadow-control);
+        0 1px 2px rgb(58 44 23 / 0.08),
+        0 3px 8px -4px rgb(58 44 23 / 0.16);
     }
   }
 
   /* The input wrapper, native select and textarea share one outline and focus state. */
   .ui-field {
     @apply rounded-control border border-control-border bg-surface text-body text-ink shadow-[var(--shadow-control)] dense:text-data;
-    transition: border-color var(--duration-fast);
+    transition:
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
 
     &:is(:disabled, [data-disabled]) {
       @apply cursor-not-allowed bg-surface-elevated text-ink-muted;
@@ -143,6 +146,7 @@ select.ui-select::picker-icon {
       border-color: var(--surface-focus);
       outline: 2px solid var(--surface-focus);
       outline-offset: 1px;
+      box-shadow: 0 0 0 5px color-mix(in srgb, var(--surface-focus) 12%, transparent);
     }
 
     &:is([aria-invalid='true'], [data-invalid]) {
@@ -160,8 +164,6 @@ select.ui-select::picker-icon {
     min-block-size: 3.5rem;
     margin-inline: auto;
     padding-inline: var(--cmp-gutter);
-    background: linear-gradient(var(--cmp-hairline), var(--cmp-hairline)) bottom center /
-      calc(100% - 2 * var(--cmp-gutter)) 1px no-repeat;
   }
 
   @container (min-width: 48rem) {
@@ -184,17 +186,22 @@ select.ui-select::picker-icon {
     text-align: center;
     text-wrap: balance;
     overflow-wrap: anywhere;
+    position: relative;
+    overflow: hidden;
     color: var(--cmp-cta-ink);
-    background: var(--cmp-cta-bg);
+    /* A flat fill in the preset's own colour: the action is the darkest or brightest thing, not the shiniest. */
+    background-color: var(--cmp-cta-bg);
     /* Transparent, so the button keeps its edge in forced-colors mode. */
     border: 1px solid transparent;
     border-radius: var(--radius-control-token);
+    box-shadow: 0 1px 2px rgb(31 29 26 / 0.1);
     font-size: var(--text-body-lg);
     font-weight: 500;
     line-height: var(--text-body-lg--line-height);
     transition:
       background-color var(--duration-fast) var(--ease-out-standard),
-      transform var(--duration-instant) var(--ease-out-standard);
+      box-shadow var(--duration-fast) var(--ease-out-standard),
+      transform var(--duration-base) var(--ease-out-standard);
   }
 
   .campaign-cta:focus-visible {
@@ -203,8 +210,10 @@ select.ui-select::picker-icon {
   }
 
   .campaign-cta:active:not(:disabled, [aria-disabled='true']) {
-    background: var(--cmp-cta-bg-hover);
+    background-color: var(--cmp-cta-bg-hover);
+    box-shadow: none;
     transform: scale(0.985);
+    transition-duration: var(--duration-instant);
   }
 
   .campaign-cta:disabled,
@@ -215,7 +224,16 @@ select.ui-select::picker-icon {
 
   @media (hover: hover) and (pointer: fine) {
     .campaign-cta:hover:not(:disabled, [aria-disabled='true']) {
-      background: var(--cmp-cta-bg-hover);
+      background-color: var(--cmp-cta-bg-hover);
+      box-shadow: 0 4px 12px -6px rgb(31 29 26 / 0.28);
+      transform: translateY(-1px);
+    }
+
+    /* A press beats the hover lift: the button goes down under the pointer. */
+    .campaign-cta:hover:active:not(:disabled, [aria-disabled='true']) {
+      box-shadow: none;
+      transform: scale(0.985);
+      transition-duration: var(--duration-instant);
     }
   }
 
@@ -244,12 +262,15 @@ select.ui-select::picker-icon {
   }
 
   @media (prefers-reduced-motion: reduce) {
-    /* Colour still changes on press; the button no longer shrinks. */
+    /* Colour still changes on press; the button no longer lifts or shrinks. */
     .campaign-cta {
-      transition: background-color var(--duration-fast) var(--ease-out-standard);
+      transition:
+        background-color var(--duration-fast) var(--ease-out-standard),
+        box-shadow var(--duration-fast) var(--ease-out-standard);
     }
 
-    .campaign-cta:active:not(:disabled, [aria-disabled='true']) {
+    .campaign-cta:is(:hover, :active):not(:disabled, [aria-disabled='true']),
+    .campaign-cta:hover:active:not(:disabled, [aria-disabled='true']) {
       transform: none;
     }
   }

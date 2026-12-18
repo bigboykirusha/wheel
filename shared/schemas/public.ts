@@ -72,6 +72,7 @@ export const publicEventRequestSchema = z.object({
 })
 
 export interface PublicSectorDTO {
+  benefitLabel?: string
   id: string
   featured?: boolean
   displayOrder: number
@@ -89,11 +90,16 @@ export interface PublicSectorDTO {
 
 /** The participant turns certificate reminders (advertising consent, 38-FZ Art. 18) on or off. */
 export const publicReminderConsentSchema = z.discriminatedUnion('enabled', [
-  z.strictObject({ enabled: z.literal(true), consent: z.literal(MARKETING_CONSENT) }),
-  z.strictObject({ enabled: z.literal(false) }),
+  z.strictObject({
+    entitlementId: z.uuid(),
+    enabled: z.literal(true),
+    consent: z.literal(MARKETING_CONSENT),
+  }),
+  z.strictObject({ entitlementId: z.uuid(), enabled: z.literal(false) }),
 ])
 
 export interface EntitlementViewDTO {
+  benefitLabel?: string
   patientEligibility?: 'ALL' | 'NEW_ONLY' | 'EXISTING_ONLY'
   stackableWithLoyalty?: boolean
   id: string

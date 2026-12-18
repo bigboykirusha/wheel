@@ -38,17 +38,23 @@ const newStaffEmail = ref('')
 const newStaffRole = ref<StaffRole>('reception')
 const newStaffPassword = ref('')
 const staffBusy = ref(false)
+const createErrors = ref<Record<string, string>>({})
+const resetError = ref('')
+const createForm = useTemplateRef<HTMLFormElement>('createForm')
+const passwordInput = useTemplateRef<InstanceType<typeof UiInput>>('passwordInput')
 
 const resetPwdTarget = ref<StaffItemDTO | null>(null)
 /** Who the password dialog names, kept while it animates out. */
 const resetPwdLabel = ref('')
 watch(resetPwdTarget, (target) => {
   resetPwdValue.value = ''
+  resetError.value = ''
   if (target) resetPwdLabel.value = `${target.name} (${target.email})`
 })
 const resetPwdValue = ref('')
 
 watch(createStaffOpen, (open) => {
+  createErrors.value = {}
   if (!open) newStaffPassword.value = ''
 })
 const roleOptions = [
@@ -58,18 +64,22 @@ const roleOptions = [
 
 async function handleCreateStaff() {
   if (staffBusy.value) return
+  createErrors.value = {}
+  const input = createStaffSchema.safeParse({
+    name: newStaffName.value,
+    email: newStaffEmail.value,
+    role: newStaffRole.value,
+    password: newStaffPassword.value,
+  })
+  if (!input.success) {
+    for (const issue of input.error.issues)
+      createErrors.value[String(issue.path[0])] ??= issue.message
+    await nextTick()
+    createForm.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    return
+  }
   staffBusy.value = true
   try {
-    const input = createStaffSchema.safeParse({
-      name: newStaffName.value.trim(),
-      email: newStaffEmail.value.trim(),
-      role: newStaffRole.value,
-      password: newStaffPassword.value,
-    })
-    if (!input.success) {
-      toast.error('Проверьте данные сотрудника', input.error.issues[0]?.message)
-      return
-    }
     await $fetch('/api/admin/staff', { method: 'POST', body: input.data })
     createStaffOpen.value = false
     newStaffName.value = ''
@@ -79,7 +89,9 @@ async function handleCreateStaff() {
     toast.success('Сотрудник добавлен')
     await refreshStaff()
   } catch (err) {
-    toast.error('Не удалось добавить сотрудника', extractApiErrorMessage(err))
+    createErrors.value.form = extractApiErrorMessage(err, 'Не удалось добавить сотрудника.')
+    await nextTick()
+    createForm.value?.querySelector<HTMLElement>('[role="alert"]')?.focus()
   } finally {
     staffBusy.value = false
   }
@@ -91,7 +103,8 @@ async function patchStaff(member: StaffItemDTO, body: Record<string, unknown>, s
   try {
     const input = updateStaffSchema.safeParse(body)
     if (!input.success) {
-      toast.error('Проверьте данные сотрудника', input.error.issues[0]?.message)
+      if (resetPwdTarget.value) resetError.value = input.error.issues[0]!.message
+      else toast.error('Проверьте данные сотрудника', input.error.issues[0]?.message)
       return false
     }
     await $fetch(`/api/admin/staff/${member.id}`, {
@@ -102,7 +115,8 @@ async function patchStaff(member: StaffItemDTO, body: Record<string, unknown>, s
     await refreshStaff()
     return true
   } catch (err) {
-    toast.error('Операция не выполнена', extractApiErrorMessage(err))
+    if (resetPwdTarget.value) resetError.value = extractApiErrorMessage(err)
+    else toast.error('Операция не выполнена', extractApiErrorMessage(err))
     return false
   } finally {
     staffBusy.value = false
@@ -111,12 +125,17 @@ async function patchStaff(member: StaffItemDTO, body: Record<string, unknown>, s
 
 async function handleResetPassword() {
   if (!resetPwdTarget.value || staffBusy.value) return
+  resetError.value = ''
   const saved = await patchStaff(
     resetPwdTarget.value,
     { newPassword: resetPwdValue.value },
     'Пароль обновлён, активные сессии сотрудника завершены'
   )
-  if (!saved) return
+  if (!saved) {
+    await nextTick()
+    passwordInput.value?.focus()
+    return
+  }
   resetPwdTarget.value = null
   resetPwdValue.value = ''
 }
@@ -234,9 +253,22 @@ async function handleResetPassword() {
     title="Новый сотрудник клиники"
     size="sm"
   >
-    <form id="create-staff-form" class="space-y-3" @submit.prevent="handleCreateStaff">
+    <form
+      id="create-staff-form"
+      ref="createForm"
+      class="space-y-3"
+      novalidate
+      @submit.prevent="handleCreateStaff"
+    >
+      <p v-if="createErrors.form" role="alert" tabindex="-1" class="text-body text-status-danger">
+        {{ createErrors.form }}
+      </p>
       <UiInput
         v-model="newStaffName"
+        :error="createErrors.name"
+        :maxlength="120"
+        :disabled="staffBusy"
+        @update:model-value="delete createErrors.name"
         label="Имя и фамилия"
         placeholder="Мария Иванова"
         autocomplete="off"
@@ -245,6 +277,10 @@ async function handleResetPassword() {
       />
       <UiInput
         v-model="newStaffEmail"
+        :error="createErrors.email"
+        :maxlength="160"
+        :disabled="staffBusy"
+        @update:model-value="delete createErrors.email"
         type="email"
         inputmode="email"
         autocomplete="off"
@@ -256,6 +292,7 @@ async function handleResetPassword() {
       />
       <UiSelect
         v-model="newStaffRole"
+        :disabled="staffBusy"
         label="Уровень доступа"
         :options="roleOptions"
         :hint="
@@ -266,6 +303,10 @@ async function handleResetPassword() {
       />
       <UiInput
         v-model="newStaffPassword"
+        :error="createErrors.password"
+        :maxlength="128"
+        :disabled="staffBusy"
+        @update:model-value="delete createErrors.password"
         type="password"
         autocomplete="new-password"
         label="Пароль для входа"
@@ -300,9 +341,14 @@ async function handleResetPassword() {
     size="sm"
     @update:open="(v) => !v && (resetPwdTarget = null)"
   >
-    <form id="reset-staff-pwd-form" @submit.prevent="handleResetPassword">
+    <form id="reset-staff-pwd-form" novalidate @submit.prevent="handleResetPassword">
       <UiInput
+        ref="passwordInput"
         v-model="resetPwdValue"
+        :error="resetError"
+        :disabled="staffBusy"
+        :maxlength="128"
+        @update:model-value="resetError = ''"
         type="password"
         autocomplete="new-password"
         label="Новый пароль"

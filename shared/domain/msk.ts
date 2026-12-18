@@ -179,6 +179,13 @@ export function computeEntitlementExpiryMs(
   return computeRelativeMskExpiryMs(winEpochMs, days, params.redemptionHardCutoffDate)
 }
 
+/** Retention uses elapsed days. A gift issued at midnight must survive its final MSK day. */
+export function minimumRetentionDays(validity: CertificateValidity, firstIssueMs: number) {
+  const winEpochMs = mskDateStartMs(formatMskDateYmd(firstIssueMs))
+  const expiry = computeEntitlementExpiryMs({ ...validity, winEpochMs })
+  return Math.max(0, Math.ceil((expiry - winEpochMs) / 86_400_000))
+}
+
 const RU_MONTHS_GENITIVE = [
   'января',
   'февраля',

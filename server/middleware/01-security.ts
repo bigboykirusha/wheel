@@ -118,8 +118,12 @@ export default defineEventHandler((event) => {
     nodeEnv: env.NODE_ENV,
   })
 
+  // Staff SSR can include names, contacts and consent proofs. Campaign SSR depends on the
+  // recovery hint cookie. Neither response belongs in a browser or intermediary cache.
+  if (isAdminRoutePath(pathname) || pathname.startsWith('/c/')) {
+    setResponseHeader(event, 'Cache-Control', 'private, no-store')
+  }
   if (surface === 'public' && isAdminRoutePath(pathname)) {
-    setResponseHeader(event, 'Cache-Control', 'no-store')
     setResponseHeader(event, 'X-Robots-Tag', 'noindex, nofollow')
     if (pathname.startsWith('/api/')) {
       throwApiError(event, {
@@ -219,7 +223,6 @@ export default defineEventHandler((event) => {
   // 5. Strict Origin/CSRF check on all mutating /api/* requests (A14)
   if (pathname.startsWith('/api/') && MUTATING_METHODS.has(event.method.toUpperCase())) {
     const originHeader = getRequestHeader(event, 'origin')
-    const refererHeader = getRequestHeader(event, 'referer')
     const allowedOrigins = getAllowedOriginsForPath({
       pathname,
       surface,
@@ -227,36 +230,11 @@ export default defineEventHandler((event) => {
       env,
     })
 
-    if (originHeader) {
-      const parsedOrigin = safeOrigin(originHeader)
-      if (!parsedOrigin || !allowedOrigins.has(parsedOrigin)) {
-        throwApiError(event, {
-          statusCode: 403,
-          code: 'CSRF_ORIGIN_MISMATCH',
-          message: 'Запрос отклонён проверкой источника (CSRF).',
-        })
-      }
-    } else if (refererHeader) {
-      const parsedReferer = safeOrigin(refererHeader)
-      if (!parsedReferer || !allowedOrigins.has(parsedReferer)) {
-        throwApiError(event, {
-          statusCode: 403,
-          code: 'CSRF_REFERER_MISMATCH',
-          message: 'Запрос отклонён проверкой источника (CSRF).',
-        })
-      }
-    } else if (getRequestHeader(event, 'sec-fetch-site') === 'cross-site') {
+    if (!originHeader || !allowedOrigins.has(originHeader)) {
       throwApiError(event, {
         statusCode: 403,
-        code: 'CSRF_CROSS_SITE',
-        message: 'Межсайтовые запросы запрещены.',
-      })
-    } else if (env.NODE_ENV === 'production') {
-      // Fail closed in production when both Origin and Referer are omitted on mutating /api/* requests (A14)
-      throwApiError(event, {
-        statusCode: 403,
-        code: 'CSRF_MISSING_ORIGIN',
-        message: 'Запрос отклонён: отсутствует заголовок источника (Origin/Referer).',
+        code: originHeader ? 'CSRF_ORIGIN_MISMATCH' : 'CSRF_MISSING_ORIGIN',
+        message: 'Не удалось подтвердить источник запроса. Обновите страницу.',
       })
     }
   }

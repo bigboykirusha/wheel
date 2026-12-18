@@ -5,6 +5,9 @@ import type { HeldPrize } from '../../shared/schemas/public'
 import type { SqliteClient } from '../db/client'
 import {
   campaignEndMs,
+  campaignRetentionDays,
+  getClinicSettingsRow,
+  issuanceWindow,
   parseCampaignConfigs,
   type DbCampaignRow,
   type DbSectorRow,
@@ -101,12 +104,15 @@ export function holdPrize(
           message: 'Условия изменились. Обновите страницу.',
         }
       const endsAtMs = campaignEndMs(c)
+      const schedule = issuanceWindow(c, now)
+      if (c.status === 'ENDED' || schedule === 'ended')
+        return { ok: false, code: 'CAMPAIGN_ENDED', message: 'Акция уже завершена.' }
       if (c.status === 'PAUSED')
         return { ok: false, code: 'CAMPAIGN_PAUSED', message: 'Акция временно приостановлена.' }
-      if (c.status === 'ENDED' || (endsAtMs !== null && now > endsAtMs))
-        return { ok: false, code: 'CAMPAIGN_ENDED', message: 'Акция уже завершена.' }
-      if (c.starts_at_ms !== null && now < c.starts_at_ms)
+      if (schedule === 'prestart')
         return { ok: false, code: 'CAMPAIGN_NOT_STARTED', message: 'Акция ещё не началась.' }
+      if (campaignRetentionDays(c, now) > getClinicSettingsRow(db).data_retention_days)
+        return { ok: false, code: 'CAMPAIGN_PAUSED', message: 'Акция временно приостановлена.' }
       const { appearance } = parseCampaignConfigs(c)
       const needsPhone = appearance.pageLayout === 'form_first'
       const old = readHold(db, c, input.token, now)
@@ -120,13 +126,15 @@ export function holdPrize(
       if (needsPhone && input.action === 'draw') {
         if (!input.phone || (old && old.contact_tag !== contactTag(input.token!, input.phone)))
           return { ok: false, code: 'PHONE_REQUIRED', message: 'Укажите исходный номер телефона.' }
-        if (phoneBlocked(db, c, input.phone, now))
-          return {
-            ok: false,
-            code: 'ALREADY_PARTICIPATED',
-            message: 'Этот номер уже участвовал в акции.',
-          }
       }
+      // A phone given with the draw (always in form_first; a spin_first page on a wide screen
+      // shows the form first) is checked before anything is reserved, not after the spin.
+      if (input.action === 'draw' && input.phone && phoneBlocked(db, c, input.phone, now))
+        return {
+          ok: false,
+          code: 'ALREADY_PARTICIPATED',
+          message: 'Этот номер уже участвовал в акции.',
+        }
       const token = old ? input.token! : generateOpaqueToken(32)
       // Holds use an exclusive upper bound, while the last campaign millisecond is inclusive.
       const expiresAtMs = Math.min(
@@ -134,7 +142,11 @@ export function holdPrize(
         endsAtMs === null ? Infinity : endsAtMs + 1
       )
       const repeat = input.action === 'respin'
-      if (old && (!repeat || old.respun)) {
+      const pool = drawPool(db, c, now, old?.token_hash)
+      const candidates = old ? pool.filter((s) => s.id !== old.sector_id) : pool
+      // A concurrent reservation can take the last alternative after the choice was shown.
+      // Keep the original hold, landing, deadline and unused attempt in that case.
+      if (old && (!repeat || old.respun || !candidates.length)) {
         return {
           ok: true,
           token,
@@ -143,7 +155,7 @@ export function holdPrize(
             landingOffsetRatio: old.landing,
             respun: !!old.respun,
             expiresAtMs,
-            canRespin: appearance.allowRespin && !old.respun,
+            canRespin: appearance.allowRespin && !old.respun && candidates.length > 0,
           },
         }
       }
@@ -161,8 +173,7 @@ export function holdPrize(
           code: 'COOKIE_REQUIRED',
           message: 'Для продолжения откройте акцию в браузере с разрешёнными cookie.',
         }
-      const pool = drawPool(db, c, now, old?.token_hash)
-      if (!pool.length) {
+      if (!candidates.length) {
         if (!hasAvailableStock(db, c.id))
           return { ok: false, code: 'CAMPAIGN_EXHAUSTED', message: 'Все подарки уже разобрали.' }
         return {
@@ -171,8 +182,7 @@ export function holdPrize(
           message: 'Подарки временно забронированы. Попробуйте через несколько минут.',
         }
       }
-      const others = pool.filter((s) => s.id !== old?.sector_id)
-      const chosen = drawSector(others.length ? others : pool)
+      const chosen = drawSector(candidates)
       const landing = generateSafeLandingRatio()
       if (old) {
         db.prepare(
@@ -204,7 +214,7 @@ export function holdPrize(
           landingOffsetRatio: landing,
           respun: repeat,
           expiresAtMs,
-          canRespin: appearance.allowRespin && !repeat,
+          canRespin: appearance.allowRespin && !repeat && candidates.length > 1,
         },
       }
     })

@@ -1,6 +1,10 @@
-import type { CampaignEditorPayload } from '../schemas/campaign'
+import type { CampaignEditorPayload, PrizePayload } from '../schemas/campaign'
 import type { PublicCampaignDTO } from '../schemas/public'
-import { formatRuNumber, type CampaignSectorView } from '../constants/presets'
+import {
+  formatRuNumber,
+  type CampaignSectorView,
+  type CampaignViewModel,
+} from '../constants/presets'
 import { prizeRest } from './typography'
 
 /** Preserve a custom subtitle and any continuation of that same line in the full offer. */
@@ -18,11 +22,57 @@ export function prizeSubtitle(
   return line
 }
 
-export function prizeLimits(prize: Pick<CampaignSectorView, 'minCheckRub' | 'maxDiscountRub'>) {
+/** A custom wedge label can say only "Бонус". Preserve the actual value alongside it. */
+export function benefitLabel(
+  prize: Pick<PrizePayload, 'amountRub' | 'percent' | 'giftName'>,
+  shortLabel: string
+) {
+  const value = prize.amountRub
+    ? `${prize.amountRub.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ₽`
+    : prize.percent
+      ? `${prize.percent}%`
+      : prize.giftName?.trim()
+  const normalize = (label: string) => label.toLowerCase().replace(/[\s−-]/g, '')
+  if (!value || normalize(value) === normalize(shortLabel)) return undefined
+  return prize.amountRub || prize.percent ? `Скидка ${value}` : value
+}
+
+export function prizeLimits(
+  prize: Pick<CampaignSectorView, 'minCheckRub' | 'maxDiscountRub' | 'benefitLabel'>
+) {
   const limits: string[] = []
+  if (prize.benefitLabel) limits.push(prize.benefitLabel)
   if (prize.minCheckRub) limits.push(`При чеке от ${formatRuNumber(prize.minCheckRub)} ₽`)
   if (prize.maxDiscountRub) limits.push(`Скидка до ${formatRuNumber(prize.maxDiscountRub)} ₽`)
   return limits
+}
+
+type Restrictions = Pick<
+  CampaignViewModel,
+  | 'minAge'
+  | 'singleUse'
+  | 'transferability'
+  | 'nonStackable'
+  | 'patientEligibility'
+  | 'stackableWithLoyalty'
+>
+
+/** The same language at the desk, on the public rules and in the saved certificate. */
+export function certificateRestrictions(t: Restrictions, expires?: string) {
+  return [
+    String(t.minAge ?? 18) + '+',
+    t.singleUse && 'Однократно',
+    t.transferability === 'PHONE_BOUND' && 'По номеру телефона',
+    t.transferability === 'TRANSFERABLE' && 'Можно передать другому человеку',
+    expires,
+    t.nonStackable ? 'Не суммируется с акциями' : 'Суммируется с акциями',
+    t.patientEligibility === 'NEW_ONLY' && 'Только для первого визита',
+    t.patientEligibility === 'EXISTING_ONLY' && 'Только для повторного визита',
+    t.stackableWithLoyalty !== undefined &&
+      (t.stackableWithLoyalty ? 'Можно использовать бонусы' : 'Бонусы не применяются'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** One explicit allowlist for the real campaign and the staff preview. */

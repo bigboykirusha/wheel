@@ -11,7 +11,7 @@ import {
   parseRuOrIsoDateToYmd,
 } from '../../shared/domain/msk'
 import { writeAuditLog } from './audit'
-import { safeJsonParse, type DbEntitlementRow } from './campaign-mapper'
+import { getClinicSettingsRow, safeJsonParse, type DbEntitlementRow } from './campaign-mapper'
 
 export type ServiceErrorResult = {
   ok: false
@@ -43,10 +43,10 @@ export function redeemEntitlementAtomic(
     nowMs?: number
   }
 ): RedeemResult {
-  const nowMs = params.nowMs ?? Date.now()
   const cleanNote = params.note?.trim() || null
 
   const tx = sqlite.transaction((): RedeemResult => {
+    const nowMs = params.nowMs ?? Date.now()
     const updateRes = sqlite
       .prepare(
         `UPDATE entitlements
@@ -141,7 +141,9 @@ export function redeemEntitlementAtomic(
   return tx.immediate()
 }
 
-type EntitlementState = Pick<DbEntitlementRow, 'id' | 'status' | 'expires_at_ms'>
+type EntitlementState = Pick<DbEntitlementRow, 'id' | 'status' | 'expires_at_ms'> & {
+  lead_created_at_ms: number
+}
 
 // Read within the same immediate transaction as the mutation and its audit entry.
 function loadIssuedEntitlement(
@@ -151,7 +153,7 @@ function loadIssuedEntitlement(
 ): { ok: true; row: EntitlementState } | ServiceErrorResult {
   const row = sqlite
     .prepare(
-      `SELECT e.id, e.status, e.expires_at_ms FROM entitlements e
+      `SELECT e.id, e.status, e.expires_at_ms, l.created_at_ms AS lead_created_at_ms FROM entitlements e
        JOIN leads l ON l.id = e.lead_id AND l.erased_at_ms IS NULL
        WHERE e.id = ?`
     )
@@ -206,18 +208,18 @@ export function extendEntitlementAtomic(
     }
   }
   const newExpiresAtMs = mskDateEndInclusiveMs(ymd)
-  const nowMs = params.nowMs ?? Date.now()
-  if (newExpiresAtMs < nowMs) {
-    return {
-      ok: false,
-      statusCode: 400,
-      code: 'INVALID_DATE',
-      message: 'Новая дата окончания не может быть в прошлом.',
-    }
-  }
 
   const tx = sqlite.transaction(
     (): { ok: true; expiresAtMs: number; expiresAtMsk: string } | ServiceErrorResult => {
+      const nowMs = params.nowMs ?? Date.now()
+      if (newExpiresAtMs < nowMs) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_DATE',
+          message: 'Новая дата окончания не может быть в прошлом.',
+        }
+      }
       const issued = loadIssuedEntitlement(sqlite, params.entitlementId, 'extend')
       if (!issued.ok) return issued
       const { row } = issued
@@ -237,6 +239,17 @@ export function extendEntitlementAtomic(
           statusCode: 400,
           code: 'INVALID_DATE',
           message: 'Продлить можно не больше чем на год вперёд от сегодняшнего дня.',
+        }
+      }
+
+      const retentionEnd =
+        row.lead_created_at_ms + getClinicSettingsRow(sqlite).data_retention_days * 86_400_000
+      if (newExpiresAtMs > retentionEnd) {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: 'CERTIFICATE_OUTLIVES_RETENTION',
+          message: `Данные заявки хранятся до ${formatMskDateTimeRu(retentionEnd)}. Выберите более раннюю дату окончания сертификата.`,
         }
       }
 
@@ -289,9 +302,8 @@ export function voidEntitlementAtomic(
     nowMs?: number
   }
 ): { ok: true } | ServiceErrorResult {
-  const nowMs = params.nowMs ?? Date.now()
-
   const tx = sqlite.transaction((): { ok: true } | ServiceErrorResult => {
+    const nowMs = params.nowMs ?? Date.now()
     const issued = loadIssuedEntitlement(sqlite, params.entitlementId, 'void')
     if (!issued.ok) return issued
     const { row } = issued
@@ -344,10 +356,9 @@ export function unredeemEntitlementAtomic(
     nowMs?: number
   }
 ): { ok: true; effectiveStatus: 'ISSUED' | 'EXPIRED' } | ServiceErrorResult {
-  const nowMs = params.nowMs ?? Date.now()
-
   const tx = sqlite.transaction(
     (): { ok: true; effectiveStatus: 'ISSUED' | 'EXPIRED' } | ServiceErrorResult => {
+      const nowMs = params.nowMs ?? Date.now()
       const row = sqlite
         .prepare(
           `SELECT e.id, e.status, e.expires_at_ms, e.redeemed_at_ms, e.redeemed_by_user_id
@@ -440,13 +451,13 @@ export function eraseLeadsPiiAtomic(
     nowMs?: number
   }
 ): { erasedLeads: number; voidedEntitlements: number; scrubbedDeliveries: number } {
-  const nowMs = params.nowMs ?? Date.now()
   const uniqueLeadIds = Array.from(new Set(params.leadIds.filter(Boolean)))
   if (uniqueLeadIds.length === 0) {
     return { erasedLeads: 0, voidedEntitlements: 0, scrubbedDeliveries: 0 }
   }
 
   const tx = sqlite.transaction(() => {
+    const nowMs = params.nowMs ?? Date.now()
     let erasedLeads = 0
     let voidedEntitlements = 0
     let scrubbedDeliveries = 0
@@ -548,7 +559,7 @@ export function eraseLeadsPiiAtomic(
       const tgRes = sqlite
         .prepare(
           `UPDATE telegram_deliveries
-           SET status = CASE WHEN status = 'PENDING' THEN 'CANCELLED' ELSE status END,
+           SET status = CASE WHEN status IN ('PENDING','FAILED') THEN 'CANCELLED' ELSE status END,
                payload_text = '[ERASED]',
                last_error = NULL,
                updated_at_ms = ?

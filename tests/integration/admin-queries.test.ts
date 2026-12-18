@@ -7,6 +7,14 @@ import {
   resetRateLimitersForTest,
 } from '../../server/utils/rate-limit'
 import { lookupCertificates, recordLookupAccess } from '../../server/utils/redeem-lookup'
+import { leadFilters, queryLeads } from '../../server/utils/leads-query'
+import { getErasurePreview } from '../../server/utils/erasure-preview'
+import { redeemEntitlementAtomic } from '../../server/utils/entitlement-service'
+import {
+  enqueueTelegramDeliveries,
+  processPendingTelegramDeliveries,
+} from '../../server/utils/telegram-outbox'
+import { updateClinicSettingsSchema } from '../../shared/schemas/admin'
 import { createTestDb, seedActiveCampaign } from './campaign-fixture'
 
 it('keeps active gifts ahead of long histories and requires a phone for an exact shared code', () => {
@@ -27,6 +35,11 @@ it('keeps active gifts ahead of long histories and requires a phone for an exact
     const code = 'remegift | 2'
     expect(lookup(code)).toMatchObject({ requirePhoneForStaticCode: true, matches: [] })
     expect(lookup(code, '00324567').matches).toMatchObject([{ entitlementId: 'el32' }])
+    expect(lookup(code, 'X00324567').matches).toEqual([])
+    expect(lookup('REME-X00324567').matches).toEqual([])
+    expect(queryLeads(h.sqlite, { search: '%' }).total).toBe(0)
+    expect(queryLeads(h.sqlite, { search: '_' }).total).toBe(0)
+    expect(queryLeads(h.sqlite, { search: 'REME-X00324567' }).total).toBe(0)
     for (const answer of [lookup('4567'), lookup(code, '4567')]) {
       expect(answer.matches).toEqual([])
       expect('candidates' in answer && answer.candidates.slice(0, 3)).toMatchObject([
@@ -55,8 +68,81 @@ it('keeps active gifts ahead of long histories and requires a phone for an exact
         diff_json: null,
       },
     ])
+    // An old shared code colliding with a unique one must not hide the latter.
+    h.sqlite.exec("UPDATE entitlements SET code_mode='AUTO_GENERATED' WHERE id='el32'")
+    expect(lookup(code, '00324567').matches).toMatchObject([{ entitlementId: 'el32' }])
+
+    const preview = () => getErasurePreview(h.sqlite, '+79000034567', 1700000000000).preview
+    const before = preview()
+    expect(before.activeEntitlementCount).toBe(1)
+    h.sqlite.exec("UPDATE entitlements SET expires_at_ms=1700000000020 WHERE id='el3'")
+    expect(preview().previewRevision).not.toBe(before.previewRevision)
+    const time = vi
+      .spyOn(Date, 'now')
+      .mockImplementation(() => (h.sqlite.inTransaction ? 1700000000021 : 1700000000020))
+    try {
+      const attempt = redeemEntitlementAtomic(h.sqlite, {
+        entitlementId: 'el3',
+        actorUserId: 'u-rec',
+        actorRole: 'reception',
+      })
+      expect(attempt).toMatchObject({ ok: false, code: 'ENTITLEMENT_EXPIRED' })
+    } finally {
+      time.mockRestore()
+    }
   } finally {
     h.sqlite.close()
+  }
+})
+
+it('refuses unknown export filters rather than widening the selection', () => {
+  for (const input of [
+    { status: 'INVALID' },
+    { followUpStatus: 'BAD' },
+    { state: 'ISSUED' },
+    { from: '2026-12-02', to: '2026-12-01' },
+  ]) {
+    expect(leadFilters.safeParse(input).success).toBe(false)
+  }
+})
+
+it('deduplicates recipients and rechecks the chat list between sends, including legacy queued rows', async () => {
+  const { sqlite } = createTestDb(':memory:')
+  try {
+    const ids = ['-10010010', ' @StaffChannel ', '@staffchannel']
+    const chats = updateClinicSettingsSchema.parse({
+      revision: 1,
+      telegramChatIds: ids,
+    }).telegramChatIds
+    expect(chats).toEqual(['-10010010', '@staffchannel'])
+    sqlite.prepare('UPDATE clinic_settings SET telegram_chat_ids_json=?').run(JSON.stringify(chats))
+    const queued = enqueueTelegramDeliveries(sqlite, {
+      eventType: 'LOW_STOCK',
+      chatIds: ids,
+      payloadText: 'example',
+    })
+    expect(queued).toHaveLength(2)
+    const sent: string[] = []
+    const result = await processPendingTelegramDeliveries(sqlite, {
+      botToken: 'synthetic',
+      fetchFn: async (_, init) => {
+        sent.push(JSON.parse(String(init?.body)).chat_id)
+        sqlite
+          .prepare('UPDATE clinic_settings SET telegram_chat_ids_json=?')
+          .run(JSON.stringify(sent))
+        return new Response('not telegram')
+      },
+    })
+    expect(sent).toHaveLength(1)
+    expect(result).toMatchObject({ sent: 0, rescheduled: 1 })
+    expect(
+      sqlite
+        .prepare("SELECT payload_text FROM telegram_deliveries WHERE status='CANCELLED'")
+        .pluck()
+        .all()
+    ).toEqual(['[CANCELLED]'])
+  } finally {
+    sqlite.close()
   }
 })
 

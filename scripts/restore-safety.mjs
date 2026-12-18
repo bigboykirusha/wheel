@@ -1,0 +1,164 @@
+// Only called inside the private restore transaction. The latest database is read-only.
+function syncAccess(db, source) {
+  const clearedSessions = db.prepare('DELETE FROM session').run().changes
+  db.exec(`
+    DELETE FROM verification;
+    DELETE FROM account;
+    DELETE FROM two_factor;
+    UPDATE user SET is_active=0;
+  `)
+  // Retain archived actors for audit references, but only current staff have credentials.
+  const saveUser = db.prepare(`
+    INSERT INTO user(id,name,email,email_verified,role,is_active,two_factor_enabled,created_at,updated_at)
+    VALUES(@id,@name,@email,@email_verified,@role,@is_active,@two_factor_enabled,@created_at,@updated_at)
+    ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email,
+      email_verified=excluded.email_verified,role=excluded.role,is_active=excluded.is_active,
+      two_factor_enabled=excluded.two_factor_enabled,updated_at=excluded.updated_at`)
+  for (const row of source
+    .prepare(
+      `SELECT id,name,email,email_verified,role,is_active,
+      two_factor_enabled,created_at,updated_at FROM user`
+    )
+    .iterate())
+    saveUser.run(row)
+
+  const saveCredential = db.prepare(`INSERT INTO account
+    (id,account_id,provider_id,user_id,password,created_at,updated_at)
+    VALUES (@id,@account_id,'credential',@user_id,@password,@created_at,@updated_at)`)
+  for (const row of source
+    .prepare(
+      `SELECT id,account_id,user_id,password,created_at,updated_at
+    FROM account WHERE provider_id='credential'`
+    )
+    .iterate())
+    saveCredential.run(row)
+  const saveFactor = db.prepare(`INSERT INTO two_factor
+    (id,user_id,secret,backup_codes,verified,failed_verification_count,locked_until)
+    VALUES (@id,@user_id,@secret,@backup_codes,@verified,@failed_verification_count,@locked_until)`)
+  for (const row of source
+    .prepare(
+      `SELECT id,user_id,secret,backup_codes,verified,failed_verification_count,locked_until
+    FROM two_factor`
+    )
+    .iterate())
+    saveFactor.run(row)
+  return clearedSessions
+}
+
+function syncSettings(db, source, now) {
+  const settings = source
+    .prepare(
+      `SELECT clinic_ip_allowlist, data_retention_days, telegram_enabled,
+    telegram_chat_ids_json, yandex_metrica_id, vk_pixel_id, default_sqns_booking_url
+    FROM clinic_settings WHERE id=1`
+    )
+    .get()
+  if (
+    !settings ||
+    !Number.isSafeInteger(settings.data_retention_days) ||
+    settings.data_retention_days < 1
+  )
+    throw new Error('Invalid settings in the latest database.')
+  db.prepare(
+    `UPDATE clinic_settings SET clinic_ip_allowlist=@clinic_ip_allowlist,
+    data_retention_days=@data_retention_days, telegram_enabled=@telegram_enabled,
+    telegram_chat_ids_json=@telegram_chat_ids_json, telegram_include_pii=0,telegram_include_utm=0,
+    last_telegram_test_status=NULL, last_telegram_test_at_ms=NULL,
+    yandex_metrica_id=@yandex_metrica_id,vk_pixel_id=@vk_pixel_id,
+    default_sqns_booking_url=@default_sqns_booking_url,updated_at_ms=@now WHERE id=1`
+  ).run({ ...settings, now })
+}
+
+function suppressStaleReminders(db, source, now) {
+  // Do not requeue a call already made, withdrawn or rescheduled after the backup.
+  // A fresh opt-in in the source alone cannot add permission to the restored copy.
+  db.exec('CREATE TEMP TABLE confirmed_reminders (id TEXT PRIMARY KEY) WITHOUT ROWID')
+  const confirm = db.prepare(`INSERT INTO confirmed_reminders SELECT id FROM leads
+    WHERE id=@id AND canonical_phone=@canonical_phone AND erased_at_ms IS NULL
+      AND marketing_consent=1 AND consent_snapshot_json=@consent_snapshot_json
+      AND next_contact_ms IS @next_contact_ms AND contact_attempts=@contact_attempts
+      AND follow_up_status=@follow_up_status`)
+  for (const row of source
+    .prepare(
+      `SELECT id,canonical_phone,consent_snapshot_json,next_contact_ms,
+      contact_attempts,follow_up_status FROM leads
+      WHERE erased_at_ms IS NULL AND marketing_consent=1`
+    )
+    .iterate())
+    confirm.run(row)
+  const changed = db
+    .prepare(
+      `UPDATE leads SET marketing_consent=0,next_contact_ms=NULL,
+    consent_snapshot_json=json_set(consent_snapshot_json,'$.marketingAccepted',json('false'),
+      '$.marketingSuppressedAtMs',?)
+    WHERE marketing_consent=1 AND id NOT IN (SELECT id FROM confirmed_reminders)`
+    )
+    .run(now).changes
+  db.exec('DROP TABLE confirmed_reminders')
+  return changed
+}
+
+function reconcileRights(db, source, now) {
+  // Codes issued after the backup have no lead here. Never recreate that personal data
+  // implicitly, or reopen cross-campaign issuance with incomplete cooldown and stock.
+  let missingRights = 0
+  let closedRights = 0
+  const lookup = db.prepare(
+    'SELECT status FROM entitlements WHERE id=? AND lead_id=? AND campaign_id=?'
+  )
+  const close = db.prepare(`UPDATE entitlements SET status=@status,
+    redeemed_at_ms=@redeemed_at_ms, redeemed_by_user_id=@redeemed_by_user_id, redemption_note=NULL,
+    voided_at_ms=@voided_at_ms, voided_by_user_id=@voided_by_user_id, void_reason=NULL
+    WHERE id=@id`)
+  for (const current of source
+    .prepare(
+      `SELECT id,lead_id,campaign_id,status,redeemed_at_ms,
+      redeemed_by_user_id,voided_at_ms,voided_by_user_id FROM entitlements`
+    )
+    .iterate()) {
+    const archived = lookup.get(current.id, current.lead_id, current.campaign_id)
+    if (!archived) missingRights++
+    else if (
+      archived.status !== 'VOIDED' &&
+      current.status !== 'ISSUED' &&
+      current.status !== archived.status
+    )
+      closedRights += close.run(current).changes
+  }
+
+  const active = db.prepare("SELECT id,offer_revision FROM campaigns WHERE status='ACTIVE'").all()
+  const stillLive = source.prepare(
+    "SELECT 1 FROM campaigns WHERE status='ACTIVE' AND id=? AND offer_revision=?"
+  )
+  const pause = db.prepare(
+    "UPDATE campaigns SET status='PAUSED',edit_revision=edit_revision+1,updated_at_ms=? WHERE id=?"
+  )
+  let paused = 0
+  for (const row of active) {
+    if (missingRights || !stillLive.get(row.id, row.offer_revision))
+      paused += pause.run(now, row.id).changes
+  }
+  return { closedRights, missingRights, paused }
+}
+
+export function reconcileRestore(db, source, now) {
+  const clearedSessions = syncAccess(db, source)
+  syncSettings(db, source, now)
+  const clearedHolds = db.prepare('DELETE FROM spin_holds').run().changes
+  db.exec(`UPDATE entitlements SET recovery_token_hash=NULL,recovery_expires_at_ms=NULL,
+    idempotency_expires_at_ms=0`)
+  const cancelled = db
+    .prepare(
+      `UPDATE telegram_deliveries SET status='CANCELLED',
+    payload_text='[CANCELLED]',last_error=NULL,updated_at_ms=? WHERE status IN ('PENDING','FAILED')`
+    )
+    .run(now).changes
+  const suppressed = suppressStaleReminders(db, source, now)
+  return {
+    clearedSessions,
+    clearedHolds,
+    cancelled,
+    suppressed,
+    ...reconcileRights(db, source, now),
+  }
+}

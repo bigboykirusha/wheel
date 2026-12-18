@@ -19,7 +19,6 @@ import { DEFAULT_SQNS_BOOKING_URL } from '../domain/sqns'
 
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/
-const DATE_YMD_RE = /^\d{4}-\d{2}-\d{2}$/
 
 const TRANSFERABILITY_VALUES = ['PHONE_BOUND', 'TRANSFERABLE'] as const
 const PATIENT_ELIGIBILITY_VALUES = ['ALL', 'NEW_ONLY', 'EXISTING_ONLY'] as const
@@ -28,7 +27,7 @@ const formFieldKeySchema = z.enum(['phone', 'name', 'messenger', 'email', 'visit
 
 const optionalYmdDateSchema = z.preprocess(
   (v) => (typeof v === 'string' && !v.trim() ? null : v),
-  z.string().regex(DATE_YMD_RE, 'Укажите дату в формате ГГГГ-ММ-ДД').nullable().optional()
+  z.iso.date('Укажите существующую дату в формате ГГГГ-ММ-ДД').nullable().optional()
 )
 
 const campaignFormFieldSchema = z.object({
@@ -84,14 +83,19 @@ export const appearanceConfigSchema = z.object({
     .string()
     .trim()
     .max(260)
-    .default(
-      'Получите гарантированный подарочный сертификат в клинике эстетической медицины Re’Me.'
-    ),
+    .default('Крутите колесо и узнайте, какой подарок можно получить в Re’Me Clinic.'),
 })
 export type AppearanceConfig = z.infer<typeof appearanceConfigSchema>
 
 export const formConfigSchema = z.object({
-  fields: z.array(campaignFormFieldSchema).min(1).max(8),
+  fields: z
+    .array(campaignFormFieldSchema)
+    .min(1)
+    .max(8)
+    .refine(
+      (fields) => new Set(fields.map((f) => f.key)).size === fields.length,
+      'Каждое поле можно добавить в форму только один раз.'
+    ),
 })
 export type FormConfig = z.infer<typeof formConfigSchema>
 
@@ -121,7 +125,7 @@ export const legalConfigSchema = z.object({
       'ООО «РАЗВИТИЕ» · ИНН 7728309333 · Лицензия на осуществление медицинской деятельности № Л041-01137-77/00654513 · Москва, пр-д Берёзовой Рощи, д. 10 (м. ЦСКА), ежедневно 10:00–21:00.'
     ),
   minAge: z.number().int().min(14).max(21).default(18),
-  singleUse: z.boolean().default(true),
+  singleUse: z.literal(true).default(true),
   nonStackable: z.boolean().default(true),
   stackableWithLoyalty: z.boolean().default(false),
   transferability: z.enum(TRANSFERABILITY_VALUES).default('PHONE_BOUND'),
@@ -173,7 +177,7 @@ const benefitFields = {
   featured: z.boolean().optional(),
 }
 
-const discountAmount = z.number().positive().max(1_000_000)
+const discountAmount = z.number().positive().max(1_000_000).multipleOf(0.01)
 const discountPercent = z.number().int().min(1).max(100)
 const discountLimit = z.number().int().min(0).max(5_000_000).nullable().optional()
 
@@ -212,7 +216,7 @@ export type ResultOverride = z.infer<typeof resultOverrideSchema>
 const sectorInputSchema = z.object({
   ...benefitFields,
   id: z.string().min(1).max(64).optional(),
-  displayOrder: z.number().int().min(0).max(50).optional(),
+  displayOrder: z.number().int().min(0).max(255).optional(),
   status: z.enum(['ACTIVE', 'ARCHIVED']).default('ACTIVE'),
   shortLabel: z
     .string()
@@ -272,6 +276,15 @@ export function readDiscountValue(sector: Pick<SectorEditorInput, 'prizeType' | 
   return result.success ? result.data : null
 }
 
+export function sectorBenefit(sector: Pick<SectorEditorInput, 'prizeType' | 'prizeValue'>) {
+  const discount = readDiscountValue(sector)
+  return {
+    amountRub: sector.prizeType === 'FIXED_DISCOUNT' ? discount : null,
+    percent: sector.prizeType === 'PERCENT_DISCOUNT' ? discount : null,
+    giftName: sector.prizeType === 'FREE_SERVICE_OR_GIFT' ? sector.prizeValue : null,
+  }
+}
+
 export const campaignEditorPayloadSchema = z.object({
   name: z
     .string()
@@ -300,7 +313,8 @@ export const campaignEditorPayloadSchema = z.object({
   form: formConfigSchema,
   legal: legalConfigSchema,
   result: resultConfigSchema,
-  sectors: z.array(sectorInputSchema).min(2).max(24),
+  // Retired gifts with issued certificates stay in the ledger. Only 2–12 may be active.
+  sectors: z.array(sectorInputSchema).min(2).max(256),
   editRevision: z.number().int().positive().optional(),
 })
 export type CampaignEditorPayload = z.infer<typeof campaignEditorPayloadSchema>
@@ -556,6 +570,7 @@ export function buildStarterSectors(presetId: PresetId): SectorEditorInput[] {
 }
 
 export interface AdminCampaignDetailDTO {
+  dataRetentionDays: number
   id: string
   status: CampaignStatus
   isArchived: boolean

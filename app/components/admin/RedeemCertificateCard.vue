@@ -111,7 +111,7 @@ watch(
 <template>
   <article
     ref="root"
-    class="relative isolate overflow-hidden rounded-card border bg-surface p-4 sm:p-5"
+    class="relative isolate overflow-hidden rounded-card border bg-surface p-4 wrap-anywhere sm:p-5"
     :class="[
       item.status === 'REDEEMED' && !compact ? 'border-status-success-border' : 'border-border',
       stale ? 'opacity-60' : '',

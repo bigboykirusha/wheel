@@ -1,7 +1,8 @@
 import type { EntitlementEffectiveStatus } from '~~/shared/constants/domain'
+import type { CertificateConditions } from '~~/shared/domain/lead-detail'
 
 /** One certificate as `/api/admin/redeem/lookup` returns it. */
-export interface RedeemLookupItem {
+export interface RedeemLookupItem extends CertificateConditions {
   entitlementId: string
   leadOpaqueId: string
   campaignId: string
@@ -12,13 +13,6 @@ export interface RedeemLookupItem {
   phoneFormatted: string
   prizeNominal: string
   prizeTitle: string
-  eligibleServices: string
-  minCheckRub: number | null
-  maxDiscountRub: number | null
-  minAge: number
-  singleUse: boolean
-  nonStackable: boolean
-  transferability: string
   code: string
   codeMode: 'AUTO_GENERATED' | 'STATIC'
   status: EntitlementEffectiveStatus

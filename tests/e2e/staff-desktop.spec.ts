@@ -297,6 +297,17 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(uploaded).toHaveCount(0)
     await expect(adminPage.getByText('Черновик правок сохранён', { exact: true })).toHaveCount(0)
 
+    // The constructor keeps the only h1, and the keyboard can step over the interactive preview.
+    await expect(adminPage.getByRole('heading', { level: 1 })).toHaveCount(1)
+    await adminPage.getByRole('link', { name: 'К настройкам акции' }).focus()
+    await adminPage.keyboard.press('Enter')
+    await adminPage.keyboard.press('Tab')
+    await expect(
+      adminPage
+        .getByRole('tablist', { name: 'Разделы конструктора' })
+        .getByRole('tab', { selected: true })
+    ).toBeFocused()
+
     // Switching preview states during a spin must release the wheel when it is shown again.
     const testSpin = adminPage.getByRole('button', { name: /Тестовый спин/i })
     const preview = adminPage.locator('[data-surface="campaign"]')
@@ -316,6 +327,10 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(preview.getByLabel('Колесо подарков')).toBeVisible()
     const layout = adminPage.getByLabel('Первый экран', { exact: true })
     await layout.getByRole('button', { name: /Сначала колесо/ }).click()
+    // A wide page keeps the form beside the wheel; the wheel opens the page on a phone.
+    await expect(preview.locator('input[type=tel]')).toBeVisible()
+    await adminPage.getByRole('button', { name: 'Смартфон', exact: true }).click()
+    await expect(preview.locator('input[type=tel]')).toBeHidden()
     await expect(preview.getByRole('button', { name: 'Крутить колесо' })).toBeVisible()
     await adminPage.emulateMedia({ reducedMotion: 'reduce' })
     const calls: string[] = []
@@ -326,7 +341,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await extra.click()
     await preview.getByRole('button', { name: 'Крутить колесо' }).click()
     await expect(preview.getByRole('button', { name: 'Забрать этот подарок' })).toBeVisible()
-    const prize = preview.getByRole('heading', { level: 1 })
+    const prize = preview.getByRole('heading', { level: 2 })
     const firstPrize = await prize.innerText()
     await capture(adminPage, 'constructor-choice')
     await preview.getByRole('button', { name: /Попробовать другой/ }).click()
@@ -353,10 +368,10 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await adminPage.emulateMedia({ reducedMotion: 'no-preference' })
     await viewMenu.click()
     await adminPage.getByRole('menuitemradio', { name: 'Контактная форма' }).click()
-    await expect(preview.locator('[data-contact-form]')).toBeVisible()
+    await expect(preview.locator('input[type=tel]')).toBeVisible()
     await layout.getByRole('button', { name: /Сначала телефон/ }).click()
     await expect(preview.getByText(/Сертификат действует/)).toHaveCount(0)
-    await expect(preview.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(preview.getByRole('heading', { level: 2 })).toBeVisible()
     await assertZeroAxeViolations(adminPage)
     await adminPage.getByRole('button', { name: 'Десктоп' }).click()
     await capture(adminPage, 'constructor-form-first-desktop')
@@ -396,7 +411,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await adminPage.emulateMedia({ reducedMotion: 'reduce' })
     await testSpin.click()
     await expect(adminPage.locator('text=TEST-0000').first()).toBeVisible({ timeout: 10_000 })
-    await expect(preview.getByRole('article').getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(preview.getByRole('article').getByRole('heading', { level: 2 })).toBeVisible()
     await expect(preview.getByText(/Тестовый режим:|Вернуться к колесу/)).toHaveCount(0)
     await expect(adminPage.getByRole('button', { name: 'Сбросить тест' })).toBeVisible()
     await capture(adminPage, 'constructor-test')
@@ -586,8 +601,40 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(details).toBeInViewport({ ratio: 0.99 })
     await eraseDialog.getByRole('button', { name: 'Отмена' }).click()
     await expect(eraseAction).toBeFocused()
+    const lookup = async () => {
+      const response = await adminCtx.request.post('/api/admin/privacy/erase-preview', {
+        headers,
+        data: { phone: guestPhone },
+      })
+      expect(response.headers()['cache-control']).toContain('no-store')
+      return (await response.json()) as { previewRevision: string; matches: unknown[] }
+    }
+    // The deletion scenario runs only on the disposable database created by globalSetup.
+    if (!process.env.E2E_BASE_URL) {
+    const snapshot = await lookup()
+    const confirm = { phone: guestPhone, previewRevision: snapshot.previewRevision }
+    for (const [data, status] of [
+      [confirm, 400],
+      [{ ...confirm, confirmVoidActive: false }, 400],
+      [{ ...confirm, confirmVoidActive: true, previewRevision: '0'.repeat(64) }, 409],
+    ] as const) {
+      const rejected = await adminCtx.request.post('/api/admin/privacy/erase-by-phone', {
+        headers,
+        data,
+      })
+      expect(rejected.status()).toBe(status)
+    }
+    expect(await lookup()).toEqual(snapshot)
     await phoneSearch.fill('+79990000123')
     await expect(eraseAction).toHaveCount(0)
+    await phoneSearch.fill(guestPhone)
+    await adminPage.getByRole('button', { name: 'Найти записи' }).click()
+    await eraseAction.click()
+    await eraseDialog.getByRole('button', { name: 'Удалить безвозвратно' }).click()
+    await expect(eraseDialog).toHaveCount(0)
+    await expect(phoneSearch).toHaveValue('')
+    expect((await lookup()).matches).toEqual([])
+    }
     await adminPage.setViewportSize({ width: 1440, height: 900 })
 
     await adminPage.getByRole('button', { name: /Меню сотрудника/ }).click()

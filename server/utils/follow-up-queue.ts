@@ -10,6 +10,7 @@ import {
 import { formatMskDateLongRu, formatMskDateTimeRu } from '../../shared/domain/msk'
 import type { FollowUpOutcome } from '../../shared/schemas/admin'
 import type { SqliteClient } from '../db/client'
+import { writeAuditLog } from './audit'
 import { safeJsonParse, type FrozenTermsSnapshot } from './campaign-mapper'
 
 /**
@@ -158,11 +159,12 @@ export function recordFollowUpOutcome(
   opaqueId: string,
   outcome: FollowUpOutcome,
   comment: string,
-  nowMs: number = Date.now(),
-  actorId: string | null = null
+  actor: { id: string; role: string; clientIp?: string },
+  atMs?: number
 ): RecordOutcomeResult {
   return sqlite
     .transaction((): RecordOutcomeResult => {
+      const nowMs = atMs ?? Date.now()
       const lead = getCallableLead(sqlite, opaqueId, nowMs)
       if (!lead) return { ok: false, reason: 'NOT_IN_QUEUE' }
 
@@ -175,7 +177,7 @@ export function recordFollowUpOutcome(
         .prepare(
           'INSERT INTO follow_up_calls(lead_id,actor_id,outcome,called_ms,next_contact_ms) VALUES(?,?,?,?,?)'
         )
-        .run(lead.id, actorId, outcome, nowMs, nextContact)
+        .run(lead.id, actor.id, outcome, nowMs, nextContact)
       sqlite
         .prepare(
           'UPDATE leads SET contact_attempts=contact_attempts+1,next_contact_ms=?,follow_up_status = ?, follow_up_note = ? WHERE id = ?'
@@ -189,6 +191,21 @@ export function recordFollowUpOutcome(
         sqlite
           .prepare('UPDATE journeys SET booked_ms=coalesce(booked_ms,?) WHERE lead_id=?')
           .run(nowMs, lead.id)
+      writeAuditLog(sqlite, {
+        category: 'ACCESS',
+        action: 'LEAD_FOLLOWUP_OUTCOME',
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        entityType: 'lead',
+        entityId: lead.id,
+        diff: {
+          outcome,
+          prevFollowUpStatus: lead.follow_up_status,
+          nextFollowUpStatus: nextStatus,
+        },
+        ipAddress: actor.clientIp,
+        createdAtMs: nowMs,
+      })
       return { ok: true, leadId: lead.id, prevStatus: lead.follow_up_status, nextStatus, line }
     })
     .immediate()

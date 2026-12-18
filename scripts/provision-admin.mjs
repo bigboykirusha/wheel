@@ -28,7 +28,7 @@ if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
   process.exit(1)
 }
 
-if (password.length < 12 || password.length > 128) {
+if (!password.trim() || password.length < 12 || password.length > 128) {
   console.error('ERROR: ADMIN_PASSWORD must be between 12 and 128 characters.')
   process.exit(1)
 }

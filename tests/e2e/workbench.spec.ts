@@ -3,24 +3,29 @@ import { assertNoHorizontalOverflow, assertZeroAxeViolations } from './a11y'
 import { capture } from './capture'
 
 // Normalize the fit-to-pane transform, keeping the actual browser's text and line breaks.
+// Wedge labels follow the measured diameter and font, so wait until the wheel has both.
 async function campaignLayout(root: Locator) {
   await expect(root.locator('[data-wheel-rim]')).toBeVisible()
+  await expect(root.locator('[data-wheel-rim] svg[data-ready]')).toBeAttached()
   return root.evaluate(async (el) => {
     await document.fonts.ready
     const box = el.getBoundingClientRect()
     const scale = box.width / el.offsetWidth
-    return ['h1', 'input[type=tel]', '.campaign-contact-submit', '[data-wheel-rim]'].map(
-      (selector) => {
-        const target = el.querySelector<HTMLElement>(selector)!
-        const rect = target.getBoundingClientRect()
-        return {
-          text: target.innerText,
-          bounds: [rect.left - box.left, rect.top - box.top, rect.width, rect.height].map(
-            (px) => px / scale
-          ),
-        }
+    return [
+      '#campaign-contact-heading',
+      'input[type=tel]',
+      '.campaign-contact-submit',
+      '[data-wheel-rim]',
+    ].map((selector) => {
+      const target = el.querySelector<HTMLElement>(selector)!
+      const rect = target.getBoundingClientRect()
+      return {
+        text: target.innerText,
+        bounds: [rect.left - box.left, rect.top - box.top, rect.width, rect.height].map(
+          (px) => px / scale
+        ),
       }
-    )
+    })
   })
 }
 

@@ -8,7 +8,7 @@
 
 ### Entry modes and final selection
 
-- New campaigns use `form_first`. The default form asks only for the phone number and mandatory data-processing consent. In `spin_first` the visitor first reserves a gift, then provides their phone and consent before issue. Both modes use the same server-side prize pool.
+- New campaigns use `form_first`. The default form asks only for the phone number and mandatory data-processing consent. In `spin_first` the visitor first reserves a gift, then provides their phone and consent before issue. On a wide page (from 56 rem) the form is shown at once: one press reserves the gift and, when no second attempt is offered, claims it with the phone already given. The server path and the recorded mode stay `spin_first`. Both modes use the same server-side prize pool.
 - A single optional featured prize uses a champagne highlight. Every sector offers a real benefit. A colour change never alters the weight.
 - A hold belongs to a rate-limited attempt with an HttpOnly cookie. It expires after at most five minutes or at campaign close, whichever comes first. `allowRespin` permits one replacement before issue. The server excludes the previous prize when another eligible prize exists, replaces the reservation atomically and preserves the deadline. Replaying a request returns the existing choice. A hold creates no entitlement.
 - A telephone reminder requires the visitor's separate action on the certificate. The one-tap action records the exact wording and version. Cancellation removes the permission for future contacts. The form, issue, booking and recovery steps never opt a visitor into reminders.

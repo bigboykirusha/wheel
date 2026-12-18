@@ -123,10 +123,13 @@
   --radius-control-token: 0.5rem; /* 8px */
   --radius-card-token: 0.75rem; /* 12px */
 
-  --shadow-control: 0 1px 2px rgba(31, 29, 26, 0.05);
-  --shadow-card: 0 1px 3px rgba(31, 29, 26, 0.04), 0 1px 2px rgba(31, 29, 26, 0.02);
-  --shadow-popover: 0 12px 32px -8px rgba(31, 29, 26, 0.16);
-  --shadow-certificate: 0 12px 32px -16px rgba(31, 29, 26, 0.16);
+  /* Warm, layered elevation: a tight contact shadow plus a soft umber falloff. */
+  --shadow-control: 0 1px 2px rgb(58 44 23 / 0.07), 0 1px 1px rgb(58 44 23 / 0.03);
+  --shadow-card: 0 1px 2px rgb(58 44 23 / 0.05), 0 6px 16px -8px rgb(58 44 23 / 0.1);
+  --shadow-popover: 0 2px 6px -2px rgb(58 44 23 / 0.1), 0 20px 44px -14px rgb(58 44 23 / 0.26);
+  --shadow-certificate:
+    0 2px 4px -2px rgb(58 44 23 / 0.1), 0 10px 20px -12px rgb(58 44 23 / 0.16),
+    0 32px 64px -32px rgb(58 44 23 / 0.38);
 
   /* Motion rhythm: a press answers at once (instant), menus and exits are fast, dialogs open at
      base, content arrives at reveal, and an important result (the won certificate, a confirmed
@@ -136,7 +139,21 @@
   --duration-base: 220ms;
   --duration-reveal: 320ms;
   --duration-emphasis: 560ms;
+  /* One band of light crossing a surface: the certificate foil. */
+  --duration-glint: 760ms;
   --ease-out-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Declared on every surface root, so the tint follows that surface's own accent. */
+:root,
+[data-surface] {
+  /* The main action: a lit top edge and a shadow tinted by the action's own colour. */
+  --shadow-action:
+    inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(31 29 26 / 0.16),
+    0 6px 14px -6px color-mix(in srgb, var(--surface-accent) 55%, transparent);
+  --shadow-action-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.2), 0 2px 4px rgb(31 29 26 / 0.14),
+    0 12px 24px -10px color-mix(in srgb, var(--surface-accent) 62%, transparent);
 }
 
 /* ===========================================================================
@@ -166,8 +183,8 @@
 [data-surface='campaign'] {
   /* Default: Re'Me architecture — warm paper ground, white sheets, olive-bronze action. */
   --cmp-canvas: #f7f5f1;
-  --cmp-header-bg: var(--cmp-canvas);
-  --cmp-hairline: #e3dccd;
+  /* No --cmp-header-bg by default: the header is open over the lit paper and takes the canvas only
+     over a photograph (CampaignPage sets --cmp-header-fallback). A preset may still paint a band. */
   /* A hairline the eye still finds (3.7:1 on white, ≥3.2:1 on every light ground), not a frame. */
   --cmp-input-border: var(--stone-500);
   /* Fields follow the preset: white paper on light pages, a raised obsidian step on the dark one. */
@@ -175,7 +192,10 @@
   --cmp-field-ink: var(--reme-ink-900);
   /* A hint, not a value: 5.0:1 on white, well apart from typed ink. */
   --cmp-field-placeholder: #766f61;
-  --cmp-stage-glow: none;
+  /* Two soft fields of coloured light on the paper: champagne behind the wheel, blush above. */
+  --cmp-stage-glow:
+    radial-gradient(58% 46% at 22% 70%, rgb(221 188 128 / 0.34), transparent 72%),
+    radial-gradient(46% 38% at 86% 30%, rgb(236 196 176 / 0.3), transparent 72%);
   --cmp-panel-bg: var(--reme-white);
   --cmp-panel-border: #e5dfd3;
   --cmp-ink: var(--reme-ink-900);
@@ -200,8 +220,6 @@
   --cmp-status-danger-bg: var(--status-danger-bg);
   --cmp-status-danger-ink: var(--status-danger-ink);
   --cmp-status-danger-border: var(--status-danger-border);
-  /* A soft bronze halo outside a focused field; an invalid border stays visible inside it. */
-  --cmp-focus-halo: color-mix(in srgb, var(--cmp-accent) 26%, transparent);
 
   --cmp-cert-face-bg: var(--reme-white);
   --cmp-cert-face-ink: var(--cmp-ink);
@@ -246,20 +264,21 @@
 /* Preset 2: Warm travertine — deeper stone ground, espresso type. */
 [data-surface='campaign'][data-preset='warm-travertine'] {
   --cmp-canvas: #f3eee5;
-  --cmp-hairline: #ddd2bf;
   --cmp-panel-border: #e4dac8;
   --cmp-ink: #322920;
   --cmp-ink-secondary: #5c5145;
   --cmp-accent: #5e5438;
   --cmp-accent-hover: #4b432c;
   --cmp-cert-face-border: #e2d8c7;
+  --cmp-stage-glow:
+    radial-gradient(58% 46% at 22% 70%, rgb(214 176 112 / 0.36), transparent 72%),
+    radial-gradient(46% 38% at 86% 30%, rgb(176 166 120 / 0.3), transparent 72%);
 }
 
 /* Preset 3: Obsidian and champagne — dark all the way through: ground, form sheet and ticket stub
    are three steps of one obsidian; champagne is the one main action on every step. */
 [data-surface='campaign']:is([data-preset='mineral-fig'], [data-preset='new-year-fir']) {
   --cmp-canvas: #221d18;
-  --cmp-hairline: rgba(207, 184, 124, 0.22);
   --cmp-panel-bg: #2b251f;
   --cmp-panel-border: rgba(207, 184, 124, 0.24);
   --cmp-ink: #f5efe4;
@@ -286,7 +305,6 @@
   --cmp-status-danger-bg: #3d2120;
   --cmp-status-danger-ink: #f0a69c;
   --cmp-status-danger-border: #6e3a34;
-  --cmp-focus-halo: rgba(207, 184, 124, 0.38);
   --surface-focus: var(--cmp-cta-bg);
   --surface-elevated: #332c25;
   --cmp-cert-face-bg: var(--reme-obsidian-deep);
@@ -301,13 +319,19 @@
   --cmp-cert-code-bg: rgba(245, 239, 228, 0.07);
   --cmp-cert-code-plate-bg: rgba(245, 239, 228, 0.035);
   --cmp-cert-face-accent: var(--reme-champagne);
+  --cmp-stage-glow:
+    radial-gradient(56% 46% at 22% 70%, rgb(207 184 124 / 0.2), transparent 72%),
+    radial-gradient(46% 40% at 86% 28%, rgb(124 74 104 / 0.3), transparent 72%);
 }
 
 [data-surface='campaign'][data-preset='new-year-fir'] {
   --cmp-canvas: #12352c;
   --cmp-header-bg: #ddc597;
   --cmp-header-ink: #132d25;
-  --cmp-stage-glow: radial-gradient(ellipse at top right, #214a3e, transparent 55%);
+  --cmp-stage-glow:
+    radial-gradient(ellipse at top right, #214a3e, transparent 55%),
+    radial-gradient(54% 44% at 22% 72%, rgb(227 202 145 / 0.16), transparent 72%),
+    radial-gradient(40% 34% at 90% 78%, rgb(132 61 76 / 0.32), transparent 72%);
   --cmp-panel-bg: #193e34;
   --cmp-field-bg: #102d26;
   --cmp-field-placeholder: #bebfb0;
@@ -340,13 +364,15 @@
 /* Preset 4: Botanical sage — mineral ivory, sage action. */
 [data-surface='campaign'][data-preset='botanical-sage'] {
   --cmp-canvas: #f4f5f0;
-  --cmp-hairline: #d9ded2;
   --cmp-panel-border: #dce0d6;
   --cmp-ink: #1e241d;
   --cmp-ink-secondary: #4c554a;
   --cmp-accent: var(--reme-sage);
   --cmp-accent-hover: var(--reme-sage-hover);
   --cmp-cert-face-border: var(--cmp-panel-border);
+  --cmp-stage-glow:
+    radial-gradient(58% 46% at 22% 70%, rgb(166 196 150 / 0.36), transparent 72%),
+    radial-gradient(46% 38% at 86% 30%, rgb(230 214 150 / 0.3), transparent 72%);
 }
 
 [data-surface='campaign'][data-preset='anime-sakura'] {
@@ -358,6 +384,9 @@
   --cmp-accent: #704763;
   --cmp-accent-hover: #5c3952;
   --cmp-cert-face-border: var(--cmp-panel-border);
+  --cmp-stage-glow:
+    radial-gradient(58% 46% at 22% 70%, rgb(242 168 150 / 0.36), transparent 72%),
+    radial-gradient(46% 38% at 86% 30%, rgb(170 150 210 / 0.3), transparent 72%);
 }
 [data-preset='anime-sakura'] [data-wheel-rim='architectural'] {
   --wheel-band: #efdae3;
@@ -368,24 +397,26 @@
 /* Preset 5: Warm clay — porcelain ground, terracotta action. */
 [data-surface='campaign'][data-preset='warm-terracotta'] {
   --cmp-canvas: #f8f3ee;
-  --cmp-hairline: #e6d8c9;
   --cmp-panel-border: #e6d8c9;
   --cmp-ink: #2e221d;
   --cmp-ink-secondary: #624e45;
   --cmp-accent: var(--reme-terracotta);
   --cmp-accent-hover: var(--reme-terracotta-hover);
   --cmp-cert-face-border: var(--cmp-panel-border);
+  --cmp-stage-glow:
+    radial-gradient(58% 46% at 22% 70%, rgb(232 160 112 / 0.34), transparent 72%),
+    radial-gradient(46% 38% at 86% 30%, rgb(236 184 168 / 0.32), transparent 72%);
 }
 
 /*
- * One wheel drawing, three tones. The rim is a flat band between two hairlines with a hairline
- * tick at each divider; the hub is flat paper with a hairline ring; the pointer is one faceted
- * finial at 12 o'clock. No pegs, gloss or glow.
+ * One wheel drawing, three tones. The rim is a flat band between hairlines with a peg at each
+ * divider, the hub is a flat disc in a ring of the rim's colour, and the pointer is one finial
+ * at 12 o'clock. The only depth is one soft shadow under the wheel.
  */
 [data-wheel-rim='architectural'] {
-  --wheel-band: #ece5d8;
-  --wheel-band-line: #a89a7b;
-  --wheel-band-tick: #a89a7b;
+  /* Brushed champagne: the one warm metal on a light page. */
+  --wheel-band: #ddcba0;
+  --wheel-band-line: #9e844f;
   --wheel-disc-edge: #8c7f60;
   --wheel-divider: #9c8e70;
   --wheel-ring: #8c7f60;
@@ -400,15 +431,14 @@
   --wheel-depleted: #f2efe8;
   --wheel-depleted-ink: var(--reme-stone-700);
   --wheel-hatch: #c2b9a9;
-  /* A diffuse shadow keeps the rim legible over the campaign photograph. */
-  --wheel-shadow: 0 14px 36px -18px rgb(58 44 23 / 26%), 0 3px 8px -5px rgb(58 44 23 / 18%);
+  /* One soft shadow lifts the wheel off a photograph without making it heavy. */
+  --wheel-shadow: 0 2px 6px -2px rgb(58 44 23 / 16%), 0 24px 48px -24px rgb(58 44 23 / 26%);
 }
 
 /* A bronze band, not a black frame: the darkest thing on a light page stays the action. */
 [data-wheel-rim='sculpted'] {
   --wheel-band: #75664f;
   --wheel-band-line: #d9ccab;
-  --wheel-band-tick: #d9ccab;
   --wheel-disc-edge: #75664f;
   --wheel-divider: #b3a585;
   --wheel-ring: #75664f;
@@ -423,7 +453,7 @@
   --wheel-depleted: #eae3d6;
   --wheel-depleted-ink: #5f5447;
   --wheel-hatch: #b9ae9a;
-  --wheel-shadow: 0 14px 36px -18px rgb(58 44 23 / 26%), 0 3px 8px -5px rgb(58 44 23 / 18%);
+  --wheel-shadow: 0 2px 6px -2px rgb(58 44 23 / 18%), 0 24px 48px -24px rgb(58 44 23 / 28%);
 }
 
 /* Warm clay: the sculpted band turns umber clay instead of olive bronze, so the rim, the
@@ -431,7 +461,6 @@
 [data-preset='warm-terracotta'] [data-wheel-rim='sculpted'] {
   --wheel-band: #5e4034;
   --wheel-band-line: #e3cbb5;
-  --wheel-band-tick: #e3cbb5;
   --wheel-disc-edge: #5e4034;
   --wheel-divider: #b89a86;
   --wheel-ring: #5e4034;
@@ -448,7 +477,6 @@
 [data-wheel-rim='medallion'] {
   --wheel-band: #2c261f;
   --wheel-band-line: rgba(207, 184, 124, 0.7);
-  --wheel-band-tick: rgba(207, 184, 124, 0.55);
   --wheel-disc-edge: #15110d;
   --wheel-divider: #241f1a;
   --wheel-ring: var(--reme-champagne);
@@ -463,7 +491,7 @@
   --wheel-depleted: #463f36;
   --wheel-depleted-ink: #d6cebf;
   --wheel-hatch: #786f62;
-  --wheel-shadow: 0 30px 60px -24px rgba(0, 0, 0, 0.6);
+  --wheel-shadow: 0 2px 8px -2px rgb(0 0 0 / 0.4), 0 28px 56px -28px rgb(0 0 0 / 0.6);
 }
 
 @theme inline {

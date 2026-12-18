@@ -3,6 +3,7 @@ import './application-imports.mjs'
 import Database from 'better-sqlite3'
 import { statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { reconcileRestore } from './restore-safety.mjs'
 
 const [stagePath, sourcePath] = process.argv.slice(2)
 if (!stagePath || !sourcePath)
@@ -20,11 +21,15 @@ if (
 const { createDatabaseHandle, runDatabaseMigrations } = await import('../server/db/client.ts')
 const { writeAuditLog } = await import('../server/utils/audit.ts')
 const { eraseLeadsPiiAtomic } = await import('../server/utils/entitlement-service.ts')
-const { runRetentionBatch } = await import('../server/utils/retention.ts')
+const { retentionConflict, runRetentionBatch } = await import('../server/utils/retention.ts')
 const source = new Database(sourcePath, { readonly: true, fileMustExist: true })
 try {
   source.pragma('query_only = ON')
-  if (source.pragma('integrity_check', { simple: true }) !== 'ok')
+  source.exec('BEGIN')
+  if (
+    source.pragma('integrity_check', { simple: true }) !== 'ok' ||
+    source.pragma('foreign_key_check').length
+  )
     throw new Error('Erasure source failed integrity check.')
   const erased = source
     .prepare(
@@ -43,8 +48,7 @@ try {
     const system = { actorUserId: null, actorRole: 'system', nowMs }
     const totals = db
       .transaction(() => {
-        // A snapshot cannot tell which staff sessions have since been revoked.
-        const clearedSessions = db.prepare('DELETE FROM session').run().changes
+        const safety = reconcileRestore(db, source, nowMs)
         let reapplied = 0
         let retained = 0
         const leadExists = db.prepare('SELECT 1 FROM leads WHERE id=?')
@@ -75,13 +79,31 @@ try {
           }
         }
         reapplied += eraseLeadsPiiAtomic(db, { ...system, leadIds: batch }).erasedLeads
+        const days = db
+          .prepare('SELECT data_retention_days FROM clinic_settings WHERE id=1')
+          .pluck()
+          .get()
+        if (retentionConflict(db, days, nowMs))
+          throw new Error(
+            'The archive conflicts with the current retention period. Reconcile the affected certificates offline.'
+          )
         let expired = 0
         let count
         do {
           count = runRetentionBatch(db, nowMs).erasedLeads
           expired += count
         } while (count === 100)
-        return { clearedSessions, reapplied, retained, expired }
+        const totals = { ...safety, reapplied, retained, expired }
+        writeAuditLog(db, {
+          category: 'ACCESS',
+          action: 'RESTORE_RECONCILED',
+          actorRole: 'system',
+          entityType: 'database',
+          entityId: 'restore',
+          diff: totals,
+          createdAtMs: nowMs,
+        })
+        return totals
       })
       .immediate()
     db.exec('VACUUM')

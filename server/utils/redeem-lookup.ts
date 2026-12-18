@@ -4,7 +4,12 @@ import { extractLookupPhoneDigits, formatPhoneDisplay } from '../../shared/domai
 import { parseRedeemQuery } from '../../shared/domain/redeem-lookup'
 import type { SqliteClient } from '../db/client'
 import { writeAuditLog } from './audit'
-import { safeJsonParse, type DbEntitlementRow, type FrozenTermsSnapshot } from './campaign-mapper'
+import {
+  frozenConditions,
+  safeJsonParse,
+  type DbEntitlementRow,
+  type FrozenTermsSnapshot,
+} from './campaign-mapper'
 
 interface LookupJoinedRow {
   entitlement_id: string
@@ -40,13 +45,7 @@ function mapLookupRow(row: LookupJoinedRow, nowMs: number) {
     phoneFormatted: row.canonical_phone ? formatPhoneDisplay(row.canonical_phone) : '—',
     prizeNominal: snap.shortLabel || 'Подарок',
     prizeTitle: snap.fullTitle || 'Подарочный сертификат',
-    eligibleServices: snap.eligibleServices || 'Процедуры клиники Re’Me',
-    minCheckRub: snap.minCheckRub ?? null,
-    maxDiscountRub: snap.maxDiscountRub ?? null,
-    minAge: snap.minAge ?? 18,
-    singleUse: snap.singleUse ?? true,
-    nonStackable: snap.nonStackable ?? true,
-    transferability: snap.transferability ?? 'PHONE_BOUND',
+    ...frozenConditions(snap),
     code: row.code,
     codeMode: row.code_mode,
     status: effectiveStatus,
@@ -105,7 +104,7 @@ export function lookupCertificates(
   const literal = rawQ.toUpperCase()
   const shared = sqlite
     .prepare(
-      `SELECT code FROM entitlements WHERE code_mode='STATIC' AND code IN (?, ?)
+      `SELECT code FROM entitlements WHERE code_mode='STATIC' AND UPPER(code) IN (?, ?)
      ORDER BY code = ? DESC LIMIT 1`
     )
     .get(literal, parsed.code, literal) as { code: string } | undefined
@@ -114,16 +113,16 @@ export function lookupCertificates(
     if (digits.length < 4) return { ...response, requirePhoneForStaticCode: true, matches: [] }
     const rows = sqlite
       .prepare(
-        `${baseSelect} WHERE e.code = ? AND e.code_mode = 'STATIC'
+        `${baseSelect} WHERE UPPER(e.code) = ?
        AND l.canonical_phone LIKE ? ${byExpiry} LIMIT 30`
       )
-      .all(shared.code, `%${digits}`, nowMs) as LookupJoinedRow[]
+      .all(shared.code.toUpperCase(), `%${digits}`, nowMs) as LookupJoinedRow[]
     return presentLookup(rows, rawQ, nowMs, true, candidateId)
   }
 
   const exact = sqlite
     .prepare(
-      `${baseSelect} WHERE e.code_mode = 'AUTO_GENERATED' AND e.code IN (?, ?)
+      `${baseSelect} WHERE e.code_mode = 'AUTO_GENERATED' AND UPPER(e.code) IN (?, ?)
      ${byExpiry} LIMIT 20`
     )
     .all(literal, parsed.code, nowMs) as LookupJoinedRow[]

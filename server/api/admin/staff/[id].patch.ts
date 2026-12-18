@@ -72,11 +72,18 @@ export default defineEventHandler(async (event) => {
       .run(body.name?.trim() || target.name, nextRole, nextActive ? 1 : 0, nowMs, target.id)
 
     if (newPasswordHash) {
-      sqlite
+      const updated = sqlite
         .prepare(
           "UPDATE account SET password = ?, updated_at = ? WHERE user_id = ? AND provider_id = 'credential'"
         )
         .run(newPasswordHash, nowMs, target.id)
+      if (updated.changes !== 1) {
+        throwApiError(event, {
+          statusCode: 409,
+          code: 'CREDENTIAL_MISSING',
+          message: 'Пароль не изменён. Проверьте учётную запись сотрудника.',
+        })
+      }
     }
 
     if (securityChanged) revokeAllUserSessions(sqlite, target.id)

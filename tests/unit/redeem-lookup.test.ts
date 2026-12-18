@@ -19,6 +19,8 @@ describe('parseRedeemQuery', () => {
   })
 
   it('keeps local suffixes and the country code of explicit international numbers', () => {
+    expect(parseRedeemQuery('REME-FG2345XZ').phoneSuffix).toBe('')
+    expect(extractLookupPhoneDigits('код 2345')).toBe('')
     expect(parseRedeemQuery('4567').phoneSuffix).toBe('4567')
     expect(parseRedeemQuery('8 (900) 000-31-05').phoneSuffix).toBe('9000003105')
     expect(parseRedeemQuery('+7 900 000-31-05').phoneSuffix).toBe('9000003105')

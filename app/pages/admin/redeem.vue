@@ -10,6 +10,7 @@ import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth
 import { useToast } from '~/composables/useToast'
 import type { RedeemLookupItem, RedeemLookupResponse } from '~/utils/redeem'
 import { extractLookupPhoneDigits } from '~~/shared/domain/phone'
+import { parseRedeemQuery } from '~~/shared/domain/redeem-lookup'
 import { typo } from '~~/shared/domain/typography'
 
 interface ShiftRedemptionItem {
@@ -45,6 +46,10 @@ const lookupError = ref<string | null>(null)
 /** Only the matching lookup can expose a patient or redemption action. */
 const result = ref<(RedeemLookupResponse & { phone: string }) | null>(null)
 const query = computed(() => queryText.value.trim())
+const shortQuery = computed(() => {
+  const parsed = parseRedeemQuery(query.value)
+  return !!query.value && !parsed.phoneSuffix && !parsed.codeCore
+})
 const phone = computed(() => staticPhoneQuery.value.trim())
 const currentResult = computed(
   () => result.value?.query === query.value && result.value.phone === phone.value
@@ -186,7 +191,8 @@ async function executeLookup(background = false) {
 function scheduleLookup() {
   cancelLookup()
   lookupError.value = null
-  searching.value = Boolean(queryText.value.trim())
+  // Exact short shared codes remain searchable with Enter or the explicit button.
+  searching.value = !!query.value && (!shortQuery.value || showPhonePrompt.value)
   if (searching.value) debounceTimer = setTimeout(() => void executeLookup(), 240)
 }
 
@@ -302,6 +308,7 @@ onBeforeUnmount(cancelLookup)
           id="redeem-lookup-input"
           ref="searchInput"
           v-model="queryText"
+          :maxlength="100"
           type="search"
           :search-icon="false"
           size="md"
@@ -323,7 +330,14 @@ onBeforeUnmount(cancelLookup)
         </UiButton>
       </div>
 
-      <p class="mt-2 text-label text-pretty text-ink-secondary">
+      <p
+        v-if="shortQuery && !currentResult && !searching"
+        role="status"
+        class="mt-2 text-label text-pretty text-ink-secondary"
+      >
+        Для поиска по телефону введите не менее 4 цифр. Если это полный код, нажмите «Найти».
+      </p>
+      <p v-else class="mt-2 text-label text-pretty text-ink-secondary">
         Введите промокод целиком или последние 4–7 цифр телефона. Поиск начнётся автоматически.
       </p>
 
@@ -347,6 +361,7 @@ onBeforeUnmount(cancelLookup)
         </p>
         <UiInput
           v-model="staticPhoneQuery"
+          :maxlength="32"
           class="mt-3 max-w-sm"
           type="tel"
           autocomplete="off"
@@ -381,7 +396,7 @@ onBeforeUnmount(cancelLookup)
         </h2>
         <p class="mt-1 text-body text-pretty text-ink">
           {{ typo('Код') }}
-          <strong class="font-mono">{{ result.query.toUpperCase() }}</strong>
+          <strong class="font-mono wrap-anywhere">{{ result.query.toUpperCase() }}</strong>
           {{ typo('выдан в предпросмотре конструктора. По нему подарок не выдаётся.') }}
         </p>
       </div>
@@ -449,7 +464,7 @@ onBeforeUnmount(cancelLookup)
             class="flex min-h-16 w-full items-center justify-between gap-3 border-t border-border px-4 py-3 text-start hover:bg-surface-elevated"
             @click="choose(item.entitlementId)"
           >
-            <span
+            <span class="min-w-0 wrap-anywhere"
               ><strong class="block text-body text-ink"
                 >{{ item.prizeNominal }} · …{{ item.codeSuffix }}</strong
               ><span class="text-caption text-ink-secondary"

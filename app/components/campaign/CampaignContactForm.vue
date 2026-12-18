@@ -359,10 +359,17 @@ defineExpose({
   transition: border-color var(--duration-fast) var(--ease-out-standard);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .campaign-control:hover:not(:focus-visible, :disabled, [aria-invalid='true']) {
+    border-color: color-mix(in srgb, var(--cmp-input-border) 45%, var(--cmp-field-ink));
+  }
+}
+
+/* Focus draws a separate 2px ring in the accent, so it reads on an invalid field and in forced colours. */
 .campaign-control:focus-visible {
   border-color: var(--cmp-accent);
-  outline: 3px solid var(--cmp-focus-halo);
-  outline-offset: 0;
+  outline: 2px solid var(--cmp-accent);
+  outline-offset: 2px;
 }
 
 .campaign-select--empty,
@@ -376,7 +383,7 @@ defineExpose({
 }
 
 .campaign-control[aria-invalid='true']:focus-visible {
-  outline-color: color-mix(in srgb, var(--cmp-form-danger-ink) 24%, transparent);
+  outline-color: var(--cmp-form-danger-ink);
 }
 
 .campaign-select-wrap {
@@ -473,6 +480,10 @@ defineExpose({
   background: var(--cmp-field-bg);
   border: 1.5px solid var(--cmp-input-border);
   border-radius: 0.375rem;
+  transition:
+    background-color var(--duration-fast) var(--ease-out-standard),
+    border-color var(--duration-fast) var(--ease-out-standard),
+    transform var(--duration-base) var(--ease-out-standard);
 }
 .campaign-checkbox:checked::before {
   background: var(--cmp-accent);
@@ -509,6 +520,22 @@ defineExpose({
   .campaign-control[aria-invalid='true'],
   .campaign-checkbox[aria-invalid='true']::before {
     animation: campaign-field-nudge var(--duration-base) var(--ease-out-standard);
+  }
+
+  /* The tick is drawn in with a small settle, the box gives a little under the finger. */
+  @keyframes campaign-check-in {
+    from {
+      opacity: 0;
+      transform: translateY(-1px) rotate(45deg) scale(0.4);
+    }
+  }
+
+  .campaign-checkbox:checked::after {
+    animation: campaign-check-in var(--duration-base) var(--ease-out-standard) both;
+  }
+
+  .campaign-checkbox:active::before {
+    transform: scale(0.92);
   }
 }
 

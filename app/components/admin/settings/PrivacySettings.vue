@@ -10,11 +10,11 @@ import { useToast } from '~/composables/useToast'
 import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
 import { normalizePhoneToE164 } from '~~/shared/domain/phone'
 interface DsarPreviewDTO {
+  previewRevision: string
   canonicalPhone: string
   phoneFormatted: string
   activeEntitlementCount: number
   matches: Array<{
-    leadId: string
     opaqueId: string
     customerName: string
     campaignName: string
@@ -26,17 +26,20 @@ interface DsarPreviewDTO {
 const toast = useToast()
 
 const days = defineModel<number>({ required: true })
+const revision = defineModel<number>('revision', { required: true })
 const savingRetention = ref(false)
 async function saveRetentionOnly() {
   if (savingRetention.value) return
   savingRetention.value = true
   try {
-    await $fetch('/api/admin/settings', {
+    const saved = await $fetch<{ revision: number }>('/api/admin/settings', {
       method: 'PATCH',
       body: {
-        dataRetentionDays: Number(days.value) || 365,
+        revision: revision.value,
+        dataRetentionDays: days.value,
       },
     })
+    revision.value = saved.revision
     toast.success('Срок хранения сохранён')
   } catch (err) {
     toast.error('Не удалось сохранить срок хранения', extractApiErrorMessage(err))
@@ -54,7 +57,7 @@ const dsarErasing = ref(false)
 const retentionOptions = [
   { value: '90', label: '90 дней' },
   { value: '180', label: '180 дней' },
-  { value: '365', label: '365 дней (рекомендуется)' },
+  { value: '365', label: '365 дней' },
   { value: '730', label: '730 дней (2 года)' },
 ]
 
@@ -114,7 +117,11 @@ async function confirmDsarErase() {
       scrubbedDeliveries: number
     }>('/api/admin/privacy/erase-by-phone', {
       method: 'POST',
-      body: { phone: dsarPreview.value.canonicalPhone, confirmVoidActive: true },
+      body: {
+        phone: dsarPreview.value.canonicalPhone,
+        previewRevision: dsarPreview.value.previewRevision,
+        confirmVoidActive: true,
+      },
     })
     dsarConfirmOpen.value = false
     dsarPreview.value = null
@@ -125,6 +132,10 @@ async function confirmDsarErase() {
     )
   } catch (err) {
     toast.error('Не удалось удалить данные', extractApiErrorMessage(err))
+    if ((err as { statusCode?: number }).statusCode === 409) {
+      dsarConfirmOpen.value = false
+      await previewDsarPhone()
+    }
   } finally {
     dsarErasing.value = false
   }
@@ -135,13 +146,14 @@ async function confirmDsarErase() {
     <div class="rounded-card border border-border bg-surface p-5 lg:col-span-5">
       <h2 class="text-body-lg font-semibold text-ink">Хранение контактных данных</h2>
       <p class="mt-1 text-caption leading-relaxed text-ink-secondary">
-        Сервис хранит только контакты участников акций и выданные сертификаты — медицинские карты и
-        диагнозы здесь не ведутся.
+        Срок отсчитывается с момента выдачи сертификата. После этого контакты удаляются
+        безвозвратно. Если сократить срок, старые заявки попадут под ближайшую очистку.
       </p>
 
       <div class="mt-4 space-y-3">
         <UiSelect
           v-model="retentionSelectValue"
+          :disabled="savingRetention"
           label="Срок хранения заявок"
           :options="retentionOptions"
         />
@@ -198,7 +210,7 @@ async function confirmDsarErase() {
           <ul class="mt-3 divide-y divide-surface-subtle">
             <li
               v-for="m in dsarPreview.matches"
-              :key="m.leadId"
+              :key="m.opaqueId"
               class="flex items-center justify-between gap-2 py-1.5"
             >
               <span class="min-w-0 wrap-anywhere">

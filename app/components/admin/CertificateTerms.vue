@@ -1,21 +1,12 @@
 <script setup lang="ts">
 import { CalendarClock, Receipt } from '@lucide/vue'
-import type { LeadDetailDTO } from '~~/shared/domain/lead-detail'
-import { formatRuNumber } from '~~/shared/constants/presets'
+import type { CertificateConditions, LeadDetailDTO } from '~~/shared/domain/lead-detail'
+import { certificateRestrictions, prizeLimits } from '~~/shared/domain/public-terms'
 
-defineProps<{
-  item: Pick<
-    LeadDetailDTO,
-    | 'expiresAtMsk'
-    | 'originalExpiresAtMsk'
-    | 'eligibleServices'
-    | 'minCheckRub'
-    | 'maxDiscountRub'
-    | 'minAge'
-    | 'singleUse'
-    | 'nonStackable'
-  >
+const props = defineProps<{
+  item: CertificateConditions & Pick<LeadDetailDTO, 'expiresAtMsk' | 'originalExpiresAtMsk'>
 }>()
+const limits = computed(() => prizeLimits(props.item))
 </script>
 
 <template>
@@ -29,20 +20,13 @@ defineProps<{
         </span>
       </span>
     </p>
-    <div
-      v-if="item.minCheckRub || item.maxDiscountRub"
-      class="flex items-start gap-2 font-medium text-ink tabular-nums"
-    >
+    <div v-if="limits.length" class="flex items-start gap-2 font-medium text-ink tabular-nums">
       <Receipt aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-ink-muted" />
       <div>
-        <p v-if="item.minCheckRub">Чек от {{ formatRuNumber(item.minCheckRub) }} ₽</p>
-        <p v-if="item.maxDiscountRub">Скидка до {{ formatRuNumber(item.maxDiscountRub) }} ₽</p>
+        <p v-for="limit in limits" :key="limit">{{ limit }}</p>
       </div>
     </div>
     <p>Услуги: {{ item.eligibleServices }}</p>
-    <p>
-      {{ item.minAge }}+ · {{ item.singleUse ? 'однократно' : 'многократно' }} ·
-      {{ item.nonStackable ? 'не суммируется с акциями' : 'суммируется с акциями' }}
-    </p>
+    <p>{{ certificateRestrictions(item) }}</p>
   </div>
 </template>

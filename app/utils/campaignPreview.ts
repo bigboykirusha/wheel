@@ -1,9 +1,9 @@
 import { PRIZE_HOLD_MS } from '~~/shared/constants/domain'
 import type { HeldPrize } from '~~/shared/schemas/public'
-import { publicTerms } from '~~/shared/domain/public-terms'
+import { benefitLabel, publicTerms } from '~~/shared/domain/public-terms'
 import { resolveVisibleWheelSectors } from '~~/shared/domain/wheel'
 import type { CampaignViewModel } from '~~/shared/constants/presets'
-import type { CampaignEditorPayload } from '~~/shared/schemas/campaign'
+import { sectorBenefit, type CampaignEditorPayload } from '~~/shared/schemas/campaign'
 import { buildSqnsBookingUrl } from '~~/shared/domain/sqns'
 import {
   formatValidityRu,
@@ -60,6 +60,7 @@ export function campaignPreview(
         .map((s, idx) => ({
           id: s.id || s.shortLabel,
           shortLabel: s.shortLabel,
+          benefitLabel: benefitLabel(sectorBenefit(s), s.shortLabel),
           featured: s.featured,
           shortSublabel: s.shortSublabel,
           fullTitle: s.fullTitle,
@@ -94,7 +95,8 @@ function simulatePrize(
   previous: HeldPrize | null = null
 ): HeldPrize | null {
   const all = campaign.sectors.filter((s) => !s.isDepleted && (s.probabilityPct ?? 0) > 0)
-  const candidates = all.length > 1 ? all.filter((s) => s.id !== previous?.winningSectorId) : all
+  const candidates = all.filter((s) => s.id !== previous?.winningSectorId)
+  if (previous && (previous.respun || !candidates.length)) return { ...previous, canRespin: false }
   if (!candidates.length) return null
   const total = candidates.reduce((acc, s) => acc + (s.probabilityPct ?? 0), 0)
   let roll = Math.random() * total
@@ -108,7 +110,7 @@ function simulatePrize(
     landingOffsetRatio: 0.5,
     respun: !!previous,
     expiresAtMs: previous?.expiresAtMs ?? Date.now() + PRIZE_HOLD_MS,
-    canRespin: !!campaign.allowRespin && !previous,
+    canRespin: !!campaign.allowRespin && !previous && candidates.length > 1,
   }
 }
 

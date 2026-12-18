@@ -1,6 +1,21 @@
 import type { EntitlementEffectiveStatus, FollowUpStatus } from '../constants/domain'
+import type { EntitlementViewDTO } from '../schemas/public'
 
-export interface LeadDetailDTO {
+export type CertificateConditions = Pick<
+  EntitlementViewDTO,
+  | 'benefitLabel'
+  | 'eligibleServices'
+  | 'minCheckRub'
+  | 'maxDiscountRub'
+  | 'minAge'
+  | 'singleUse'
+  | 'nonStackable'
+  | 'patientEligibility'
+  | 'stackableWithLoyalty'
+  | 'transferability'
+>
+
+export interface LeadDetailDTO extends CertificateConditions {
   leadId: string
   opaqueId: string
   entitlementId: string
@@ -16,13 +31,6 @@ export interface LeadDetailDTO {
   visitType: string
   prizeNominal: string
   prizeTitle: string
-  eligibleServices: string
-  minCheckRub: number | null
-  maxDiscountRub: number | null
-  minAge: number
-  singleUse: boolean
-  nonStackable: boolean
-  transferability: string
   code: string
   codeMode: 'AUTO_GENERATED' | 'STATIC'
   status: EntitlementEffectiveStatus

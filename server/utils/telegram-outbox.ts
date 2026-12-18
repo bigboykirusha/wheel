@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { normalizeTelegramChatIds } from '../../shared/domain/telegram'
 import type { SqliteClient } from '../db/client'
 import { getAppEnv } from './env'
 import { logger } from './logger'
@@ -9,18 +11,35 @@ export type TelegramEventType = 'LEAD_WON' | 'LOW_STOCK' | 'EXHAUSTED' | 'TEST' 
 /** Exponential backoff schedule: 30s -> 2m -> 10m -> 30m -> 2h */
 const RETRY_DELAYS_MS = [30_000, 120_000, 600_000, 1_800_000, 7_200_000] as const
 
-export function getConfiguredTelegramChatIds(sqlite: SqliteClient): {
+export function getConfiguredTelegramChatIds(
+  sqlite: SqliteClient,
+  settings = getClinicSettingsRow(sqlite)
+): {
   enabled: boolean
   chatIds: string[]
 } {
-  const settings = getClinicSettingsRow(sqlite)
-  const chatIds = safeJsonParse<string[]>(settings.telegram_chat_ids_json, []).filter(
-    (c) => typeof c === 'string' && c.trim().length > 0
-  )
+  const ids = safeJsonParse<unknown>(settings.telegram_chat_ids_json, [])
   return {
     enabled: Boolean(settings.telegram_enabled),
-    chatIds,
+    chatIds: Array.isArray(ids)
+      ? normalizeTelegramChatIds(ids.filter((id) => typeof id === 'string'))
+      : [],
   }
+}
+
+/** Call inside the same transaction as a recipient change. Never replay a removed chat's backlog. */
+export function cancelRemovedTelegramDeliveries(
+  sqlite: SqliteClient,
+  chatIds: string[],
+  nowMs: number
+) {
+  return sqlite
+    .prepare(
+      `UPDATE telegram_deliveries
+     SET status='CANCELLED', payload_text='[CANCELLED]', last_error=NULL, updated_at_ms=?
+     WHERE status IN ('PENDING','FAILED') AND lower(chat_id) NOT IN (SELECT value FROM json_each(?))`
+    )
+    .run(nowMs, JSON.stringify(chatIds)).changes
 }
 
 export function formatLowStockTelegramText(params: {
@@ -84,16 +103,14 @@ export function enqueueTelegramDeliveries(
      VALUES (?, ?, ?, ?, ?, ?, 'PENDING', 0, 5, ?, ?, ?)`
   )
 
-  for (const chatId of params.chatIds) {
-    const clean = chatId.trim()
-    if (!clean) continue
+  for (const chatId of normalizeTelegramChatIds(params.chatIds)) {
     const id = randomUUID()
     stmt.run(
       id,
       params.eventType,
       params.leadId ?? null,
       params.campaignId ?? null,
-      clean,
+      chatId,
       params.payloadText,
       now,
       now,
@@ -111,6 +128,15 @@ export interface TelegramSendResult {
   errorMessage?: string
   retryAfterSec?: number
 }
+
+const telegramReply = z.object({
+  ok: z.boolean().optional(),
+  parameters: z
+    .object({
+      retry_after: z.int().positive().max(86_400).optional(),
+    })
+    .optional(),
+})
 
 export async function sendTelegramBotMessage(
   chatId: string,
@@ -133,6 +159,7 @@ export async function sendTelegramBotMessage(
   try {
     const res = await fetchFn(`${apiBase}/bot${botToken}/sendMessage`, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
@@ -142,25 +169,16 @@ export async function sendTelegramBotMessage(
       signal: AbortSignal.timeout(8000),
     })
 
-    if (res.ok) {
+    const reply = telegramReply.safeParse(await res.json().catch(() => null))
+    if (res.ok && reply.success && reply.data.ok === true) {
       return { ok: true, httpStatus: res.status }
-    }
-
-    let retryAfterSec: number | undefined
-    try {
-      const body = (await res.json()) as {
-        parameters?: { retry_after?: number }
-      }
-      if (body.parameters?.retry_after) retryAfterSec = body.parameters.retry_after
-    } catch {
-      // ignore unparseable response
     }
 
     return {
       ok: false,
       httpStatus: res.status,
-      errorMessage: 'HTTP ' + res.status,
-      retryAfterSec,
+      errorMessage: res.ok ? 'Telegram не подтвердил отправку' : 'HTTP ' + res.status,
+      retryAfterSec: reply.success ? reply.data.parameters?.retry_after : undefined,
     }
   } catch {
     return {
@@ -208,8 +226,8 @@ export async function processPendingTelegramDeliveries(
   const nowMs = opts?.nowMs ?? Date.now()
   const limit = opts?.limit ?? 10
 
-  if (!getConfiguredTelegramChatIds(sqlite).enabled)
-    return { processed: 0, sent: 0, failed: 0, rescheduled: 0 }
+  const config = getConfiguredTelegramChatIds(sqlite)
+  if (!config.enabled) return { processed: 0, sent: 0, failed: 0, rescheduled: 0 }
   const due = opts?.leadId
     ? (sqlite
         .prepare(
@@ -258,6 +276,11 @@ export async function processPendingTelegramDeliveries(
   )
   for (const row of due) {
     if (inFlight.has(row.id) || !stillPending.get(row.id, row.attempt_count, nowMs)) continue
+    const { chatIds } = getConfiguredTelegramChatIds(sqlite)
+    if (!chatIds.includes(row.chat_id.toLowerCase())) {
+      cancelRemovedTelegramDeliveries(sqlite, chatIds, nowMs)
+      continue
+    }
     const nextAttemptCount = row.attempt_count + 1
     inFlight.set(row.id, row.lead_id)
     let result: TelegramSendResult

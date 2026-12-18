@@ -7,6 +7,7 @@ import { useToast } from '~/composables/useToast'
 import type { FollowUpStatus } from '~~/shared/constants/domain'
 import { FOLLOW_UP_OUTCOME_LABELS } from '~~/shared/domain/follow-up'
 import { formatDaysRu } from '~~/shared/domain/msk'
+import { normalizePhoneToE164 } from '~~/shared/domain/phone'
 import { typo } from '~~/shared/domain/typography'
 import type { FollowUpOutcome } from '~~/shared/schemas/admin'
 
@@ -86,7 +87,7 @@ async function call(item: ExpiringItem) {
       '/api/admin/followups/' + encodeURIComponent(item.leadOpaqueId) + '/call',
       { method: 'POST' }
     )
-    if (!/^\+7\d{10}$/.test(phone)) throw new Error('Некорректный номер')
+    if (!phone || normalizePhoneToE164(phone) !== phone) throw new Error('Некорректный номер')
     window.location.assign('tel:' + phone)
   } catch (err) {
     toast.error(

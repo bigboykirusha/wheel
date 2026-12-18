@@ -38,6 +38,8 @@ const props = withDefaults(
 
     /** Only a newly issued certificate gets an entrance. */
     arriving?: boolean
+    /** The constructor preview renders the prize one level below its own h1. */
+    headingTag?: 'h1' | 'h2'
   }>(),
   {
     entitlement: null,
@@ -45,6 +47,7 @@ const props = withDefaults(
     entitlementStatus: 'ISSUED',
     cookiesBlocked: false,
     arriving: false,
+    headingTag: 'h1',
   }
 )
 
@@ -100,29 +103,36 @@ const effectiveSqnsUrl = computed(
 // The button explicitly requests a phone reminder. Nothing happens on issue or restore.
 const remindersOn = ref(props.entitlement?.remindersEnabled ?? false)
 const remindersBusy = ref(false)
-watch(
-  () => props.entitlement?.remindersEnabled,
-  (value) => {
-    remindersOn.value = value ?? false
-  }
-)
+watch([() => props.entitlement?.id, () => props.entitlement?.remindersEnabled], ([, enabled]) => {
+  remindersOn.value = enabled ?? false
+})
 async function setReminders(enabled: boolean) {
   if (remindersBusy.value) return
   if (!props.entitlement) {
     remindersOn.value = enabled
     return
   }
+  const entitlementId = props.entitlement.id
   remindersBusy.value = true
   try {
     const res = await $fetch<{ remindersEnabled: boolean }>(
       `/api/public/campaigns/${encodeURIComponent(props.campaign.slug)}/reminders`,
-      { method: 'POST', body: enabled ? { enabled, consent: MARKETING_CONSENT } : { enabled } }
+      {
+        method: 'POST',
+        body: { entitlementId, enabled, consent: enabled ? MARKETING_CONSENT : undefined },
+      }
     )
-    remindersOn.value = res.remindersEnabled
-  } catch {
+    if (props.entitlement?.id === entitlementId) remindersOn.value = res.remindersEnabled
+  } catch (error) {
+    if (props.entitlement?.id !== entitlementId) return
+    const status = (error as { statusCode?: number }).statusCode
     toast.error(
-      enabled ? 'Не получилось включить напоминания' : 'Не получилось отключить напоминания',
-      'Попробуйте ещё раз или позвоните в клинику.'
+      enabled ? 'Не удалось включить напоминание' : 'Не удалось отменить напоминание',
+      status === 401 || status === 410
+        ? 'Этот браузер потерял доступ к сертификату. Позвоните в клинику.'
+        : status === 409
+          ? 'Подарок уже использован или срок истёк.'
+          : 'Попробуйте ещё раз или позвоните в клинику.'
     )
   } finally {
     remindersBusy.value = false
@@ -167,12 +177,16 @@ const artwork = computed(() => {
     code: props.code,
     codeMode: sector.codeMode ?? ('AUTO_GENERATED' as const),
     shortLabel: sector.shortLabel,
+    benefitLabel: sector.benefitLabel,
     fullTitle: sector.fullTitle ?? '',
     serviceLine: sector.serviceLine,
     minCheckRub: sector.minCheckRub ?? null,
     maxDiscountRub: sector.maxDiscountRub,
     expiresAtMskLabel: effectiveExpiresDisplay.value,
-    minAge: props.campaign.minAge ?? 0,
+    minAge: props.campaign.minAge ?? 18,
+    patientEligibility: props.campaign.patientEligibility,
+    stackableWithLoyalty: props.campaign.stackableWithLoyalty,
+    transferability: props.campaign.transferability ?? ('PHONE_BOUND' as const),
     singleUse: !!props.campaign.singleUse,
     nonStackable: !!props.campaign.nonStackable,
   }
@@ -273,13 +287,14 @@ async function handleCopy() {
             />
 
             <div>
-              <h1
+              <component
+                :is="headingTag"
                 tabindex="-1"
                 class="reme-display focus:outline-none text-[clamp(2.25rem,11cqw,3.75rem)] leading-[1.02] tracking-[-0.035em] wrap-break-word tabular-nums"
                 :class="effectiveStatus === 'VOIDED' ? 'line-through' : ''"
               >
                 {{ typo(prize?.shortLabel ?? '') }}
-              </h1>
+              </component>
               <p
                 v-if="serviceSubtitle"
                 class="mt-2 max-w-[34ch] text-body-lg font-medium text-pretty wrap-break-word @3xl:text-section"
@@ -506,6 +521,36 @@ async function handleCopy() {
 @media (prefers-reduced-motion: reduce) {
   .certificate-arrive {
     animation: reme-fade-in var(--duration-base) linear both;
+  }
+}
+
+/* As the certificate settles, one band of foil light crosses its face. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes certificate-foil {
+    from {
+      transform: translateX(-120%) skewX(-16deg);
+    }
+    to {
+      transform: translateX(320%) skewX(-16deg);
+    }
+  }
+
+  .certificate-arrive .certificate-face::after {
+    position: absolute;
+    content: '';
+    inset-block: 0;
+    left: 0;
+    z-index: -1;
+    width: 40%;
+    background: linear-gradient(
+      100deg,
+      transparent 15%,
+      color-mix(in srgb, var(--reme-champagne) 30%, transparent) 50%,
+      transparent 85%
+    );
+    pointer-events: none;
+    animation: certificate-foil var(--duration-glint) var(--ease-out-standard) var(--duration-base)
+      both;
   }
 }
 

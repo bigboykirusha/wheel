@@ -42,6 +42,7 @@ interface AdminCampaignItem {
   id: string
   editRevision: number
   status: CampaignStatus
+  issuanceWindow: 'open' | 'prestart' | 'ended'
   isArchived: boolean
   publishedRevision: number | null
   updatedAtMs: number
@@ -578,7 +579,22 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                   }}</span>
                 </NuxtLink>
                 <p
-                  v-if="cmp.status === 'ACTIVE'"
+                  v-if="
+                    (cmp.status === 'ACTIVE' || cmp.status === 'PAUSED') &&
+                    cmp.issuanceWindow === 'ended'
+                  "
+                  class="text-label text-status-warning"
+                >
+                  Срок выдачи истёк
+                </p>
+                <p
+                  v-else-if="cmp.status === 'ACTIVE' && cmp.issuanceWindow === 'prestart'"
+                  class="text-label text-ink-secondary"
+                >
+                  Выдача начнётся {{ cmp.startsAtLabel }}
+                </p>
+                <p
+                  v-else-if="cmp.status === 'ACTIVE'"
                   class="my-0.5 text-label text-pretty text-ink-secondary"
                 >
                   {{ cmp.live.layout === 'spin_first' ? 'Сначала колесо' : 'Сначала телефон'

@@ -100,6 +100,8 @@ export function formatPhoneInputLive(raw: string): string {
  * Extracts normalized search digits for reception lookup (maps 11-digit 8... to 7...).
  */
 export function extractLookupPhoneDigits(raw: string): string {
+  // A mistyped certificate code must never open an unrelated contact by its embedded digits.
+  if (!/^\+?[\d\s().\-–—]+$/.test(raw.trim())) return ''
   const digits = raw.replace(/\D/g, '')
   if (!raw.trimStart().startsWith('+') && digits.length === 11 && digits.startsWith('8')) {
     return `7${digits.slice(1)}`

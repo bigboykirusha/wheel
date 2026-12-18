@@ -3,6 +3,7 @@ import type { SqliteClient } from '../db/client'
 import { formatMskDateTimeRu, formatMskDateRu } from '../../shared/domain/msk'
 import {
   campaignEndLabel,
+  issuanceWindow,
   formatValidityDisplay,
   normalizePresetId,
   type DbCampaignRow,
@@ -17,7 +18,11 @@ interface CampaignListQuery {
 const pageSize = 20
 const matchesSearch = "(@q='' OR instr(ulower(name),@q)>0 OR instr(slug,@q)>0)"
 
-export function listAdminCampaigns(sqlite: SqliteClient, query: CampaignListQuery = {}) {
+export function listAdminCampaigns(
+  sqlite: SqliteClient,
+  query: CampaignListQuery = {},
+  nowMs = Date.now()
+) {
   const status = query.status ?? 'ALL'
   const q = (query.q ?? '').toLocaleLowerCase('ru-RU')
   const counts = { ALL: 0, ACTIVE: 0, DRAFT: 0, PAUSED: 0, ENDED: 0, ARCHIVED: 0 }
@@ -55,8 +60,9 @@ export function listAdminCampaigns(sqlite: SqliteClient, query: CampaignListQuer
   FROM visible c
   LEFT JOIN (SELECT campaign_id,count(*) spins,sum(status='REDEEMED') redeemed
     FROM entitlements WHERE campaign_id IN (SELECT id FROM visible) GROUP BY campaign_id) e ON e.campaign_id=c.id
-  LEFT JOIN (SELECT campaign_id,count(*) failed FROM telegram_deliveries WHERE status='FAILED'
-    AND campaign_id IN (SELECT id FROM visible) GROUP BY campaign_id) t ON t.campaign_id=c.id
+  LEFT JOIN (SELECT d.campaign_id,count(DISTINCT d.lead_id) failed FROM telegram_deliveries d
+    JOIN leads l ON l.id=d.lead_id AND l.erased_at_ms IS NULL WHERE d.status='FAILED'
+    AND d.campaign_id IN (SELECT id FROM visible) GROUP BY d.campaign_id) t ON t.campaign_id=c.id
   ORDER BY c.priority,c.updated_at_ms DESC,c.id`
     )
     .all({ status, q, pageSize, offset: (page - 1) * pageSize }) as (DbCampaignRow & {
@@ -92,6 +98,7 @@ export function listAdminCampaigns(sqlite: SqliteClient, query: CampaignListQuer
     id: row.id,
     editRevision: row.edit_revision,
     status: row.status,
+    issuanceWindow: issuanceWindow(row, nowMs),
     publishedRevision: row.published_at_ms === null ? null : row.offer_revision,
     isArchived: !!row.is_archived,
     hasPendingDraft: !!row.pending,

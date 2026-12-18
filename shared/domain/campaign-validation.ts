@@ -1,6 +1,12 @@
 import { RESERVED_SLUGS } from '../constants/domain'
 import { evaluateContrast, pickAccessibleInk } from './wcag'
-import { formatMskDateYmd, parseRuOrIsoDateToYmd } from './msk'
+import {
+  formatDaysRu,
+  formatMskDateYmd,
+  minimumRetentionDays,
+  mskDateStartMs,
+  parseRuOrIsoDateToYmd,
+} from './msk'
 import { lowerFirst } from './field-errors'
 import { isSafeHttpUrl, isSqnsUrl } from './sqns'
 import {
@@ -38,6 +44,8 @@ export const DRAFT_SAVE_BLOCKERS: ReadonlySet<string> = new Set([
   'INVALID_SLUG',
   'RESERVED_SLUG',
   'DUPLICATE_SLUG',
+  'INVALID_START_DATE',
+  'INVALID_END_DATE',
   'INVALID_SCHEDULE_RANGE',
   'FORBIDDEN_TEST_PREFIX',
   'FORBIDDEN_TEST_STATIC',
@@ -51,6 +59,9 @@ export const DRAFT_SAVE_BLOCKERS: ReadonlySet<string> = new Set([
 /** A running campaign keeps its edits aside until publish, so only entitlement rules block. */
 export const LIVE_DRAFT_SAVE_BLOCKERS: ReadonlySet<string> = new Set([
   'PUBLISHED_SLUG',
+  'ZERO_WEIGHT_ACTIVE',
+  'NO_ELIGIBLE_SECTORS',
+  'GUARANTEED_NEEDS_UNLIMITED',
   'DUPLICATE_SECTOR_ID',
   'FORBIDDEN_TEST_PREFIX',
   'FORBIDDEN_TEST_STATIC',
@@ -64,10 +75,59 @@ export interface PublishReadinessResult {
   warnings: ValidationIssue[]
 }
 
+/** Catch explicit claims in the short public copy, without attempting to interpret legal prose. */
+function validateOfferCopy(payload: CampaignEditorPayload, issues: ValidationIssue[]) {
+  const live = payload.sectors.filter((s) => s.status === 'ACTIVE')
+  const equal = live.every((s) => s.stockCap === null && s.weight === live[0]?.weight)
+  const copy: [ValidationTab, string, string | undefined][] = [
+    ['campaign', 'appearance.headline', payload.appearance.headline],
+    ['campaign', 'appearance.ctaLabel', payload.appearance.ctaLabel],
+    ['appearance', 'appearance.subtitle', payload.appearance.subtitle],
+    ['appearance', 'appearance.metaTitle', payload.appearance.metaTitle],
+    ['appearance', 'appearance.metaDescription', payload.appearance.metaDescription],
+    ['form', 'legal.rulesSummaryText', payload.legal.rulesSummaryText],
+  ]
+  for (const [tab, field, value] of copy) {
+    const text = value?.toLowerCase().replace(/\s+/g, ' ')
+    if (!text) continue
+    if (
+      !equal &&
+      /(?:^|[^а-яё])(?:(?:равные|одинаковые) шансы|шансы (?:у всех )?(?:равны|одинаковы)|равная вероятность)/.test(
+        text
+      )
+    ) {
+      issues.push({
+        code: 'FALSE_EQUAL_ODDS',
+        tab,
+        field,
+        severity: 'blocker',
+        message:
+          'Равные шансы можно обещать только при одинаковых весах и без лимитов у всех активных подарков.',
+      })
+    }
+    if (
+      !payload.isGuaranteedPrize &&
+      /гарантированн(?:ый|ая) (?:подар|приз|сертификат|выгод|скидк)|(?:подарок|приз|сертификат) (?:гарантирован|каждому)|каждому (?:подарок|приз|сертификат)/.test(
+        text
+      )
+    ) {
+      issues.push({
+        code: 'FALSE_GUARANTEE',
+        tab,
+        field,
+        severity: 'blocker',
+        message:
+          'Уберите обещание подарка каждому или включите гарантию и оставьте подарок без лимита.',
+      })
+    }
+  }
+}
+
 export function validateCampaignConfig(
   payload: CampaignEditorPayload,
   opts?: {
     nowMs?: number
+    dataRetentionDays?: number
     existingSlugs?: ReadonlySet<string>
     currentSlug?: string
     published?: boolean
@@ -140,7 +200,8 @@ export function validateCampaignConfig(
   }
 
   // 2. Schedule validation (MSK)
-  const today = formatMskDateYmd(opts?.nowMs ?? Date.now())
+  const now = opts?.nowMs ?? Date.now()
+  const today = formatMskDateYmd(now)
   const startYmd = parseRuOrIsoDateToYmd(payload.startsAtDate)
   const endYmd = parseRuOrIsoDateToYmd(payload.endsAtDate)
   if (payload.startsAtDate && !startYmd) {
@@ -218,6 +279,25 @@ export function validateCampaignConfig(
   }
 
   if (
+    opts?.dataRetentionDays &&
+    (deadline || (!fixed && !payload[field])) &&
+    (fixed ||
+      (Number.isInteger(payload.validityRelativeDays) && Number(payload.validityRelativeDays) > 0))
+  ) {
+    const firstIssue = startYmd ? Math.max(now, mskDateStartMs(startYmd)) : now
+    const required = minimumRetentionDays(payload, firstIssue)
+    if (required > opts.dataRetentionDays) {
+      issues.push({
+        code: 'CERTIFICATE_OUTLIVES_RETENTION',
+        tab: 'campaign',
+        field: fixed ? 'validityFixedDate' : 'validityRelativeDays',
+        severity: 'blocker',
+        message: `Данные хранятся ${formatDaysRu(opts.dataRetentionDays)}, а для этого срока нужно ${formatDaysRu(required)}. Сократите срок сертификата или укажите более раннюю предельную дату.`,
+      })
+    }
+  }
+
+  if (
     payload.cooldownMode === 'CLINIC_COOLDOWN_DAYS' &&
     (!payload.cooldownDays || payload.cooldownDays < 1)
   ) {
@@ -231,6 +311,7 @@ export function validateCampaignConfig(
   }
 
   // 4. Sector count, weights, stock & INV-2.1 / INV-6.2 / INV-8.2 / INV-10.3
+  validateOfferCopy(payload, issues)
   const activeSectors = payload.sectors.filter((s) => s.status !== 'ARCHIVED')
   if (activeSectors.length < 2 || activeSectors.length > 12) {
     issues.push({
@@ -269,7 +350,7 @@ export function validateCampaignConfig(
     // INV-10.3: Ban TEST-* prefixes (in auto-generated mode) & static codes everywhere
     if (
       sec.codeMode === 'AUTO_GENERATED' &&
-      sec.codePrefix.trim().toUpperCase().startsWith('TEST')
+      sec.codePrefix.replace(/\s/g, '').toUpperCase().startsWith('TEST')
     ) {
       issues.push(
         sectorIssue(
@@ -289,7 +370,7 @@ export function validateCampaignConfig(
             'Укажите общий промокод: не меньше 3 символов.'
           )
         )
-      } else if (staticCode.toUpperCase().startsWith('TEST')) {
+      } else if (staticCode.replace(/\s/g, '').toUpperCase().startsWith('TEST')) {
         issues.push(
           sectorIssue(
             'FORBIDDEN_TEST_STATIC',
@@ -326,14 +407,30 @@ export function validateCampaignConfig(
       }
     }
 
-    if (sec.prizeType !== 'FREE_SERVICE_OR_GIFT' && readDiscountValue(sec) === null) {
+    const discount = readDiscountValue(sec)
+    const nominal = /^[−-]?(\d+(?:[,.]\d+)?)(₽|%)$/.exec(sec.shortLabel.replace(/\s/g, ''))
+    if (
+      discount !== null &&
+      nominal &&
+      (Number(nominal[1]!.replace(',', '.')) !== discount ||
+        (nominal[2] === '%') !== (sec.prizeType === 'PERCENT_DISCOUNT'))
+    ) {
+      issues.push(
+        sectorIssue(
+          'NOMINAL_MISMATCH',
+          'sectors.shortLabel',
+          'Сумма или процент на колесе не совпадает с номиналом подарка.'
+        )
+      )
+    }
+    if (sec.prizeType !== 'FREE_SERVICE_OR_GIFT' && discount === null) {
       const fixed = sec.prizeType === 'FIXED_DISCOUNT'
       issues.push(
         sectorIssue(
           sec.prizeValue.trim() ? 'INVALID_' + sec.prizeType : 'DISCOUNT_REQUIRED',
           'sectors.prizeValue',
           fixed
-            ? 'Укажите сумму больше нуля и не более 1 000 000 ₽.'
+            ? 'Укажите сумму от 0,01 до 1 000 000 ₽ с точностью до копеек.'
             : 'Укажите целое число от 1 до 100%.'
         )
       )

@@ -23,8 +23,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const result = setReminderConsent(getSqlite(), {
-    slug: slug!,
-    recoverySecret: recoverySecret!,
+    slug,
+    recoverySecret,
+    entitlementId: body.entitlementId,
     enabled: body.enabled,
   })
   if (!result.ok) {

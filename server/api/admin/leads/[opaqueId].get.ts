@@ -1,3 +1,4 @@
+import { MARKETING_CONSENT } from '../../../../shared/constants/domain'
 import type { LeadDetailDTO } from '../../../../shared/domain/lead-detail'
 import { LEGAL_DOCUMENTS } from '../../../../shared/schemas/campaign'
 import { getEffectiveEntitlementStatus } from '../../../../shared/domain/entitlement-state'
@@ -5,6 +6,7 @@ import { formatMskDateTimeRu } from '../../../../shared/domain/msk'
 import { formatPhoneDisplay } from '../../../../shared/domain/phone'
 import { getSqlite } from '../../../db/client'
 import {
+  frozenConditions,
   safeJsonParse,
   type DbEntitlementRow,
   type FrozenTermsSnapshot,
@@ -146,6 +148,8 @@ export default defineEventHandler(async (event) => {
   const snap = safeJsonParse<Partial<FrozenTermsSnapshot>>(row.terms_snapshot_json, {})
   const attr = safeJsonParse<Record<string, string | null>>(row.attribution_json, {})
   const consent = safeJsonParse<Record<string, unknown>>(row.consent_snapshot_json, {})
+  const reminderAllowed =
+    Boolean(row.marketing_consent) && consent.marketingConsentText === MARKETING_CONSENT
   const custom = safeJsonParse<Record<string, string>>(row.custom_fields_json, {})
   const isErased = row.erased_at_ms !== null
   const edition =
@@ -174,13 +178,7 @@ export default defineEventHandler(async (event) => {
       visitType: custom.visit_type || custom.visitType || '',
       prizeNominal: snap.shortLabel || 'Подарок',
       prizeTitle: snap.fullTitle || 'Подарочный сертификат',
-      eligibleServices: snap.eligibleServices || 'Процедуры клиники Re’Me',
-      minCheckRub: snap.minCheckRub ?? null,
-      maxDiscountRub: snap.maxDiscountRub ?? null,
-      minAge: snap.minAge ?? 18,
-      singleUse: snap.singleUse ?? true,
-      nonStackable: snap.nonStackable ?? true,
-      transferability: snap.transferability ?? 'PHONE_BOUND',
+      ...frozenConditions(snap),
       code: row.code,
       codeMode: row.code_mode,
       status: getEffectiveEntitlementStatus(row.entitlement_status, row.expires_at_ms, nowMs),
@@ -210,13 +208,13 @@ export default defineEventHandler(async (event) => {
           documents[url] && documents[text] ? [{ label, content: documents[text] }] : []
         ),
         pdnAccepted: Boolean(consent.pdnAccepted),
-        marketingAccepted: Boolean(consent.marketingAccepted),
+        marketingAccepted: reminderAllowed,
         pdnConsentText: typeof consent.pdnConsentText === 'string' ? consent.pdnConsentText : '',
         marketingConsentText:
           typeof consent.marketingConsentText === 'string' ? consent.marketingConsentText : '',
         // Given or withdrawn later, on the certificate: when, so the proof shows the right moment.
         marketingChangedAtMsk:
-          typeof consent.marketingConsentAtMs === 'number' && consent.marketingAccepted
+          typeof consent.marketingConsentAtMs === 'number' && reminderAllowed
             ? formatMskDateTimeRu(consent.marketingConsentAtMs)
             : typeof consent.marketingWithdrawnAtMs === 'number'
               ? formatMskDateTimeRu(consent.marketingWithdrawnAtMs)

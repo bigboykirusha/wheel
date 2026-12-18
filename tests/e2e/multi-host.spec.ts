@@ -54,6 +54,13 @@ test.describe('Isolated production hosts and Tilda', () => {
     )
     expect(await context.cookies(publicOrigin)).toEqual([])
     const dashboard = await page.reload()
+    expect(dashboard?.headers()['cache-control']).toContain('no-store')
+    const me = await page.evaluate(async () => {
+      const response = await fetch('/api/admin/me')
+      return {status:response.status,cache:response.headers.get('cache-control')}
+    })
+    expect(me.status).toBe(200)
+    expect(me.cache).toContain('no-store')
     expect(dashboard?.headers()['content-security-policy']).toContain('frame-src ' + publicOrigin)
     expect(dashboard?.headers()['content-security-policy']).not.toContain('mc.yandex.ru')
 

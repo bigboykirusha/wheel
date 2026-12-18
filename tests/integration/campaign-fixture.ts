@@ -92,7 +92,7 @@ export function seedActiveCampaign(
   const ins = handle.sqlite.prepare(
     `INSERT INTO campaign_sectors
        (id, campaign_id, display_order, status, short_label, full_title, color_hex, prize_type, prize_payload_json, offer_rules_json, weight, stock_cap, issued_count, code_mode, code_prefix, static_code, low_stock_threshold, created_at_ms, updated_at_ms)
-     VALUES (?, ?, ?, 'ACTIVE', ?, ?, '#FFFFFF', 'FIXED_DISCOUNT', '{"amountRub":6000}', '{"eligibleServicesText":"BELLARTI"}', ?, ?, 0, ?, 'REME-', ?, ?, ?, ?)`
+     VALUES (?, ?, ?, 'ACTIVE', ?, ?, '#FFFFFF', 'FIXED_DISCOUNT', ?, '{"eligibleServicesText":"BELLARTI"}', ?, ?, 0, ?, 'REME-', ?, ?, ?, ?)`
   )
   sectors.forEach((s, idx) => {
     ins.run(
@@ -101,6 +101,7 @@ export function seedActiveCampaign(
       idx,
       s.shortLabel,
       `Сертификат ${s.shortLabel}`,
+      JSON.stringify({ amountRub: Number(s.shortLabel.replace(/[\s₽]/g, '')) || 6000 }),
       s.weight,
       s.stockCap,
       s.codeMode ?? 'AUTO_GENERATED',

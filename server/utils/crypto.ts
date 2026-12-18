@@ -18,7 +18,7 @@ export function generateOpaqueToken(byteLength = 24): string {
  */
 export function generateUnambiguousCode(prefix: string): string {
   const cleanPrefix = prefix.trim().toUpperCase() || 'REME-'
-  if (cleanPrefix.startsWith('TEST')) {
+  if (cleanPrefix.replace(/\s/g, '').startsWith('TEST')) {
     throw new Error('TEST- prefix is strictly reserved for Zero-DB test spins (INV-10.3)')
   }
   let suffix = ''

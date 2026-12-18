@@ -28,7 +28,7 @@ export function exportLeads(sqlite: SqliteClient, q: Parameters<typeof queryLead
     'Кем погашен',
     'Источник (utm_source)',
     'Кампания (utm_campaign)',
-    'Рекламное согласие',
+    'Согласие на звонок о подарке',
     'Комментарий',
     'Категория',
     'Оценка, ₽',

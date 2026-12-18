@@ -85,27 +85,27 @@ function roundPoint<T extends { x: number; y: number }>(point: T): T {
   return { ...point, x: round2(point.x), y: round2(point.y) }
 }
 
-/** A hairline tick on the rim band at each divider: what the pointer reads against. */
-const rimTicks = computed(() =>
-  Array.from({ length: sliceCount.value }, (_, index) => {
-    const deg = (index * 360) / sliceCount.value
-    const from = roundPoint(polarToXY(cx, cy, 224.5, deg))
-    const to = roundPoint(polarToXY(cx, cy, 238, deg))
-    return { x1: from.x, y1: from.y, x2: to.x, y2: to.y }
-  })
+/** A flat peg on the rim band at each divider: what the pointer clicks against. */
+const rimStuds = computed(() =>
+  Array.from({ length: sliceCount.value }, (_, index) =>
+    roundPoint(polarToXY(cx, cy, 233, (index * 360) / sliceCount.value))
+  )
 )
 
 // ResizeObserver reports the untransformed diameter, including in a scaled editor preview.
 const disc = useTemplateRef<SVGSVGElement>('disc')
 const diameter = ref(PHONE_WHEEL_DIAMETER)
 const measure = shallowRef<(line: string) => number>()
+const sized = ref(false)
 let sizeObserver: ResizeObserver | undefined
 
 onMounted(async () => {
   const svg = disc.value
   if (!svg) return
   sizeObserver = new ResizeObserver(([entry]) => {
-    if (entry?.contentRect.width) diameter.value = entry.contentRect.width
+    if (!entry?.contentRect.width) return
+    diameter.value = entry.contentRect.width
+    sized.value = true
   })
   sizeObserver.observe(svg)
   const font = getComputedStyle(svg.querySelector('text') ?? svg).fontFamily
@@ -200,6 +200,7 @@ const highlightedItem = computed(() => {
   <svg
     ref="disc"
     viewBox="0 0 500 500"
+    :data-ready="sized && measure ? '' : undefined"
     class="block h-full w-full overflow-visible select-none"
     aria-hidden="true"
   >
@@ -214,7 +215,7 @@ const highlightedItem = computed(() => {
       </linearGradient>
       <linearGradient :id="sheenId">
         <stop stop-color="#FFFBE3" stop-opacity="0" />
-        <stop offset=".53" stop-color="#FFFBE3" stop-opacity=".34" />
+        <stop offset=".53" stop-color="#FFFBE3" stop-opacity=".5" />
         <stop offset="1" stop-color="#FFFBE3" stop-opacity="0" />
       </linearGradient>
       <!-- Subtle matte diagonal hatch for exhausted prizes (low opacity so text stays 100% crisp) -->
@@ -241,7 +242,7 @@ const highlightedItem = computed(() => {
       </clipPath>
     </defs>
 
-    <!-- Rim: engraved ticks between hairlines, with a longer mark at each divider. Tones come from
+    <!-- Rim: a flat band between hairlines with a peg at each divider. Tones come from
          [data-wheel-rim] tokens, so every preset shares one drawing. -->
     <circle cx="250" cy="250" r="245" fill="var(--wheel-band)" />
     <circle
@@ -260,28 +261,14 @@ const highlightedItem = computed(() => {
       stroke="var(--wheel-band-line)"
       stroke-width="1"
     />
-    <circle
-      cx="250"
-      cy="250"
-      r="236"
-      fill="none"
-      stroke="var(--wheel-band-tick)"
-      stroke-width="4"
-      pathLength="120"
-      stroke-dasharray=".09 .91"
-      stroke-opacity=".52"
-    />
     <g aria-hidden="true">
-      <line
-        v-for="(tick, index) in rimTicks"
+      <circle
+        v-for="(stud, index) in rimStuds"
         :key="index"
-        :x1="tick.x1"
-        :y1="tick.y1"
-        :x2="tick.x2"
-        :y2="tick.y2"
-        stroke="var(--wheel-band-tick)"
-        stroke-width="1.2"
-        stroke-linecap="round"
+        :cx="stud.x"
+        :cy="stud.y"
+        r="3.4"
+        fill="var(--wheel-band-line)"
       />
     </g>
     <circle cx="250" cy="250" r="218" fill="var(--wheel-hub-bg)" />
@@ -431,7 +418,7 @@ const highlightedItem = computed(() => {
 }
 @media (prefers-reduced-motion: no-preference) {
   .wheel-sheen {
-    animation: wheel-sheen 340ms var(--ease-out-standard) both;
+    animation: wheel-sheen var(--duration-reveal) var(--ease-out-standard) both;
   }
 }
 @keyframes wheel-sheen {

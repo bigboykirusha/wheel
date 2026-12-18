@@ -1,5 +1,6 @@
 import type { LeadListItemDTO } from '../../shared/schemas/admin'
 import { z } from 'zod'
+import { FOLLOW_UP_STATUSES, MARKETING_CONSENT } from '../../shared/constants/domain'
 import type { SqliteClient } from '../db/client'
 import { getEffectiveEntitlementStatus } from '../../shared/domain/entitlement-state'
 import {
@@ -16,17 +17,21 @@ import { safeJsonParse, type DbEntitlementRow, type FrozenTermsSnapshot } from '
 const PRIZE_TEXT = `ulower(COALESCE(json_extract(e.terms_snapshot_json, '$.shortLabel'), '') || ' ' || COALESCE(json_extract(e.terms_snapshot_json, '$.fullTitle'), '') || ' ' || COALESCE(json_extract(e.terms_snapshot_json, '$.serviceLine'), ''))`
 
 export const leadFilters = z
-  .object({
+  .strictObject({
     search: z.string().trim().max(150).optional(),
     campaignId: z.string().max(100).optional(),
-    status: z.string().max(32).optional(),
-    followUpStatus: z.string().max(32).optional(),
+    status: z.enum(['ALL', 'ISSUED', 'EXPIRED', 'REDEEMED', 'VOIDED']).optional(),
+    followUpStatus: z.enum(['ALL', ...FOLLOW_UP_STATUSES]).optional(),
     tgFailed: z.literal('1').optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
     page: z.number().int().min(1).default(1),
     pageSize: z.number().int().min(1).max(500).default(20),
   })
+  .refine(
+    ({ from, to }) => !from || !to || from <= to,
+    'Проверьте даты начала и окончания периода.'
+  )
   .transform(({ tgFailed, from, to, ...q }) => ({
     ...q,
     onlyTelegramFailed: tgFailed === '1',
@@ -107,7 +112,7 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
 
   if (filters.onlyTelegramFailed) {
     where.push(
-      `EXISTS (SELECT 1 FROM telegram_deliveries td WHERE td.lead_id = l.id AND td.status = 'FAILED')`
+      `l.erased_at_ms IS NULL AND EXISTS (SELECT 1 FROM telegram_deliveries td WHERE td.lead_id = l.id AND td.status = 'FAILED')`
     )
   }
 
@@ -124,20 +129,15 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
 
   const rawSearch = (filters.search || '').trim()
   if (rawSearch) {
-    const lowerLike = `%${rawSearch.toLocaleLowerCase('ru-RU')}%`
-    const upperLike = `%${rawSearch.toUpperCase()}%`
+    const keyword = rawSearch.toLocaleLowerCase('ru-RU')
     const digits = extractLookupPhoneDigits(rawSearch)
-    if (digits.length >= 3) {
-      where.push(
-        `(ulower(COALESCE(l.display_name, '')) LIKE ? OR UPPER(e.code) LIKE ? OR COALESCE(l.canonical_phone, '') LIKE ? OR ${PRIZE_TEXT} LIKE ?)`
-      )
-      params.push(lowerLike, upperLike, `%${digits}%`, lowerLike)
-    } else {
-      where.push(
-        `(ulower(COALESCE(l.display_name, '')) LIKE ? OR UPPER(e.code) LIKE ? OR ${PRIZE_TEXT} LIKE ?)`
-      )
-      params.push(lowerLike, upperLike, lowerLike)
-    }
+    const includePhone = digits.length >= 3
+    where.push(
+      `(instr(ulower(COALESCE(l.display_name, '')), ?) > 0 OR instr(ulower(e.code), ?) > 0
+        OR instr(${PRIZE_TEXT}, ?) > 0${includePhone ? ' OR instr(l.canonical_phone, ?) > 0' : ''})`
+    )
+    params.push(keyword, keyword, keyword)
+    if (includePhone) params.push(digits)
   }
 
   const whereSql = where.join(' AND ')
@@ -153,7 +153,8 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
 
   const failedRow = sqlite
     .prepare(
-      `SELECT COUNT(DISTINCT lead_id) AS cnt FROM telegram_deliveries WHERE status = 'FAILED' AND lead_id IS NOT NULL`
+      `SELECT COUNT(DISTINCT d.lead_id) AS cnt FROM telegram_deliveries d JOIN leads l ON l.id=d.lead_id
+       WHERE d.status = 'FAILED' AND l.erased_at_ms IS NULL`
     )
     .get() as { cnt: number }
 
@@ -176,7 +177,7 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
          l.follow_up_status,
          l.follow_up_note,
          l.attribution_json,
-         l.marketing_consent,
+         (l.marketing_consent=1 AND json_extract(l.consent_snapshot_json, '$.marketingConsentText') = ?) AS marketing_consent,
          l.erased_at_ms,
          l.created_at_ms AS lead_created_at_ms,
          e.id AS entitlement_id,
@@ -200,7 +201,7 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
        ORDER BY l.created_at_ms DESC,l.id
        LIMIT ? OFFSET ?`
     )
-    .all(...params, pageSize, offset) as LeadJoinedRow[]
+    .all(MARKETING_CONSENT, ...params, pageSize, offset) as LeadJoinedRow[]
 
   const items: LeadListItemDTO[] = rows.map((r) => {
     const snap = safeJsonParse<Partial<FrozenTermsSnapshot>>(r.terms_snapshot_json, {})

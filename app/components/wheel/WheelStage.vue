@@ -79,7 +79,7 @@ defineExpose({
         class="pointer-events-none absolute inset-0 rounded-full"
         style="box-shadow: var(--wheel-shadow)"
       />
-      <!-- The pointer: one faceted finial at 12 o'clock; its tones come from the rim tokens. -->
+      <!-- The pointer: one finial at 12 o'clock; its tones come from the rim tokens. -->
       <div
         ref="pointerRef"
         class="wheel-pointer pointer-events-none absolute -top-1 left-1/2 z-20 w-[min(6.5%,28px)] -translate-x-1/2"
@@ -134,12 +134,6 @@ defineExpose({
         </div>
       </div>
 
-      <!-- Soft light stays fixed in the room as the engraved ring turns underneath. -->
-      <div
-        aria-hidden="true"
-        class="wheel-light pointer-events-none absolute inset-0 rounded-full"
-      />
-
       <!-- Stationary upright hub with the RE’ monogram. -->
       <div
         aria-hidden="true"
@@ -158,41 +152,16 @@ defineExpose({
 <style scoped>
 .wheel-pointer {
   transform-origin: 50% 8px;
-  filter: drop-shadow(0 3px 4px rgba(31, 29, 26, 0.26));
+  filter: drop-shadow(0 1px 2px rgb(31 29 26 / 0.22));
 }
 
-.wheel-light {
-  background:
-    radial-gradient(
-      closest-side,
-      transparent 86%,
-      rgb(40 22 6 / 0.13) 87%,
-      transparent 89%,
-      transparent 95%,
-      rgb(255 251 235 / 0.55) 96%,
-      rgb(42 27 9 / 0.22) 98%
-    ),
-    conic-gradient(
-      from 23deg,
-      rgb(88 49 7 / 0.11),
-      rgb(255 252 226 / 0.17) 48deg,
-      rgb(44 26 11 / 0.12) 94deg,
-      rgb(255 255 244 / 0.28) 150deg,
-      rgb(112 69 18 / 0.1) 218deg,
-      rgb(255 253 236 / 0.34) 285deg,
-      rgb(88 49 7 / 0.11)
-    );
-  mask-image: radial-gradient(closest-side, transparent 85%, #000 87%, #000 97.6%, transparent 98%);
-}
-
+/* A flat disc in a ring of the rim's colour. */
 .wheel-hub {
-  background:
-    linear-gradient(150deg, rgb(255 254 242 / 0.14), transparent 53%, rgb(93 58 17 / 0.09)),
-    var(--wheel-hub-bg);
+  background: var(--wheel-hub-bg);
   box-shadow:
     0 0 0 1px var(--wheel-hub-line),
-    inset 0 1px 1px rgb(255 251 233 / 0.42),
-    0 4px 8px -3px rgba(31, 29, 26, 0.18),
-    0 8px 22px -8px rgba(31, 29, 26, 0.28);
+    0 0 0 4px var(--wheel-band),
+    0 0 0 4.75px var(--wheel-hub-line),
+    0 2px 8px -2px rgb(31 29 26 / 0.18);
 }
 </style>

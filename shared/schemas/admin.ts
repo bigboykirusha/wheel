@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { normalizePhoneToE164 } from '../domain/phone'
+import { normalizeTelegramChatIds } from '../domain/telegram'
 import {
   type EntitlementEffectiveStatus,
   type FollowUpStatus,
@@ -46,7 +48,11 @@ export const recordFollowUpOutcomeSchema = z.object({
     .default(''),
 })
 
-export const updateClinicSettingsSchema = z.object({
+export const settingsRevisionSchema = z.strictObject({
+  revision: z.number().int().nonnegative(),
+})
+
+export const updateClinicSettingsSchema = settingsRevisionSchema.extend({
   telegramEnabled: z.boolean().optional(),
   telegramChatIds: z
     .array(
@@ -59,39 +65,66 @@ export const updateClinicSettingsSchema = z.object({
         )
     )
     .max(10)
+    .transform(normalizeTelegramChatIds)
     .optional(),
   yandexMetricaId: z
     .string()
     .trim()
     .regex(/^\d{0,12}$/, 'Номер счётчика Метрики — только цифры')
     .optional(),
-  vkPixelId: z.string().trim().max(32).optional(),
+  vkPixelId: z
+    .string()
+    .trim()
+    .regex(/^\d{0,32}$/, 'Номер пикселя VK — только цифры')
+    .optional(),
   defaultSqnsBookingUrl: z.string().trim().max(500).optional(),
   clinicIpAllowlist: z.string().trim().max(1000).optional(),
   dataRetentionDays: z.number().int().min(30).max(3650).optional(),
 })
 
-export const createStaffSchema = z.object({
-  name: z.string().trim().min(2, 'Укажите имя сотрудника').max(120),
+const staffPassword = z
+  .string()
+  .min(12, 'Пароль должен содержать не менее 12 символов')
+  .max(128, 'Пароль не может быть длиннее 128 символов')
+  .refine((password) => !!password.trim(), 'Пароль не может состоять только из пробелов')
+
+export const createStaffSchema = z.strictObject({
+  name: z.string().trim().min(2, 'Укажите имя сотрудника (от 2 символов)').max(120),
   email: z.string().trim().email('Некорректный email').max(160),
   role: z.enum(STAFF_ROLES),
-  password: z.string().min(12, 'Пароль должен содержать не менее 12 символов').max(128),
+  password: staffPassword,
 })
 
-export const updateStaffSchema = z.object({
-  name: z.string().trim().min(2).max(120).optional(),
-  role: z.enum(STAFF_ROLES).optional(),
-  isActive: z.boolean().optional(),
-  newPassword: z.string().min(12).max(128).optional(),
-})
+export const updateStaffSchema = z
+  .strictObject({
+    name: z.string().trim().min(2).max(120).optional(),
+    role: z.enum(STAFF_ROLES).optional(),
+    isActive: z.boolean().optional(),
+    newPassword: staffPassword.optional(),
+  })
+  .refine(
+    (change) => Object.values(change).some((value) => value !== undefined),
+    'Укажите изменения.'
+  )
 
 export const dsarPhoneLookupSchema = z.object({
-  phone: z.string().trim().min(6).max(32),
+  phone: z
+    .string()
+    .trim()
+    .max(32)
+    .transform((raw, ctx) => {
+      const phone = normalizePhoneToE164(raw)
+      if (phone) return phone
+      ctx.addIssue({ code: 'custom', message: 'Введите полный номер телефона пациента.' })
+      return z.NEVER
+    }),
 })
 
-export const dsarEraseByPhoneSchema = z.object({
-  phone: z.string().trim().min(6).max(32),
-  confirmVoidActive: z.boolean().default(true),
+export const dsarEraseByPhoneSchema = dsarPhoneLookupSchema.extend({
+  confirmVoidActive: z.literal(true, {
+    error: 'Подтвердите удаление данных и аннулирование сертификатов.',
+  }),
+  previewRevision: z.string().regex(/^[a-f0-9]{64}$/, 'Повторите поиск по номеру перед удалением.'),
 })
 
 export interface LeadListItemDTO {

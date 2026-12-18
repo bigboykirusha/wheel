@@ -15,11 +15,17 @@ export type ReminderConsentResult =
  */
 export function setReminderConsent(
   sqlite: SqliteClient,
-  input: { slug: string; recoverySecret: string; enabled: boolean; nowMs?: number }
+  input: {
+    slug: string
+    entitlementId: string
+    recoverySecret: string
+    enabled: boolean
+    nowMs?: number
+  }
 ): ReminderConsentResult {
-  const nowMs = input.nowMs ?? Date.now()
   return sqlite
     .transaction((): ReminderConsentResult => {
+      const nowMs = input.nowMs ?? Date.now()
       const row = sqlite
         .prepare(
           `SELECT e.id AS entitlement_id, e.status, e.expires_at_ms, e.recovery_expires_at_ms,
@@ -27,9 +33,9 @@ export function setReminderConsent(
        FROM entitlements e
        JOIN campaigns c ON c.id = e.campaign_id
        JOIN leads l ON l.id = e.lead_id
-       WHERE c.slug = ? AND e.recovery_token_hash = ?`
+       WHERE c.slug = ? AND e.id = ? AND e.recovery_token_hash = ?`
         )
-        .get(input.slug, sha256Hex(input.recoverySecret)) as
+        .get(input.slug, input.entitlementId, sha256Hex(input.recoverySecret)) as
         | {
             entitlement_id: string
             status: 'ISSUED' | 'REDEEMED' | 'VOIDED'
@@ -46,7 +52,8 @@ export function setReminderConsent(
         !row ||
         row.status === 'VOIDED' ||
         row.erased_at_ms !== null ||
-        (row.recovery_expires_at_ms !== null && nowMs > row.recovery_expires_at_ms)
+        row.recovery_expires_at_ms === null ||
+        nowMs >= row.recovery_expires_at_ms
       ) {
         return { ok: false, reason: 'REVOKED' }
       }
@@ -58,7 +65,9 @@ export function setReminderConsent(
       }
 
       const snapshot = safeJsonParse<Record<string, unknown>>(row.consent_snapshot_json, {})
-      const changed = Boolean(row.marketing_consent) !== input.enabled
+      const changed =
+        Boolean(row.marketing_consent) !== input.enabled ||
+        (input.enabled && snapshot.marketingConsentText !== MARKETING_CONSENT)
       const nextSnapshot = input.enabled
         ? {
             ...snapshot,

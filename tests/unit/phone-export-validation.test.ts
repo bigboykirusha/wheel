@@ -200,6 +200,27 @@ describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.
     expect(res.issues).toHaveLength(0)
   })
 
+  it('prevents explicit promises that the draw cannot satisfy and contradictory numeric labels', () => {
+    const payload = buildValidCampaignPayload()
+    const codes = () => validateCampaignConfig(payload).issues.map((issue) => issue.code)
+    payload.isGuaranteedPrize = false
+    payload.appearance.headline = 'Подарок гарантирован каждому'
+    payload.legal.rulesSummaryText = 'У всех равные шансы'
+    payload.sectors[0]!.shortLabel = '90%'
+    expect(codes()).toEqual(
+      expect.arrayContaining(['FALSE_GUARANTEE', 'FALSE_EQUAL_ODDS', 'NOMINAL_MISMATCH'])
+    )
+    payload.appearance.headline = 'Подарки к визиту'
+    for (const s of payload.sectors) {
+      s.weight = 1
+      s.stockCap = null
+    }
+    payload.sectors[0]!.shortLabel = 'Бонус'
+    expect(codes()).toEqual([])
+    payload.sectors[0]!.prizeValue = '1.001'
+    expect(codes()).toContain('INVALID_FIXED_DISCOUNT')
+  })
+
   it('flags valuation over 4000 for gifts and promo prizes only, rejects two accents', () => {
     const payload = buildValidCampaignPayload()
     const gift = payload.sectors.find((s) => s.prizeType === 'FREE_SERVICE_OR_GIFT')!

@@ -42,10 +42,10 @@ function printConsent() {
         {{
           lead.consentSnapshot.marketingAccepted ? 'Дано на сертификате' : 'Отозвано на сертификате'
         }}
-        {{ lead.consentSnapshot.marketingChangedAtMsk }} МСК
+        {{ lead.consentSnapshot.marketingChangedAtMsk }}
       </p>
       <div class="space-y-1 border-t border-border pt-2.5">
-        <p><strong>Дата фиксации (МСК):</strong> {{ lead.consentSnapshot.capturedAtMsk }}</p>
+        <p><strong>Дата фиксации:</strong> {{ lead.consentSnapshot.capturedAtMsk }}</p>
         <p>
           <strong>ID заявки:</strong> <span class="font-mono">{{ lead.opaqueId }}</span>
         </p>

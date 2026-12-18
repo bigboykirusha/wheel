@@ -35,6 +35,7 @@ const toast = useToast()
 const route = useRoute()
 const mobileMenuOpen = ref(false)
 const mobileMenuButton = ref<HTMLButtonElement | null>(null)
+const mobileDrawer = ref<HTMLElement | null>(null)
 const mobileMenuId = useId()
 const mainId = useId()
 
@@ -48,6 +49,23 @@ function closeMobileMenu() {
   mobileMenuOpen.value = false
   mobileMenuButton.value?.focus()
 }
+
+// Leaving the disclosure with Tab must not leave the new target under a sticky header.
+function dismissOutside(event: Event) {
+  if (!mobileMenuOpen.value || !(event.target instanceof Node)) return
+  if (mobileDrawer.value?.contains(event.target) || mobileMenuButton.value?.contains(event.target))
+    return
+  mobileMenuOpen.value = false
+}
+
+onMounted(() => {
+  document.addEventListener('focusin', dismissOutside)
+  document.addEventListener('pointerdown', dismissOutside)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('focusin', dismissOutside)
+  document.removeEventListener('pointerdown', dismissOutside)
+})
 const signingOut = ref(false)
 
 const isReceptionBlocked = computed(() => isReception.value && props.activeSection !== 'redeem')
@@ -123,7 +141,7 @@ watch(
   <div data-surface="admin" class="flex min-h-dvh flex-col bg-canvas text-ink antialiased">
     <a
       :href="`#${mainId}`"
-      class="no-print sr-only z-overlay rounded-control bg-surface px-frame-gutter py-3 font-medium focus:not-sr-only focus:absolute focus:top-2 focus:left-4"
+      class="no-print sr-only z-overlay rounded-control bg-surface font-medium focus:not-sr-only focus:px-frame-gutter focus:py-3 focus:absolute focus:top-2 focus:left-4"
     >
       К содержанию
     </a>
@@ -214,6 +232,7 @@ watch(
       <!-- Mobile Navigation Drawer -->
       <div
         v-show="mobileMenuOpen"
+        ref="mobileDrawer"
         :id="mobileMenuId"
         class="max-h-[calc(100dvh-3.75rem)] overflow-y-auto overscroll-contain border-t border-border bg-surface px-frame-gutter py-3 @[44rem]:hidden"
         @keydown.esc="closeMobileMenu"
@@ -225,6 +244,7 @@ watch(
             :to="item.to"
             :aria-current="activeSection === item.key ? 'page' : undefined"
             class="flex min-h-11 items-center gap-2.5 rounded-control px-3 text-body font-medium"
+            @click="closeMobileMenu"
             :class="
               activeSection === item.key
                 ? 'bg-surface-elevated text-ink'

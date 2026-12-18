@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { markJourney } from '../../../../utils/journeys'
-import type { DbCampaignRow } from '../../../../utils/campaign-mapper'
+import {
+  campaignRetentionDays,
+  getClinicSettingsRow,
+  issuanceWindow,
+  type DbCampaignRow,
+} from '../../../../utils/campaign-mapper'
+import { hasAvailableStock } from '../../../../utils/spin-holds'
 import { publicEventRequestSchema } from '../../../../../shared/schemas/public'
 import { getSqlite } from '../../../../db/client'
 import { getClientIp } from '../../../../utils/client-ip'
@@ -40,19 +46,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const now = Date.now()
-  const canOpen =
-    campaign.status === 'ACTIVE' &&
-    (campaign.ends_at_ms === null || now <= campaign.ends_at_ms) &&
-    (campaign.starts_at_ms === null || now >= campaign.starts_at_ms) &&
-    (body.revision === undefined || campaign.offer_revision === body.revision)
+  // A previously issued certificate remains usable after the draw closes.
   if (
-    body.eventType === 'wheel_open' &&
-    (!canOpen ||
-      !sqlite
-        .prepare(
-          "SELECT 1 FROM campaign_sectors WHERE campaign_id=? AND status='ACTIVE' AND weight>0 AND (stock_cap IS NULL OR issued_count<stock_cap) LIMIT 1"
-        )
-        .get(campaign.id))
+    ['wheel_open', 'form_start', 'form_error'].includes(body.eventType) &&
+    (campaign.status !== 'ACTIVE' ||
+      issuanceWindow(campaign, now) !== 'open' ||
+      (body.revision !== undefined && campaign.offer_revision !== body.revision) ||
+      campaignRetentionDays(campaign, now) > getClinicSettingsRow(sqlite).data_retention_days ||
+      !hasAvailableStock(sqlite, campaign.id))
   ) {
     setResponseStatus(event, 204)
     return null

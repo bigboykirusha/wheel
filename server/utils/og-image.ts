@@ -249,17 +249,16 @@ function renderOgWheelSvg(params: {
     })
     .join('')
 
-  // One rim drawing for every style (see WheelSvg): flat band, two hairlines, a tick per divider.
-  const ticksMarkup = Array.from({ length: count }, (_, idx) => {
-    const a = polarToXY(cx, cy, 224.5, offsetDeg + idx * step)
-    const b = polarToXY(cx, cy, 238, offsetDeg + idx * step)
-    return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${tone.bandLine}" stroke-width="1.2" stroke-linecap="round" />`
+  // One rim drawing for every style (see WheelSvg): a flat band between two hairlines, a peg per divider.
+  const pegsMarkup = Array.from({ length: count }, (_, idx) => {
+    const a = polarToXY(cx, cy, 233, offsetDeg + idx * step)
+    return `<circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="3.4" fill="${tone.bandLine}" />`
   }).join('')
 
   const rimMarkup = `
       <circle cx="250" cy="250" r="245" fill="${tone.band}" stroke="${tone.bandLine}" stroke-width="1.2" />
       <circle cx="250" cy="250" r="221.5" fill="none" stroke="${tone.bandLine}" stroke-width="1" />
-      ${ticksMarkup}
+      ${pegsMarkup}
       <circle cx="250" cy="250" r="218" fill="${tone.disc}" />`
 
   const pointerMarkup = `<g transform="translate(237 -2)">

@@ -155,6 +155,15 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
           code: 'ALREADY_PARTICIPATED',
         })
         expect(db.prepare('SELECT * FROM spin_holds').all()).toHaveLength(0)
+        // A phone that already took part is turned away before a new reservation, in both modes.
+        expect(
+          holdPrize(db, { slug: c.slug, action: 'draw', revision: 1, phone }, now + 5)
+        ).toMatchObject({ ok: false, code: 'ALREADY_PARTICIPATED' })
+        if (pageLayout === 'spin_first')
+          expect(holdPrize(db, { slug: c.slug, action: 'draw', revision: 1 }, now + 5).ok).toBe(
+            true
+          )
+        db.prepare('DELETE FROM spin_holds').run()
         expect(db.prepare('SELECT * FROM entitlements').all()).toHaveLength(1)
         expect(db.prepare('SELECT mode,issued_ms,respin_ms FROM journeys').all()).toEqual([
           { mode: pageLayout, issued_ms: expect.any(Number), respin_ms: now + 2 },
@@ -268,6 +277,13 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         userAgent: 'test',
         submittedFields: { name: '', email: '', visit_type: '', messenger: '' },
       }
+      expect(
+        executeAtomicSpin(db, {
+          ...input,
+          submittedFields: { ...input.submittedFields, email: 'hidden@example.test' },
+        })
+      ).toMatchObject({ ok: false, code: 'VALIDATION_ERROR' })
+      expect(db.prepare('SELECT 1 FROM leads').get()).toBeUndefined()
       const first = executeAtomicSpin(db, input)
       if (!first.ok) throw Error(first.message)
       const next = loadAdminCampaignDetail(db, 'cmp-1')!.live
@@ -331,6 +347,54 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       db.close()
     }
   }, 20000)
+
+  it('keeps the first prize and unused retry if the only alternative was reserved in another tab', () => {
+    const h = setupTestDb()
+    const db = h.sqlite
+    try {
+      seedActiveCampaign(h, {
+        isGuaranteed: false,
+        sectors: [
+          { id: 'one', shortLabel: '1', weight: 1, stockCap: 1 },
+          { id: 'two', shortLabel: '2', weight: 1, stockCap: 1 },
+        ],
+      })
+      db.prepare('UPDATE campaigns SET appearance_config_json=?').run(
+        JSON.stringify({ pageLayout: 'spin_first', allowRespin: true })
+      )
+      const now = Date.now()
+      const args = { slug: 'bellarti-test', revision: 1, action: 'draw' as const }
+      const first = holdPrize(db, { ...args, journey: randomUUID() }, now)
+      const other = holdPrize(db, { ...args, journey: randomUUID() }, now + 1)
+      if (!first.ok || !other.ok) throw Error('Could not reserve both gifts')
+      expect(first.prize.canRespin).toBe(true)
+      expect(other.prize.canRespin).toBe(false)
+      const unchanged = { ...first, prize: { ...first.prize, canRespin: false } }
+      for (const action of ['restore', 'respin'] as const) {
+        expect(holdPrize(db, { ...args, action, token: first.token }, now + 2)).toEqual(unchanged)
+      }
+      expect(db.prepare('SELECT 1 FROM spin_holds WHERE respun=1').get()).toBeUndefined()
+      expect(db.prepare('SELECT 1 FROM journeys WHERE respin_ms IS NOT NULL').get()).toBeUndefined()
+      expect(db.prepare('SELECT 1 FROM leads').get()).toBeUndefined()
+      const issued = executeAtomicSpin(
+        db,
+        {
+          campaignSlug: args.slug,
+          token: first.token,
+          selection: { sectorId: first.prize.winningSectorId, respun: false },
+          idempotencyKey: randomUUID(),
+          canonicalPhone: '+79000000109',
+          pdnConsent: true,
+          clientIp: '127.0.0.1',
+          userAgent: 'test',
+        },
+        { nowMs: now + 3 }
+      )
+      expect(issued).toMatchObject({ ok: true, winningSectorId: first.prize.winningSectorId })
+    } finally {
+      db.close()
+    }
+  })
 
   it('keeps a single entry after reloads, ignores recovery-only clicks and expires anonymous reservations', () => {
     const h = setupTestDb()
@@ -1364,15 +1428,44 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       expect(
         setReminderConsent(handle.sqlite, {
           slug: 'bellarti-test',
+          entitlementId: res.entitlement.id,
           recoverySecret: 'x'.repeat(32),
           enabled: true,
         })
       ).toEqual({ ok: false, reason: 'REVOKED' })
       expect(lead().marketing_consent).toBe(0)
 
+      // A second tab can replace the cookie while the first still displays another certificate.
       expect(
         setReminderConsent(handle.sqlite, {
           slug: 'bellarti-test',
+          recoverySecret: secret,
+          entitlementId: randomUUID(),
+          enabled: true,
+        })
+      ).toEqual({ ok: false, reason: 'REVOKED' })
+      const expires = handle.sqlite
+        .prepare('SELECT recovery_expires_at_ms FROM entitlements')
+        .pluck()
+        .get() as number
+      const toggle = (nowMs: number) =>
+        setReminderConsent(handle.sqlite, {
+          slug: 'bellarti-test',
+          recoverySecret: secret,
+          entitlementId: res.entitlement.id,
+          nowMs,
+          enabled: true,
+        })
+      expect(toggle(expires)).toEqual({ ok: false, reason: 'REVOKED' })
+      handle.sqlite.exec('UPDATE entitlements SET recovery_expires_at_ms=NULL')
+      expect(toggle(Date.now())).toEqual({ ok: false, reason: 'REVOKED' })
+      expect(lead().marketing_consent).toBe(0)
+      handle.sqlite.prepare('UPDATE entitlements SET recovery_expires_at_ms=?').run(expires)
+
+      expect(
+        setReminderConsent(handle.sqlite, {
+          slug: 'bellarti-test',
+          entitlementId: res.entitlement.id,
           recoverySecret: secret,
           enabled: true,
         })
@@ -1398,6 +1491,7 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       expect(
         setReminderConsent(handle.sqlite, {
           slug: 'bellarti-test',
+          entitlementId: res.entitlement.id,
           recoverySecret: secret,
           enabled: false,
         })
@@ -1420,6 +1514,7 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       expect(
         setReminderConsent(handle.sqlite, {
           slug: 'bellarti-test',
+          entitlementId: res.entitlement.id,
           recoverySecret: secret,
           enabled: true,
         })
@@ -1449,6 +1544,7 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         if (marketingConsent)
           setReminderConsent(handle.sqlite, {
             slug: 'bellarti-test',
+            entitlementId: res.entitlement.id,
             recoverySecret: res.recoverySecret!,
             enabled: true,
           })
@@ -1485,11 +1581,20 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
             .get(code) as { id: string }
         ).id
       // A missed call defers the lead for a day; «Записан» takes it out.
+      const actor = { id: 'u-rec', role: 'reception' }
+      handle.sqlite.exec(`CREATE TRIGGER fail_audit BEFORE INSERT ON audit_logs
+          BEGIN SELECT RAISE(ABORT, 'audit failed'); END;`)
+      expect(() =>
+        recordFollowUpOutcome(handle.sqlite, leadOf(consented.code), 'NO_ANSWER', '', actor, now)
+      ).toThrow('audit failed')
+      expect(handle.sqlite.prepare('SELECT count(*) FROM follow_up_calls').pluck().get()).toBe(0)
+      handle.sqlite.exec('DROP TRIGGER fail_audit')
       const missed = recordFollowUpOutcome(
         handle.sqlite,
         leadOf(consented.code),
         'NO_ANSWER',
         '',
+        actor,
         now
       )
       expect(getCallableLead(handle.sqlite, leadOf(consented.code), now + 86399999)).toBeUndefined()
@@ -1500,17 +1605,24 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       expect(listExpiringFollowUps(handle.sqlite, tomorrow).items[0]!.lastNote).toContain(
         'Не дозвонились'
       )
-      recordFollowUpOutcome(handle.sqlite, leadOf(consented.code), 'BOOKED', 'на 14:00', tomorrow)
+      recordFollowUpOutcome(
+        handle.sqlite,
+        leadOf(consented.code),
+        'BOOKED',
+        'на 14:00',
+        actor,
+        tomorrow
+      )
       expect(listExpiringFollowUps(handle.sqlite, now).items).toEqual([])
 
       // Reception cannot touch a lead outside the callable queue: no consent, booked, far expiry.
       for (const code of [silent.code, consented.code, later.code]) {
-        expect(recordFollowUpOutcome(handle.sqlite, leadOf(code), 'LOST', '')).toEqual({
+        expect(recordFollowUpOutcome(handle.sqlite, leadOf(code), 'LOST', '', actor)).toEqual({
           ok: false,
           reason: 'NOT_IN_QUEUE',
         })
       }
-      expect(recordFollowUpOutcome(handle.sqlite, 'missing', 'LOST', '').ok).toBe(false)
+      expect(recordFollowUpOutcome(handle.sqlite, 'missing', 'LOST', '', actor).ok).toBe(false)
 
       // A consent given under an older text that named no channels does not allow calls.
       handle.sqlite

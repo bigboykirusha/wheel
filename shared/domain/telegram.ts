@@ -1,5 +1,9 @@
 import { formatMskDateTimeRu } from './msk'
 
+export function normalizeTelegramChatIds(ids: string[]): string[] {
+  return [...new Set(ids.map((id) => id.trim().toLowerCase()).filter(Boolean))]
+}
+
 /** Only offer details and a staff-only link. No contact, code or attribution inputs. */
 export function formatLeadWonTelegramText(params: {
   campaignName: string

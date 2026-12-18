@@ -4,7 +4,7 @@ umask 077
 
 # Zero-cost atomic SQLite WAL backup + asymmetric age encryption.
 # Usage: AGE_PUBLIC_KEY="age1..." ./infra/scripts/backup.sh
-# Requires: sqlite3, tar, age (private decryption key stays strictly offline).
+# Requires: the release's Node runtime and dependencies, tar, age (private key stays offline).
 
 DB_PATH="${DATABASE_PATH:-/var/lib/reme-wheel/wheel.db}"
 UPLOADS_DIR="${UPLOADS_DIR:-/var/lib/reme-wheel/uploads}"
@@ -16,27 +16,29 @@ if [[ -z "${AGE_PUBLIC_KEY:-}" ]]; then
   echo "ERROR: AGE_PUBLIC_KEY must be set" >&2
   exit 1
 fi
+if [[ ! "$RETENTION_DAYS" =~ ^[1-9][0-9]*$ || ! -f "$DB_PATH" || ! -s "$DB_PATH" ]]; then
+  echo "ERROR: A nonempty database and a positive backup retention period are required." >&2
+  exit 1
+fi
+RELEASE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 
 mkdir -p "$BACKUP_DIR"
 TMP_DIR="$(mktemp -d "$BACKUP_DIR/.backup.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-# Atomic WAL-safe snapshot via VACUUM INTO (never cp a live WAL file)
-sqlite3 -bail -cmd '.timeout 5000' "$DB_PATH" "VACUUM INTO '${TMP_DIR//\'/\'\'}/wheel.db';"
-sqlite3 "${TMP_DIR}/wheel.db" "PRAGMA integrity_check;" | grep -qx "ok"
+# VACUUM INTO from a read-only connection, followed by database and media checks.
+node "$RELEASE_ROOT/scripts/check-snapshot.mjs" "$TMP_DIR/wheel.db" "$TMP_DIR/uploads" "$DB_PATH" "$UPLOADS_DIR"
 
 ARCHIVE_PATH="${BACKUP_DIR}/reme-wheel-${STAMP}.tar.gz.age"
 PENDING_ARCHIVE="$TMP_DIR/backup.age"
-if [[ -d "$UPLOADS_DIR" ]]; then
-  UPLOADS_PARENT="$(cd "$(dirname "$UPLOADS_DIR")" && pwd -P)"
-  tar -czf - -C "$TMP_DIR" wheel.db -C "$UPLOADS_PARENT" "$(basename "$UPLOADS_DIR")" \
-    | age -r "$AGE_PUBLIC_KEY" -o "$PENDING_ARCHIVE"
-else
-  tar -czf - -C "$TMP_DIR" wheel.db | age -r "$AGE_PUBLIC_KEY" -o "$PENDING_ARCHIVE"
+tar -czf - -C "$TMP_DIR" wheel.db uploads | age -r "$AGE_PUBLIC_KEY" -o "$PENDING_ARCHIVE"
+[[ -s "$PENDING_ARCHIVE" ]]
+# Same filesystem. A racing backup must not overwrite an existing recovery point.
+ln -- "$PENDING_ARCHIVE" "$ARCHIVE_PATH"
+find "$BACKUP_DIR" -maxdepth 1 -type f -name 'reme-wheel-*.tar.gz.age' -mtime "+${RETENTION_DAYS}" -delete
+if [[ -d "$BACKUP_DIR/pre-deploy" ]]; then
+  find "$BACKUP_DIR/pre-deploy" -maxdepth 1 -type f -name 'reme-wheel-*.tar.gz.age' -mtime "+${RETENTION_DAYS}" -delete
 fi
-
-mv -- "$PENDING_ARCHIVE" "$ARCHIVE_PATH"
-find "$BACKUP_DIR" -name 'reme-wheel-*.tar.gz.age' -mtime "+${RETENTION_DAYS}" -delete
 
 if [[ -n "${BACKUP_HEARTBEAT_URL:-}" ]]; then
   curl -fsS -m 10 "$BACKUP_HEARTBEAT_URL" >/dev/null || true

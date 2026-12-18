@@ -482,8 +482,8 @@ export const FEATURED_SECTOR = {
  */
 const WHEEL_RIM_TONES = {
   architectural: {
-    band: '#ECE5D8',
-    bandLine: '#A89A7B',
+    band: '#DDCBA0',
+    bandLine: '#9E844F',
     disc: '#FBF9F5',
     divider: '#9C8E70',
     hubBg: '#FBF9F5',

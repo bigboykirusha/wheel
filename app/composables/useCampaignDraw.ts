@@ -75,6 +75,11 @@ export function useCampaignDraw(
   )
   const heldSector = computed(() => visibleSectors.value[heldIndex.value])
   let captured: SpinSubmitPayload | undefined
+  /**
+   * The draw began from the contact form (a spin_first page on a wide screen, or any page that
+   * asked for the phone first): a gift without a choice is claimed at once, with no second press.
+   */
+  let fromForm = false
   let expiry: number | undefined
   const needsHold = computed(() => wheelFirst.value || props.campaign.allowRespin)
   const wheelStageRef = ref<InstanceType<typeof WheelStage> | null>(null)
@@ -97,6 +102,14 @@ export function useCampaignDraw(
   const localSpinning = computed(() => phase.value === 'spinning')
   const isLocked = computed(() => phase.value !== 'ready')
   const intro = computed(() => wheelFirst.value && !contactOpen.value && !held.value)
+  /** A spin_first page opens on the wheel only in a compact container; wide pages show the form. */
+  function wheelOpensPage() {
+    const root = rootRef.value
+    if (!wheelFirst.value || !root) return false
+    // The same 56rem the container query uses: rem follows the root font size.
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    return root.getBoundingClientRect().width < 56 * rem
+  }
   /** The wedge the wheel stopped on, lit for a beat before the certificate takes the stage. */
   const landedSectorId = ref<string | null>(null)
   const stageLeaving = ref(false)
@@ -108,6 +121,7 @@ export function useCampaignDraw(
   function resetOffer() {
     clearTimeout(expiry)
     captured = undefined
+    fromForm = false
     held.value = null
     choiceOpen.value = false
   }
@@ -130,8 +144,16 @@ export function useCampaignDraw(
       expiry = window.setTimeout(expireOffer, 1000)
       return
     }
+    const typing = !!rootRef.value
+      ?.querySelector('.campaign-actions')
+      ?.contains(document.activeElement)
     resetOffer()
     formError.value = 'Бронь истекла. Можно крутить снова.'
+    // On a compact page the claim form folds away again: keep focus on the way back in.
+    if (typing && wheelOpensPage())
+      void nextTick(() =>
+        rootRef.value?.querySelector<HTMLElement>('.campaign-first-action button')?.focus()
+      )
   }
 
   onMounted(async () => {
@@ -214,7 +236,7 @@ export function useCampaignDraw(
     emit('stateChange', 'wheel')
     resetOffer()
     contactOpen.value = false
-    if (!wheelFirst.value) void nextTick(() => contactForm.value?.focusPhone())
+    if (!wheelOpensPage()) void nextTick(() => contactForm.value?.focusPhone())
   }
 
   watch(
@@ -257,7 +279,7 @@ export function useCampaignDraw(
     if (held.value) {
       certificateArriving.value = true
       emit('spinComplete', { sectorId: held.value.winningSectorId })
-    } else if (needsHold.value && !contactOpen.value) void reserve('draw')
+    } else if (needsHold.value && !contactOpen.value) void reserve('draw', undefined, true)
     else runPreviewTestSpin()
   }
 
@@ -297,7 +319,7 @@ export function useCampaignDraw(
   }
   function acceptGift() {
     if (isLocked.value || !held.value) return
-    if (props.mode === 'preview' && !wheelFirst.value) submitPreview()
+    if (props.mode === 'preview' && fromForm) submitPreview()
     else if (captured) void handleFormSubmit(captured)
     else {
       choiceOpen.value = false
@@ -342,7 +364,11 @@ export function useCampaignDraw(
       prize.landingOffsetRatio
     )
   }
-  async function reserve(action: 'draw' | 'respin', contact?: SpinSubmitPayload) {
+  async function reserve(
+    action: 'draw' | 'respin',
+    contact?: SpinSubmitPayload,
+    viaForm = !!contact
+  ) {
     if (isLocked.value) return
     const preview = props.mode === 'preview'
     if (!preview && !props.attempt) return
@@ -362,13 +388,23 @@ export function useCampaignDraw(
       )
         return
       if (contact) captured = contact
+      if (viaForm) fromForm = true
+      if (action === 'respin' && !prize.respun) {
+        // The alternative sold out. Ask for an explicit claim instead of spinning to
+        // the same sector or silently accepting a gift the guest wanted to replace.
+        captured = undefined
+        fromForm = false
+        presentOffer(prize)
+        formError.value = 'Других подарков сейчас нет. Первый подарок по-прежнему за вами.'
+        return
+      }
       animatePrize(
         prize,
         () => {
           if (props.campaign.revision !== revision || props.screenState !== 'wheel') return
           presentOffer(prize)
           announcement.value = heldSector.value?.fullTitle ?? 'Подарок выбран'
-          if (prize.respun && !wheelFirst.value) {
+          if (fromForm && (prize.respun || !prize.canRespin)) {
             if (preview) submitPreview()
             else if (captured) void handleFormSubmit(captured)
           }

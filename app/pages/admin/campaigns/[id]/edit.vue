@@ -294,6 +294,7 @@ const existingSectorsById = computed(() => {
 
 const readiness = computed(() =>
   validateCampaignConfig(draft.value, {
+    dataRetentionDays: serverMeta.value?.dataRetentionDays,
     currentSlug: serverMeta.value?.live.slug,
     published: isLiveCampaign.value,
     existingSectorsById: existingSectorsById.value,
@@ -634,6 +635,7 @@ function onHeaderMenu(id: string) {
 const discardConfirmOpen = ref(false)
 const pageHeading = ref<HTMLElement | null>(null)
 const editorMainId = useId()
+const settingsPaneId = useId()
 let discarded = false
 
 function askDiscard() {
@@ -780,7 +782,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
   >
     <a
       :href="`#${editorMainId}`"
-      class="sr-only z-overlay rounded-control bg-surface px-4 py-3 font-medium focus:not-sr-only focus:absolute focus:top-2 focus:left-4"
+      class="sr-only z-overlay rounded-control bg-surface font-medium focus:not-sr-only focus:px-4 focus:py-3 focus:absolute focus:top-2 focus:left-4"
     >
       К содержанию
     </a>
@@ -999,6 +1001,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
     <main :id="editorMainId" tabindex="-1" class="flex min-h-0 flex-1 flex-col lg:flex-row">
       <!-- LEFT PANE: LIVE SHARED PREVIEW + ZERO-DB TEST SPIN -->
       <section
+        aria-label="Предпросмотр акции"
         class="min-h-0 min-w-0 flex-1 flex-col border-b border-border lg:w-[53%] lg:flex-none lg:border-r lg:border-b-0 xl:w-[56%]"
         :class="mobilePane === 'preview' ? 'flex' : 'hidden lg:flex'"
       >
@@ -1098,7 +1101,15 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           </UiMenu>
         </div>
 
-        <div class="min-h-0 flex-1 overflow-hidden bg-surface-elevated p-2 sm:p-4">
+        <div class="relative min-h-0 flex-1 overflow-hidden bg-surface-elevated p-2 sm:p-4">
+          <!-- The preview stays interactive: its own controls rehearse the guest journey.
+               Keyboard users can step over it; on a phone the settings live behind the switch. -->
+          <a
+            :href="`#${settingsPaneId}`"
+            class="sr-only z-overlay rounded-control bg-surface font-medium focus:not-sr-only focus:px-4 focus:py-3 focus:absolute focus:top-2 focus:left-2 max-lg:hidden"
+          >
+            К настройкам акции
+          </a>
           <PreviewStageFrame
             ref="previewRef"
             v-model:contact-open="contactOpen"
@@ -1125,7 +1136,9 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
 
       <!-- RIGHT PANE: SIMPLIFIED PROGRESSIVE-DISCLOSURE WORKBENCH -->
       <section
-        class="@container min-h-0 min-w-0 flex-1 flex-col bg-surface"
+        :id="settingsPaneId"
+        tabindex="-1"
+        class="@container min-h-0 min-w-0 flex-1 flex-col bg-surface focus:outline-none"
         :class="mobilePane === 'settings' ? 'flex' : 'hidden lg:flex'"
       >
         <div class="shrink-0 px-3 xl:px-5">

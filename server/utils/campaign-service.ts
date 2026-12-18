@@ -14,7 +14,7 @@ import {
 } from '../../shared/domain/msk'
 import {
   campaignEditorPayloadSchema,
-  readDiscountValue,
+  sectorBenefit,
   type CampaignEditorPayload,
   type AdminCampaignDetailDTO,
   type SectorEditorInput,
@@ -24,6 +24,7 @@ import {
   campaignRowToEditorPayload,
   campaignEndLabel,
   formatValidityDisplay,
+  getClinicSettingsRow,
   safeJsonParse,
   type DbCampaignRow,
   type DbSectorRow,
@@ -53,8 +54,9 @@ export function loadAdminCampaignDetail(
 
   const tgFailed = sqlite
     .prepare(
-      `SELECT COUNT(*) AS cnt FROM telegram_deliveries
-       WHERE campaign_id = ? AND status = 'FAILED'`
+      `SELECT COUNT(DISTINCT d.lead_id) AS cnt FROM telegram_deliveries d
+       JOIN leads l ON l.id=d.lead_id AND l.erased_at_ms IS NULL
+       WHERE d.campaign_id = ? AND d.status = 'FAILED'`
     )
     .get(campaignId) as { cnt: number }
 
@@ -67,20 +69,13 @@ export function loadAdminCampaignDetail(
       safeJsonParse(row.pending_draft_json, null)
     )
     if (parsed.success) {
-      // Keep live issuedCount synced into draft sectors so admin sees real-time stock consumption
-      const liveIssuedById = new Map(sectorRows.map((s) => [s.id, s.issued_count]))
-      editor = {
-        ...parsed.data,
-        sectors: parsed.data.sectors.map((s) => ({
-          ...s,
-          issuedCount: s.id ? (liveIssuedById.get(s.id) ?? s.issuedCount ?? 0) : 0,
-        })),
-      }
+      editor = reconcileIssuedSectors(parsed.data, live)
       hasPendingDraft = true
     }
   }
 
   return {
+    dataRetentionDays: getClinicSettingsRow(sqlite).data_retention_days,
     id: row.id,
     status: row.status,
     isArchived: Boolean(row.is_archived),
@@ -100,6 +95,17 @@ export function loadAdminCampaignDetail(
   }
 }
 
+/** A prize removed in a draft can still be issued from the published version. Keep its ledger. */
+function reconcileIssuedSectors(next: CampaignEditorPayload, live: CampaignEditorPayload) {
+  const issued = new Map(live.sectors.map((s) => [s.id, s.issuedCount]))
+  const sectors = next.sectors.map((s) => ({ ...s, issuedCount: issued.get(s.id) ?? 0 }))
+  const seen = new Set(sectors.map((s) => s.id))
+  for (const s of live.sectors) {
+    if (s.issuedCount && !seen.has(s.id)) sectors.push({ ...s, status: 'ARCHIVED' })
+  }
+  return { ...next, sectors }
+}
+
 /** Old configuration can only enter the ordinary draft flow, including the revision guard. */
 export function readPublishedConfiguration(
   sqlite: SqliteClient,
@@ -117,14 +123,7 @@ export function readPublishedConfiguration(
   const next = parsed.data
   next.editRevision = current.live.editRevision
   next.slug = current.live.slug
-  const issued = new Map(current.live.sectors.map((s) => [s.id, s.issuedCount]))
-  for (const s of next.sectors) s.issuedCount = issued.get(s.id) ?? 0
-  // A later prize with issued certificates must still be addressable in the ledger.
-  const seen = new Set(next.sectors.map((s) => s.id))
-  for (const s of current.live.sectors) {
-    if (s.issuedCount && !seen.has(s.id)) next.sectors.push({ ...s, status: 'ARCHIVED' })
-  }
-  return next
+  return reconcileIssuedSectors(next, current.live)
 }
 
 function saveSnapshot(
@@ -148,16 +147,13 @@ function saveSnapshot(
 }
 
 export function buildSectorDbValues(sec: SectorEditorInput) {
-  const discount = readDiscountValue(sec)
   const prizePayload = {
     featured: !!sec.featured,
     benefitKind:
       sec.benefitKind ?? (sec.prizeType === 'FREE_SERVICE_OR_GIFT' ? 'GIFT' : 'DISCOUNT'),
     valuationRub: sec.prizeType === 'FREE_SERVICE_OR_GIFT' ? sec.valuationRub : null,
-    amountRub: sec.prizeType === 'FIXED_DISCOUNT' ? discount : null,
-    percent: sec.prizeType === 'PERCENT_DISCOUNT' ? discount : null,
+    ...sectorBenefit(sec),
     maxDiscountRub: sec.maxDiscountRub || null,
-    giftName: sec.prizeType === 'FREE_SERVICE_OR_GIFT' ? sec.prizeValue : null,
     shortSublabel: sec.shortSublabel || '',
     serviceLine: sec.serviceLine,
   }
@@ -218,12 +214,30 @@ export function validateCampaignAgainstDb(
     .all(campaignId) as Array<{ id: string; issued_count: number }>
   const existingMap = new Map(existingSectors.map((s) => [s.id, { issuedCount: s.issued_count }]))
 
-  return validateCampaignConfig(payload, {
+  const validation = validateCampaignConfig(payload, {
+    dataRetentionDays: getClinicSettingsRow(sqlite).data_retention_days,
     existingSlugs,
     currentSlug: campaign.slug,
     published: campaign.status !== 'DRAFT',
     existingSectorsById: existingMap,
   })
+  const uniqueCode = sqlite.prepare(
+    "SELECT 1 FROM entitlements WHERE code_mode='AUTO_GENERATED' AND UPPER(code)=? LIMIT 1"
+  )
+  payload.sectors.forEach((sector, sectorIndex) => {
+    if (sector.status !== 'ACTIVE' || sector.codeMode !== 'STATIC' || !sector.staticCode) return
+    if (!uniqueCode.get(sector.staticCode.trim().toUpperCase())) return
+    validation.ready = false
+    validation.issues.push({
+      code: 'STATIC_CODE_IN_USE',
+      tab: 'sectors',
+      severity: 'blocker',
+      field: 'sectors.staticCode',
+      sectorIndex,
+      message: 'Такой промокод уже выдан как индивидуальный. Выберите другой общий код.',
+    })
+  })
+  return validation
 }
 
 /**

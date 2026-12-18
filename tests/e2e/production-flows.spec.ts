@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test'
 import { capture } from './capture'
 import sharp from 'sharp'
 
+type KeyboardTestWindow = Window & { __keyboard: (px: number) => void }
+
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3123'
 
 test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => {
@@ -22,6 +24,9 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       data: {},
     })
     expect(csrfBlocked.status()).toBe(403)
+    for (const headers of [{ referer: baseURL + '/admin' }, { origin: baseURL + '/admin' }]) {
+      expect((await request.post('/api/admin/leads', { headers, data: {} })).status()).toBe(403)
+    }
 
     const originHeader = { origin: new URL(baseURL).origin }
     const blockedSignup = await request.post('/api/auth/sign-up/email', {
@@ -97,6 +102,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
 
     expect(blockedTrackers).toEqual([])
     await expect(page.locator('footer')).toHaveCount(0)
+    await expect(page.getByRole('note', { name: 'Правила акции' })).toContainText('Размер сектора')
     await expect(
       page.getByRole('button', { name: /Только необходимые|Все подарки и условия|Призы и правила/ })
     ).toHaveCount(0)
@@ -408,13 +414,36 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       locale: 'ru-RU',
       recordVideo,
     })
+    // Stand in for an in-app iOS browser: the keyboard shrinks only the visual viewport.
+    await ctx.addInitScript(() => {
+      const view = new EventTarget()
+      let covered = 0
+      for (const [key, read] of Object.entries({
+        height: () => window.innerHeight - covered,
+        width: () => window.innerWidth,
+        offsetTop: () => 0,
+        offsetLeft: () => 0,
+        pageTop: () => window.scrollY,
+        pageLeft: () => window.scrollX,
+        scale: () => 1,
+      }))
+        Object.defineProperty(view, key, { get: read })
+      Object.defineProperty(window, 'visualViewport', { get: () => view })
+      ;(window as unknown as KeyboardTestWindow).__keyboard = (px: number) => {
+        covered = px
+        view.dispatchEvent(new Event('resize'))
+      }
+    })
     const page = await ctx.newPage()
     const video = page.video()
     try {
       await page.goto('/c/first-visit', { waitUntil: 'networkidle' })
       const form = page.locator('[data-contact-form]')
       const wheel = page.getByRole('region', { name: 'Колесо подарков' })
-      await expect(form).toHaveCount(0)
+      // A compact page opens on the wheel; a wide one shows the form beside it from the start.
+      const compact = size.width < 56 * 16
+      if (compact) await expect(form.locator('input[type=tel]')).toBeHidden()
+      else await expect(form.locator('input[type=tel]')).toBeVisible()
       await expect(wheel).toBeVisible()
       await assertZeroAxeViolations(page)
       const spin = async (label: RegExp) => {
@@ -444,6 +473,11 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
           return [Math.round(x), Math.round(y + window.scrollY), Math.round(width)]
         })
       const initialPosition = await position()
+      const phone = '+7916555' + String(size.width).padStart(4, '0')
+      if (!compact) {
+        await form.locator('input[type=tel]').fill(phone)
+        await form.getByRole('checkbox').check()
+      }
       const first = await spin(/Крутить колесо/)
       await expect(page.getByRole('button', { name: 'Забрать этот подарок' })).toBeVisible({
         timeout: 8000,
@@ -457,14 +491,36 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       const other = await spin(/Попробовать другой/)
       expect(other.winningSectorId).not.toBe(first.winningSectorId)
       expect(other.expiresAtMs).toBe(first.expiresAtMs)
+      if (!compact) {
+        // The phone came with the first press: the second gift is claimed without another one.
+        await expect(page.getByRole('article')).toContainText(/REME-/, { timeout: 10_000 })
+        await expect(page.getByRole('button', { name: 'Закрепить подарок' })).toHaveCount(0)
+        await assertNoHorizontalOverflow(page)
+        await assertZeroAxeViolations(page)
+        return
+      }
       const submit = page.getByRole('button', { name: 'Закрепить подарок' })
       await expect(submit).toBeVisible({ timeout: 8000 })
       expect(await position()).toEqual(initialPosition)
       await expect(page.getByRole('button', { name: /Попробовать другой/ })).toHaveCount(0)
+      // An in-app iOS browser keeps the page height under the keyboard: the claim scrolls above
+      // it, and the wheel itself stays where it was.
+      await form.locator('input[type=tel]').focus()
+      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(336))
+      await expect
+        .poll(() =>
+          submit.evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight - 336)
+        )
+        .toBe(true)
+      expect(await position()).toEqual(initialPosition)
+      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(0))
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.style.paddingBlockEnd))
+        .toBe('')
       await submit.click()
       await expect(form.locator('.campaign-error').first()).toBeVisible()
       await assertZeroAxeViolations(page)
-      await form.locator('input[type=tel]').fill('+7916555' + String(size.width).padStart(4, '0'))
+      await form.locator('input[type=tel]').fill(phone)
       await form.getByRole('checkbox').check()
       const path = '**/api/public/campaigns/first-visit/spin'
       const beforeClaim = await ctx.cookies()
@@ -545,6 +601,31 @@ test('workspace lists and filters are accessible at the device width', async ({ 
     await page.evaluate(() => document.fonts.ready)
     await assertNoHorizontalOverflow(page)
     await assertZeroAxeViolations(page)
+    if (route === 'redeem') {
+      const query = page.getByRole('searchbox',{name:'Код или телефон'})
+      await query.fill('12')
+      await expect(page.getByText(/Для поиска по телефону введите/)).toBeVisible()
+      await query.fill('TEST-' + 'X'.repeat(95))
+      await expect(page.getByText('Тестовый код — погашение запрещено')).toBeVisible()
+      await assertNoHorizontalOverflow(page)
+    }
+    if (route === 'settings' && !process.env.E2E_BASE_URL) {
+      await expect(page.getByRole('button',{name:'Проверить отправку'})).toBeDisabled()
+      const settings = await page.request.get('/api/admin/settings')
+      expect(settings.status()).toBe(200)
+      const {settings:{revision,dataRetentionDays}} = await settings.json()
+      const updates = {headers:{origin:baseURL}, data:{revision,dataRetentionDays}}
+      const first = await page.request.patch('/api/admin/settings',updates)
+      expect(first.status()).toBe(200)
+      const stale = await page.request.patch('/api/admin/settings',updates)
+      expect(stale.status()).toBe(409)
+      expect((await stale.json()).error.code).toBe('SETTINGS_CHANGED')
+      const staleTest = await page.request.post('/api/admin/settings/telegram-test',{
+        headers:updates.headers,data:{revision}
+      })
+      expect(staleTest.status()).toBe(409)
+      expect((await staleTest.json()).error.code).toBe('SETTINGS_CHANGED')
+    }
     if (page.viewportSize()!.width < 768) {
       const small = await page
         .locator(
@@ -562,6 +643,30 @@ test('workspace lists and filters are accessible at the device width', async ({ 
         const box = await toggle.boundingBox()
         expect(box?.width).toBeGreaterThanOrEqual(44)
         expect(box?.height).toBeGreaterThanOrEqual(44)
+        await page.getByRole('tab',{name:/Сотрудники|Команда/}).click()
+        await page.getByRole('button',{name:'Добавить сотрудника'}).click()
+        const dialog = page.getByRole('dialog',{name:'Новый сотрудник клиники'})
+        const name = dialog.getByLabel('Имя и фамилия')
+        await name.fill('Я')
+        await dialog.getByLabel('Рабочая почта').fill('user@example.test')
+        const pass = dialog.getByLabel('Пароль для входа')
+        await pass.fill('small')
+        await dialog.getByRole('button',{name:'Добавить',exact:true}).click()
+        await expect(name).toBeFocused()
+        await expect(name).toHaveAttribute('aria-invalid','true')
+        await expect(pass).toHaveAttribute('aria-invalid','true')
+        await assertZeroAxeViolations(page)
+      }
+      if (route === 'campaigns') {
+        const menu = page.getByRole('button',{name:'Меню разделов'})
+        await menu.click()
+        await page.getByRole('button',{name:'Выйти',exact:true}).focus()
+        await page.keyboard.press('Tab')
+        await expect(menu).toHaveAttribute('aria-expanded','false')
+        await menu.click()
+        await page.keyboard.press('Escape')
+        await expect(menu).toBeFocused()
+        await expect(menu).toHaveAttribute('aria-expanded','false')
       }
     }
   }

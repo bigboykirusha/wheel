@@ -20,7 +20,9 @@ import { writeAuditLog } from './audit'
 import { isSqliteBusy, SERVICE_BUSY } from './errors'
 import {
   buildEntitlementViewDTO,
-  campaignEndMs,
+  issuanceWindow,
+  campaignValidity,
+  campaignRetentionDays,
   getClinicSettingsRow,
   parseCampaignConfigs,
   parseSectorConfigs,
@@ -112,7 +114,7 @@ export type SpinEngineResult =
  * - A2: Re-reads idempotency_key_hash FIRST inside BEGIN IMMEDIATE
  * - INV-8.3: Re-validates campaign ACTIVE + MSK window (0 PDn saved on reject)
  * - A1: Atomic within-campaign + cross-campaign CLINIC_COOLDOWN_DAYS phone dedup
- * - INV-1.1 / INV-1.3: Server CSPRNG crypto.randomInt draw + landingOffsetRatio in [0.15, 0.85]
+ * - INV-1.1 / INV-1.3: Server CSPRNG crypto.randomInt draw + landingOffsetRatio in [0.12, 0.88]
  * - INV-3.1 / INV-3.2 / A11: Atomic stock decrement + unique >=8-char unambiguous code retry
  * - INV-3.5 / A9: Deduplicated LOW_STOCK / DEPLETED / EXHAUSTED Telegram alerts
  * - INV-8.1: Frozen terms_snapshot_json & consent_snapshot_json
@@ -233,7 +235,8 @@ export function executeAtomicSpin(
     }
 
     // 2. INV-8.3: Re-validate campaign status & MSK schedule window BEFORE any PDn persistence
-    if (campaign.status === 'PAUSED') {
+    const schedule = issuanceWindow(campaign, nowMs)
+    if (campaign.status === 'PAUSED' && schedule !== 'ended') {
       return {
         ok: false,
         statusCode: 409,
@@ -241,7 +244,7 @@ export function executeAtomicSpin(
         message: 'Акция временно на паузе. Попробуйте чуть позже.',
       }
     }
-    if (campaign.status === 'ENDED') {
+    if (campaign.status === 'ENDED' || schedule === 'ended') {
       return {
         ok: false,
         statusCode: 409,
@@ -249,7 +252,7 @@ export function executeAtomicSpin(
         message: 'Акция уже завершена. Выдача сертификатов остановлена.',
       }
     }
-    if (campaign.starts_at_ms !== null && nowMs < campaign.starts_at_ms) {
+    if (schedule === 'prestart') {
       return {
         ok: false,
         statusCode: 409,
@@ -257,16 +260,14 @@ export function executeAtomicSpin(
         message: 'Акция ещё не началась.',
       }
     }
-    const endsAtMs = campaignEndMs(campaign)
-    if (endsAtMs !== null && nowMs > endsAtMs) {
+    const settings = getClinicSettingsRow(sqlite)
+    if (campaignRetentionDays(campaign, nowMs) > settings.data_retention_days)
       return {
         ok: false,
         statusCode: 409,
-        code: 'CAMPAIGN_ENDED',
-        message: 'Срок проведения акции завершился (по московскому времени).',
+        code: 'CAMPAIGN_PAUSED',
+        message: 'Акция временно приостановлена.',
       }
-    }
-
     const { appearance, legal, result, form } = parseCampaignConfigs(campaign)
     if (input.revision !== undefined && input.revision !== campaign.offer_revision)
       return {
@@ -279,12 +280,33 @@ export function executeAtomicSpin(
       const { errors, values } = checkContactFields(form.fields, input.submittedFields)
       const message = Object.values(errors)[0]
       if (message) return { ok: false, statusCode: 400, code: 'VALIDATION_ERROR', message }
+      // Silently discarding a supplied but disabled field makes the very same retry
+      // differ from the saved contact. Do not accept data outside the published form.
+      const submitted = input.submittedFields
+      if (
+        (Object.keys(values) as (keyof ContactFields)[]).some(
+          (key) => values[key] !== submitted[key]
+        )
+      )
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          message: 'Проверьте поля формы и отправьте её заново.',
+        }
       const customFields: Record<string, string> = {}
       if (values.messenger) customFields.messenger = values.messenger
       if (values.visit_type) customFields.visitType = values.visit_type
       input = { ...input, displayName: values.name, email: values.email, customFields }
     }
     const needsHold = appearance.pageLayout === 'spin_first' || appearance.allowRespin
+    if (!needsHold && input.selection)
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'OFFER_CHANGED',
+        message: 'Условия изменились. Обновите страницу.',
+      }
     const hold = needsHold ? readHold(sqlite, campaign, input.token, nowMs) : undefined
     if (hold?.contact_tag && hold.contact_tag !== contactTag(input.token!, input.canonicalPhone)) {
       return {
@@ -316,7 +338,7 @@ export function executeAtomicSpin(
     }
     const eligibleSectors = drawPool(sqlite, campaign, nowMs, hold?.token_hash)
 
-    const tgConfig = getConfiguredTelegramChatIds(sqlite)
+    const tgConfig = getConfiguredTelegramChatIds(sqlite, settings)
 
     const notifyExhaustion = () => {
       if (!campaign.exhausted_alerted) {
@@ -443,13 +465,8 @@ export function executeAtomicSpin(
       rules: sectorRules,
       override: sectorOverride,
     } = parseSectorConfigs(chosen)
-    const settings = getClinicSettingsRow(sqlite)
-
     const expiresAtMs = computeEntitlementExpiryMs({
-      validityMode: campaign.validity_mode,
-      validityFixedDate: campaign.validity_fixed_date,
-      validityRelativeDays: campaign.validity_relative_days,
-      redemptionHardCutoffDate: campaign.redemption_hard_cutoff_date,
+      ...campaignValidity(campaign),
       winEpochMs: nowMs,
     })
 
@@ -476,6 +493,9 @@ export function executeAtomicSpin(
         sectorPayload.benefitKind ??
         (chosen.prize_type === 'FREE_SERVICE_OR_GIFT' ? 'GIFT' : 'DISCOUNT'),
       valuationRub: sectorPayload.valuationRub ?? null,
+      amountRub: sectorPayload.amountRub ?? null,
+      percent: sectorPayload.percent ?? null,
+      giftName: sectorPayload.giftName ?? null,
       mode: appearance.pageLayout,
       respun: !!hold?.respun,
       landing,
@@ -583,7 +603,7 @@ export function executeAtomicSpin(
     let issuedCode = ''
     if (chosen.code_mode === 'STATIC') {
       issuedCode = (chosen.static_code || '').trim().toUpperCase()
-      if (!issuedCode || issuedCode.startsWith('TEST')) {
+      if (!issuedCode || issuedCode.replace(/\s/g, '').startsWith('TEST')) {
         throw new Error('Invalid static code configuration')
       }
       insertEntitlementStmt.run(
@@ -604,8 +624,13 @@ export function executeAtomicSpin(
       )
     } else {
       let inserted = false
+      const sharedCode = sqlite.prepare(
+        `SELECT 1 FROM entitlements WHERE code_mode='STATIC' AND UPPER(code)=?
+         UNION ALL SELECT 1 FROM campaign_sectors WHERE code_mode='STATIC' AND static_code=? LIMIT 1`
+      )
       for (let attempt = 0; attempt < 10; attempt++) {
         issuedCode = generateUnambiguousCode(chosen.code_prefix)
+        if (sharedCode.get(issuedCode, issuedCode)) continue
         try {
           insertEntitlementStmt.run(
             entitlementId,

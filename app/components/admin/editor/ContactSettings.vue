@@ -233,6 +233,7 @@ async function moveField(idx: number, delta: number) {
         <UiTextarea
           v-model="draft.legal.rulesSummaryText"
           data-field="legal.rulesSummaryText"
+          :error="fieldError('legal.rulesSummaryText')"
           :maxlength="1500"
           label="Коротко об условиях акции"
           hint="Гость увидит их внизу страницы до участия."

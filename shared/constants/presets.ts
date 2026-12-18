@@ -45,6 +45,7 @@ export interface CuratedPreset {
 }
 
 export type CampaignSectorView = WheelSectorDisplay & {
+  benefitLabel?: string
   fullTitle: string
   serviceLine: string
   codeMode?: 'AUTO_GENERATED' | 'STATIC'

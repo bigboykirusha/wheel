@@ -102,7 +102,7 @@ async function submitCredentials() {
     class="grid min-h-dvh place-items-center bg-canvas px-4 py-6 text-ink antialiased"
   >
     <main
-      class="grid w-full max-w-md overflow-hidden rounded-card border border-border bg-surface md:max-w-[54rem] md:grid-cols-[0.9fr_1.1fr]"
+      class="grid w-full max-w-md overflow-hidden rounded-card border border-border bg-surface shadow-[var(--shadow-card)] md:max-w-[54rem] md:grid-cols-[0.9fr_1.1fr]"
     >
       <div
         class="relative isolate flex min-h-24 items-center overflow-hidden px-6 md:items-start md:p-10"

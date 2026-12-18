@@ -217,6 +217,105 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
     }
   }, 30000)
 
+  it('does not roll back staff access, calls, redemptions or the outbox when an archive is installed', async () => {
+    const live = join(tempDir, 'current.db')
+    const stage = join(tempDir, 'old.db')
+    const handle = createTestDb(live)
+    const db = handle.sqlite
+    const script = fileURLToPath(new URL('../../scripts/restore-erasures.mjs', import.meta.url))
+    try {
+      seedActiveCampaign(handle)
+      const issue = (phone: string) => {
+        const result = executeAtomicSpin(db, {
+          campaignSlug: 'bellarti-test',
+          canonicalPhone: phone,
+          idempotencyKey: randomUUID(),
+          pdnConsent: true,
+          clientIp: '127.0.0.1',
+          userAgent: 'test',
+        })
+        if (!result.ok) throw Error(result.message)
+        return result.entitlement.id
+      }
+      const redeemed = issue('+79160000005')
+      const voided = issue('+79160000006')
+      issue('+79160000007')
+      db.exec(`
+        INSERT INTO account(id,account_id,user_id,provider_id,password,created_at,updated_at)
+          VALUES('admin','u-admin','u-admin','credential','previous',1,1);
+        UPDATE leads SET marketing_consent=1,consent_snapshot_json=json_set(consent_snapshot_json,'$.marketingAccepted',json('true'));
+        INSERT INTO spin_holds(token_hash,campaign_id,revision,sector_id,landing,expires_ms)
+          VALUES('synthetic','cmp-1',1,'cmp-1-fall',0.5,4102444800000);
+      `)
+      await db.backup(stage)
+      db.exec(`
+        UPDATE account SET password='current' WHERE id='admin';
+        UPDATE user SET is_active=0 WHERE id='u-rec';
+        UPDATE clinic_settings SET data_retention_days=90,telegram_enabled=0,telegram_chat_ids_json='[]',
+          clinic_ip_allowlist='127.0.0.1';
+        UPDATE leads SET marketing_consent=0 WHERE canonical_phone='+79160000007';
+        UPDATE leads SET contact_attempts=3 WHERE canonical_phone='+79160000005';
+        UPDATE telegram_deliveries SET status='SENT';
+      `)
+      db.prepare(
+        "UPDATE entitlements SET status='REDEEMED', redeemed_at_ms=?, redeemed_by_user_id='u-admin' WHERE id=?"
+      ).run(Date.now(), redeemed)
+      db.prepare("UPDATE entitlements SET status='VOIDED', voided_at_ms=? WHERE id=?").run(
+        Date.now(),
+        voided
+      )
+      issue('+79160000008')
+      execFileSync(process.execPath, [script, stage, live], { stdio: 'pipe' })
+      const restored = createDatabaseHandle(stage).sqlite
+      try {
+        expect(restored.prepare('SELECT password FROM account').pluck().get()).toBe('current')
+        expect(restored.prepare("SELECT is_active FROM user WHERE id='u-rec'").pluck().get()).toBe(
+          0
+        )
+        expect(restored.prepare('SELECT * FROM clinic_settings').get()).toMatchObject({
+          data_retention_days: 90,
+          telegram_enabled: 0,
+          clinic_ip_allowlist: '127.0.0.1',
+        })
+        expect(
+          restored
+            .prepare("SELECT 1 FROM telegram_deliveries WHERE status IN ('PENDING','FAILED')")
+            .get()
+        ).toBeUndefined()
+        expect(
+          restored
+            .prepare(
+              'SELECT 1 FROM entitlements WHERE recovery_token_hash IS NOT NULL OR idempotency_expires_at_ms>0'
+            )
+            .get()
+        ).toBeUndefined()
+        expect(restored.prepare('SELECT 1 FROM spin_holds').get()).toBeUndefined()
+        expect(
+          restored
+            .prepare(
+              "SELECT 1 FROM leads WHERE marketing_consent=1 AND canonical_phone IN ('+79160000005','+79160000007')"
+            )
+            .get()
+        ).toBeUndefined()
+        expect(
+          restored.prepare('SELECT status FROM entitlements WHERE id=?').pluck().get(redeemed)
+        ).toBe('REDEEMED')
+        expect(
+          restored.prepare('SELECT status FROM entitlements WHERE id=?').pluck().get(voided)
+        ).toBe('VOIDED')
+        expect(restored.prepare('SELECT status FROM campaigns').pluck().get()).toBe('PAUSED')
+        expect(restored.prepare('SELECT COUNT(*) FROM leads').pluck().get()).toBe(3)
+        expect(db.prepare('SELECT COUNT(*) FROM leads').pluck().get()).toBe(4)
+        expect(db.prepare('SELECT status FROM campaigns').pluck().get()).toBe('ACTIVE')
+        expect(restored.pragma('foreign_key_check')).toEqual([])
+      } finally {
+        restored.close()
+      }
+    } finally {
+      db.close()
+    }
+  }, 20000)
+
   it('serializes real draws from separate database connections, including last stock, retries and clinic cooldown', async () => {
     const path = join(tempDir, 'race.db')
     const h = createTestDb(path)

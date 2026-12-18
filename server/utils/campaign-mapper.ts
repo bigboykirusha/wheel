@@ -1,4 +1,4 @@
-import { publicTerms } from '../../shared/domain/public-terms'
+import { benefitLabel, publicTerms } from '../../shared/domain/public-terms'
 import type { SqliteClient } from '../db/client'
 import type {
   CampaignStatus,
@@ -18,6 +18,7 @@ import {
   formatMskDateYmd,
   formatValidityRu,
   issuanceEndMs,
+  minimumRetentionDays,
 } from '../../shared/domain/msk'
 import { buildSqnsBookingUrl } from '../../shared/domain/sqns'
 import { isSectorDepleted, resolveVisibleWheelSectors } from '../../shared/domain/wheel'
@@ -151,6 +152,13 @@ export function parseCampaignConfigs(row: DbCampaignRow): {
 } {
   const presetId = normalizePresetId(row.theme_preset)
   const rawAppearance = safeJsonParse<Record<string, unknown>>(row.appearance_config_json, {})
+  if (
+    !row.is_guaranteed_prize &&
+    rawAppearance.metaDescription ===
+      'Получите гарантированный подарочный сертификат в клинике эстетической медицины Re’Me.'
+  ) {
+    delete rawAppearance.metaDescription
+  }
   const appearance = appearanceConfigSchema.safeParse({
     ...buildDefaultAppearance(presetId),
     ...rawAppearance,
@@ -163,7 +171,12 @@ export function parseCampaignConfigs(row: DbCampaignRow): {
         : defaultFormFields(),
   })
   const rawLegal = safeJsonParse<Record<string, unknown>>(row.legal_config_json, {})
-  const legal = legalConfigSchema.safeParse({ ...buildDefaultLegal(), ...rawLegal })
+  // A certificate can be redeemed only once. Preserve the rest of a legacy legal bundle.
+  const legal = legalConfigSchema.safeParse({
+    ...buildDefaultLegal(),
+    ...rawLegal,
+    singleUse: true,
+  })
   const rawResult = safeJsonParse<Record<string, unknown>>(row.result_config_json, {})
   const result = resultConfigSchema.safeParse({ ...buildDefaultResult(), ...rawResult })
 
@@ -206,7 +219,7 @@ export function parseSectorConfigs(row: DbSectorRow): {
   }
 }
 
-function campaignValidity(row: DbCampaignRow) {
+export function campaignValidity(row: DbCampaignRow) {
   return {
     validityMode: row.validity_mode,
     validityFixedDate: row.validity_fixed_date,
@@ -221,6 +234,18 @@ export function formatValidityDisplay(row: DbCampaignRow): string {
 
 export function campaignEndMs(row: DbCampaignRow) {
   return issuanceEndMs(row.ends_at_ms, campaignValidity(row))
+}
+
+/** Expiry closes issuance without discarding an unpublished draft, unlike an explicit end. */
+export function issuanceWindow(row: DbCampaignRow, nowMs: number) {
+  const end = campaignEndMs(row)
+  if (end !== null && nowMs > end) return 'ended'
+  if (row.starts_at_ms !== null && nowMs < row.starts_at_ms) return 'prestart'
+  return 'open'
+}
+
+export function campaignRetentionDays(row: DbCampaignRow, nowMs: number) {
+  return minimumRetentionDays(campaignValidity(row), Math.max(nowMs, row.starts_at_ms ?? nowMs))
 }
 
 export function campaignEndLabel(row: DbCampaignRow) {
@@ -341,6 +366,7 @@ export function publicWheel(campaign: DbCampaignRow, sectorRows: DbSectorRow[]) 
       featured: !!payload.featured,
       displayOrder: idx,
       shortLabel: raw.short_label,
+      benefitLabel: benefitLabel(payload, raw.short_label),
       shortSublabel: payload.shortSublabel || undefined,
       fullTitle: raw.full_title,
       serviceLine: payload.serviceLine || raw.full_title,
@@ -368,15 +394,17 @@ export function buildPublicCampaignDTO(
   const { publicSectors, hasEligible } = publicWheel(campaign, sectorRows)
   const endsAtMs = campaignEndMs(campaign)
 
+  const schedule = issuanceWindow(campaign, nowMs)
   let publicState: PublicCampaignDTO['publicState'] = 'wheel'
-  if (campaign.status === 'PAUSED') {
+  if (campaign.status === 'ENDED' || campaign.status === 'DRAFT' || schedule === 'ended') {
+    publicState = 'ended'
+  } else if (
+    campaign.status === 'PAUSED' ||
+    campaignRetentionDays(campaign, nowMs) > settings.data_retention_days
+  ) {
     publicState = 'paused'
-  } else if (campaign.status === 'ENDED' || campaign.status === 'DRAFT') {
-    publicState = 'ended'
-  } else if (campaign.starts_at_ms !== null && nowMs < campaign.starts_at_ms) {
+  } else if (schedule === 'prestart') {
     publicState = 'prestart'
-  } else if (endsAtMs !== null && nowMs > endsAtMs) {
-    publicState = 'ended'
   } else if (!hasEligible) {
     publicState = 'exhausted'
   }
@@ -438,7 +466,10 @@ export function buildPublicCampaignDTO(
   }
 }
 
-export interface FrozenTermsSnapshot {
+export interface FrozenTermsSnapshot extends Pick<
+  PrizePayload,
+  'amountRub' | 'percent' | 'giftName'
+> {
   patientEligibility?: LegalConfig['patientEligibility']
   maxDiscountRub?: number | null
   organizerLegalLine?: string
@@ -494,6 +525,22 @@ export interface DbEntitlementRow {
   lead_marketing_consent?: number | null
 }
 
+/** Apply identical legacy defaults at the desk and on the recovered certificate. */
+export function frozenConditions(snap: Partial<FrozenTermsSnapshot>) {
+  return {
+    benefitLabel: benefitLabel(snap, snap.shortLabel ?? ''),
+    eligibleServices: snap.eligibleServices || 'Процедуры клиники Re’Me',
+    minCheckRub: snap.minCheckRub ?? null,
+    maxDiscountRub: snap.maxDiscountRub ?? null,
+    minAge: snap.minAge ?? 18,
+    singleUse: snap.singleUse ?? true,
+    nonStackable: snap.nonStackable ?? true,
+    stackableWithLoyalty: snap.stackableWithLoyalty,
+    patientEligibility: snap.patientEligibility,
+    transferability: snap.transferability ?? 'PHONE_BOUND',
+  }
+}
+
 export function buildEntitlementViewDTO(
   entitlement: DbEntitlementRow,
   nowMs: number = Date.now()
@@ -511,8 +558,7 @@ export function buildEntitlementViewDTO(
     shortLabel: snap.shortLabel || 'Подарок',
     serviceLine: snap.serviceLine || snap.fullTitle || '',
     fullTitle: snap.fullTitle || 'Подарочный сертификат Re’Me Clinic',
-    eligibleServices: snap.eligibleServices || 'Процедуры клиники Re’Me',
-    minCheckRub: snap.minCheckRub ?? null,
+    ...frozenConditions(snap),
     prizeType: snap.prizeType || 'FIXED_DISCOUNT',
     code: effectiveStatus === 'VOIDED' ? '' : entitlement.code,
     codeMode: entitlement.code_mode,
@@ -530,15 +576,8 @@ export function buildEntitlementViewDTO(
     bookingLabel: certificateBookingLabel(snap.bookingLabel),
     sqnsBookingUrl: buildSqnsBookingUrl(snap.sqnsBookingUrl, ''),
     rulesUrl: snap.rulesUrl,
-    maxDiscountRub: snap.maxDiscountRub ?? null,
     organizerLegalLine: snap.organizerLegalLine,
     rulesSummaryText: snap.rulesSummaryText,
-    minAge: snap.minAge ?? 18,
-    singleUse: snap.singleUse ?? true,
-    nonStackable: snap.nonStackable ?? true,
-    stackableWithLoyalty: snap.stackableWithLoyalty,
-    patientEligibility: snap.patientEligibility,
-    transferability: snap.transferability || 'PHONE_BOUND',
     remindersEnabled: Boolean(entitlement.lead_marketing_consent),
   }
 }

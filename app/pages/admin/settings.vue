@@ -14,10 +14,11 @@ import { useToast } from '~/composables/useToast'
 import StaffSettings from '~/components/admin/settings/StaffSettings.vue'
 import AuditLog from '~/components/admin/settings/AuditLog.vue'
 import PrivacySettings from '~/components/admin/settings/PrivacySettings.vue'
-import { formatLeadWonTelegramText } from '~~/shared/domain/telegram'
+import { formatLeadWonTelegramText, normalizeTelegramChatIds } from '~~/shared/domain/telegram'
 import { updateClinicSettingsSchema } from '~~/shared/schemas/admin'
 
 interface ClinicSettingsDTO {
+  revision: number
   telegramEnabled: boolean
   telegramChatIds: string[]
 
@@ -68,15 +69,38 @@ const form = reactive({
   clinicIpAllowlist: '',
 })
 const retentionDays = ref(365)
+const revision = ref(0)
+const savedChatIds = ref<string[]>([])
+const savedTelegramEnabled = ref(false)
+const chatIds = computed(() => normalizeTelegramChatIds(form.chatIdsText.split(/[\n,;]+/)))
+const telegramChanged = computed(
+  () =>
+    form.telegramEnabled !== savedTelegramEnabled.value ||
+    chatIds.value.join('\n') !== savedChatIds.value.join('\n')
+)
 
 const savingSettings = ref(false)
 const testingTelegram = ref(false)
 const telegramTestOutput = ref<string | null>(null)
+const testUnavailable = computed(() => {
+  if (!settingsRes.value?.settings.telegramBotConfigured)
+    return 'Для проверки нужен токен бота на сервере.'
+  if (telegramChanged.value) return 'Сначала сохраните изменения Telegram.'
+  if (!chatIds.value.length) return 'Добавьте рабочий чат и сохраните настройки.'
+  return ''
+})
+
+watch(telegramChanged, () => {
+  telegramTestOutput.value = null
+})
 
 watch(
   () => settingsRes.value?.settings,
   (s) => {
     if (!s) return
+    revision.value = s.revision
+    savedChatIds.value = s.telegramChatIds
+    savedTelegramEnabled.value = s.telegramEnabled
     form.telegramEnabled = s.telegramEnabled
     form.chatIdsText = s.telegramChatIds.join('\n')
 
@@ -101,17 +125,13 @@ const telegramPreviewText = computed(() =>
 )
 
 async function saveSettings() {
-  if (savingSettings.value || !settingsRes.value) return
+  if (savingSettings.value || testingTelegram.value || !settingsRes.value) return
   savingSettings.value = true
   try {
-    const chatIds = form.chatIdsText
-      .split(/[\n,;]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-
     const input = updateClinicSettingsSchema.safeParse({
+      revision: revision.value,
       telegramEnabled: form.telegramEnabled,
-      telegramChatIds: chatIds,
+      telegramChatIds: chatIds.value,
 
       yandexMetricaId: form.yandexMetricaId.trim(),
       vkPixelId: form.vkPixelId.trim(),
@@ -123,9 +143,23 @@ async function saveSettings() {
       return
     }
     const sent = JSON.stringify(form)
-    await $fetch('/api/admin/settings', { method: 'PATCH', body: input.data })
-    if (sent === JSON.stringify(form)) toast.success('Настройки сохранены')
-    else
+    const result = await $fetch<{ revision: number }>('/api/admin/settings', {
+      method: 'PATCH',
+      body: input.data,
+    })
+    revision.value = result.revision
+    const saved = input.data.telegramChatIds ?? []
+    if (saved.join('\n') !== savedChatIds.value.join('\n')) {
+      settingsRes.value.settings.lastTelegramTestAtMsk = null
+      settingsRes.value.settings.lastTelegramTestStatus = 'NONE'
+      telegramTestOutput.value = null
+    }
+    savedChatIds.value = saved
+    savedTelegramEnabled.value = !!input.data.telegramEnabled
+    if (sent === JSON.stringify(form)) {
+      form.chatIdsText = saved.join('\n')
+      toast.success('Настройки сохранены')
+    } else
       toast.info(
         'Есть несохранённые изменения',
         'Сохраните правки, которые внесли во время отправки.'
@@ -138,7 +172,7 @@ async function saveSettings() {
 }
 
 async function runTelegramTest() {
-  if (testingTelegram.value) return
+  if (testingTelegram.value || savingSettings.value || testUnavailable.value) return
   testingTelegram.value = true
   telegramTestOutput.value = null
   try {
@@ -149,7 +183,9 @@ async function runTelegramTest() {
       results: Array<{ chatId: string; ok: boolean; error: string | null }>
     }>('/api/admin/settings/telegram-test', {
       method: 'POST',
+      body: { revision: revision.value },
     })
+    if (telegramChanged.value) return
     if (res.ok) {
       telegramTestOutput.value = `Доставлено (${res.testedAtMsk})`
       toast.success('Тестовое сообщение отправлено в Telegram')
@@ -255,16 +291,22 @@ const showTildaMockup = import.meta.dev
                 variant="secondary"
                 size="sm"
                 :loading="testingTelegram"
+                :disabled="savingSettings || !!testUnavailable"
                 @click="runTelegramTest"
               >
                 <Send aria-hidden="true" class="size-4" />
                 <span>Проверить отправку</span>
               </UiButton>
-              <p class="text-caption text-ink-secondary">Проверка берёт сохранённые настройки.</p>
+              <p class="text-caption text-ink-secondary">
+                {{ testUnavailable || 'Проверка отправит сообщение в сохранённые чаты.' }}
+              </p>
             </div>
 
             <div
-              v-if="telegramTestOutput || settingsRes?.settings.lastTelegramTestAtMsk"
+              v-if="
+                !telegramChanged &&
+                (telegramTestOutput || settingsRes?.settings.lastTelegramTestAtMsk)
+              "
               class="rounded-control bg-surface-subtle px-3 py-2 text-caption text-ink-secondary"
             >
               <p v-if="telegramTestOutput" class="font-medium text-ink">{{ telegramTestOutput }}</p>
@@ -366,7 +408,13 @@ const showTildaMockup = import.meta.dev
 
         <!-- One form, one save: both cards above are saved together. -->
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <UiButton variant="primary" size="lg" :loading="savingSettings" @click="saveSettings">
+          <UiButton
+            variant="primary"
+            size="lg"
+            :loading="savingSettings"
+            :disabled="testingTelegram"
+            @click="saveSettings"
+          >
             Сохранить настройки
           </UiButton>
           <p class="text-label text-ink-secondary">Сохраняет Telegram и онлайн-запись вместе.</p>
@@ -394,6 +442,6 @@ const showTildaMockup = import.meta.dev
 
     <StaffSettings v-else-if="activeTab === 'staff'" />
     <AuditLog v-else-if="activeTab === 'audit'" />
-    <PrivacySettings v-else v-model="retentionDays" />
+    <PrivacySettings v-else v-model="retentionDays" v-model:revision="revision" />
   </AdminShell>
 </template>

@@ -1,6 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -23,6 +25,7 @@ const fixtures = [
 // Own the Nitro processes directly. Stopping a shell wrapper on Windows can leave SQLite locked.
 export default async function startServers() {
   const children = []
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'reme-wheel-e2e-'))
   async function stop() {
     await Promise.all(
       children.map(async (child) => {
@@ -32,11 +35,12 @@ export default async function startServers() {
         await done
       })
     )
+    rmSync(fixtureRoot, { recursive: true, force: true, maxRetries: 5 })
   }
 
   try {
     for (const { port, name, publicOrigin, adminOrigin } of fixtures) {
-      // Never reset a database while another test run owns the port.
+      // Fail before starting a second service on an occupied port.
       const probe = createServer().listen(port, host)
       await once(probe, 'listening')
       probe.close()
@@ -49,8 +53,8 @@ export default async function startServers() {
         NODE_ENV: 'production',
         E2E_FIXTURES: '1',
         TELEGRAM_BOT_TOKEN: '',
-        DATABASE_PATH: './data/' + name + '-wheel.db',
-        UPLOADS_DIR: './data/' + name + '-uploads',
+        DATABASE_PATH: join(fixtureRoot,name + '-wheel.db'),
+        UPLOADS_DIR: join(fixtureRoot,name + '-uploads'),
         PUBLIC_APP_ORIGIN: publicOrigin,
         ADMIN_APP_ORIGIN: adminOrigin,
         NUXT_PUBLIC_APP_ORIGIN: publicOrigin,
@@ -60,7 +64,6 @@ export default async function startServers() {
         TILDA_ALLOWED_ORIGINS:
           port === 3124 ? 'http://tilda.localhost:3125' : 'http://127.0.0.1:3125',
       }
-      for (const suffix of ['', '-wal', '-shm']) rmSync(env.DATABASE_PATH + suffix, { force: true })
       execFileSync(process.execPath, ['scripts/seed.mjs'], { env: { ...env, NODE_ENV: 'test' } })
       const child = spawn(process.execPath, ['.output/server/index.mjs'], { env, stdio: 'inherit' })
       await once(child, 'spawn')

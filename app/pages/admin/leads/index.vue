@@ -263,8 +263,8 @@ onBeforeUnmount(() => {
       <div class="flex items-center gap-2 text-status-danger">
         <AlertTriangle aria-hidden="true" class="size-4 shrink-0" />
         <span class="font-medium">
-          Не доставлены Telegram-уведомления по {{ failedTelegramCount }} заявкам. Откройте карточку
-          для ручного повтора.
+          Заявок с ошибкой доставки в Telegram — {{ failedTelegramCount }}. Повторить отправку можно
+          в карточке заявки.
         </span>
       </div>
       <UiButton

@@ -2,7 +2,7 @@
 
 [Запуск и проверки](../README.md) · [Продукт](product/README.md) · [Архитектура](engineering/README.md) · [Дизайн](../DESIGN.md) · [Деплой, бэкапы и Tilda](operations/deployment-and-tilda-runbook.md)
 
-[Состояние этапов 1–6](RETHINK_PLAN.md) · [Передача следующей сессии](SESSION_HANDOFF.md)
+[Состояние этапов 1–6](RETHINK_PLAN.md) · [Передача следующей сессии](SESSION_HANDOFF.md) · [Брендбук и рекомендации для Claude](BRAND_HANDOFF.md)
 
 ## Что проверить до запуска в клинике
 
