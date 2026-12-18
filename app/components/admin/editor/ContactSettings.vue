@@ -235,7 +235,7 @@ async function moveField(idx: number, delta: number) {
           data-field="legal.rulesSummaryText"
           :maxlength="1500"
           label="Коротко об условиях акции"
-          hint="Гость увидит их в разделе «Об акции» до участия."
+          hint="Гость увидит их внизу страницы до участия."
           :rows="3"
         />
         <p class="text-caption text-ink-secondary">

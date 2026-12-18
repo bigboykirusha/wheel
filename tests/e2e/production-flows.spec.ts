@@ -138,16 +138,8 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(contactForm).toBeVisible()
     await expect(wheel).toBeVisible()
     await expect(phoneInput).not.toBeFocused()
-    const info = page.getByRole('button', { name: 'Об акции' })
-    const gifts = page.getByRole('region', { name: 'Об акции' })
-    await info.click()
-    await expect(gifts.getByRole('listitem')).toHaveCount(6)
-    await expect(gifts).toContainText('шансы получить разные подарки могут отличаться')
-    await expect(gifts.getByText('При чеке от 18 000 ₽', { exact: true })).toBeVisible()
-    await assertNoHorizontalOverflow(page)
+    await expect(page.getByRole('button', { name: 'Об акции' })).toHaveCount(0)
     await assertZeroAxeViolations(page)
-    await info.click()
-    await page.evaluate(() => window.scrollTo(0, 0))
     // A compact funnel: the field's name is its placeholder, the label is for screen readers.
     await expect(phoneInput).toHaveAttribute(
       'placeholder',
@@ -460,6 +452,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
         true
       )
       await assertZeroAxeViolations(page)
+      await expect(page.getByText(/Бронь до/)).toHaveCount(0)
       expect(await position()).toEqual(initialPosition)
       const other = await spin(/Попробовать другой/)
       expect(other.winningSectorId).not.toBe(first.winningSectorId)

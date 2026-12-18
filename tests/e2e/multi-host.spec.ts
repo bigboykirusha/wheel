@@ -255,9 +255,7 @@ test.describe('Isolated production hosts and Tilda', () => {
         (r) => r.url() === adminOrigin + '/api/admin/media' && r.request().method() === 'POST',
         { timeout: 20_000 }
       ),
-      library
-        .getByLabel('Загрузить свой')
-        .setInputFiles('public/campaign-art/seaside-evening-thumb.webp'),
+      library.getByLabel('Загрузить свой').setInputFiles('public/campaign-art/arch-thumb.webp'),
     ])
     expect(upload.ok()).toBe(true)
     await expect(library.getByRole('button', { name: 'Свой фон', exact: true })).toHaveAttribute(
@@ -283,6 +281,25 @@ test.describe('Isolated production hosts and Tilda', () => {
     await page.reload()
     await page.getByRole('tab', { name: 'Оформление' }).click()
     await expect(secret).toHaveCount(0)
+    const heading = page.getByRole('button', { name: 'Фирменное оформление Re’Me' })
+    await heading.click({ clickCount: 4 })
+    await expect(secret).toHaveCount(0)
+    await heading.click()
+    await secret.click()
+    await expect(library.locator('img[src^="/campaign-art/"]')).toHaveCount(4)
+    for (const [name, id] of Object.entries({
+      'Неоновое сердце': 'neon-heart',
+      'Закат на пляже': 'sunset-beach',
+      'Тропическая лагуна': 'tropical-lagoon',
+      'Лунная сакура': 'moonlit-sakura',
+    })) {
+      await library.getByRole('button', { name }).click()
+      await expect(page.locator('.campaign-page-root')).toHaveCSS(
+        'background-image',
+        new RegExp(id)
+      )
+    }
+    await capture(page, 'anime-preview')
     await page.goto(publicOrigin + '/c/' + campaign.live.slug)
     await expect(page.locator('.campaign-page-root')).toHaveCSS('background-image', /uploads/)
     expect(

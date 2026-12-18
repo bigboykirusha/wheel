@@ -77,16 +77,6 @@ export function useCampaignDraw(
   let captured: SpinSubmitPayload | undefined
   let expiry: number | undefined
   const needsHold = computed(() => wheelFirst.value || props.campaign.allowRespin)
-  const expiryLabel = computed(() =>
-    held.value
-      ? new Intl.DateTimeFormat('ru-RU', {
-          timeZone: 'Europe/Moscow',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        }).format(held.value.expiresAtMs)
-      : ''
-  )
   const wheelStageRef = ref<InstanceType<typeof WheelStage> | null>(null)
 
   // AUTO_HIDE can remove another wedge while this tab is in the background.
@@ -435,7 +425,6 @@ export function useCampaignDraw(
     choiceOpen,
     choiceHeading,
     heldSector,
-    expiryLabel,
     wheelStageRef,
     formError,
     announcement,

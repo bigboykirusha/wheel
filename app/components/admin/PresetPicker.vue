@@ -3,8 +3,9 @@ import { Check } from '@lucide/vue'
 import { CURATED_PRESETS, STANDARD_PRESETS, type PresetId } from '~~/shared/constants/presets'
 import CampaignCover from './CampaignCover.vue'
 const value = defineModel<PresetId>({ required: true })
+const props = defineProps<{ showHidden?: boolean }>()
 const presets = computed(() =>
-  value.value === 'anime-sakura' ? CURATED_PRESETS : STANDARD_PRESETS
+  props.showHidden || value.value === 'anime-sakura' ? CURATED_PRESETS : STANDARD_PRESETS
 )
 </script>
 <template>

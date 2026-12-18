@@ -51,10 +51,10 @@ export const CAMPAIGN_BACKDROPS = {
     { id: 'winter-glass', name: 'Зимнее стекло', position: '76% center' },
   ],
   'anime-sakura': [
-    { id: 'sakura-station', name: 'Станция под сакурой', position: '24% center' },
-    { id: 'seaside-evening', name: 'Вечер у моря', position: '76% center' },
-    { id: 'backstage-rose', name: 'Поцелуй за кулисами', position: '8% top' },
-    { id: 'poolside-peach', name: 'Флирт у бассейна', position: '92% top' },
+    { id: 'neon-heart', name: 'Неоновое сердце', position: '36% top' },
+    { id: 'sunset-beach', name: 'Закат на пляже', position: '34% top' },
+    { id: 'tropical-lagoon', name: 'Тропическая лагуна', position: '22% top' },
+    { id: 'moonlit-sakura', name: 'Лунная сакура', position: '43% top' },
   ],
 } satisfies Record<PresetId, FourBackdrops>
 

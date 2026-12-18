@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import CampaignConditions from './CampaignConditions.vue'
-import { ArrowUpRight, Info, X, Clock, Phone } from '@lucide/vue'
+import { ArrowUpRight, Clock, Phone } from '@lucide/vue'
 import CampaignContactForm from './CampaignContactForm.vue'
 import {
   useCampaignDraw,
@@ -22,8 +22,6 @@ import {
   type PublicScreenState,
 } from '~~/shared/constants/presets'
 
-import { FEATURED_SECTOR, sectorSwatch } from '~~/shared/domain/wheel'
-import { pickAccessibleInk } from '~~/shared/domain/wcag'
 import { typo } from '~~/shared/domain/typography'
 import { prizeLimits, prizeSubtitle } from '~~/shared/domain/public-terms'
 import type { previewDraw as previewResult } from '~/utils/campaignPreview'
@@ -88,7 +86,6 @@ const {
   choiceOpen,
   choiceHeading,
   heldSector,
-  expiryLabel,
   wheelStageRef,
   formError,
   announcement,
@@ -113,21 +110,10 @@ const offerSummary = computed(() => {
   return sector ? prizeSubtitle(sector) : ''
 })
 
-const infoId = useId()
-const infoOpen = ref(false)
-const infoButton = useTemplateRef<HTMLButtonElement>('infoButton')
-const canInspect = computed(() => props.screenState === 'wheel' && visibleSectors.value.length > 0)
-function closeInfo() {
-  infoOpen.value = false
-  infoButton.value?.focus()
-}
-watch(
-  () => [props.screenState, localSpinning.value, props.campaign.revision],
-  () => {
-    infoOpen.value = false
-  }
+const showCountdown = computed(
+  () =>
+    props.campaign.showCountdown && props.screenState === 'wheel' && !!props.campaign.countdownLabel
 )
-
 const backdrop = computed(() => findBackdrop(props.campaign.backgroundImagePath))
 const safeBackgroundImagePath = computed(() => {
   const path = props.campaign.backgroundImagePath
@@ -196,11 +182,7 @@ defineExpose({
   >
     <p class="sr-only" aria-live="polite">{{ announcement }}</p>
 
-    <header
-      v-if="canInspect || (!embedded && campaign.showLogo)"
-      class="campaign-header"
-      @keydown.esc="closeInfo"
-    >
+    <header v-if="showCountdown || (!embedded && campaign.showLogo)" class="campaign-header">
       <div class="campaign-header-inner">
         <div class="flex min-w-0 items-center">
           <CampaignBrand
@@ -211,79 +193,14 @@ defineExpose({
         </div>
 
         <div
-          v-if="campaign.showCountdown && screenState === 'wheel' && campaign.countdownLabel"
+          v-if="showCountdown"
           class="ms-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-label font-medium tabular-nums text-[var(--cmp-header-ink,var(--cmp-ink-secondary))] @3xl:text-body"
         >
           <Clock class="hidden size-3.5 shrink-0 @[22rem]:block @3xl:size-4" aria-hidden="true" />
           <span class="sr-only">Срок акции:</span>
           <span>{{ campaign.countdownLabel }}</span>
         </div>
-        <button
-          v-if="canInspect"
-          ref="infoButton"
-          class="campaign-info"
-          type="button"
-          :aria-controls="infoId"
-          :aria-expanded="infoOpen"
-          title="Об акции"
-          :disabled="isLocked"
-          @click="infoOpen = !infoOpen"
-        >
-          <component :is="infoOpen ? X : Info" class="size-[1.125rem]" aria-hidden="true" />
-          <span class="sr-only @lg:not-sr-only">Об акции</span>
-        </button>
       </div>
-      <section
-        v-if="canInspect"
-        v-show="infoOpen"
-        :id="infoId"
-        class="campaign-gifts"
-        aria-label="Об акции"
-      >
-        <p class="gift-detail pt-3 text-pretty">
-          При одинаковом размере секторов шансы получить разные подарки могут отличаться.
-        </p>
-        <ul>
-          <li v-for="(sec, index) in visibleSectors" :key="sec.id">
-            <span
-              class="gift-swatch"
-              :style="{
-                backgroundColor: sectorSwatch(sec),
-                color: sec.featured ? FEATURED_SECTOR.ink : pickAccessibleInk(sec.colorHex),
-              }"
-              aria-hidden="true"
-              >№{{ index + 1 }}</span
-            >
-            <div class="min-w-0">
-              <p class="text-pretty wrap-anywhere" :class="{ 'line-through': sec.isDepleted }">
-                {{ typo(sec.fullTitle || sec.shortLabel) }}
-              </p>
-              <p
-                v-if="
-                  sec.eligibleServices &&
-                  !sec.fullTitle
-                    .toLowerCase()
-                    .includes(sec.eligibleServices.trim().toLowerCase()) &&
-                  sec.eligibleServices !== 'Процедуры клиники Re’Me'
-                "
-                class="gift-detail"
-              >
-                {{ typo(sec.eligibleServices) }}
-              </p>
-              <p v-if="sec.isDepleted" class="gift-detail">Разобран</p>
-              <template v-else>
-                <p v-for="limit in prizeLimits(sec)" :key="limit" class="gift-detail">
-                  {{ typo(limit) }}
-                </p>
-              </template>
-            </div>
-          </li>
-        </ul>
-        <div class="gift-detail space-y-2">
-          <CampaignConditions :terms="campaign" :expires="campaign.expiresDisplay" />
-        </div>
-        <button type="button" class="campaign-text-link" @click="closeInfo">Свернуть</button>
-      </section>
     </header>
 
     <!-- STATE: BRANDED LOADING SKELETON (Zero CLS) -->
@@ -601,7 +518,6 @@ defineExpose({
               @test-spin="submitPreview"
               @submit-spin="handleFormSubmit"
             />
-            <p v-if="held" class="offer-expiry">Бронь до {{ expiryLabel }} МСК</p>
             <p
               v-if="(intro || choiceOpen) && formError"
               role="alert"
@@ -627,6 +543,12 @@ defineExpose({
         </section>
       </div>
     </component>
+    <footer
+      v-if="screenState === 'wheel' && (campaign.rulesSummaryText || campaign.rulesUrl)"
+      class="space-y-1 bg-[var(--cmp-canvas)] px-[var(--cmp-gutter)] py-3 text-center text-label text-[var(--cmp-ink-secondary)]"
+    >
+      <CampaignConditions :terms="campaign" :expires="campaign.expiresDisplay" />
+    </footer>
   </div>
 </template>
 
@@ -677,46 +599,16 @@ defineExpose({
   background: var(--cmp-header-bg);
 }
 
-.campaign-info {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding-inline: 0.75rem;
-  margin-inline-end: -0.75rem;
-  font-size: var(--text-data);
-  font-weight: 500;
-  transition: background-color var(--duration-fast);
-  flex: none;
-  min-inline-size: var(--spacing-target);
-  min-block-size: var(--spacing-target);
-  color: var(--cmp-header-ink, var(--cmp-ink-secondary));
-  border-radius: var(--radius-control-token);
-}
-@container campaign-page (min-width: 32rem) {
-  .campaign-info {
-    margin-inline-start: 0.5rem;
-  }
-}
 @media (hover: hover) and (pointer: fine) {
-  .campaign-info:enabled:hover,
   .choice-alternative:enabled:hover {
     background-color: color-mix(in srgb, currentColor 8%, transparent);
   }
-}
-.campaign-gifts {
-  background: var(--cmp-canvas);
-  text-align: left;
-  font-size: var(--text-body);
-  padding-inline: max(var(--cmp-gutter), (100% - 40rem) / 2);
-  padding-bottom: 1rem;
 }
 .campaign-headline:focus {
   outline: none;
 }
 .campaign-first-action p,
-.choice-alternative,
-.offer-expiry {
+.choice-alternative {
   color: var(--cmp-ink-secondary);
 }
 .choice-alternative {
@@ -728,8 +620,7 @@ defineExpose({
 .campaign-offer .campaign-headline {
   margin-block-end: 0.25rem;
 }
-.campaign-choice p,
-.offer-expiry {
+.campaign-choice p {
   text-align: center;
   color: var(--cmp-ink-secondary);
 }
@@ -740,35 +631,6 @@ defineExpose({
   font-size: var(--text-body-lg);
   text-wrap: pretty;
   margin-bottom: 1rem;
-}
-.offer-expiry {
-  font-size: var(--text-label);
-  margin-top: 0.5rem;
-  font-variant-numeric: tabular-nums;
-}
-.campaign-gifts li + li {
-  border-block-start: 1px solid var(--cmp-hairline);
-}
-.campaign-gifts li {
-  display: flex;
-  gap: 0.75rem;
-  padding-block: 0.75rem;
-}
-.gift-detail {
-  margin-block-start: 0.25rem;
-  font-size: var(--text-label);
-  color: var(--cmp-ink-secondary);
-}
-.gift-swatch {
-  flex: none;
-  width: 2.5rem;
-  height: 1.65rem;
-  display: grid;
-  place-items: center;
-  font-weight: 500;
-  font-size: var(--text-label);
-  border: 1px solid color-mix(in srgb, var(--cmp-ink) 30%, transparent);
-  border-radius: var(--radius-sm-token);
 }
 .campaign-message h1 {
   max-inline-size: 22ch;
@@ -903,9 +765,6 @@ defineExpose({
   .choice-alternative {
     min-height: var(--spacing-target);
     font-size: var(--text-data);
-  }
-  .offer-expiry {
-    margin-block-start: 0.25rem;
   }
 }
 @container campaign-page (32rem <= width < 56rem) {
