@@ -1,6 +1,7 @@
 import type { SqliteClient } from '../db/client'
 import { parseCampaignConfigs, type DbCampaignRow } from './campaign-mapper'
 import { sha256Hex } from './crypto'
+import { isSqliteBusy } from './errors'
 const fields = {
   open: 'started_ms',
   input: 'input_ms',
@@ -49,13 +50,25 @@ export function markJourney(
     )
 }
 
+/**
+ * Funnel bookkeeping for a refused attempt. It never replaces the guest's answer: if the database
+ * is busy the note is skipped rather than turning a calm refusal into a 500.
+ */
 export function recordRejection(
   db: SqliteClient,
   slug: string,
   key: string | undefined,
   code: string
 ) {
-  if (!key) return
+  if (!key || code === 'SERVICE_BUSY') return
+  try {
+    writeRejection(db, slug, key, code)
+  } catch (err) {
+    if (!isSqliteBusy(err)) throw err
+  }
+}
+
+function writeRejection(db: SqliteClient, slug: string, key: string, code: string) {
   const c = db.prepare('SELECT id,offer_revision FROM campaigns WHERE slug=?').get(slug) as
     DbCampaignRow | undefined
   if (!c) return

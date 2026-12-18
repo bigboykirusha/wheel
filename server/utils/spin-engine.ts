@@ -17,6 +17,7 @@ import { buildSqnsBookingUrl } from '../../shared/domain/sqns'
 import { checkContactFields, type ContactFields } from '../../shared/domain/contact-form'
 import type { EntitlementViewDTO } from '../../shared/schemas/public'
 import { writeAuditLog } from './audit'
+import { isSqliteBusy, SERVICE_BUSY } from './errors'
 import {
   buildEntitlementViewDTO,
   campaignEndMs,
@@ -94,6 +95,7 @@ export type SpinEngineResult =
         | 'HOLD_EXPIRED'
         | 'PHONE_REQUIRED'
         | 'BUSY'
+        | 'SERVICE_BUSY'
         | 'CAMPAIGN_NOT_FOUND'
         | 'CAMPAIGN_PAUSED'
         | 'CAMPAIGN_NOT_STARTED'
@@ -728,6 +730,7 @@ export function executeAtomicSpin(
           'Этот номер уже участвовал в акции. Просто назовите ваш номер телефона администратору Re’Me Clinic — подарок уже закреплён за вами.',
       }
     }
+    if (isSqliteBusy(err)) return { ok: false, ...SERVICE_BUSY }
     throw err
   }
 }

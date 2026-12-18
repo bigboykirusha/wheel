@@ -1,7 +1,12 @@
 import { expect, it, vi } from 'vitest'
 import { listAdminCampaigns } from '../../server/utils/campaign-list'
 import { readAnalyticsOverview } from '../../server/utils/analytics-overview'
-import { lookupCertificates } from '../../server/utils/redeem-lookup'
+import {
+  checkRedeemLookupRateLimit,
+  REDEEM_LOOKUPS_PER_10_MIN_PER_STAFF,
+  resetRateLimitersForTest,
+} from '../../server/utils/rate-limit'
+import { lookupCertificates, recordLookupAccess } from '../../server/utils/redeem-lookup'
 import { createTestDb, seedActiveCampaign } from './campaign-fixture'
 
 it('keeps active gifts ahead of long histories and requires a phone for an exact shared code', () => {
@@ -30,9 +35,41 @@ it('keeps active gifts ahead of long histories and requires a phone for an exact
         { entitlementId: 'el30', status: 'EXPIRED' },
       ])
     }
+
+    // A full card names the guest; each one opened is logged by id, a list of candidates is not.
+    const actor = { id: 'u-rec', role: 'reception', ip: '10.0.0.5' }
+    recordLookupAccess(h.sqlite, lookup('4567').matches, actor)
+    recordLookupAccess(h.sqlite, lookup(code, '00324567').matches, actor)
+    expect(
+      h.sqlite
+        .prepare(
+          "SELECT category, action, actor_user_id, entity_id, diff_json FROM audit_logs WHERE action = 'REDEEM_LOOKUP_OPEN'"
+        )
+        .all()
+    ).toEqual([
+      {
+        category: 'ACCESS',
+        action: 'REDEEM_LOOKUP_OPEN',
+        actor_user_id: 'u-rec',
+        entity_id: 'el32',
+        diff_json: null,
+      },
+    ])
   } finally {
     h.sqlite.close()
   }
+})
+
+it('stops one staff account paging through phone suffixes, not the rest of the desk', () => {
+  resetRateLimitersForTest()
+  const start = 1_700_000_000_000
+  for (let i = 0; i < REDEEM_LOOKUPS_PER_10_MIN_PER_STAFF; i++) {
+    expect(checkRedeemLookupRateLimit('desk-a', start + i).allowed).toBe(true)
+  }
+  expect(checkRedeemLookupRateLimit('desk-a', start + 200)).toMatchObject({ allowed: false })
+  expect(checkRedeemLookupRateLimit('desk-b', start + 200).allowed).toBe(true)
+  expect(checkRedeemLookupRateLimit('desk-a', start + 10 * 60 * 1000 + 1).allowed).toBe(true)
+  resetRateLimitersForTest()
 })
 
 it('paginates 100 campaigns and 10,000 leads in three reads, using indexed aggregates', () => {

@@ -61,12 +61,12 @@ const textModeOptions = [
 
 <template>
   <section aria-labelledby="wheel-colors" class="space-y-3 border-t border-border pt-4">
-    <div class="flex min-h-11 items-center justify-between gap-2 dense:min-h-8">
+    <div class="flex min-h-11 items-center justify-between gap-2 dense:min-h-9">
       <h3 id="wheel-colors" class="text-body font-semibold">Цвета колеса</h3>
       <button
         v-if="original"
         type="button"
-        class="inline-flex min-h-11 items-center gap-1.5 rounded-control text-label font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-focus dense:min-h-8"
+        class="inline-flex min-h-11 items-center gap-1.5 rounded-control text-label font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-focus dense:min-h-9"
         @click="undoColors"
       >
         <Undo2 aria-hidden="true" class="size-4" />Вернуть цвета

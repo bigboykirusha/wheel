@@ -163,8 +163,20 @@ export default defineEventHandler((event) => {
   }
 
   // 2. Determine whether this specific request is an allowed campaign embed (/c/:slug?embed=1)
+  // Nuxt renders an error page through an internal `/__nuxt_error?url=<opened page>` request whose
+  // headers replace those of the original response. Framing follows the page the visitor opened,
+  // so a missing campaign inside the Tilda block shows its notice instead of a browser refusal.
   const query = getQuery(event)
-  const isEmbedCampaignView = /^\/c\/[^/]+\/?$/.test(pathname) && query.embed === '1'
+  const openedUrl =
+    pathname === '/__nuxt_error' && typeof query.url === 'string'
+      ? URL.parse(query.url, 'http://error.invalid')
+      : null
+  const isEmbedCampaignView =
+    surface !== 'admin' &&
+    (openedUrl
+      ? /^\/c\/[^/]+\/?$/.test(openedUrl.pathname.toLowerCase()) &&
+        openedUrl.searchParams.get('embed') === '1'
+      : /^\/c\/[^/]+\/?$/.test(pathname) && query.embed === '1')
   const frameAncestors = isEmbedCampaignView
     ? parseAllowedEmbedAncestors(env.TILDA_ALLOWED_ORIGINS)
     : "'none'"
@@ -174,6 +186,14 @@ export default defineEventHandler((event) => {
   setResponseHeader(event, 'Referrer-Policy', 'strict-origin-when-cross-origin')
   if (frameAncestors === "'none'") {
     setResponseHeader(event, 'X-Frame-Options', 'DENY')
+  } else if (!openedUrl) {
+    // An embed that ends in an error page (a missing campaign) gets Nitro's default error headers
+    // after this middleware, including `X-Frame-Options: DENY`. The allowlist in frame-ancestors
+    // governs framing here, so that one header is not applied to this response.
+    const res = event.node.res
+    const setHeader = res.setHeader.bind(res)
+    res.setHeader = (name, value) =>
+      name.toLowerCase() === 'x-frame-options' ? res : setHeader(name, value)
   }
   setResponseHeader(event, 'Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
   if (

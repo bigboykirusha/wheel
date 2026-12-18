@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ListPagination from '~/components/admin/ListPagination.vue'
 import { useToast } from '~/composables/useToast'
+import { extractApiErrorMessage } from '~/composables/useStaffAuth'
 import { formatMskDateYmd } from '~~/shared/domain/msk'
 import {
   AlertTriangle,
@@ -212,8 +213,17 @@ async function exportFile(ext: 'csv' | 'xlsx') {
     a.download = `reme-leads-${formatMskDateYmd(Date.now())}.${ext}`
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-  } catch {
-    toast.error('Не удалось выгрузить заявки', 'Повторите попытку.')
+  } catch (err) {
+    // With responseType 'blob' the error body arrives as a Blob too: read it back into JSON so
+    // the server's message shows and an ended session goes to sign-in like everywhere else.
+    const failure = err as { data?: unknown }
+    if (failure.data instanceof Blob) {
+      failure.data = await failure.data
+        .text()
+        .then((text) => JSON.parse(text) as unknown)
+        .catch(() => undefined)
+    }
+    toast.error('Не удалось выгрузить заявки', extractApiErrorMessage(err, 'Повторите попытку.'))
   } finally {
     exporting.value = false
   }

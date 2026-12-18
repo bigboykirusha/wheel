@@ -10,7 +10,7 @@ Single-clinic, reusable Wheel of Fortune platform for Re'Me Clinic (`wheel.reme-
 
 ## Approved Architecture (Do Not Drift)
 
-- **Single full-stack app, single deployable process, no monorepo:** Nuxt 4 + Vue 3 + Nitro (`node-server`) + TypeScript + `pnpm` on Node.js 24 LTS (`engines >= 22.14`).
+- **Single full-stack app, single deployable process, no monorepo:** Nuxt 4 + Vue 3 + Nitro (`node-server`) + TypeScript + `pnpm` on Node.js 24 LTS (`engines ^24.15.0`).
 - **Structure:** `app/` (Vue/Nuxt frontend), `server/` (Nitro API, SQLite DB, Better Auth, outbox), `shared/` (pure TS schemas & domain math shared client/server), `drizzle/` (SQL migrations), `tests/` (Vitest + Playwright), `infra/` (portable Caddy/backup scripts).
 - **Database & Auth:** SQLite WAL via `better-sqlite3` + Drizzle ORM + Zod v4; **Better Auth** (email+password only; public sign-up disabled; OAuth/magic-link/org/cookieCache off).
 - **UI:** Reka UI copy-owned primitives + selective Nuxt UI (never default appearance blindly) + Tailwind CSS v4 (`@theme inline` CSS custom properties) + custom `<svg>` wheel animated on an HTML `<div>` wrapper via WAAPI.

@@ -4,7 +4,12 @@ import { getSqlite } from '../../../../db/client'
 import { holdPrize, holdCookie } from '../../../../utils/spin-holds'
 import { recordRejection } from '../../../../utils/journeys'
 import { getAppEnv } from '../../../../utils/env'
-import { parseBodyOrThrow, throwApiError } from '../../../../utils/errors'
+import {
+  isSqliteBusy,
+  parseBodyOrThrow,
+  SERVICE_BUSY,
+  throwApiError,
+} from '../../../../utils/errors'
 import { checkSpinIpRateLimit } from '../../../../utils/rate-limit'
 import { getClientIp } from '../../../../utils/client-ip'
 import { verifyAltchaPayload } from '../../../../utils/altcha'
@@ -38,15 +43,21 @@ export default defineEventHandler(async (event) => {
     })
   const phone =
     body.pdnConsent && body.phone ? normalizePhoneToE164(body.phone) || undefined : undefined
-  const result = holdPrize(getSqlite(), {
-    slug,
-    action: body.action,
-    revision: body.revision,
-    token,
-    phone,
-    journey: body.journey,
-    untracked: body.untracked,
-  })
+  let result: ReturnType<typeof holdPrize>
+  try {
+    result = holdPrize(getSqlite(), {
+      slug,
+      action: body.action,
+      revision: body.revision,
+      token,
+      phone,
+      journey: body.journey,
+      untracked: body.untracked,
+    })
+  } catch (err) {
+    if (isSqliteBusy(err)) throwApiError(event, SERVICE_BUSY)
+    throw err
+  }
   if (!result.ok) {
     if (body.action === 'restore') return null
     recordRejection(getSqlite(), slug, body.journey, result.code)

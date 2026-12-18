@@ -8,6 +8,21 @@ import {
   type FieldIssueLike,
 } from '../../shared/domain/field-errors'
 
+/**
+ * The write lock stayed taken past busy_timeout. Nothing was committed, so the guest may simply
+ * press again with the same idempotency key: a calm 503, never a 500.
+ */
+export function isSqliteBusy(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code
+  return code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED'
+}
+
+export const SERVICE_BUSY = {
+  statusCode: 503,
+  code: 'SERVICE_BUSY',
+  message: 'Сервис ненадолго занят. Нажмите ещё раз, это безопасно.',
+} as const
+
 export interface ApiErrorOptions {
   statusCode: number
   code: string

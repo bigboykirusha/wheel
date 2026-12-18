@@ -36,6 +36,14 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     })
     expect(blockedSignup.status()).toBeGreaterThanOrEqual(400)
     expect(blockedSignup.status()).toBeLessThan(500)
+    // Only sign-in, sign-out and the session read reach Better Auth; password reset stays closed.
+    for (const path of ['/api/auth/request-password-reset', '/api/auth/reset-password']) {
+      const closed = await request.post(path, {
+        headers: originHeader,
+        data: { email: 'staff@example.com', newPassword: 'VeryStrongPassword123!', token: 'x' },
+      })
+      expect(closed.status(), path).toBe(403)
+    }
 
     // 2. Verify public API never leaks weight/stock_cap/remaining_stock (INV-1.2)
     const publicDto = await request.get('/api/public/campaigns/bellarti-winter')

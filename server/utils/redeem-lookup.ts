@@ -3,6 +3,7 @@ import { formatMskDateTimeRu } from '../../shared/domain/msk'
 import { extractLookupPhoneDigits, formatPhoneDisplay } from '../../shared/domain/phone'
 import { parseRedeemQuery } from '../../shared/domain/redeem-lookup'
 import type { SqliteClient } from '../db/client'
+import { writeAuditLog } from './audit'
 import { safeJsonParse, type DbEntitlementRow, type FrozenTermsSnapshot } from './campaign-mapper'
 
 interface LookupJoinedRow {
@@ -174,4 +175,29 @@ function presentLookup(
     status: item.status,
   }))
   return { ...response, matches: [], candidates }
+}
+
+/**
+ * A full card at the desk shows the guest's name and phone. Each one opened is logged by
+ * certificate id, so access to contacts stays accountable without copying them into the log.
+ */
+export function recordLookupAccess(
+  sqlite: SqliteClient,
+  matches: ReadonlyArray<{ entitlementId: string }>,
+  actor: { id: string; role: string; ip: string | null }
+) {
+  if (!matches.length) return
+  sqlite.transaction(() => {
+    for (const match of matches) {
+      writeAuditLog(sqlite, {
+        category: 'ACCESS',
+        action: 'REDEEM_LOOKUP_OPEN',
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        entityType: 'entitlement',
+        entityId: match.entitlementId,
+        ipAddress: actor.ip,
+      })
+    }
+  })()
 }

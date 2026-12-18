@@ -41,12 +41,12 @@ const resultStatusPreviewOptions: Array<{ id: EntitlementStatus; label: string }
 </script>
 <template>
   <section v-if="sectors.length" aria-labelledby="certificate-gifts" class="space-y-2">
-    <div class="flex min-h-11 items-center justify-between gap-2 dense:min-h-8">
+    <div class="flex min-h-11 items-center justify-between gap-2 dense:min-h-9">
       <h3 id="certificate-gifts" class="text-body font-medium">Сертификаты</h3>
       <button
         v-if="current"
         type="button"
-        class="inline-flex min-h-11 items-center gap-1.5 rounded-control text-label font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-focus dense:min-h-8"
+        class="inline-flex min-h-11 items-center gap-1.5 rounded-control text-label font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-focus dense:min-h-9"
         @click="emit('edit', current)"
       >
         <Pencil class="size-3.5" aria-hidden="true" />Изменить приз

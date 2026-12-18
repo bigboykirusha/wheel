@@ -101,6 +101,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   LEAD_FOLLOWUP_UPDATE: 'Обновление этапа работы с заявкой',
   PRIVACY_MIGRATION: 'Обезличивание старых записей',
   LEAD_FOLLOWUP_PHONE: 'Открытие телефона для звонка',
+  REDEEM_LOOKUP_OPEN: 'Открытие карточки сертификата на ресепшене',
   LEAD_FOLLOWUP_OUTCOME: 'Итог звонка-напоминания',
   MARKETING_CONSENT_GIVEN: 'Участник включил напоминания',
   MARKETING_CONSENT_WITHDRAWN: 'Участник отключил напоминания',

@@ -211,6 +211,15 @@ test.describe('Isolated production hosts and Tilda', () => {
         'frame-ancestors ' + tildaOrigin + ';'
       )
       expect(embedResponse?.headers()['x-frame-options']).toBeUndefined()
+      // A missing campaign inside the Tilda block shows its notice, not a refused frame.
+      const missingEmbed = await page.goto(publicOrigin + '/c/no-such-campaign?embed=1')
+      expect(missingEmbed?.status()).toBe(404)
+      expect(missingEmbed?.headers()['content-security-policy']).toContain(
+        'frame-ancestors ' + tildaOrigin + ';'
+      )
+      expect(missingEmbed?.headers()['x-frame-options']).toBeUndefined()
+      const missingPage = await page.goto(publicOrigin + '/c/no-such-campaign')
+      expect(missingPage?.headers()['x-frame-options']).toBe('DENY')
 
       const campaign = await page.goto(adminOrigin + '/c/' + slug + '?utm_source=staff')
       expect(campaign?.url()).toBe(campaignUrl + '?utm_source=staff')

@@ -8,6 +8,10 @@ Type=simple
 User=remewheel
 Group=remewheel
 WorkingDirectory=/opt/reme-wheel/current
+# Fallback if the env file omits it (values from EnvironmentFile take precedence). Without
+# NODE_ENV=production the server skips its secret checks, HSTS, Secure cookies and the
+# fail-closed Origin check.
+Environment=NODE_ENV=production
 EnvironmentFile=/etc/reme-wheel/reme-wheel.env
 Environment=PORT=3000
 Environment=HOST=127.0.0.1

@@ -90,6 +90,23 @@ export function checkPublicEventRateLimit(ip: string, nowMs: number = Date.now()
   return checkSlidingWindow(eventBuckets, ip, PUBLIC_EVENTS_PER_HOUR_PER_IP, HOUR_MS, nowMs).allowed
 }
 
+const redeemLookupBuckets = new Map<string, SlidingEntry>()
+/** A desk serves a guest a minute at most; this only stops a staff account paging through suffixes. */
+export const REDEEM_LOOKUPS_PER_10_MIN_PER_STAFF = 120
+
+export function checkRedeemLookupRateLimit(
+  staffUserId: string,
+  nowMs: number = Date.now()
+): SlidingResult {
+  return checkSlidingWindow(
+    redeemLookupBuckets,
+    staffUserId,
+    REDEEM_LOOKUPS_PER_10_MIN_PER_STAFF,
+    10 * 60 * 1000,
+    nowMs
+  )
+}
+
 interface AuthBackoffEntry {
   failures: number
   lockedUntilMs: number
@@ -157,8 +174,10 @@ export function clearAuthBackoff(accountKey: string, ip: string): void {
 export function resetRateLimitersForTest(): void {
   spinBuckets.clear()
   eventBuckets.clear()
+  redeemLookupBuckets.clear()
   authBackoffMap.clear()
   lastSweepMs.delete(spinBuckets)
   lastSweepMs.delete(eventBuckets)
+  lastSweepMs.delete(redeemLookupBuckets)
   lastSweepMs.delete(authBackoffMap)
 }

@@ -6,11 +6,14 @@ import { getClientIp } from '../../utils/client-ip'
 import { throwApiError } from '../../utils/errors'
 import { checkAuthBackoff, clearAuthBackoff, recordAuthFailure } from '../../utils/rate-limit'
 
-const BLOCKED_AUTH_SUBPATHS = [
-  '/api/auth/change-password',
-  '/api/auth/update-user',
-  '/api/auth/delete-user',
-]
+// Only the endpoints the workspace uses reach Better Auth. Anything else it ships (sign-up,
+// password reset and change, profile updates, account deletion) stays closed even if a future
+// version enables it by default: staff accounts are managed through /api/admin/staff/*.
+const ALLOWED_AUTH_PATHS = new Set([
+  '/api/auth/sign-in/email',
+  '/api/auth/sign-out',
+  '/api/auth/get-session',
+])
 
 /**
  * Reconstructs a clean Web Request for Better Auth while overwriting client-supplied
@@ -57,7 +60,7 @@ export default defineEventHandler(async (event) => {
 
   // Staff password resets & profile lifecycle are managed strictly via /api/admin/staff/*
   // which enforces mandatory password length and immediate full-session revocation (A14).
-  if (BLOCKED_AUTH_SUBPATHS.some((blocked) => path.startsWith(blocked))) {
+  if (!ALLOWED_AUTH_PATHS.has(path)) {
     throwApiError(event, {
       statusCode: 403,
       code: 'ENDPOINT_DISABLED',

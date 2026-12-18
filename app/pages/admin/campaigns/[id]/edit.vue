@@ -236,12 +236,14 @@ function saveShortcut(event: KeyboardEvent) {
     event.shiftKey ||
     (event.code !== 'KeyS' && event.key.toLowerCase() !== 's') ||
     event.defaultPrevented ||
-    event.isComposing ||
-    serverMeta.value?.status === 'ENDED'
+    event.isComposing
   )
     return
+  // Inside the editor the shortcut never opens the browser's «Save page», even when there is
+  // nothing to save (an ended campaign is read-only).
   event.preventDefault()
   if (
+    serverMeta.value?.status !== 'ENDED' &&
     !event.repeat &&
     !uploadingMedia.value &&
     !document.querySelector('[role="dialog"], [role="alertdialog"]')
@@ -274,10 +276,13 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', saveShortcut)
 })
 
-onBeforeRouteLeave(() => {
+function confirmLeave() {
   if (!hasUnsavedChanges.value) return true
   return window.confirm('Есть несохранённые изменения. Покинуть страницу без сохранения?')
-})
+}
+onBeforeRouteLeave(confirmLeave)
+// Another campaign opens in the same route (history, a link): its draft would replace this one.
+onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id ? true : confirmLeave()))
 
 const existingSectorsById = computed(() => {
   const m = new Map<string, { issuedCount: number }>()

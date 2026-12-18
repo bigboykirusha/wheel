@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { executeAtomicSpin } from '../../server/utils/spin-engine'
 import { eraseLeadsPiiAtomic } from '../../server/utils/entitlement-service'
+import { recordRejection } from '../../server/utils/journeys'
 import { once } from 'node:events'
 import { Worker } from 'node:worker_threads'
 import type { SpinEngineInput, SpinEngineResult } from '../../server/utils/spin-engine'
@@ -289,4 +290,82 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
       h.sqlite.close()
     }
   }, 30000)
+
+  it('AT-04: 25 concurrent connections take the last 6 000 ₽ once and all others get the fallback', async () => {
+    const path = join(tempDir, 'at04.db')
+    const h = createTestDb(path)
+    const workers: Worker[] = []
+    try {
+      // The default fixture: a 6 000 ₽ hero with stock 1 and weight 900, an unlimited fallback.
+      seedActiveCampaign(h)
+      await Promise.all(
+        Array.from({ length: 25 }, async () => {
+          const worker = new Worker(new URL('./spin-worker.mjs', import.meta.url), {
+            workerData: path,
+          })
+          workers.push(worker)
+          expect(await once(worker, 'message')).toEqual(['ready'])
+        })
+      )
+      const results = await Promise.all(
+        workers.map(async (worker, i) => {
+          const reply = once(worker, 'message')
+          worker.postMessage({
+            campaignSlug: 'bellarti-test',
+            canonicalPhone: `+791600001${String(i).padStart(2, '0')}`,
+            idempotencyKey: randomUUID(),
+            pdnConsent: true,
+            clientIp: '127.0.0.1',
+            userAgent: 'Integration',
+          } satisfies SpinEngineInput)
+          return (await reply)[0] as SpinEngineResult
+        })
+      )
+      expect(results.filter((r) => !r.ok)).toEqual([])
+      const sectors = results.map((r) => r.ok && r.winningSectorId)
+      expect(sectors.filter((s) => s === 'cmp-1-hero')).toHaveLength(1)
+      expect(sectors.filter((s) => s === 'cmp-1-fall')).toHaveLength(24)
+      expect(new Set(results.map((r) => r.ok && r.entitlement.code)).size).toBe(25)
+      expect(
+        h.sqlite.prepare('SELECT id, issued_count FROM campaign_sectors ORDER BY id').all()
+      ).toEqual([
+        { id: 'cmp-1-fall', issued_count: 24 },
+        { id: 'cmp-1-hero', issued_count: 1 },
+      ])
+      expect(h.sqlite.pragma('integrity_check', { simple: true })).toBe('ok')
+    } finally {
+      await Promise.all(workers.map((worker) => worker.terminate()))
+      h.sqlite.close()
+    }
+  }, 60000)
+
+  it('answers a calm 503 when another writer holds the lock past busy_timeout, and writes nothing', () => {
+    const path = join(tempDir, 'busy.db')
+    const h = createTestDb(path)
+    const blocker = createDatabaseHandle(path).sqlite
+    try {
+      seedActiveCampaign(h)
+      h.sqlite.pragma('busy_timeout = 50')
+      blocker.exec('BEGIN IMMEDIATE')
+      const result = executeAtomicSpin(h.sqlite, {
+        campaignSlug: 'bellarti-test',
+        canonicalPhone: '+79160000201',
+        idempotencyKey: randomUUID(),
+        pdnConsent: true,
+        clientIp: '127.0.0.1',
+        userAgent: 'Integration',
+      })
+      expect(result).toMatchObject({ ok: false, statusCode: 503, code: 'SERVICE_BUSY' })
+      // Funnel bookkeeping for any refusal never turns a busy database into a 500.
+      expect(() =>
+        recordRejection(h.sqlite, 'bellarti-test', randomUUID(), 'CAMPAIGN_PAUSED')
+      ).not.toThrow()
+      blocker.exec('ROLLBACK')
+      expect(h.sqlite.prepare('SELECT COUNT(*) FROM leads').pluck().get()).toBe(0)
+      expect(h.sqlite.prepare('SELECT COUNT(*) FROM entitlements').pluck().get()).toBe(0)
+    } finally {
+      blocker.close()
+      h.sqlite.close()
+    }
+  })
 })
