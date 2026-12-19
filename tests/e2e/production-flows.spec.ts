@@ -376,35 +376,17 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     // A recovered certificate does not pull focus: nothing was pressed on this load.
     await expect(page.getByRole('heading', { level: 1 })).not.toBeFocused()
 
+    // The certificate offers no call reminder: no button, no consent text, no request.
     const reminders = page.getByRole('button', { name: 'Напомнить о подарке звонком' })
+    await expect(reminders).toHaveCount(0)
     await expect(
       page.getByText(/Нажимая «Напомнить|Позвоним по указанному номеру|Имеются противопоказания/)
     ).toHaveCount(0)
     await expect(
       page.locator('a[href*="advertising-consent"],a[href*="privacy-policy"]')
     ).toHaveCount(0)
-    let changes = 0
-    page.on('request', (req) => {
-      if (req.url().endsWith('/reminders')) changes++
-    })
-    expect(changes).toBe(0)
-    expect((await reminders.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    await reminders.click()
-    const stopReminders = page.getByRole('button', { name: 'Отменить напоминание' })
-    await expect(stopReminders).toBeVisible()
-    const reminderStatus = page.getByText('Напоминание включено')
-    await expect(reminderStatus).toBeVisible()
     await assertNoHorizontalOverflow(page)
     await assertZeroAxeViolations(page)
-    await expect(page.getByText(/Разрешить звонок|Разрешить Re’Me Clinic/)).toHaveCount(0)
-    expect(changes).toBe(1)
-    await page.reload()
-    await expect(stopReminders).toBeVisible()
-    await expect(reminderStatus).toBeVisible()
-    await stopReminders.click()
-    await expect(reminders).toBeVisible()
-    await expect(reminderStatus).toBeHidden()
-    expect(changes).toBe(2)
 
     const recoveryPath = '**/api/public/campaigns/bellarti-winter/recovery'
     await page.route(recoveryPath, (route) => route.fulfill({ status: 503 }), { times: 1 })
@@ -415,7 +397,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(contactForm).toHaveCount(0)
     await page.getByRole('button', { name: 'Повторить', exact: true }).click()
     await expect(page.getByText(issuedCode, { exact: true })).toBeVisible()
-    await expect(reminders).toBeVisible()
+    await expect(reminders).toHaveCount(0)
 
     // 10. Clean context (different browser/device) with same phone -> already-participated with ZERO code leak (AT-08)
     const cleanContext = await browser.newContext({
