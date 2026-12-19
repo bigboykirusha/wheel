@@ -247,8 +247,6 @@
   --surface-accent-ink: var(--cmp-accent-ink);
   --surface-border: var(--cmp-panel-border);
   --surface-focus: var(--cmp-accent);
-  --radius-control-token: 0.75rem;
-  --radius-card-token: 1rem;
 }
 
 /* Preset 2: Warm travertine — deeper stone ground, espresso type. */

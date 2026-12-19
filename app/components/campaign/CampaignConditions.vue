@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { certificateRestrictions } from '~~/shared/domain/public-terms'
 import type { CampaignViewModel } from '~~/shared/constants/presets'
 import CampaignDocumentLink from './CampaignDocumentLink.vue'
 import { isSafeHttpUrl } from '~~/shared/domain/sqns'
 import { typo } from '~~/shared/domain/typography'
 
-defineProps<{ terms: CampaignViewModel; expires?: string }>()
+// The certificate's own restrictions (age, validity, stacking) live on the certificate card.
+defineProps<{ terms: CampaignViewModel }>()
 </script>
 <template>
-  <p>{{ typo(certificateRestrictions(terms, expires)) }}</p>
   <p v-if="terms.rulesSummaryText">{{ typo(terms.rulesSummaryText) }}</p>
   <p v-if="terms.organizerLegalLine">{{ typo(terms.organizerLegalLine) }}</p>
   <CampaignDocumentLink

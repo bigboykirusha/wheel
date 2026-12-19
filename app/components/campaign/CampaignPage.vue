@@ -596,16 +596,10 @@ defineExpose({
       </div>
     </component>
     <footer
-      v-if="
-        screenState === 'wheel' &&
-        (campaign.rulesSummaryText ||
-          campaign.rulesUrl ||
-          campaign.minAge !== 18 ||
-          (campaign.patientEligibility && campaign.patientEligibility !== 'ALL'))
-      "
+      v-if="screenState === 'wheel' && (campaign.rulesSummaryText || campaign.rulesUrl)"
       class="space-y-1 bg-[var(--cmp-canvas)] px-[var(--cmp-gutter)] py-3 text-center text-label text-[var(--cmp-ink-secondary)]"
     >
-      <CampaignConditions :terms="campaign" :expires="campaign.expiresDisplay" />
+      <CampaignConditions :terms="campaign" />
     </footer>
   </div>
 </template>
@@ -793,9 +787,10 @@ defineExpose({
 
 @container campaign-page (width < 56rem) {
   .campaign-participation {
-    /* The top inset depends on the device, not the current form height. Validation
+    /* The wheel follows the width only: a taller or shorter phone scrolls, the wheel keeps its size.
+       The top inset depends on the device, not the current form height. Validation
        and the second draw must not shift the heading under a visitor's finger. */
-    --campaign-wheel-size: min(86cqw, 27.5rem, max(14rem, calc(var(--stage-height) - 21rem)));
+    --campaign-wheel-size: min(86cqw, 27.5rem);
     gap: clamp(0.75rem, calc((var(--stage-height) - 37.5rem) * 0.11), 2rem);
     padding-block: clamp(0.75rem, calc((var(--stage-height) - 39rem) * 0.25), 4rem) 1rem;
   }
@@ -854,7 +849,6 @@ defineExpose({
   /* Reserve the choice, its consequence and the deadline before the first draw.
      The wheel keeps the same centre through both attempts even after a reload. */
   .campaign-spin-first .campaign-wheel {
-    --campaign-wheel-size: min(86cqw, 27.5rem, max(14rem, var(--stage-height) - 19.5rem));
     margin-inline: calc(0.75rem - var(--cmp-gutter));
   }
   .campaign-choice {
@@ -863,14 +857,6 @@ defineExpose({
   .choice-alternative {
     min-height: var(--spacing-target);
     font-size: var(--text-data);
-  }
-}
-@container campaign-page (32rem <= width < 56rem) {
-  .campaign-participation {
-    --campaign-wheel-size: clamp(14rem, calc(var(--stage-height) - 25.25rem), 27.5rem);
-  }
-  .campaign-spin-first {
-    --campaign-wheel-size: clamp(16rem, calc(var(--stage-height) - 22.75rem), 27.5rem);
   }
 }
 @container campaign-page (min-width: 56rem) {

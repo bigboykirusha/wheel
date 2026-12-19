@@ -82,7 +82,7 @@ export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: st
     loading="lazy"
     allow="clipboard-write"
     referrerpolicy="origin"
-    style="width: 100%; height: 680px; border: 0; border-radius: 16px; display: block;"
+    style="width: 100%; height: 680px; border: 0; border-radius: 12px; display: block;"
   ></iframe>
   <a href="${baseEmbedUrl.split('?')[0]}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;min-height:44px">Открыть акцию на отдельной странице</a>
 </div>

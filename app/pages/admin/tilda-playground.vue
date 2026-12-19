@@ -304,7 +304,7 @@ onBeforeUnmount(() => {
           </div>
           <div
             ref="inlineEmbedHost"
-            class="overflow-hidden rounded-[16px] border border-[#E5DEC9] bg-[#FAF7F2]"
+            class="overflow-hidden rounded-[12px] border border-[#E5DEC9] bg-[#FAF7F2]"
           >
             <CampaignPage
               :campaign="previewCampaignModel"
