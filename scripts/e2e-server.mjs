@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
@@ -22,8 +22,25 @@ const fixtures = [
   },
 ]
 
+// The servers run the prebuilt .output: refuse to test a bundle older than the sources.
+function assertFreshBuild() {
+  const bundle = '.output/server/index.mjs'
+  if (!existsSync(bundle)) throw new Error('No production build. Run `pnpm build` first.')
+  const builtAt = statSync(bundle).mtimeMs
+  const newest = (path) => {
+    const info = statSync(path)
+    if (!info.isDirectory()) return info.mtimeMs
+    return readdirSync(path).reduce((max, name) => Math.max(max, newest(join(path, name))), 0)
+  }
+  const sourcesAt = Math.max(...['app', 'server', 'shared', 'public', 'nuxt.config.ts'].map(newest))
+  if (sourcesAt > builtAt) {
+    throw new Error('.output is older than the sources. Run `pnpm build` before the E2E suite.')
+  }
+}
+
 // Own the Nitro processes directly. Stopping a shell wrapper on Windows can leave SQLite locked.
 export default async function startServers() {
+  assertFreshBuild()
   const children = []
   const fixtureRoot = mkdtempSync(join(tmpdir(), 'reme-wheel-e2e-'))
   async function stop() {

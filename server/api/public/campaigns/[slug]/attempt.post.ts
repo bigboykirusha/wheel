@@ -6,7 +6,7 @@ import { normalizePhoneToE164 } from '../../../../../shared/domain/phone'
 import { getSqlite } from '../../../../db/client'
 import { holdPrize, holdCookie } from '../../../../utils/spin-holds'
 import { recordRejection } from '../../../../utils/journeys'
-import { getAppEnv } from '../../../../utils/env'
+import { getAppEnv, isPublicOriginSecure } from '../../../../utils/env'
 import {
   isSqliteBusy,
   parseBodyOrThrow,
@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
     nonce && body.journey ? pendingDrawToken(slug, body.revision, body.journey, nonce) : undefined
   const options = {
     httpOnly: true,
-    secure: env.PUBLIC_APP_ORIGIN.startsWith('https://'),
+    secure: isPublicOriginSecure(env),
     sameSite: 'lax' as const,
     path: `/api/public/campaigns/${slug}`,
   }

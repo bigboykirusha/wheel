@@ -6,6 +6,7 @@ import { useConsentPixels } from '~/composables/useConsentPixels'
 import type { CampaignViewModel, PresetId } from '~~/shared/constants/presets'
 import { formatCampaignCountdownMsk } from '~~/shared/domain/msk'
 import type { EntitlementViewDTO, PublicCampaignDTO, PublicEvent } from '~~/shared/schemas/public'
+import { isCompactCampaignWidth } from '~/utils/campaignLayout'
 
 definePageMeta({ layout: false, key: (route) => route.path })
 
@@ -183,8 +184,7 @@ function sendPublicEvent(eventType: PublicEvent, readyMs?: number, errorKind?: s
       deviceType: detectDeviceType(),
       compact:
         eventType === 'wheel_open' && publicDto.value?.appearance.compareLayouts
-          ? (campaignContent.value?.clientWidth ?? window.innerWidth) <
-            56 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+          ? isCompactCampaignWidth(campaignContent.value?.clientWidth ?? window.innerWidth)
           : undefined,
       ...(readyMs !== undefined ? { readyMs } : {}),
     },
@@ -244,7 +244,7 @@ watch(
     if (!id) return
     // Only the first display in this tab is a conversion, even when the page reloads.
     try {
-      const key = 'reme_shown_' + slug
+      const key = 'reme_shown_' + slug.value
       if (sessionStorage.getItem(key) === id) return
       sessionStorage.setItem(key, id)
     } catch {

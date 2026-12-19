@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { allowsWebClaim } from '~~/shared/domain/gift-delivery'
 import { defaultFormFields, LEGAL_DOCUMENTS } from '~~/shared/schemas/campaign'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Trash2 } from '@lucide/vue'
+import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from '@lucide/vue'
+import UiDisclosureToggle from '~/components/ui/UiDisclosureToggle.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiCheckbox from '~/components/ui/UiCheckbox.vue'
@@ -115,13 +116,13 @@ async function moveField(idx: number, delta: number) {
             <div class="grid min-w-0 grid-cols-1 gap-3 pb-2 @md:grid-cols-2">
               <UiInput
                 v-model="field.label"
-                @blur="
-                  field.label = field.label.trim() || defaultLabels.get(field.key) || field.key
-                "
                 :data-field="`form.fields.${idx}.label`"
                 :error="fieldError(`form.fields.${idx}.label`)"
                 label="Название в поле"
                 :maxlength="80"
+                @blur="
+                  field.label = field.label.trim() || defaultLabels.get(field.key) || field.key
+                "
               />
 
               <div
@@ -174,21 +175,13 @@ async function moveField(idx: number, delta: number) {
         </div>
       </div>
     </template>
-    <!-- LEGAL LINKS & MEDICAL DISCLAIMER (PRE-FILLED WITH CLINIC DEFAULTS) -->
+    <!-- Documents and campaign terms, pre-filled from the clinic's live campaign -->
     <div class="border-t border-border pt-4">
-      <button
-        type="button"
-        class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
-        :aria-expanded="legalAdvancedOpen"
-        aria-controls="legal-advanced-panel"
-        @click="legalAdvancedOpen = !legalAdvancedOpen"
-      >
-        <span class="inline-flex items-center gap-1.5">
-          <ChevronDown v-if="legalAdvancedOpen" class="size-4 shrink-0" aria-hidden="true" />
-          <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
-          Документы и условия акции
-        </span>
-      </button>
+      <UiDisclosureToggle
+        v-model:open="legalAdvancedOpen"
+        controls="legal-advanced-panel"
+        label="Документы и условия акции"
+      />
 
       <div
         v-if="legalAdvancedOpen"

@@ -1,6 +1,6 @@
 export type ToastTone = 'success' | 'warning' | 'danger' | 'info'
 
-export interface ToastItem {
+interface ToastItem {
   id: string
   title: string
   description?: string
@@ -39,7 +39,8 @@ export function useToast() {
       tone: opts.tone ?? 'info',
     }
     toasts.value = [...toasts.value.slice(-3), item]
-    const ms = opts.durationMs ?? 3600
+    // An error usually needs reading and an action: it stays twice as long as a confirmation.
+    const ms = opts.durationMs ?? (item.tone === 'danger' ? 8000 : 3600)
     if (import.meta.client && ms > 0) {
       window.setTimeout(() => dismiss(id), ms)
     }

@@ -2,6 +2,7 @@ import { assertZeroAxeViolations, assertNoHorizontalOverflow } from './a11y'
 import { expect, test } from '@playwright/test'
 import sharp from 'sharp'
 import { capture } from './capture'
+import { ADMIN, RECEPTION } from './sign-in'
 
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3123'
 
@@ -79,7 +80,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     )
 
     await receptionPage.locator('input[type="email"]').fill('reception@reme-clinic.ru')
-    await receptionPage.locator('input[type="password"]').fill('RemeReception!2026#')
+    await receptionPage.locator('input[type="password"]').fill(RECEPTION.password)
     await receptionPage.getByRole('button', { name: 'Войти' }).click()
 
     // Reception lands on /admin/redeem
@@ -149,7 +150,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     // Typing before hydration would be wiped when v-model mounts (seen as an empty email).
     await adminPage.goto('/admin/login', { waitUntil: 'networkidle' })
     await adminPage.locator('input[type="email"]').fill('admin@reme-clinic.ru')
-    await adminPage.locator('input[type="password"]').fill('RemeAdmin!2026#')
+    await adminPage.locator('input[type="password"]').fill(ADMIN.password)
 
     await adminPage.getByRole('button', { name: 'Войти' }).click()
 
@@ -337,7 +338,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     adminPage.on('request', (r) => {
       if (r.url().includes('/api/public/') && r.method() === 'POST') calls.push(r.url())
     })
-    const extra = adminPage.getByRole('switch', { name: /Один дополнительный прокрут/ })
+    const extra = adminPage.getByRole('switch', { name: /Вторая попытка/ })
     await extra.click()
     await preview.getByRole('button', { name: 'Крутить колесо' }).click()
     await expect(preview.getByRole('button', { name: 'Забрать этот подарок' })).toBeVisible()
@@ -345,10 +346,10 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     const firstPrize = await prize.innerText()
     await capture(adminPage, 'constructor-choice')
     await preview.getByRole('button', { name: /Попробовать другой/ }).click()
-    await expect(preview.getByRole('button', { name: 'Закрепить подарок' })).toBeVisible()
+    await expect(preview.getByRole('button', { name: 'Забрать подарок' })).toBeVisible()
     await expect(prize).not.toHaveText(firstPrize)
     const secondPrize = await prize.innerText()
-    await preview.getByRole('button', { name: 'Закрепить подарок' }).click()
+    await preview.getByRole('button', { name: 'Забрать подарок' }).click()
     await expect(preview.getByRole('article')).toContainText('TEST-0000')
     await expect(preview.getByRole('article')).toContainText(secondPrize)
     const [sample] = await Promise.all([
@@ -662,7 +663,7 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await expect(adminPage).toHaveURL(/\/admin\/login/)
     await adminPage.waitForLoadState('networkidle')
     await adminPage.getByLabel('Рабочая почта').fill('admin@reme-clinic.ru')
-    await adminPage.locator('input[type="password"]').fill('RemeAdmin!2026#')
+    await adminPage.locator('input[type="password"]').fill(ADMIN.password)
     await adminPage.getByRole('button', { name: 'Войти' }).click()
     await expect(adminPage).toHaveURL(/\/admin\/campaigns/)
     expect((await adminCtx.request.get('/api/admin/me')).ok()).toBe(true)

@@ -24,7 +24,7 @@ export function getClientIp(event: H3Event): string {
     if (realIp) return realIp
     if (!remoteAddr) return '127.0.0.1'
   }
-  return remoteAddr || 'unknown'
+  return remoteAddr
 }
 
 export function isLoopbackIp(ip: string): boolean {

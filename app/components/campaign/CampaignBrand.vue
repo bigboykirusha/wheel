@@ -31,7 +31,7 @@ const uploaded = computed(() => {
       class="absolute top-1/2 left-0 w-full -translate-y-1/2"
     />
   </span>
-  <RemeMark v-else variant="wordmark" crop="trimmed" />
+  <RemeMark v-else variant="wordmark" />
 </template>
 <style scoped>
 .holiday-wordmark {

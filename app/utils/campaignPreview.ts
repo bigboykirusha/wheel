@@ -5,6 +5,7 @@ import { resolveVisibleWheelSectors } from '~~/shared/domain/wheel'
 import type { CampaignViewModel } from '~~/shared/constants/presets'
 import { sectorBenefit, type CampaignEditorPayload } from '~~/shared/schemas/campaign'
 import { buildSqnsBookingUrl } from '~~/shared/domain/sqns'
+import { sectorKey } from './editorControls'
 import {
   formatValidityRu,
   formatMskDateYmdToRu,
@@ -61,7 +62,7 @@ export function campaignPreview(
       d.sectors
         .filter((s) => s.status === 'ACTIVE')
         .map((s, idx) => ({
-          id: s.id || s.shortLabel,
+          id: sectorKey(s),
           shortLabel: s.shortLabel,
           benefitLabel: benefitLabel(sectorBenefit(s), s.shortLabel),
           featured: s.featured,
@@ -118,3 +119,12 @@ function simulatePrize(
 }
 
 export const previewDraw = { code: 'TEST-0000', simulatePrize }
+
+/** The first screen a guest gets, as staff read it in lists and before publishing. */
+export function firstScreenLabel(appearance: {
+  compareLayouts?: boolean
+  pageLayout?: string
+}): string {
+  if (appearance.compareLayouts) return 'Сравнение первых экранов 50/50'
+  return appearance.pageLayout === 'spin_first' ? 'Сначала колесо' : 'Сначала телефон'
+}

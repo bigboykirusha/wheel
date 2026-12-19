@@ -28,9 +28,7 @@ async function buildSanitizedAuthRequest(
     if (lower === 'x-forwarded-for' || lower === 'x-real-ip') continue
     if (typeof v === 'string') headers.set(k, v)
   }
-  if (clientIp && clientIp !== 'unknown') {
-    headers.set('x-real-ip', clientIp)
-  }
+  if (clientIp) headers.set('x-real-ip', clientIp)
 
   let body: BodyInit | undefined
   if (method !== 'GET' && method !== 'HEAD') {

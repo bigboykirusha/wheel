@@ -16,3 +16,10 @@ export function enabledBots(method: GiftMethod) {
 export function allowsWebClaim(method: GiftMethod) {
   return method === 'phone' || method === 'choice'
 }
+/** Bots a guest can pick on the page: the server's connected list, else the configured method. */
+export function guestBotChannels(campaign: {
+  giftMethod?: GiftMethod
+  availableBots?: BotChannel[]
+}): BotChannel[] {
+  return campaign.availableBots ?? enabledBots(campaign.giftMethod ?? 'phone')
+}

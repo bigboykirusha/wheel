@@ -68,7 +68,7 @@ export function lookupCertificates(
   nowMs = Date.now()
 ) {
   const parsed = parseRedeemQuery(rawQ)
-  const testCodeRejected = parsed.code.startsWith('TEST-') || parsed.code === 'TEST'
+  const testCodeRejected = parsed.code.startsWith('TEST')
   const response = { query: rawQ, testCodeRejected, requirePhoneForStaticCode: false }
   if (!rawQ || testCodeRejected) return { ...response, matches: [] }
 

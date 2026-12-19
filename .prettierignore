@@ -3,12 +3,8 @@
 node_modules/
 drizzle/
 pnpm-lock.yaml
-docs/
 playwright-report/
 test-results/
 .tmp/
+.github/
 data/
-# Preserve pinned upstream skill snapshots byte for byte.
-.agents/skills/frontend-design/
-.agents/skills/web-design-guidelines/
-.agents/skills/ui-ux-pro-max/

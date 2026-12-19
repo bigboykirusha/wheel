@@ -9,6 +9,7 @@
 // Patient activity is not written here: `pnpm db:demo` creates it through the real API.
 import { hashPassword } from 'better-auth/crypto'
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
 import './application-imports.mjs'
 const { formatMskDateYmd } = await import('../shared/domain/msk.ts')
 const { openMigratedDatabase, ensureAppendOnlyAuditTriggers } =
@@ -22,9 +23,11 @@ const dbPath = process.env.DATABASE_PATH || './data/wheel.db'
 const reset = process.argv.includes('--reset') || process.env.SEED_RESET === '1'
 const withDemoCampaigns = process.env.NODE_ENV !== 'test'
 
-if (process.env.NODE_ENV === 'production') {
+// The seed creates staff with well-known passwords: never let it near the production database,
+// even when NODE_ENV is missing from the shell it runs in.
+if (process.env.NODE_ENV === 'production' || /^\/var\/lib\//.test(path.resolve(dbPath))) {
   console.error(
-    'ERROR: Refusing to run synthetic dev seed in NODE_ENV=production. Use `pnpm db:provision-admin` instead.'
+    'ERROR: Refusing to run the synthetic dev seed against production. Use `pnpm db:provision-admin` instead.'
   )
   process.exit(1)
 }

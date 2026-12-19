@@ -31,7 +31,7 @@ afterEach(() => {
   }
 })
 
-describe('Media sanitizer, rate limiting & audit PII scrubbing (AC-WHL-03, A4, A7, A13)', () => {
+describe('Media sanitizer, rate limiting & audit PII scrubbing (ADR-007, A4, A7, A13)', () => {
   it('hard-rejects raw SVG and disguised SVG before sharp, while sanitizing valid PNG to EXIF-free WebP', async () => {
     const svgBuf = Buffer.from(
       '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'

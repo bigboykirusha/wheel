@@ -1,4 +1,5 @@
 import type { AdminCampaignDetailResponse, CampaignEditorPayload } from '~~/shared/schemas/campaign'
+import { sectorKey } from '~/utils/editorControls'
 
 export function useCampaignDraft(detailRes: Ref<AdminCampaignDetailResponse | undefined | null>) {
   if (!detailRes.value) throw new Error('Сначала загрузите акцию.')
@@ -23,7 +24,7 @@ export function useCampaignDraft(detailRes: Ref<AdminCampaignDetailResponse | un
   const publishing = ref(false)
   const editingSectorIndex = computed(() =>
     editingSectorId.value
-      ? draft.value.sectors.findIndex((s) => (s.id || s.shortLabel) === editingSectorId.value)
+      ? draft.value.sectors.findIndex((s) => sectorKey(s) === editingSectorId.value)
       : -1
   )
 
@@ -39,7 +40,7 @@ export function useCampaignDraft(detailRes: Ref<AdminCampaignDetailResponse | un
     if (editingSectorId.value && editingSectorIndex.value < 0) {
       const same =
         keepOpenPrize && sameShape && openIndex >= 0 ? draft.value.sectors[openIndex] : undefined
-      editingSectorId.value = same ? same.id || same.shortLabel : null
+      editingSectorId.value = same ? sectorKey(same) : null
     }
   }
 

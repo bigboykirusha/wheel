@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import type { H3Event } from 'h3'
-import { getAppEnv } from './env'
+import { getAppEnv, isPublicOriginSecure } from './env'
 
 // A retry can overtake the initial response. Both must set the same credential.
 function signRecovery(payload: string) {
@@ -35,7 +35,7 @@ export function setRecoveryCookies(event: H3Event, slug: string, maxAge: number,
   const env = getAppEnv()
   const options = {
     httpOnly: true,
-    secure: env.NODE_ENV === 'production' && env.PUBLIC_APP_ORIGIN.startsWith('https://'),
+    secure: isPublicOriginSecure(env),
     sameSite: 'lax' as const,
     maxAge,
   }

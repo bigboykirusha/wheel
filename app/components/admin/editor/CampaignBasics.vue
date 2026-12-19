@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { giftMethods, giftLabels } from '~~/shared/domain/gift-delivery'
-import { Check, ChevronDown, ChevronRight } from '@lucide/vue'
+import { Check } from '@lucide/vue'
 import MiniWheelIcon from '~/components/wheel/MiniWheelIcon.vue'
 import { sectorSwatch } from '~~/shared/domain/wheel'
+import UiDisclosureToggle from '~/components/ui/UiDisclosureToggle.vue'
 import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import UiSwitch from '~/components/ui/UiSwitch.vue'
@@ -137,7 +138,7 @@ const wheelColors = computed(() =>
       />
       <UiSwitch
         v-model="draft.appearance.allowRespin"
-        label="Один дополнительный прокрут"
+        label="Вторая попытка"
         description="Гость может заменить подарок один раз. Бронь действует пять минут."
       />
     </section>
@@ -232,19 +233,11 @@ const wheelColors = computed(() =>
 
     <!-- ADVANCED CAMPAIGN SETTINGS -->
     <div class="border-t border-border pt-4">
-      <button
-        type="button"
-        class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
-        :aria-expanded="campaignAdvancedOpen"
-        aria-controls="campaign-advanced-panel"
-        @click="campaignAdvancedOpen = !campaignAdvancedOpen"
-      >
-        <span class="inline-flex items-center gap-1.5">
-          <ChevronDown v-if="campaignAdvancedOpen" class="size-4 shrink-0" aria-hidden="true" />
-          <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
-          Расширенные настройки (адрес ссылки, повторное участие, сроки)
-        </span>
-      </button>
+      <UiDisclosureToggle
+        v-model:open="campaignAdvancedOpen"
+        controls="campaign-advanced-panel"
+        label="Расширенные настройки (адрес ссылки, повторное участие, сроки)"
+      />
 
       <div
         v-if="campaignAdvancedOpen"
@@ -277,7 +270,7 @@ const wheelColors = computed(() =>
             :error="fieldError('redemptionHardCutoffDate')"
             type="date"
             label="Крайняя дата погашения для всех сертификатов"
-            optional-label="необяз."
+            optional-label="необязательно"
             @update:model-value="(v) => (draft.redemptionHardCutoffDate = v ? String(v) : null)"
           />
         </div>

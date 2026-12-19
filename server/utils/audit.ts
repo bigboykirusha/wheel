@@ -26,7 +26,7 @@ function sanitizeDiffValue(value: unknown, depth = 0): unknown {
   return value
 }
 
-export interface AuditLogInput {
+interface AuditLogInput {
   category: AuditCategory
   action: string
   actorUserId?: string | null

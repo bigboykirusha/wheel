@@ -116,9 +116,17 @@ export function holdPrize(
       const endsAtMs = campaignEndMs(c)
       const schedule = issuanceWindow(c, now)
       if (c.status === 'ENDED' || schedule === 'ended')
-        return { ok: false, code: 'CAMPAIGN_ENDED', message: 'Акция уже завершена.' }
+        return {
+          ok: false,
+          code: 'CAMPAIGN_ENDED',
+          message: 'Акция уже завершена. Выдача сертификатов остановлена.',
+        }
       if (c.status === 'PAUSED')
-        return { ok: false, code: 'CAMPAIGN_PAUSED', message: 'Акция временно приостановлена.' }
+        return {
+          ok: false,
+          code: 'CAMPAIGN_PAUSED',
+          message: 'Акция временно приостановлена. Попробуйте чуть позже.',
+        }
       if (schedule === 'prestart')
         return { ok: false, code: 'CAMPAIGN_NOT_STARTED', message: 'Акция ещё не началась.' }
       const { valid, appearance } = parseCampaignConfigs(c, input.variant)
@@ -127,7 +135,11 @@ export function holdPrize(
         !validActivePrizes(db, c.id) ||
         campaignRetentionDays(c, now) > getClinicSettingsRow(db).data_retention_days
       )
-        return { ok: false, code: 'CAMPAIGN_PAUSED', message: 'Акция временно приостановлена.' }
+        return {
+          ok: false,
+          code: 'CAMPAIGN_PAUSED',
+          message: 'Акция временно приостановлена. Попробуйте чуть позже.',
+        }
       if (appearance.compareLayouts && !input.variant)
         return {
           ok: false,

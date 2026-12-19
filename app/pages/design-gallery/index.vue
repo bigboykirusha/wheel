@@ -18,6 +18,7 @@ import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiCheckbox from '~/components/ui/UiCheckbox.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
+import UiDisclosureToggle from '~/components/ui/UiDisclosureToggle.vue'
 import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiInput from '~/components/ui/UiInput.vue'
 import UiPopover from '~/components/ui/UiPopover.vue'
@@ -48,6 +49,7 @@ const search = ref('REME-7K')
 const note = ref('')
 const consent = ref(false)
 const alerts = ref(true)
+const moreOpen = ref(false)
 const tab = ref('all')
 const filter = ref('archived')
 const section = ref('staff')
@@ -58,6 +60,7 @@ const { push } = useToast()
 
 // Density is media-driven (`dense:`), so the gallery says which scale this screen gets.
 const dense = ref(false)
+let stopDenseWatch: (() => void) | undefined
 onMounted(() => {
   const query = window.matchMedia('(min-width: 64rem) and (hover: hover) and (pointer: fine)')
   dense.value = query.matches
@@ -65,13 +68,13 @@ onMounted(() => {
     dense.value = event.matches
   }
   query.addEventListener('change', update)
-  onScopeDispose(() => query.removeEventListener('change', update))
+  stopDenseWatch = () => query.removeEventListener('change', update)
   if (window.innerWidth < 768) viewport.value = window.innerWidth <= 360 ? '360' : 'iphone'
 })
+onBeforeUnmount(() => stopDenseWatch?.())
 
 const typeScale = [
   { token: 'text-caption', spec: '12 / 16', use: 'Мета, бейджи, подсказки' },
-  { token: 'text-legal', spec: '12 / 18', use: 'Юридический текст' },
   { token: 'text-label', spec: '13 / 18', use: 'Подписи полей, вкладки, колонки' },
   { token: 'text-data', spec: '14 / 20', use: 'Таблицы, фильтры и компактные кнопки' },
   { token: 'text-body', spec: '16 / 24', use: 'Текст кабинета, кнопки' },
@@ -301,6 +304,14 @@ const campaign = computed<CampaignViewModel>(() => {
             description="Без персональных данных пациента."
           />
           <UiSwitch :model-value="false" label="Недоступный переключатель" disabled />
+          <UiDisclosureToggle
+            v-model:open="moreOpen"
+            controls="gallery-disclosure-panel"
+            label="Дополнительные настройки"
+          />
+          <p v-if="moreOpen" id="gallery-disclosure-panel" class="text-label text-ink-secondary">
+            Необязательные поля раскрываются по запросу.
+          </p>
 
           <h2 class="pt-4 text-section font-semibold">Статусы</h2>
           <div class="flex flex-wrap gap-2">

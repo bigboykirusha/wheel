@@ -32,7 +32,7 @@ export type PublicScreenState =
   | 'already-participated'
   | 'maintenance'
 
-export interface CuratedPreset {
+interface CuratedPreset {
   id: PresetId
   name: string
   subtitle: string

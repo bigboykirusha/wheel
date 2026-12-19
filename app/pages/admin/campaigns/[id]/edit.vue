@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { giftLabels } from '~~/shared/domain/gift-delivery'
-import { campaignPreview, editorIssuanceEndMs } from '~/utils/campaignPreview'
+import { campaignPreview, editorIssuanceEndMs, firstScreenLabel } from '~/utils/campaignPreview'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -56,7 +56,7 @@ import { campaignChanges } from '~~/shared/domain/campaign-changes'
 import CampaignChanges from '~/components/admin/editor/CampaignChanges.vue'
 import VersionHistory from '~/components/admin/editor/VersionHistory.vue'
 import { campaignEditorPayloadSchema } from '~~/shared/schemas/campaign'
-import { toolButton } from '~/utils/editorControls'
+import { sectorKey, toolButton } from '~/utils/editorControls'
 import type { UploadTarget } from '~/utils/editorMedia'
 import CertificateSettings from '~/components/admin/editor/CertificateSettings.vue'
 import CampaignBasics from '~/components/admin/editor/CampaignBasics.vue'
@@ -152,14 +152,12 @@ const certificateSectorId = ref('')
 const previewIndex = computed(() =>
   Math.max(
     0,
-    activeSectors.value.findIndex(
-      (sector) => (sector.id || sector.shortLabel) === certificateSectorId.value
-    )
+    activeSectors.value.findIndex((sector) => sectorKey(sector) === certificateSectorId.value)
   )
 )
 const previewPrizeId = computed(() => {
   const sector = activeSectors.value[previewIndex.value]
-  return sector?.id || sector?.shortLabel || ''
+  return sector ? sectorKey(sector) : ''
 })
 const nextCertificateButton = ref<HTMLButtonElement | null>(null)
 const browsingCertificates = computed(
@@ -180,7 +178,7 @@ function showCertificate(id: string) {
 function stepCertificate(delta: number) {
   const list = activeSectors.value
   const sector = list[(previewIndex.value + delta + list.length) % list.length]
-  if (sector) previewCertificate(sector.id || sector.shortLabel)
+  if (sector) previewCertificate(sectorKey(sector))
 }
 function showCertificateStatus(status: EntitlementStatus) {
   previewResultStatus.value = status
@@ -223,7 +221,7 @@ watch(
   { deep: true }
 )
 
-// Unsaved-changes browser & route guard (AC-CMP-02)
+// Unsaved-changes browser & route guard
 function handleBeforeUnload(e: BeforeUnloadEvent) {
   if (!hasUnsavedChanges.value) return
   e.preventDefault()
@@ -369,6 +367,23 @@ const prizeCount = computed(() => {
   const count = activeSectors.value.length
   return count + ' ' + pluralRu(count, 'подарок', 'подарка', 'подарков')
 })
+
+/** How the campaign will run, as short parts joined by dots in the publish summaries. */
+const summaryParts = computed(() => [
+  firstScreenLabel(draft.value.appearance),
+  giftLabels[draft.value.appearance.giftMethod],
+  prizeCount.value,
+])
+const publishSummary = computed(() => [
+  ...summaryParts.value,
+  draft.value.appearance.allowRespin ? 'со второй попыткой' : 'одна попытка',
+])
+const firstPublishSummary = computed(() => [
+  ...summaryParts.value,
+  issuanceEnd.value
+    ? 'до ' + formatMskDateRu(issuanceEnd.value) + ' включительно'
+    : 'без даты окончания',
+])
 
 /** Advisory warnings of the open tab, shown above its settings. */
 const tabWarnings = computed(() =>
@@ -523,7 +538,7 @@ async function focusEditorField(
   if (sectorAdvancedFields.has(target)) sectorAdvancedOpen.value = true
   const sector =
     issue.sectorIndex === undefined ? undefined : draft.value.sectors[issue.sectorIndex]
-  if (sector) editingSectorId.value = sector.id || sector.shortLabel
+  if (sector) editingSectorId.value = sectorKey(sector)
   else if (issue.tab === 'sectors') editingSectorId.value = null
   jumpingToField = true
   await nextTick()
@@ -817,7 +832,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           class="min-w-0 line-clamp-2 wrap-anywhere rounded-sm text-data sm:text-body-lg sm:leading-tight font-semibold text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           :title="draft.name"
         >
-          {{ draft.name || 'Новая акция' }}
+          {{ draft.name || serverMeta?.live.name || 'Без названия' }}
         </h1>
         <p class="truncate text-caption text-ink-secondary lg:hidden">
           {{ statusBadgeInfo.label
@@ -983,12 +998,14 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           size="sm"
           :loading="publishing"
           :disabled="noChange || saving"
+          :title="noChange ? 'Нет изменений для публикации' : undefined"
           class="max-sm:px-2 max-sm:text-data"
           @click="handlePublishAttempt"
         >
           <span
             >Опубликовать<span v-if="isLiveCampaign" class="max-lg:sr-only"> изменения</span></span
           >
+          <span v-if="noChange" class="sr-only">: нет изменений для публикации</span>
         </UiButton>
       </div>
     </header>
@@ -1042,15 +1059,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             </button>
           </div>
 
-          <button
-            v-if="testSpinWonId && screenState === 'result'"
-            type="button"
-            aria-label="Сбросить тест"
-            :class="[toolButton, 'border border-border']"
-            @click="handleResetResult"
-          >
-            <RotateCcw class="size-4" aria-hidden="true" />
-          </button>
           <div
             v-if="browsingCertificates"
             role="group"
@@ -1093,6 +1101,15 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             <Play class="size-4" aria-hidden="true" />
             <span>Тестовый спин</span>
           </UiButton>
+          <button
+            v-if="testSpinWonId && screenState === 'result'"
+            type="button"
+            aria-label="Сбросить тест"
+            :class="[toolButton, 'border border-border']"
+            @click="handleResetResult"
+          >
+            <RotateCcw class="size-4" aria-hidden="true" />
+          </button>
 
           <span class="flex-1" aria-hidden="true" />
 
@@ -1226,18 +1243,14 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             <div v-if="activeTab === 'result'" class="space-y-5">
               <section class="space-y-2 text-body">
                 <h2 class="text-section font-medium">Перед публикацией</h2>
-                <p class="text-data text-balance text-ink-secondary">
-                  {{
-                    draft.appearance.compareLayouts
-                      ? 'Сравнение первых экранов 50/50'
-                      : draft.appearance.pageLayout === 'spin_first'
-                        ? 'Сначала колесо'
-                        : 'Сначала телефон'
-                  }}
-                  · {{ giftLabels[draft.appearance.giftMethod] }} · {{ prizeCount }} ·
-                  {{
-                    draft.appearance.allowRespin ? 'одна дополнительная попытка' : 'одна попытка'
-                  }}
+                <!-- Each part keeps its leading dot, so a separator never starts a line. -->
+                <p class="flex flex-wrap gap-x-1.5 text-data text-ink-secondary">
+                  <span
+                    v-for="(part, index) in publishSummary"
+                    :key="index"
+                    class="whitespace-nowrap"
+                    ><template v-if="index > 0">· </template>{{ part }}</span
+                  >
                 </p>
                 <ul v-if="publishBlockers.length">
                   <li v-for="(issue, index) in publishBlockers" :key="index">
@@ -1327,20 +1340,10 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         :before="serverMeta.live"
         :after="draft"
       />
-      <p v-if="!isLiveCampaign" class="mt-2 text-body text-ink-secondary">
-        {{
-          draft.appearance.compareLayouts
-            ? 'Сравнение 50/50'
-            : draft.appearance.pageLayout === 'spin_first'
-              ? 'Сначала колесо'
-              : 'Сначала телефон'
-        }}
-        · {{ giftLabels[draft.appearance.giftMethod] }} · {{ prizeCount }} ·
-        {{
-          issuanceEnd
-            ? 'до ' + formatMskDateRu(issuanceEnd) + ' включительно'
-            : 'без даты окончания'
-        }}
+      <p v-if="!isLiveCampaign" class="mt-2 flex flex-wrap gap-x-1.5 text-body text-ink-secondary">
+        <span v-for="(part, index) in firstPublishSummary" :key="index" class="whitespace-nowrap"
+          ><template v-if="index > 0">· </template>{{ part }}</span
+        >
       </p>
       <p v-else class="pt-3 text-data text-pretty text-ink-secondary">
         Уже выданные сертификаты сохранят свои условия и срок действия.
@@ -1375,7 +1378,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
     <UiDialog
       v-model:open="discardConfirmOpen"
       :dismissible="!saving"
-      :title="`Отменить правки в акции «${serverMeta?.live.name || draft.name || 'Новая акция'}»?`"
+      :title="`Отменить правки в акции «${serverMeta?.live.name || draft.name || 'Без названия'}»?`"
       description="Черновик правок и несохранённые изменения удалятся без возможности вернуть их."
       size="sm"
       :return-focus="() => (discarded ? pageHeading : null)"

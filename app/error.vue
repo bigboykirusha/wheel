@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NuxtError } from '#app'
+import type { NuxtError } from 'nuxt/app'
 import { ArrowLeft } from '@lucide/vue'
 import RemeMark from '~/components/brand/RemeMark.vue'
 import CampaignNotice from '~/components/campaign/CampaignNotice.vue'
@@ -37,7 +37,7 @@ const description = computed(() => {
   if (isNotFound.value) {
     return isAdminSurface.value
       ? 'Проверьте адрес ссылки или вернитесь в рабочий кабинет.'
-      : 'Ссылка устарела или выдача сертификатов по этой акции завершена. Записаться в клинику можно онлайн или по телефону.'
+      : 'Ссылка неверна или акция уже недоступна. Записаться в клинику можно онлайн или по телефону.'
   }
   return 'Не удалось открыть страницу. Попробуйте обновить её через несколько секунд.'
 })
@@ -62,12 +62,16 @@ function handleBack() {
 
   <div v-else data-surface="admin" class="flex min-h-dvh flex-col bg-canvas text-ink antialiased">
     <header class="border-b border-border bg-surface">
-      <div class="mx-auto flex h-15 max-w-frame items-center px-4 md:px-6">
-        <RemeMark variant="wordmark" crop="trimmed" class="h-[20px] w-auto text-ink" />
+      <div
+        class="mx-auto flex h-15 max-w-frame items-center px-frame-gutter md:px-frame-gutter-wide"
+      >
+        <RemeMark variant="wordmark" class="h-[20px] w-auto text-ink" />
       </div>
     </header>
 
-    <main class="mx-auto flex w-full max-w-frame flex-1 items-center px-4 py-12 md:px-6">
+    <main
+      class="mx-auto flex w-full max-w-frame flex-1 items-center px-frame-gutter py-12 md:px-frame-gutter-wide"
+    >
       <div class="max-w-lg space-y-4">
         <h1 class="text-title font-semibold text-balance">
           {{ typo(heading) }}

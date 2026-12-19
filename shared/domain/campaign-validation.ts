@@ -197,7 +197,7 @@ export function validateCampaignConfig(
       severity: 'blocker',
       message: 'Адрес страницы должен содержать 3–64 символа: строчная латиница, цифры и дефис.',
     })
-  } else if (RESERVED_SLUGS.has(cleanSlug) || cleanSlug === 'prototype') {
+  } else if (RESERVED_SLUGS.has(cleanSlug)) {
     issues.push({
       code: 'RESERVED_SLUG',
       tab: 'campaign',
@@ -661,7 +661,7 @@ export function validateCampaignConfig(
     }
   }
 
-  // 6. Legal & Result URLs check (FR-FRM-03)
+  // 6. Legal & Result URLs check
   for (const { url, text, label } of LEGAL_DOCUMENTS) {
     if (payload.legal[url] && !payload.legal[text]?.trim()) {
       issues.push({

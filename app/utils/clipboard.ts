@@ -1,14 +1,3 @@
-import { formatPhoneInputLive, normalizePhoneToE164 } from '~~/shared/domain/phone'
-
-/** Paste-safe RU & international E.164 phone formatter (shared single source of truth) */
-export function formatRuPhoneInput(raw: string): string {
-  return formatPhoneInputLive(raw)
-}
-
-export function isValidRuPhone(formatted: string): boolean {
-  return normalizePhoneToE164(formatted) !== null
-}
-
 /** Copy with synchronous textarea fallback for Telegram/VK/MAX in-app WebViews */
 export async function copyTextSafely(text: string): Promise<boolean> {
   try {

@@ -20,11 +20,27 @@ Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15
 
-# Filesystem & privilege hardening (SQLite WAL requires read-write access to parent directory)
+# Sandbox. The only writable path is the data directory (SQLite WAL needs the directory itself).
+# MemoryDenyWriteExecute is left out on purpose: the V8 JIT needs writable executable memory.
 NoNewPrivileges=true
+CapabilityBoundingSet=
 PrivateTmp=true
+PrivateDevices=true
 ProtectSystem=strict
 ProtectHome=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+UMask=0027
 ReadWritePaths=/var/lib/reme-wheel
 
 # Structured JSON logs go to journald (PII-redacted by Pino)

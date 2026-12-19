@@ -45,14 +45,14 @@ export default defineEventHandler(async (event) => {
   const newId = `cmp_${randomUUID().slice(0, 12)}`
   const nowMs = Date.now()
 
-  // FR-CMP-01: Clone copies appearance, sectors/weights/terms, form, result & legal into fresh DRAFT
+  // DEC-09: Clone copies appearance, sectors/weights/terms, form, result & legal into fresh DRAFT
   // with issued_count = 0 and blank schedule dates!
   const tx = sqlite.transaction(() => {
     sqlite
       .prepare(
         `INSERT INTO campaigns
-           (id, slug, name, status, is_archived, is_guaranteed_prize, starts_at_ms, ends_at_ms, show_countdown, exhausted_sector_mode, exhausted_alerted, cooldown_mode, cooldown_days, validity_mode, validity_fixed_date, validity_relative_days, redemption_hard_cutoff_date, theme_preset, appearance_config_json, form_config_json, legal_config_json, result_config_json, telegram_override_json, published_at_ms, created_by_user_id, created_at_ms, updated_at_ms)
-         VALUES (?, ?, ?, 'DRAFT', 0, ?, NULL, NULL, ?, ?, 0, ?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+           (id, slug, name, status, is_archived, is_guaranteed_prize, starts_at_ms, ends_at_ms, show_countdown, exhausted_sector_mode, exhausted_alerted, cooldown_mode, cooldown_days, validity_mode, validity_fixed_date, validity_relative_days, redemption_hard_cutoff_date, theme_preset, appearance_config_json, form_config_json, legal_config_json, result_config_json, published_at_ms, created_by_user_id, created_at_ms, updated_at_ms)
+         VALUES (?, ?, ?, 'DRAFT', 0, ?, NULL, NULL, ?, ?, 0, ?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
       )
       .run(
         newId,
@@ -70,7 +70,6 @@ export default defineEventHandler(async (event) => {
         src.form_config_json,
         src.legal_config_json,
         src.result_config_json,
-        src.telegram_override_json,
         user.id,
         nowMs,
         nowMs

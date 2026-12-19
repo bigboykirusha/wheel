@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CAMPAIGN_BACKDROPS, backdropPath, findBackdrop } from '~~/shared/constants/campaign-art'
-import { ChevronDown, ChevronRight, Upload, X } from '@lucide/vue'
+import { Upload, X } from '@lucide/vue'
+import UiDisclosureToggle from '~/components/ui/UiDisclosureToggle.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import PresetPicker from '~/components/admin/PresetPicker.vue'
 import WheelAppearance from './WheelAppearance.vue'
@@ -248,19 +249,11 @@ const pageMediaFields = [
 
     <!-- ADVANCED APPEARANCE -->
     <div class="border-t border-border pt-4">
-      <button
-        type="button"
-        class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
-        :aria-expanded="appearanceAdvancedOpen"
-        aria-controls="appearance-advanced-panel"
-        @click="appearanceAdvancedOpen = !appearanceAdvancedOpen"
-      >
-        <span class="inline-flex items-center gap-1.5">
-          <ChevronDown v-if="appearanceAdvancedOpen" class="size-4 shrink-0" aria-hidden="true" />
-          <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
-          Обложка ссылки и логотип
-        </span>
-      </button>
+      <UiDisclosureToggle
+        v-model:open="appearanceAdvancedOpen"
+        controls="appearance-advanced-panel"
+        label="Обложка ссылки и логотип"
+      />
 
       <div
         v-if="active && appearanceAdvancedOpen"

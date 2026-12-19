@@ -1,6 +1,11 @@
-import { botChannels, type GiftMethod } from '../domain/gift-delivery'
+import { botChannels, type GiftChannel, type GiftMethod } from '../domain/gift-delivery'
 import { z } from 'zod'
-import { MARKETING_CONSENT } from '../constants/domain'
+import {
+  MARKETING_CONSENT,
+  type CampaignStatus,
+  type EntitlementEffectiveStatus,
+} from '../constants/domain'
+import type { WheelRimStyle } from '../constants/presets'
 
 const journeyFields = {
   journey: z.uuid().optional(),
@@ -146,7 +151,7 @@ export interface EntitlementViewDTO {
   prizeType: 'FIXED_DISCOUNT' | 'PERCENT_DISCOUNT' | 'FREE_SERVICE_OR_GIFT'
   code: string
   codeMode: 'AUTO_GENERATED' | 'STATIC'
-  status: 'ISSUED' | 'REDEEMED' | 'EXPIRED' | 'VOIDED'
+  status: EntitlementEffectiveStatus
   expiresAtMs: number
   expiresAtMskLabel: string
   originalExpiresAtMskLabel: string
@@ -161,7 +166,7 @@ export interface EntitlementViewDTO {
   nonStackable: boolean
   transferability: 'PHONE_BOUND' | 'TRANSFERABLE' | 'CODE_BOUND'
   phoneProvided?: boolean
-  giftChannel?: 'phone' | 'telegram' | 'max'
+  giftChannel?: GiftChannel
   /** The participant agreed to reminder calls with the current consent text. */
   remindersEnabled: boolean
 }
@@ -170,7 +175,7 @@ export interface PublicCampaignDTO {
   id: string
   slug: string
   name: string
-  status: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ENDED'
+  status: CampaignStatus
   publicState: 'wheel' | 'prestart' | 'paused' | 'ended' | 'exhausted'
   isGuaranteedPrize: boolean
   startsAtMs: number | null
@@ -185,7 +190,7 @@ export interface PublicCampaignDTO {
   exhaustedSectorMode: 'MARK_DEPLETED' | 'AUTO_HIDE'
   themePreset: string
   appearance: {
-    rimStyle: 'architectural' | 'sculpted' | 'medallion'
+    rimStyle: WheelRimStyle
     textMode: 'auto' | 'tangential' | 'radial'
     availableBots?: (typeof botChannels)[number][]
     giftMethod: GiftMethod

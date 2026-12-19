@@ -4,6 +4,7 @@ import type { previewDraw } from '~/utils/campaignPreview'
 import type CampaignContactForm from '~/components/campaign/CampaignContactForm.vue'
 import type WheelStage from '~/components/wheel/WheelStage.vue'
 import { revealInFrame } from '~/utils/fullyVisible'
+import { isCompactCampaignWidth } from '~/utils/campaignLayout'
 import { participationFailure } from './useParticipation'
 export interface SpinSubmitPayload {
   selection?: { sectorId: string; respun: boolean }
@@ -112,9 +113,7 @@ export function useCampaignDraw(
     const root = rootRef.value
     if (!wheelFirst.value || !root) return false
     if (props.campaign.giftMethod && props.campaign.giftMethod !== 'phone') return true
-    // The same 56rem the container query uses: rem follows the root font size.
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-    return root.getBoundingClientRect().width < 56 * rem
+    return isCompactCampaignWidth(root.getBoundingClientRect().width)
   }
   /** The wedge the wheel stopped on, lit for a beat before the certificate takes the stage. */
   const landedSectorId = ref<string | null>(null)

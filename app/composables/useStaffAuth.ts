@@ -1,6 +1,6 @@
 import type { StaffRole } from '~~/shared/constants/domain'
 
-export interface StaffUserState {
+interface StaffUserState {
   id: string
   name: string
   email: string
@@ -135,7 +135,6 @@ export function useStaffAuth() {
 
   return {
     user,
-    loaded,
     publicOrigin: resolvedPublicOrigin,
     adminOrigin: resolvedAdminOrigin,
     isAdmin,

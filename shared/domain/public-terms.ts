@@ -37,11 +37,25 @@ export function benefitLabel(
   return prize.amountRub || prize.percent ? `Скидка ${value}` : value
 }
 
+const squash = (text: string) => text.toLowerCase().replace(/[\s\u00a0]+/g, '')
+
+/** The gift heading and its subtitle already name it: "Консультация" + "косметолога в подарок". */
+function offerSays(
+  prize: Partial<Pick<CampaignSectorView, 'shortLabel' | 'serviceLine' | 'fullTitle'>>,
+  label: string
+) {
+  const { shortLabel, fullTitle, serviceLine = '' } = prize
+  if (!shortLabel || !fullTitle) return false
+  const offer = shortLabel + prizeSubtitle({ shortLabel, fullTitle, serviceLine })
+  return [offer, fullTitle].some((text) => squash(text).includes(squash(label)))
+}
+
 export function prizeLimits(
-  prize: Pick<CampaignSectorView, 'minCheckRub' | 'maxDiscountRub' | 'benefitLabel'>
+  prize: Pick<CampaignSectorView, 'minCheckRub' | 'maxDiscountRub' | 'benefitLabel'> &
+    Partial<Pick<CampaignSectorView, 'shortLabel' | 'serviceLine' | 'fullTitle'>>
 ) {
   const limits: string[] = []
-  if (prize.benefitLabel) limits.push(prize.benefitLabel)
+  if (prize.benefitLabel && !offerSays(prize, prize.benefitLabel)) limits.push(prize.benefitLabel)
   if (prize.minCheckRub) limits.push(`При чеке от ${formatRuNumber(prize.minCheckRub)} ₽`)
   if (prize.maxDiscountRub) limits.push(`Скидка до ${formatRuNumber(prize.maxDiscountRub)} ₽`)
   return limits

@@ -7,7 +7,7 @@ import { getClientIp, isLoopbackIp } from './client-ip'
 import { throwApiError } from './errors'
 import type { StaffRole } from '../../shared/constants/domain'
 
-export interface StaffGuardOptions {
+interface StaffGuardOptions {
   roles: readonly StaffRole[]
 }
 

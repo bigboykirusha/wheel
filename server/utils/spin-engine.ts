@@ -131,7 +131,8 @@ export type SpinEngineResult =
  * - A2: Re-reads idempotency_key_hash FIRST inside BEGIN IMMEDIATE
  * - INV-8.3: Re-validates campaign ACTIVE + MSK window (0 PDn saved on reject)
  * - A1: Atomic within-campaign + cross-campaign CLINIC_COOLDOWN_DAYS phone dedup
- * - INV-1.1 / INV-1.3: Server CSPRNG crypto.randomInt draw + landingOffsetRatio in [0.12, 0.88]
+ * - INV-1.1 / INV-1.3: Server CSPRNG crypto.randomInt draw; new landing ratios in [0.20, 0.80],
+ *   inside the allowed [0.12, 0.88] band
  * - INV-3.1 / INV-3.2 / A11: Atomic stock decrement + unique >=8-char unambiguous code retry
  * - INV-3.5 / A9: Deduplicated LOW_STOCK / DEPLETED / EXHAUSTED Telegram alerts
  * - INV-8.1: Frozen terms_snapshot_json & consent_snapshot_json
@@ -260,7 +261,7 @@ export function executeAtomicSpin(
         ok: false,
         statusCode: 409,
         code: 'CAMPAIGN_PAUSED',
-        message: 'Акция временно на паузе. Попробуйте чуть позже.',
+        message: 'Акция временно приостановлена. Попробуйте чуть позже.',
       }
     }
     if (campaign.status === 'ENDED' || schedule === 'ended') {
@@ -290,7 +291,7 @@ export function executeAtomicSpin(
         ok: false,
         statusCode: 409,
         code: 'CAMPAIGN_PAUSED',
-        message: 'Акция временно приостановлена.',
+        message: 'Акция временно приостановлена. Попробуйте чуть позже.',
       }
     if (
       (input.revision !== undefined && input.revision !== campaign.offer_revision) ||

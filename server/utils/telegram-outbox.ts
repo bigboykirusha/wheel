@@ -6,7 +6,7 @@ import { getAppEnv } from './env'
 import { logger } from './logger'
 import { getClinicSettingsRow, safeJsonParse } from './campaign-mapper'
 
-export type TelegramEventType = 'LEAD_WON' | 'LOW_STOCK' | 'EXHAUSTED' | 'TEST' | 'OPS_ALERT'
+export type TelegramEventType = 'LEAD_WON' | 'LOW_STOCK' | 'EXHAUSTED' | 'TEST'
 
 /** Exponential backoff schedule: 30s -> 2m -> 10m -> 30m -> 2h */
 const RETRY_DELAYS_MS = [30_000, 120_000, 600_000, 1_800_000, 7_200_000] as const
@@ -122,11 +122,13 @@ export function enqueueTelegramDeliveries(
   return ids
 }
 
-export interface TelegramSendResult {
+interface TelegramSendResult {
   ok: boolean
   httpStatus: number | null
   errorMessage?: string
   retryAfterSec?: number
+  /** Configuration problem that a retry cannot fix. */
+  unrecoverable?: boolean
 }
 
 const telegramReply = z.object({
@@ -153,6 +155,7 @@ export async function sendTelegramBotMessage(
       ok: false,
       httpStatus: null,
       errorMessage: 'TELEGRAM_BOT_TOKEN не настроен на сервере',
+      unrecoverable: true,
     }
   }
 
@@ -302,9 +305,7 @@ export async function processPendingTelegramDeliveries(
       continue
     }
 
-    const unrecoverableConfig =
-      result.httpStatus === null && result.errorMessage?.includes('TELEGRAM_BOT_TOKEN')
-    if (unrecoverableConfig || nextAttemptCount >= row.max_attempts) {
+    if (result.unrecoverable || nextAttemptCount >= row.max_attempts) {
       const { changes } = markFailed.run(
         nextAttemptCount,
         result.httpStatus,

@@ -48,6 +48,12 @@ const {
 })
 
 const lead = computed(() => (res.value?.lead.opaqueId === opaqueId.value ? res.value.lead : null))
+const leadTitle = computed(() => {
+  const item = lead.value
+  if (!item) return ''
+  if (item.customerName) return item.customerName
+  return item.canonicalPhone ? 'Гость ·· ' + item.canonicalPhone.slice(-4) : 'Гость без номера'
+})
 
 useSeoMeta({ title: 'Заявка — Re’Me Clinic' })
 
@@ -74,7 +80,7 @@ async function handleTelegramRetry() {
     if ((out.failed ?? 0) > 0 && (out.sent ?? 0) === 0) {
       toast.error(
         'Не удалось отправить уведомление в Telegram',
-        'Проверьте токен бота и ID чата в настройках.'
+        'Проверьте рабочий чат в настройках или обратитесь к администратору сервера.'
       )
     } else if ((out.failed ?? 0) > 0) {
       toast.error(
@@ -185,12 +191,7 @@ const claimedBy = {
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="min-w-0 text-title font-semibold wrap-anywhere text-ink">
-                  {{
-                    lead.customerName ||
-                    (lead.canonicalPhone
-                      ? 'Гость ·· ' + lead.canonicalPhone.slice(-4)
-                      : 'Гость без номера')
-                  }}
+                  {{ leadTitle }}
                 </h1>
                 <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="md">
                   {{ formatEntitlementStatusRu(lead.status).label }}
@@ -412,6 +413,10 @@ const claimedBy = {
       description="Действие необратимо. Все открытые сертификаты этой заявки будут аннулированы, контактные данные и тексты Telegram-сообщений будут полностью очищены."
       size="sm"
     >
+      <p class="mb-3 text-body font-medium text-ink">
+        {{ leadTitle }} ·
+        <span class="font-mono tabular-nums">{{ lead.code }}</span>
+      </p>
       <div
         class="rounded-control border border-status-danger-border bg-status-danger-bg p-3 text-label text-status-danger"
       >

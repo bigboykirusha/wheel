@@ -18,6 +18,7 @@ async function openActiveCampaign() {
 await openActiveCampaign()
 
 async function retry() {
+  if (status.value === 'pending') return
   await refresh()
   await openActiveCampaign()
 }
@@ -31,14 +32,15 @@ useSeoMeta({
 <template>
   <CampaignNotice
     v-if="error || status === 'pending'"
-    title="Не удалось загрузить акции"
-    description="Проверьте соединение и повторите попытку."
+    :title="status === 'pending' ? 'Загружаем акции…' : 'Не удалось загрузить акции'"
+    :description="status === 'pending' ? '' : 'Проверьте соединение и повторите попытку.'"
   >
     <template #action>
       <button
         type="button"
         class="campaign-cta w-full sm:w-auto"
-        :disabled="status === 'pending'"
+        :aria-disabled="status === 'pending'"
+        :aria-busy="status === 'pending'"
         @click="retry"
       >
         {{ status === 'pending' ? 'Загружаем…' : 'Повторить загрузку' }}

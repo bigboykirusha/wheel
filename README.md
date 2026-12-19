@@ -1,45 +1,89 @@
 # Re’Me Clinic — колесо подарков
 
-Платформа акций «колесо фортуны» для Re’Me Clinic: публичная страница акции (`/c/<slug>`, в том числе внутри Tilda) и кабинет клиники (`/admin`: акции, погашение, заявки, аналитика, настройки). Один процесс Nuxt 4 + Nitro, одна база SQLite.
+Платформа акций «колесо фортуны» для одной клиники, Re’Me Clinic. Гость открывает страницу акции (прямая ссылка, QR или блок на сайте в Tilda), оставляет телефон, крутит колесо и получает сертификат с кодом. Сотрудники клиники ведут акции, погашают сертификаты на ресепшене, работают с заявками и смотрят аналитику в кабинете.
 
-- [План и прогресс](docs/RETHINK_PLAN.md) · [Продолжение работы в новой сессии](docs/SESSION_HANDOFF.md)
-- [Проверки до запуска в клинике](docs/README.md)
-- Правила работы и инварианты: [`AGENTS.md`](AGENTS.md)
-- Продукт и критерии приёмки: [`docs/product/README.md`](docs/product/README.md)
-- Архитектура и ADR: [`docs/engineering/README.md`](docs/engineering/README.md)
-- Дизайн-система: [`DESIGN.md`](DESIGN.md), токены в [`app/assets/css/tokens.css`](app/assets/css/tokens.css)
-- Деплой, бэкапы, откат и Tilda: [`docs/operations/deployment-and-tilda-runbook.md`](docs/operations/deployment-and-tilda-runbook.md)
+Розыгрыш идёт только на сервере, остатки и выдача меняются атомарно в одной транзакции SQLite, медицинские данные не хранятся, персональные данные стираются по запросу (152-ФЗ).
 
-## Локальный запуск
+## Стек
 
-Для разработки и релиза используйте Node.js `^24.15.0` и версию pnpm из поля `packageManager` в `package.json`. CLI загрузки данных и миграций использует поддержку TypeScript в Node 24.
+- **Nuxt 4 + Vue 3 + Nitro** (`node-server`), TypeScript, один процесс и один деплой.
+- **SQLite** в режиме WAL через `better-sqlite3`, схема и миграции на **Drizzle**, проверка входных данных на **Zod v4**.
+- **Better Auth**: только почта и пароль, регистрация закрыта.
+- **Tailwind CSS v4** с токенами в CSS, примитивы **Reka UI**, колесо на SVG с анимацией WAAPI.
+- **Vitest** (unit и интеграция на настоящем SQLite), **Playwright + axe** на production-сборке.
+- Прод: Linux-сервер в РФ, **Caddy** (HTTPS), **systemd**, зашифрованные бэкапы через `age`.
+
+Node.js `^24.15.0`, pnpm из поля `packageManager` (`pnpm@11`). Платных внешних сервисов нет и добавлять их нельзя.
+
+## Как устроено
+
+```
+Гость ── wheel.reme-clinic.ru ──┐                    ┌── SQLite (WAL): акции, заявки, сертификаты,
+                                ├─ Caddy ─ Nitro ────┤   журнал, очереди Telegram и гостевых ботов
+Сотрудник ─ admin-wheel… ───────┘   (один процесс)   └── data/uploads: проверенные картинки
+                                         │
+                                         └─ фоновые циклы: очередь Telegram, выдача в ботах, очистка по сроку
+```
+
+- `app/` — интерфейс: публичная акция (`/c/<slug>`), кабинет (`/admin/*`), общие UI-компоненты.
+- `server/` — API (`server/api`), middleware безопасности, база (`server/db`), бизнес-логика (`server/utils`), фоновые циклы (`server/plugins`).
+- `shared/` — чистый TypeScript для клиента и сервера: схемы Zod, геометрия колеса, даты по Москве, телефоны, атрибуция.
+- `drizzle/` — SQL-миграции. `scripts/` — CLI для базы, сида и тестового окружения. `infra/` — Caddy, systemd, бэкап, восстановление, релиз.
+
+Подробно: [архитектура](docs/architecture.md), [правила продукта и инварианты](docs/product.md), [эксплуатация](docs/operations.md), [дизайн-система](DESIGN.md).
+
+## Быстрый старт
 
 ```sh
 pnpm install
-cp .env.example .env          # BETTER_AUTH_SECRET: случайная строка от 32 символов
-pnpm db:seed                  # синтетические акции и два сотрудника, только для разработки
-pnpm dev                      # http://localhost:3000, кабинет на /admin
-pnpm db:demo                  # по желанию, не чаще раза в час: синтетическая активность через настоящий API
+cp .env.example .env     # задайте BETTER_AUTH_SECRET: случайная строка от 32 символов
+pnpm db:seed             # синтетические акции и два сотрудника (только для разработки)
+pnpm dev                 # http://localhost:3000, кабинет на /admin
+pnpm db:demo             # по желанию: синтетическая активность через настоящий API
 ```
 
-Логины сид-сотрудников печатает `pnpm db:seed`. Все телефоны в сиде и демо из диапазона `+7 900 000-xx-xx`. Витрина компонентов `/design-gallery` и макет Tilda `/admin/tilda-playground` есть только в `pnpm dev`.
+`pnpm db:seed` печатает логины сотрудников. Все телефоны в сиде и демо из диапазона `+7 900 000-xx-xx`. `pnpm db:seed -- --reset` очищает акции, заявки и журнал (сотрудники остаются) и создаёт данные заново. База разработки лежит в `data/wheel.db`.
 
-## Проверки
+Раздельные хосты можно проверить локально: `http://wheel.localhost:3000` (публичный, `/admin` отдаёт 404) и `http://admin-wheel.localhost:3000` (кабинет). Только в `pnpm dev` есть витрина компонентов `/design-gallery`, лаборатория телефонов `/design-gallery/mobile` (страница акции в рамках iPhone и Android с клавиатурой) и макет страницы Tilda `/admin/tilda-playground`.
 
-```sh
-pnpm check        # typecheck, ESLint, Prettier, Vitest
-pnpm knip         # проверка неиспользуемых файлов, зависимостей и экспортов
-pnpm build        # production-сборка в .output/
-pnpm test:e2e     # Playwright на production-сборке: 360×640 Android, 390×844 WebKit, 1440×900
-pnpm test:timing  # 120 выдач и 20 погашений на синтетических данных
-```
+## Команды
 
-E2E запускает серверы на портах 3123–3124 с изолированными базами во временном системном каталоге. После остановки серверов эти базы удаляются. Для проверки Tilda нужен также порт 3125. Переменная `E2E_SCREENSHOTS=1` включает локальные снимки в `test-results/screenshots/`. Для записи сценария с респином задайте `REME_VIDEO=.tmp/review`. Запускайте E2E и замеры по очереди, они занимают одни и те же порты.
+| Команда                        | Что делает                                                                                                                                          |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                     | сервер разработки на `:3000`                                                                                                                        |
+| `pnpm build`                   | production-сборка в `.output/`                                                                                                                      |
+| `pnpm check`                   | `typecheck` (`app/`, `server/`, `shared/`; тесты типами не проверяются) + `lint` + `format:check` + `test`                                          |
+| `pnpm knip`                    | неиспользуемые файлы, зависимости и экспорты                                                                                                        |
+| `pnpm test`                    | Vitest: unit и интеграция на настоящем SQLite                                                                                                       |
+| `pnpm test:e2e`                | Playwright + axe на `.output`: 360×640 Android, 390×844 WebKit, 1440×900. Сначала `pnpm build`: сервер откажется запускать сборку старше исходников |
+| `pnpm test:timing`             | замер сценариев: 120 выдач и 20 погашений, медиана до 10 с                                                                                          |
+| `pnpm db:migrate`              | применить миграции к `DATABASE_PATH`                                                                                                                |
+| `pnpm db:generate`             | создать миграцию из `server/db/schema.ts`                                                                                                           |
+| `pnpm db:provision-admin`      | создать первого администратора (`ADMIN_EMAIL`, `ADMIN_PASSWORD` от 12 символов)                                                                     |
+| `pnpm db:seed`, `pnpm db:demo` | синтетические данные; на production-базе не запускаются                                                                                             |
+
+E2E поднимает два сервера на портах 3123 и 3124 (третий, 3125, — страница Tilda для встраивания) с временными базами, которые удаляются после прогона. E2E и `test:timing` используют одни порты, запускайте их по очереди. `E2E_SCREENSHOTS=1` сохраняет снимки в `test-results/screenshots/`.
 
 ## Переменные окружения
 
-Полный список с комментариями — в [`.env.example`](.env.example), проверка при старте — в `server/utils/env.ts`. В production задайте `NODE_ENV=production`, `PUBLIC_APP_ORIGIN`, `ADMIN_APP_ORIGIN`, `BETTER_AUTH_URL` (равен `ADMIN_APP_ORIGIN`, иначе сервер не стартует) и случайный `BETTER_AUTH_SECRET`: стандартный dev-секрет и заглушку из `.env.example` сервер отвергает. Также задайте `NUXT_PUBLIC_APP_ORIGIN` и `NUXT_PUBLIC_ADMIN_ORIGIN` в рантайме: из них страница акции строит canonical и `og:image`, а без них останется значение, запечённое при сборке. Без своих origin сервер откатывается к `BETTER_AUTH_URL`/`APP_ORIGIN` (по умолчанию `http://localhost:3000`). `DATABASE_PATH` и `UPLOADS_DIR` по умолчанию указывают в `./data/`; на сервере вынесите их на локальный диск вне релизной папки. Секреты хранятся только в файле окружения сервера (`/etc/reme-wheel/reme-wheel.env`), не в репозитории.
+Полный список с комментариями — в [`.env.example`](.env.example), проверка при старте — в [`server/utils/env.ts`](server/utils/env.ts).
 
-## Production
+| Переменная                                                          | Назначение                                                                                                                                                                    |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                                          | `production` включает проверку секретов, HSTS, строгую проверку `Origin` и `Secure`-cookie сотрудников; гостевые cookie получают `Secure`, когда `PUBLIC_APP_ORIGIN` на HTTPS |
+| `PUBLIC_APP_ORIGIN`, `ADMIN_APP_ORIGIN`                             | хосты гостя и кабинета; в production два разных HTTPS-хоста                                                                                                                   |
+| `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`                             | URL равен `ADMIN_APP_ORIGIN`; секрет от 32 случайных символов (заглушки отвергаются)                                                                                          |
+| `NUXT_PUBLIC_APP_ORIGIN`, `NUXT_PUBLIC_ADMIN_ORIGIN`                | origin для canonical и `og:image` во время работы, а не сборки                                                                                                                |
+| `DATABASE_PATH`, `UPLOADS_DIR`                                      | база и картинки; только локальный диск                                                                                                                                        |
+| `TILDA_ALLOWED_ORIGINS`                                             | страницы, которым можно встраивать `/c/<slug>?embed=1`                                                                                                                        |
+| `SPIN_RATE_LIMIT_PER_HOUR_PER_IP`, `SPIN_RATE_LIMIT_PER_30S_PER_IP` | лимиты участия на IP (45 в час, 5 за 30 с)                                                                                                                                    |
+| `ALTCHA_ENABLED`, `ALTCHA_HMAC_KEY`                                 | собственная проверка «не робот» без внешних сервисов                                                                                                                          |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_API_BASE_URL`                       | бот уведомлений сотрудникам (без токена уведомления видны только в кабинете); базовый URL общий для всех ботов Telegram                                                       |
+| `GIFT_TELEGRAM_*`, `GIFT_MAX_*`                                     | гостевые боты для выдачи подарка в Telegram и MAX                                                                                                                             |
+| `LOG_LEVEL`                                                         | уровень логов Pino; телефоны, имена, почта, cookie и токены вырезаются                                                                                                        |
 
-`pnpm build`, затем `pnpm db:migrate` и первый администратор через `pnpm db:provision-admin` (синтетический сид в production отказывается запускаться). Процесс — `node .output/server/index.mjs` под systemd за Caddy (`infra/`). Порядок релиза, бэкапов и отката — в runbook.
+Секреты хранятся только в файле окружения сервера (`/etc/reme-wheel/reme-wheel.env`), не в репозитории.
+
+## Деплой
+
+Коротко: релиз собирается в `/opt/reme-wheel/releases/<время>`, `infra/scripts/deploy-release.sh` останавливает сервис, снимает зашифрованный бэкап, применяет миграции, переключает симлинк `current`, запускает сервис и проверяет `/api/healthz`. Откат кода — тот же скрипт с `--rollback`. Ночной бэкап делает таймер systemd. Пошагово, включая первую установку, восстановление, гостевых ботов и Tilda: [docs/operations.md](docs/operations.md).

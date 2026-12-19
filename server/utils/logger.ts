@@ -85,3 +85,12 @@ export function createAppLogger(
 }
 
 export const logger = createAppLogger(process.stdout)
+
+/** Name and code of a caught error. Messages are left out: driver errors may quote data. */
+export function errorFields(err: unknown): { errName?: string; errCode?: string } {
+  const e = err as { name?: unknown; code?: unknown } | null
+  return {
+    errName: typeof e?.name === 'string' ? e.name : undefined,
+    errCode: typeof e?.code === 'string' ? e.code : undefined,
+  }
+}

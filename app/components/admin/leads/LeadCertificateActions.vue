@@ -65,6 +65,7 @@ const nextDate = ref('')
 const minDate = ref('')
 const maxDate = ref('')
 const error = ref('')
+const dateError = ref('')
 const reasons = [
   { value: '', label: 'Выберите причину', disabled: true },
   ...OPERATION_REASONS.map((value) => ({ value, label: value })),
@@ -79,6 +80,7 @@ function open(value: Action) {
   action.value = value
   selection.value = ''
   error.value = ''
+  dateError.value = ''
   if (value === 'extend') {
     const now = Date.now()
     const day = 86_400_000
@@ -99,12 +101,17 @@ async function submit() {
           ...(action.value === 'extend' ? { newExpiresDate: nextDate.value } : {}),
         }
   )
+  // Each field states its own problem: an empty reason and a bad date can come together.
+  dateError.value =
+    !body.success && body.error.issues.some((issue) => issue.path[0] === 'newExpiresDate')
+      ? 'Проверьте дату окончания.'
+      : ''
+  error.value = !body.success && !selection.value ? 'Выберите причину.' : ''
   if (!body.success) {
-    error.value = selection.value ? 'Проверьте дату окончания.' : 'Выберите причину.'
+    if (!dateError.value && !error.value) error.value = 'Проверьте поля формы.'
     return
   }
   busy.value = true
-  error.value = ''
   try {
     await $fetch(`/api/admin/entitlements/${props.lead.entitlementId}/${action.value}`, {
       method: 'POST',
@@ -114,7 +121,7 @@ async function submit() {
     toast.success(dialog.value.success)
     emit('saved')
   } catch (err) {
-    error.value = extractApiErrorMessage(err) || 'Не удалось изменить сертификат.'
+    error.value = extractApiErrorMessage(err, 'Не удалось изменить сертификат.')
   } finally {
     busy.value = false
   }
@@ -187,9 +194,11 @@ async function submit() {
         :max="maxDate"
         label="Новая дата окончания (МСК)"
         hint="Позже текущего срока, не дальше года вперёд"
+        :error="dateError"
         size="md"
         required
         :disabled="busy"
+        @update:model-value="dateError = ''"
       />
       <UiSelect
         v-model="selection"

@@ -52,7 +52,7 @@ function isAdminRoutePath(pathname: string): boolean {
     pathname.startsWith('/api/auth/') ||
     pathname === '/api/auth' ||
     pathname === '/design-gallery' ||
-    pathname === '/design-gallery/'
+    pathname.startsWith('/design-gallery/')
   )
 }
 
@@ -183,7 +183,10 @@ export default defineEventHandler((event) => {
       : /^\/c\/[^/]+\/?$/.test(pathname) && query.embed === '1')
   const frameAncestors = isEmbedCampaignView
     ? parseAllowedEmbedAncestors(env.TILDA_ALLOWED_ORIGINS)
-    : "'none'"
+    : import.meta.dev && /^\/c\/[^/]+\/?$/.test(pathname)
+      ? // The dev-only phone lab (/design-gallery/mobile) frames the page as a visitor sees it.
+        "'self'"
+      : "'none'"
 
   // 3. Global security headers
   setResponseHeader(event, 'X-Content-Type-Options', 'nosniff')

@@ -209,6 +209,8 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(page.locator('a[href*="privacy-policy"]')).toHaveCount(0)
     await expect(wheel).toBeInViewport({ ratio: 1 })
     await expect(contactForm.locator('input[type=tel]')).toHaveCount(1)
+    const buttonTop = () => spinBtn.evaluate((el) => el.getBoundingClientRect().top + scrollY)
+    const buttonBefore = await buttonTop()
     await spinBtn.click()
     // One submit reports every invalid field; focus lands on the first one.
     await expect(phoneInput).toBeFocused()
@@ -216,9 +218,9 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(phoneInput).toHaveAccessibleDescription('Укажите номер телефона')
     await expect(contactForm.locator('input[name=name]')).toHaveCount(0)
     await expect(pdnCheckbox).toHaveAttribute('aria-invalid', 'true')
-    await expect(
-      contactForm.locator('.campaign-error').filter({ hasText: 'Укажите номер телефона' })
-    ).toBeVisible()
+    // Errors are red edges only: the button stays where the visitor tapped it.
+    expect(await buttonTop()).toBe(buttonBefore)
+    await expect(phoneInput).toHaveCSS('box-shadow', /inset/)
 
     // The consent link receives clicks on its text independently of the checkbox label.
     const consentLinkHits = await page.locator('.campaign-consent a').evaluateAll((links) =>
@@ -563,12 +565,12 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       if (!compact) {
         // The phone came with the first press: the second gift is claimed without another one.
         await expect(page.getByRole('article')).toContainText(/REME-/, { timeout: 10_000 })
-        await expect(page.getByRole('button', { name: 'Закрепить подарок' })).toHaveCount(0)
+        await expect(page.getByRole('button', { name: 'Забрать подарок' })).toHaveCount(0)
         await assertNoHorizontalOverflow(page)
         await assertZeroAxeViolations(page)
         return
       }
-      const submit = page.getByRole('button', { name: 'Закрепить подарок' })
+      const submit = page.getByRole('button', { name: 'Забрать подарок' })
       await expect(submit).toBeVisible({ timeout: 8000 })
       const claimPosition = await position()
       expect(claimPosition[2]).toBe(initialPosition[2])
@@ -592,8 +594,38 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       await expect
         .poll(() => page.evaluate(() => document.documentElement.style.paddingBlockEnd))
         .toBe('')
+      // An Android WebView shrinks the page instead: the layout keeps its height until the
+      // keyboard is gone, even when the consent takes the focus meanwhile.
+      const heldHeight = () =>
+        page.evaluate(() =>
+          document
+            .querySelector<HTMLElement>('.campaign-page-root')!
+            .style.getPropertyValue('--campaign-viewport-height')
+        )
+      const headingTop = () =>
+        page
+          .locator('#campaign-contact-heading')
+          .evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY))
+      const top = await headingTop()
+      await form.locator('input[type=tel]').focus()
+      await page.setViewportSize({ width: size.width, height: size.height - 300 })
+      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(0))
+      await expect.poll(heldHeight).toBe(size.height + 'px')
+      expect(await headingTop()).toBe(top)
+      await form.getByRole('checkbox').focus()
+      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(0))
+      await expect.poll(heldHeight).toBe(size.height + 'px')
+      expect(await headingTop()).toBe(top)
+      await page.setViewportSize(size)
+      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(0))
+      await expect.poll(heldHeight).toBe('')
+      // Errors are red edges only: the claim button stays under the finger.
+      const submitTop = () =>
+        submit.evaluate((el) => el.getBoundingClientRect().top + window.scrollY)
+      const submitBefore = await submitTop()
       await submit.click()
-      await expect(form.locator('.campaign-error').first()).toBeVisible()
+      await expect(form.locator('input[type=tel]')).toHaveAttribute('aria-invalid', 'true')
+      expect(await submitTop()).toBe(submitBefore)
       await assertZeroAxeViolations(page)
       await form.locator('input[type=tel]').fill(phone)
       await form.getByRole('checkbox').check()

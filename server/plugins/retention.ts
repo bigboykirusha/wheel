@@ -1,13 +1,15 @@
-import { logger } from '../utils/logger'
 import { getSqlite } from '../db/client'
+import { getAppEnv } from '../utils/env'
+import { errorFields, logger } from '../utils/logger'
 import { runRetentionBatch } from '../utils/retention'
 
 export default defineNitroPlugin((nitro) => {
+  if (getAppEnv().NODE_ENV === 'test') return
   const timer = setInterval(() => {
     try {
       runRetentionBatch(getSqlite())
-    } catch {
-      logger.error('Retention job failed')
+    } catch (err) {
+      logger.error(errorFields(err), 'Retention job failed')
     }
   }, 60000)
   timer.unref()

@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
         class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DEC9] bg-[#FFFFFF] px-5 py-3.5"
       >
         <div class="flex items-center gap-3">
-          <RemeMark variant="wordmark" crop="trimmed" class="h-[20px] w-auto text-[#333333]" />
+          <RemeMark variant="wordmark" class="h-[20px] w-auto text-[#333333]" />
           <UiBadge tone="neutral" size="sm">Макет reme-clinic.ru (Tilda)</UiBadge>
         </div>
         <span class="text-caption text-[#6B6257] tabular-nums">

@@ -7,7 +7,7 @@ import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import { extractApiErrorMessage } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
-import type { StaffRole } from '~~/shared/constants/domain'
+import { STAFF_ROLE_LABELS, type StaffRole } from '~~/shared/constants/domain'
 import { createStaffSchema, updateStaffSchema } from '~~/shared/schemas/admin'
 interface StaffItemDTO {
   id: string
@@ -57,10 +57,10 @@ watch(createStaffOpen, (open) => {
   createErrors.value = {}
   if (!open) newStaffPassword.value = ''
 })
-const roleOptions = [
-  { value: 'reception', label: 'Ресепшн' },
-  { value: 'admin_marketer', label: 'Администратор' },
-]
+const roleOptions = (['reception', 'admin_marketer'] as const).map((value) => ({
+  value,
+  label: STAFF_ROLE_LABELS[value],
+}))
 
 async function handleCreateStaff() {
   if (staffBusy.value) return
@@ -193,7 +193,7 @@ async function handleResetPassword() {
             </td>
             <td role="cell" class="text-caption lg:px-3 lg:py-3">
               <UiBadge :tone="m.role === 'admin_marketer' ? 'brand' : 'neutral'" size="sm">
-                {{ m.role === 'admin_marketer' ? 'Администратор' : 'Ресепшн' }}
+                {{ STAFF_ROLE_LABELS[m.role] }}
               </UiBadge>
             </td>
             <td role="cell" class="lg:px-3 lg:py-3">
@@ -225,7 +225,7 @@ async function handleResetPassword() {
                   <span>Сменить пароль</span>
                 </UiButton>
                 <UiButton
-                  :variant="m.isActive ? 'danger' : 'secondary'"
+                  :variant="m.isActive ? 'danger-quiet' : 'secondary'"
                   size="sm"
                   :disabled="staffBusy"
                   @click="

@@ -10,7 +10,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { getLastPressed, trackLastPressed } from '~/utils/last-pressed'
+import { getLastPressed, trackLastPressed } from '~/utils/lastPressed'
 import { useToast } from '~/composables/useToast'
 
 const props = withDefaults(

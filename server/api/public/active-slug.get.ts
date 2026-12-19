@@ -1,7 +1,9 @@
 import { getSqlite } from '../../db/client'
 import { formatMskDateYmd } from '../../../shared/domain/msk'
 
-export default defineEventHandler(() => {
+export default defineEventHandler((event) => {
+  // The answer changes when a campaign is published, paused or runs out of stock.
+  setResponseHeader(event, 'Cache-Control', 'no-store')
   const sqlite = getSqlite()
   const nowMs = Date.now()
   const row = sqlite

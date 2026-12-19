@@ -5,7 +5,7 @@ import { writeAuditLog } from './audit'
 import { safeJsonParse } from './campaign-mapper'
 import { sha256Hex } from './crypto'
 
-export type ReminderConsentResult =
+type ReminderConsentResult =
   { ok: true; remindersEnabled: boolean } | { ok: false; reason: 'REVOKED' | 'NOT_AVAILABLE' }
 
 /**

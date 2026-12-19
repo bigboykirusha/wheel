@@ -5,6 +5,7 @@ import UiTextarea from '~/components/ui/UiTextarea.vue'
 import type { CampaignEditorPayload, SectorEditorInput } from '~~/shared/schemas/campaign'
 import type { EntitlementStatus } from '~~/shared/constants/presets'
 import { sectorSwatch } from '~~/shared/domain/wheel'
+import { sectorKey } from '~/utils/editorControls'
 import { typo, prizeRest } from '~~/shared/domain/typography'
 
 const result = defineModel<CampaignEditorPayload['result']>({ required: true })
@@ -19,7 +20,7 @@ const emit = defineEmits<{
   edit: [sector: SectorEditorInput]
   status: [status: EntitlementStatus]
 }>()
-const current = computed(() => props.sectors.find((s) => (s.id || s.shortLabel) === props.selected))
+const current = computed(() => props.sectors.find((s) => sectorKey(s) === props.selected))
 const overrides = computed(() => {
   const s = current.value
   if (!s) return ''
@@ -59,12 +60,12 @@ const resultStatusPreviewOptions: Array<{ id: EntitlementStatus; label: string }
     >
       <button
         v-for="(s, index) in sectors"
-        :key="s.id || s.shortLabel"
+        :key="sectorKey(s)"
         type="button"
         class="relative flex min-h-18 min-w-0 flex-col justify-center overflow-hidden rounded-control border border-border bg-surface py-2 pr-6 pl-2.5 text-left transition-colors duration-[var(--duration-fast)] hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent"
-        :aria-pressed="selected === (s.id || s.shortLabel)"
+        :aria-pressed="selected === sectorKey(s)"
         :title="s.fullTitle"
-        @click="emit('select', s.id || s.shortLabel)"
+        @click="emit('select', sectorKey(s))"
       >
         <span
           aria-hidden="true"
@@ -83,7 +84,7 @@ const resultStatusPreviewOptions: Array<{ id: EntitlementStatus; label: string }
           }}</span
         >
         <span
-          v-if="selected === (s.id || s.shortLabel)"
+          v-if="selected === sectorKey(s)"
           aria-hidden="true"
           class="absolute top-1.5 right-1.5 grid size-4 place-items-center rounded-full bg-ink text-surface"
         >

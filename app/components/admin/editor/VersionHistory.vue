@@ -16,6 +16,8 @@ const data = shallowRef<{
 }>()
 const loading = ref(false)
 const failed = ref(false)
+/** Bumped by «Повторить» to load the same version again. */
+const attempt = ref(0)
 const options = computed(
   () =>
     data.value?.versions.map((v) => ({
@@ -23,7 +25,7 @@ const options = computed(
       label: 'Версия ' + v.revision + ' · ' + v.published + ' МСК',
     })) ?? []
 )
-watch([open, selected], async ([visible, revision], _, cleanup) => {
+watch([open, selected, attempt], async ([visible, revision], _, cleanup) => {
   if (!visible) return
   const controller = new AbortController()
   cleanup(() => controller.abort())
@@ -64,9 +66,10 @@ function restore() {
       @update:model-value="selected = String($event)"
     />
     <p v-if="loading" role="status" class="py-3 text-body">Загружаем версию…</p>
-    <p v-else-if="failed" role="alert" class="py-3 text-body text-status-danger">
-      Не удалось открыть версию. Повторите позже.
-    </p>
+    <div v-else-if="failed" role="alert" class="flex flex-wrap items-center gap-3 py-3">
+      <p class="text-body text-status-danger">Не удалось открыть версию.</p>
+      <UiButton variant="secondary" size="sm" @click="attempt++">Повторить</UiButton>
+    </div>
     <template v-else-if="data?.editor">
       <CampaignChanges
         :before="draft"

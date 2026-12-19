@@ -207,7 +207,7 @@ async function confirmDsarErase() {
         </p>
 
         <template v-else>
-          <ul class="mt-3 divide-y divide-surface-subtle">
+          <ul class="mt-3 divide-y divide-border">
             <li
               v-for="m in dsarPreview.matches"
               :key="m.opaqueId"

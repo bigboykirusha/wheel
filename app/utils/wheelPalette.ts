@@ -1,4 +1,4 @@
-import { getPresetById, type PresetId } from '../../shared/constants/presets'
+import { getPresetById, type PresetId } from '~~/shared/constants/presets'
 
 type PaintedSector = { colorHex: string }
 

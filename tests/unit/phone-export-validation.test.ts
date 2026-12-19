@@ -98,7 +98,7 @@ describe('Phone normalization (INV-4.1, AT-06)', () => {
   })
 })
 
-describe('Spreadsheet formula neutralization & CSV safety (AC-RED-03)', () => {
+describe('Spreadsheet formula neutralization & CSV safety (ADR-007)', () => {
   it('neutralizes leading formula triggers and adds UTF-8 BOM', () => {
     expect(neutralizeSpreadsheetFormula("=CMD|' /C calc'!A0")).toBe("'=CMD|' /C calc'!A0")
     expect(neutralizeSpreadsheetFormula('+79991234567')).toBe("'+79991234567")

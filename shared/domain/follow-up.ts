@@ -8,6 +8,15 @@ export const EXPIRING_WINDOW_DAYS = 7
 /** Leads that are already booked, converted or declined leave the queue. */
 export const FOLLOW_UP_CLOSED_STATUSES: readonly FollowUpStatus[] = ['BOOKED', 'WON', 'LOST']
 
+/** One name per stage of work with a lead, in the list, its filter and the lead card. */
+export const FOLLOW_UP_STATUS_LABELS: Record<FollowUpStatus, string> = {
+  NEW: 'Новая',
+  CONTACTED: 'Связались',
+  BOOKED: 'Записан на приём',
+  WON: 'Визит состоялся',
+  LOST: 'Отказ',
+}
+
 export const FOLLOW_UP_OUTCOME_LABELS: Record<FollowUpOutcome, string> = {
   NO_ANSWER: 'Не дозвонились',
   CONTACTED: 'Поговорили, думает',

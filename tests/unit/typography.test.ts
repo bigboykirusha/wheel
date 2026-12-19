@@ -17,6 +17,24 @@ it('keeps the service details and both limits on screen and on the downloaded vo
   ])
 })
 
+it('drops the gift name line when the heading and subtitle already say it', () => {
+  const consultation = {
+    shortLabel: 'Консультация',
+    fullTitle: 'Консультация косметолога с планом ухода в подарок',
+    serviceLine: 'консультация косметолога с планом ухода в подарок',
+    benefitLabel: 'Консультация косметолога',
+  }
+  expect(prizeLimits(consultation)).toEqual([])
+  // A different wording still tells the guest something new.
+  expect(prizeLimits({ ...consultation, benefitLabel: 'Массаж лица 45 мин' })).toEqual([
+    'Массаж лица 45 мин',
+  ])
+  // Without the heading (the desk card) the name stays.
+  expect(prizeLimits({ benefitLabel: 'Консультация косметолога' })).toEqual([
+    'Консультация косметолога',
+  ])
+})
+
 const NBSP = ' '
 
 it('omits a repeated gift heading only at a complete word boundary', () => {

@@ -34,7 +34,7 @@ export function modeName(mode: JourneyCohort['mode']) {
 export const modeMeasures = [
   { label: 'Получили подарок', count: 'issued', base: 'entries' },
   { label: 'Погасили из выданных', count: 'redeemed', base: 'issued' },
-  { label: 'Второй прокрут', count: 'respins', base: 'spins' },
+  { label: 'Вторая попытка', count: 'respins', base: 'spins' },
   { label: 'Визит за 30 дней', count: 'visits30', base: 'mature' },
 ] as const
 

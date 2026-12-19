@@ -33,11 +33,29 @@ const auditCategoryTabs = [
   { id: 'ACCESS', label: 'Выгрузки и данные' },
 ]
 
+// Query the server once typing pauses, as the lead list does.
+const appliedSearch = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+watch(auditSearch, (value) => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => (appliedSearch.value = value.trim()), 260)
+})
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+})
+
+const AUDIT_LIMIT = 80
 const auditQuery = computed(() => ({
   category: auditCategory.value !== 'ALL' ? auditCategory.value : undefined,
-  search: auditSearch.value.trim() || undefined,
-  limit: 80,
+  search: appliedSearch.value || undefined,
+  limit: AUDIT_LIMIT,
 }))
+const filtersActive = computed(() => auditCategory.value !== 'ALL' || !!auditSearch.value.trim())
+function resetFilters() {
+  auditCategory.value = 'ALL'
+  auditSearch.value = ''
+  appliedSearch.value = ''
+}
 
 const {
   data: auditRes,
@@ -91,7 +109,11 @@ const auditEntries = computed(() => auditRes.value?.entries ?? [])
         <UiButton variant="secondary" size="sm" @click="refreshAudit()">Повторить</UiButton>
       </template>
     </UiEmptyState>
-    <UiEmptyState v-else-if="auditEntries.length === 0" title="Записей по выбранному фильтру нет" />
+    <UiEmptyState v-else-if="auditEntries.length === 0" title="Записей по выбранному фильтру нет">
+      <template v-if="filtersActive" #action>
+        <UiButton variant="secondary" size="sm" @click="resetFilters">Сбросить фильтры</UiButton>
+      </template>
+    </UiEmptyState>
     <div v-else class="overflow-hidden rounded-card border border-border bg-surface">
       <table class="block w-full border-collapse text-left lg:table" role="table">
         <thead class="sr-only lg:not-sr-only lg:table-header-group" role="rowgroup">
@@ -157,5 +179,8 @@ const auditEntries = computed(() => auditRes.value?.entries ?? [])
         </tbody>
       </table>
     </div>
+    <p v-if="auditEntries.length >= AUDIT_LIMIT" class="text-label text-ink-secondary">
+      Показаны последние {{ AUDIT_LIMIT }} записей. Уточните поиск, чтобы найти более ранние.
+    </p>
   </section>
 </template>

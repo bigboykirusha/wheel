@@ -7,8 +7,8 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Gift,
   Phone,
-  PhoneCall,
   ReceiptRussianRuble,
 } from '@lucide/vue'
 import CertificateSeal from '~/components/brand/CertificateSeal.vue'
@@ -16,7 +16,6 @@ import CampaignBrand from './CampaignBrand.vue'
 import { useToast } from '~/composables/useToast'
 import { copyTextSafely } from '~/utils/clipboard'
 import { CLINIC_PHONE } from '~~/shared/constants/clinic'
-import { MARKETING_CONSENT } from '~~/shared/constants/domain'
 import { typo } from '~~/shared/domain/typography'
 import { certificateRestrictions, prizeLimits, prizeSubtitle } from '~~/shared/domain/public-terms'
 import type {
@@ -99,51 +98,6 @@ const effectiveSqnsUrl = computed(
     props.sector?.sqnsUrlOverride ||
     props.campaign.sqnsBookingUrl
 )
-
-// The button explicitly requests a phone reminder. Nothing happens on issue or restore.
-const canRemind = computed(() => {
-  if (props.entitlement)
-    // A number shared in a chat may belong to whoever opened a forwarded link.
-    return (props.entitlement.giftChannel ?? 'phone') === 'phone'
-  return props.campaign.giftMethod === 'phone' || props.campaign.giftMethod === 'choice'
-})
-const remindersOn = ref(props.entitlement?.remindersEnabled ?? false)
-const remindersBusy = ref(false)
-watch([() => props.entitlement?.id, () => props.entitlement?.remindersEnabled], ([, enabled]) => {
-  remindersOn.value = enabled ?? false
-})
-async function setReminders(enabled: boolean) {
-  if (remindersBusy.value) return
-  if (!props.entitlement) {
-    remindersOn.value = enabled
-    return
-  }
-  const entitlementId = props.entitlement.id
-  remindersBusy.value = true
-  try {
-    const res = await $fetch<{ remindersEnabled: boolean }>(
-      `/api/public/campaigns/${encodeURIComponent(props.campaign.slug)}/reminders`,
-      {
-        method: 'POST',
-        body: { entitlementId, enabled, consent: enabled ? MARKETING_CONSENT : undefined },
-      }
-    )
-    if (props.entitlement?.id === entitlementId) remindersOn.value = res.remindersEnabled
-  } catch (error) {
-    if (props.entitlement?.id !== entitlementId) return
-    const status = (error as { statusCode?: number }).statusCode
-    toast.error(
-      enabled ? 'Не удалось включить напоминание' : 'Не удалось отменить напоминание',
-      status === 401 || status === 410
-        ? 'Этот браузер потерял доступ к сертификату. Позвоните в клинику.'
-        : status === 409
-          ? 'Подарок уже использован или срок истёк.'
-          : 'Попробуйте ещё раз или позвоните в клинику.'
-    )
-  } finally {
-    remindersBusy.value = false
-  }
-}
 
 const effectiveRedeemedLabel = computed(() => props.entitlement?.redeemedAtMskLabel || 'ранее')
 
@@ -333,7 +287,9 @@ async function handleCopy() {
                 </li>
                 <li v-for="limit in limits" :key="limit" class="flex items-start gap-2">
                   <span class="flex h-lh shrink-0 items-center">
-                    <ReceiptRussianRuble
+                    <!-- The benefit line gets the gift, the cheque and cap limits get the receipt. -->
+                    <component
+                      :is="limit === prize?.benefitLabel ? Gift : ReceiptRussianRuble"
                       class="size-4"
                       :style="{ color: 'var(--cmp-cert-face-accent)' }"
                       aria-hidden="true"
@@ -443,7 +399,7 @@ async function handleCopy() {
             </div>
 
             <div
-              v-if="!isActiveVoucher || cookiesBlocked || canRemind"
+              v-if="!isActiveVoucher || cookiesBlocked"
               class="no-print space-y-2"
               :class="{
                 'mt-1': isActiveVoucher && !cookiesBlocked,
@@ -457,37 +413,6 @@ async function handleCopy() {
                 Сохраните сертификат. Без cookie он доступен только до закрытия или обновления
                 страницы.
               </p>
-              <div
-                v-else-if="canRemind && (isActiveVoucher || remindersOn)"
-                class="flex items-center justify-center gap-2 text-data"
-              >
-                <span
-                  role="status"
-                  :class="
-                    remindersOn
-                      ? 'flex items-center gap-1.5 text-[var(--cmp-cert-stub-muted)]'
-                      : 'sr-only'
-                  "
-                >
-                  <template v-if="remindersOn">
-                    <CheckCircle2 class="size-4 shrink-0" aria-hidden="true" />
-                    Напоминание включено
-                  </template>
-                </span>
-                <button
-                  type="button"
-                  class="campaign-text-link px-1 text-data text-balance text-[var(--cmp-cert-stub-ink)] aria-disabled:opacity-60"
-                  :class="{ 'shrink-0': remindersOn }"
-                  :aria-label="remindersOn ? 'Отменить напоминание' : undefined"
-                  :aria-disabled="remindersBusy || undefined"
-                  :aria-busy="remindersBusy || undefined"
-                  @click.stop="setReminders(!remindersOn)"
-                >
-                  <PhoneCall v-if="!remindersOn" class="size-4 shrink-0" aria-hidden="true" />
-                  <span>{{ remindersOn ? 'Отменить' : MARKETING_CONSENT }}</span>
-                </button>
-              </div>
-
               <!-- A secondary action is a link: the stub keeps one filled button. -->
               <div v-if="!isActiveVoucher" class="flex justify-center">
                 <a

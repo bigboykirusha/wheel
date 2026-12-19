@@ -469,7 +469,9 @@ onBeforeUnmount(cancelLookup)
                 >{{ item.prizeNominal }} · …{{ item.codeSuffix }}</strong
               ><span class="text-caption text-ink-secondary"
                 >{{ item.campaignName }} ·
-                {{ item.status === 'ISSUED' ? 'до ' + item.expiresAtMsk : 'не действует' }}</span
+                {{
+                  item.status === 'ISSUED' ? typo('до ' + item.expiresAtMsk) : 'не действует'
+                }}</span
               ></span
             >
             <span class="shrink-0 text-label text-ink">{{
@@ -484,7 +486,7 @@ onBeforeUnmount(cancelLookup)
           v-for="item in activeMatches"
           :key="item.entitlementId"
           :item="item"
-          :primary="true"
+          :primary="activeMatches.length === 1"
           :stale="stale"
           :show-lead-link="isAdmin"
           :redeem="redeemCertificate"

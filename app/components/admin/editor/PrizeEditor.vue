@@ -1,15 +1,8 @@
 <script setup lang="ts">
-import {
-  AlertTriangle,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  Trash2,
-  Upload,
-} from '@lucide/vue'
+import { AlertTriangle, ChevronLeft, ChevronRight, Plus, Trash2, Upload } from '@lucide/vue'
 import { paletteColor, selectedPalette } from '~/utils/wheelPalette'
 import SectorSwatch from '~/components/wheel/SectorSwatch.vue'
+import UiDisclosureToggle from '~/components/ui/UiDisclosureToggle.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
@@ -32,6 +25,7 @@ import {
 } from '~~/shared/domain/wheel'
 import type { CampaignEditorPayload, SectorEditorInput } from '~~/shared/schemas/campaign'
 import {
+  sectorKey,
   toolButton,
   updateIntField,
   restoreEmptyIntInput,
@@ -53,7 +47,7 @@ const props = defineProps<
 const visibleSectors = computed(() =>
   resolveVisibleWheelSectors(
     activeSectors.value.map((s) => ({
-      id: s.id || s.shortLabel,
+      id: sectorKey(s),
       shortLabel: s.shortLabel,
       shortSublabel: s.shortSublabel,
       fullTitle: s.fullTitle,
@@ -77,7 +71,7 @@ const unlimitedCount = computed(() => activeSectors.value.filter((s) => s.stockC
 
 const editingActiveSectorIndex = computed(() =>
   editingSectorId.value
-    ? activeSectors.value.findIndex((s) => (s.id || s.shortLabel) === editingSectorId.value)
+    ? activeSectors.value.findIndex((s) => sectorKey(s) === editingSectorId.value)
     : -1
 )
 
@@ -94,7 +88,7 @@ const editingContrast = computed(() => {
 })
 
 function isLastUnlimited(sectorId: string) {
-  const target = activeSectors.value.find((s) => (s.id || s.shortLabel) === sectorId)
+  const target = activeSectors.value.find((s) => sectorKey(s) === sectorId)
   return draft.value.isGuaranteedPrize && unlimitedCount.value <= 1 && target?.stockCap === null
 }
 
@@ -102,7 +96,7 @@ function stepSector(delta: number) {
   const list = activeSectors.value
   if (editingActiveSectorIndex.value < 0 || list.length === 0) return
   const next = (editingActiveSectorIndex.value + delta + list.length) % list.length
-  editingSectorId.value = list[next]!.id || list[next]!.shortLabel
+  editingSectorId.value = sectorKey(list[next]!)
 }
 
 function chooseBenefit(type: PrizeType) {
@@ -156,7 +150,7 @@ function addSector() {
 }
 
 function removeOrArchiveSector(sec: SectorEditorInput) {
-  const secKey = sec.id || sec.shortLabel
+  const secKey = sectorKey(sec)
   if (activeSectors.value.length <= 2) {
     toast.warning('На колесе нужно хотя бы 2 приза')
     return
@@ -179,6 +173,7 @@ function removeOrArchiveSector(sec: SectorEditorInput) {
   if (idx >= 0) {
     draft.value.sectors.splice(idx, 1)
     editingSectorId.value = null
+    toast.info('Приз удалён', 'Удаление вступит в силу после сохранения.')
   }
 }
 
@@ -197,7 +192,7 @@ function setSectorUnlimited() {
 
 function setSectorLimited() {
   if (!editingSector.value) return
-  const key = editingSector.value.id || editingSector.value.shortLabel
+  const key = sectorKey(editingSector.value)
   if (isLastUnlimited(key)) {
     toast.warning(
       'Нужен хотя бы один приз без лимита',
@@ -272,12 +267,9 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
           >
             <ChevronRight class="size-4" aria-hidden="true" />
           </button>
+          <!-- Pressable even when the prize must stay: the toast says why. -->
           <button
             type="button"
-            :disabled="
-              activeSectors.length <= 2 ||
-              isLastUnlimited(editingSector.id || editingSector.shortLabel)
-            "
             :aria-label="
               (editingSector.issuedCount ?? 0) > 0 ? 'Убрать приз в архив' : 'Удалить приз'
             "
@@ -381,7 +373,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
           label="Минимальный чек (₽)"
           :min="0"
           :max="5_000_000"
-          optional-label="необяз."
+          optional-label="необязательно"
           placeholder="Без ограничения"
           @update:model-value="(v) => (editingSector!.minCheckRub = v ? Number(v) : null)"
         />
@@ -395,7 +387,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
           label="Скидка до (₽)"
           :min="0"
           :max="5_000_000"
-          optional-label="необяз."
+          optional-label="необязательно"
           placeholder="Без ограничения"
           @update:model-value="(v) => (editingSector!.maxDiscountRub = v ? Number(v) : null)"
         />
@@ -416,6 +408,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
         <UiInput
           data-field="sectors.valuationRub"
           label="Оценочная стоимость, ₽"
+          required
           type="number"
           step="0.01"
           inputmode="decimal"
@@ -454,9 +447,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
         >
           <template #suffix>
             <span class="font-mono font-medium tabular-nums">
-              {{
-                formatPrizeChance(probMap.get(editingSector.id || editingSector.shortLabel) ?? 0)
-              }}
+              {{ formatPrizeChance(probMap.get(sectorKey(editingSector)) ?? 0) }}
             </span>
           </template>
         </UiInput>
@@ -486,7 +477,6 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
               </button>
               <button
                 type="button"
-                :disabled="isLastUnlimited(editingSector.id || editingSector.shortLabel)"
                 :aria-pressed="editingSector.stockCap !== null"
                 @click="setSectorLimited"
               >
@@ -568,7 +558,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
           autocomplete="off"
           :spellcheck="false"
           label="Ссылка на процедуру в SQNS"
-          optional-label="необяз."
+          optional-label="необязательно"
           hint="Если оставить пустым, используем ссылку акции. Код гость покажет при визите."
           mono
         />
@@ -593,19 +583,11 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
 
       <!-- ADVANCED SECTOR SETTINGS -->
       <div class="border-t border-border pt-3.5">
-        <button
-          type="button"
-          class="flex min-h-11 w-full items-center justify-between rounded-control text-left text-label font-medium text-ink-secondary transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 hover:text-ink"
-          :aria-expanded="sectorAdvancedOpen"
-          aria-controls="sector-advanced-panel"
-          @click="sectorAdvancedOpen = !sectorAdvancedOpen"
-        >
-          <span class="inline-flex items-center gap-1.5">
-            <ChevronDown v-if="sectorAdvancedOpen" class="size-4 shrink-0" aria-hidden="true" />
-            <ChevronRight v-else class="size-4 shrink-0" aria-hidden="true" />
-            Расширенные настройки приза (промокод, подпись, изображение)
-          </span>
-        </button>
+        <UiDisclosureToggle
+          v-model:open="sectorAdvancedOpen"
+          controls="sector-advanced-panel"
+          label="Расширенные настройки приза (промокод, подпись, изображение)"
+        />
         <div
           v-if="sectorAdvancedOpen"
           id="sector-advanced-panel"
@@ -617,7 +599,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
             :error="fieldError('sectors.shortSublabel', editingSectorIndex)"
             label="Вторая строка на колесе (при 2–6 призах)"
             :maxlength="18"
-            optional-label="необяз."
+            optional-label="необязательно"
             placeholder="BELLARTI"
           />
 
@@ -627,7 +609,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
             :error="fieldError('sectors.serviceLine', editingSectorIndex)"
             :maxlength="180"
             label="Подзаголовок крупно на сертификате"
-            optional-label="необяз."
+            optional-label="необязательно"
             placeholder="на процедуру BELLARTI «Белая коза»"
           />
 
@@ -694,7 +676,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
             :error="fieldError('sectors.resultHeadlineOverride', editingSectorIndex)"
             :maxlength="120"
             label="Свой надзаголовок сертификата"
-            optional-label="необяз."
+            optional-label="необязательно"
           />
           <UiTextarea
             v-model="editingSector.resultDescriptionOverride"
@@ -811,14 +793,14 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
         <div class="divide-y divide-border">
           <div
             v-for="sec in activeSectors"
-            :key="sec.id || sec.shortLabel"
+            :key="sectorKey(sec)"
             class="relative grid grid-cols-[minmax(0,1fr)_4rem_3.5rem_4rem_1rem] items-center gap-1.5 px-2.5 py-1.5 text-body transition-colors duration-[var(--duration-fast)] @max-md:grid-cols-[repeat(3,minmax(0,1fr))_1rem] @max-md:gap-y-0 @max-md:px-3 @max-md:pb-3 xl:grid-cols-[minmax(0,1fr)_4.5rem_3.75rem_4.5rem_1rem] xl:gap-2 xl:px-3 hover:bg-canvas"
           >
             <button
               type="button"
-              :data-sector-row="sec.id || sec.shortLabel"
+              :data-sector-row="sectorKey(sec)"
               class="flex min-h-11 min-w-0 items-center gap-2 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus @max-md:col-span-3 dense:min-h-9"
-              @click="editingSectorId = sec.id || sec.shortLabel"
+              @click="editingSectorId = sectorKey(sec)"
             >
               <SectorSwatch :color="sectorSwatch(sec)" />
               <span v-if="sec.featured" class="sr-only">Выделенный подарок. </span>
@@ -863,7 +845,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
               <span class="text-caption text-ink-secondary @md:sr-only">Шанс</span>
               <span
                 class="text-label text-ink-secondary @max-md:flex @max-md:min-h-11 @max-md:items-center @max-md:justify-center @max-md:text-body @max-md:font-medium @max-md:text-ink"
-                >{{ formatPrizeChance(probMap.get(sec.id || sec.shortLabel) ?? 0) }}</span
+                >{{ formatPrizeChance(probMap.get(sectorKey(sec)) ?? 0) }}</span
               >
             </span>
 
@@ -892,6 +874,14 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
                     ? 'Без лим.'
                     : `${Math.max(0, sec.stockCap - (sec.issuedCount ?? 0))}/${sec.stockCap}`
                 }}
+                <span
+                  v-if="
+                    sec.stockCap !== null &&
+                    sec.stockCap - (sec.issuedCount ?? 0) <= sec.lowStockThreshold
+                  "
+                  class="sr-only"
+                  >, осталось мало</span
+                >
               </span>
             </span>
 

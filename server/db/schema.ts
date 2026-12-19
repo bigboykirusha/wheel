@@ -111,6 +111,7 @@ export const clinicSettings = sqliteTable(
     id: integer('id').primaryKey().default(1),
     telegramEnabled: integer('telegram_enabled', { mode: 'boolean' }).notNull().default(false),
     telegramChatIdsJson: text('telegram_chat_ids_json').notNull().default('[]'),
+    // Not read: alerts are PII-free by construction (shared/domain/telegram.ts). Kept for migrations.
     telegramIncludePii: integer('telegram_include_pii', { mode: 'boolean' })
       .notNull()
       .default(false),
@@ -157,6 +158,7 @@ export const campaigns = sqliteTable(
     editRevision: integer('edit_revision').notNull().default(1),
     offerRevision: integer('offer_revision').notNull().default(1),
     pendingDraftJson: text('pending_draft_json'),
+    /** Unused since the first release; kept because migrations are append-only. */
     telegramOverrideJson: text('telegram_override_json'),
     publishedAtMs: integer('published_at_ms'),
     createdByUserId: text('created_by_user_id').references(() => user.id, { onDelete: 'set null' }),

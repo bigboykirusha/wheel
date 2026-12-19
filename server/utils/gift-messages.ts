@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { normalizePhoneToE164 } from '../../shared/domain/phone'
+import { getAppEnv } from './env'
 import { matchesSecret, type GiftBot } from './gift-bot-config'
 
 const id = z.number().int().positive()
@@ -126,7 +127,7 @@ export async function sendGiftMessage(bot: GiftBot, recipient: string, message: 
       ? { inline_keyboard: [[{ text: bookingLabel, url: bookingUrl }]] }
       : { remove_keyboard: true }
   const url = telegram
-    ? 'https://api.telegram.org/bot' + bot.token + '/sendMessage'
+    ? getAppEnv().TELEGRAM_API_BASE_URL.replace(/\/$/, '') + '/bot' + bot.token + '/sendMessage'
     : 'https://platform-api2.max.ru/messages?user_id=' + recipient
   try {
     const response = await fetch(url, {

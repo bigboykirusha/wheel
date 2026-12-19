@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { enabledBots, giftLabels, type BotChannel } from '~~/shared/domain/gift-delivery'
+import { giftLabels, guestBotChannels, type BotChannel } from '~~/shared/domain/gift-delivery'
 import CampaignConditions from './CampaignConditions.vue'
 import { ArrowUpRight, Clock, Phone } from '@lucide/vue'
 import CampaignContactForm from './CampaignContactForm.vue'
@@ -136,7 +136,7 @@ const botMode = computed(() => !!props.campaign.giftMethod && props.campaign.gif
 const introHint = computed(() => {
   const method = props.campaign.giftMethod ?? 'phone'
   if (method === 'phone') return 'Телефон нужен, чтобы забрать подарок'
-  const channels = props.campaign.availableBots ?? enabledBots(method)
+  const channels = guestBotChannels(props.campaign)
   if (!channels.length) return 'Телефон нужен, чтобы забрать подарок'
   const names = channels.map((channel) => giftLabels[channel]).join(' или ')
   const where =

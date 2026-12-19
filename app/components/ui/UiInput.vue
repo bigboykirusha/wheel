@@ -22,6 +22,7 @@ const props = withDefaults(
     required?: boolean
     min?: number | string
     max?: number | string
+    step?: number | string
     maxlength?: number | string
     /** sm: 44px, 36px with a precise pointer from 1024px. md: 44px everywhere. */
     size?: 'sm' | 'md'
@@ -46,6 +47,7 @@ const props = withDefaults(
     required: false,
     min: undefined,
     max: undefined,
+    step: undefined,
     maxlength: undefined,
     size: 'sm',
     mono: false,
@@ -131,6 +133,7 @@ function onBoxClick(event: MouseEvent) {
         :required="required"
         :min="min"
         :max="max"
+        :step="step"
         :maxlength="maxlength"
         :aria-label="label ? undefined : ariaLabel"
         :aria-invalid="error ? 'true' : undefined"

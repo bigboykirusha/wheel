@@ -83,14 +83,24 @@ export function mskDateEndInclusiveMs(dateYmd: string): number {
   return Date.UTC(year, month - 1, day, 23, 59, 59, 999) - MSK_OFFSET_MS
 }
 
+/** Zero-padded calendar parts of a UTC epoch ms timestamp in Europe/Moscow (UTC+3). */
+function mskParts(epochMs: number) {
+  const msk = new Date(epochMs + MSK_OFFSET_MS)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return {
+    y: String(msk.getUTCFullYear()),
+    m: pad(msk.getUTCMonth() + 1),
+    d: pad(msk.getUTCDate()),
+    hh: pad(msk.getUTCHours()),
+    mm: pad(msk.getUTCMinutes()),
+  }
+}
+
 /**
  * Formats a UTC epoch ms timestamp into YYYY-MM-DD in Europe/Moscow (UTC+3).
  */
 export function formatMskDateYmd(epochMs: number): string {
-  const msk = new Date(epochMs + MSK_OFFSET_MS)
-  const y = msk.getUTCFullYear()
-  const m = String(msk.getUTCMonth() + 1).padStart(2, '0')
-  const d = String(msk.getUTCDate()).padStart(2, '0')
+  const { y, m, d } = mskParts(epochMs)
   return `${y}-${m}-${d}`
 }
 
@@ -107,10 +117,7 @@ export function formatMskDateYmdToRu(dateYmd: string): string {
  * Formats a UTC epoch ms timestamp into DD.MM.YYYY in Europe/Moscow (UTC+3).
  */
 export function formatMskDateRu(epochMs: number): string {
-  const msk = new Date(epochMs + MSK_OFFSET_MS)
-  const y = msk.getUTCFullYear()
-  const m = String(msk.getUTCMonth() + 1).padStart(2, '0')
-  const d = String(msk.getUTCDate()).padStart(2, '0')
+  const { y, m, d } = mskParts(epochMs)
   return `${d}.${m}.${y}`
 }
 
@@ -118,12 +125,7 @@ export function formatMskDateRu(epochMs: number): string {
  * Formats a UTC epoch ms timestamp into "DD.MM.YYYY, HH:mm МСК".
  */
 export function formatMskDateTimeRu(epochMs: number): string {
-  const msk = new Date(epochMs + MSK_OFFSET_MS)
-  const y = msk.getUTCFullYear()
-  const m = String(msk.getUTCMonth() + 1).padStart(2, '0')
-  const d = String(msk.getUTCDate()).padStart(2, '0')
-  const hh = String(msk.getUTCHours()).padStart(2, '0')
-  const mm = String(msk.getUTCMinutes()).padStart(2, '0')
+  const { y, m, d, hh, mm } = mskParts(epochMs)
   return `${d}.${m}.${y}, ${hh}:${mm} МСК`
 }
 

@@ -5,11 +5,9 @@ const props = withDefaults(
     remaining: number | null
     cap: number | null
     lowThreshold?: number
-    isLive?: boolean
   }>(),
   {
     lowThreshold: 3,
-    isLive: true,
   }
 )
 
@@ -20,7 +18,6 @@ const pct = computed(() => {
 
 const tone = computed<'neutral' | 'ok' | 'warn' | 'danger'>(() => {
   if (props.cap === null || props.remaining === null) return 'neutral'
-  if (!props.isLive) return 'neutral'
   if (props.remaining === 0) return 'danger'
   if (props.remaining <= props.lowThreshold) return 'warn'
   return 'ok'

@@ -159,6 +159,10 @@ export function useParticipation(
       },
     })
   }
+  /** Source labels of this visit, sent only with the requests that issue a gift. */
+  function requestAttribution() {
+    return { ...visitAttribution(slug, journey.get()), deviceType: detectDeviceType() }
+  }
   async function giftLink(channel: BotChannel, prize: HeldPrize) {
     const { url } = await $fetch<{ url: string }>(`/api/public/campaigns/${slug}/gift-link`, {
       method: 'POST',
@@ -170,7 +174,7 @@ export function useParticipation(
         selection: { sectorId: prize.winningSectorId, respun: prize.respun },
         ...journey.identifiers(),
         altchaPayload: await solveOptionalAltcha(),
-        attribution: { ...visitAttribution(slug, journey.get()), deviceType: detectDeviceType() },
+        attribution: requestAttribution(),
       },
     })
     return url
@@ -200,7 +204,7 @@ export function useParticipation(
           pdnConsent: payload.pdnConsent,
           companyWebsite: payload.companyWebsite,
           altchaPayload,
-          attribution: { ...visitAttribution(slug, journey.get()), deviceType: detectDeviceType() },
+          attribution: requestAttribution(),
         },
       })
 

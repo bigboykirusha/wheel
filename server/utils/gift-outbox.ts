@@ -7,8 +7,8 @@ import { sendGiftMessage } from './gift-messages'
 
 type PendingGift = DbEntitlementRow & { channel: BotChannel; recipient: string; attempts: number }
 export async function deliverGifts(db: SqliteClient, send = sendGiftMessage) {
+  // Expired holds are ignored by every reader and purged by the retention job.
   const now = Date.now()
-  db.prepare('DELETE FROM spin_holds WHERE expires_ms<=?').run(now)
   db.prepare(
     `UPDATE gift_deliveries SET recipient=NULL WHERE recipient IS NOT NULL AND
     NOT EXISTS (SELECT 1 FROM entitlements e WHERE e.lead_id=gift_deliveries.lead_id

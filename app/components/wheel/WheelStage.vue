@@ -141,7 +141,6 @@ defineExpose({
       >
         <RemeMark
           variant="monogram"
-          crop="trimmed"
           class="h-[34%] w-auto -translate-x-[1px] text-[var(--wheel-hub-ink)]"
         />
       </div>

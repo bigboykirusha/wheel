@@ -115,7 +115,7 @@ async function submitCredentials() {
         <CertificateSeal
           class="absolute -right-8 -bottom-14 -z-10 w-48 text-accent opacity-20 md:-right-24 md:-bottom-24 md:w-[26rem]"
         />
-        <RemeMark variant="wordmark" crop="trimmed" class="h-7 w-auto md:h-9" />
+        <RemeMark variant="wordmark" class="h-7 w-auto md:h-9" />
       </div>
       <div class="px-5 py-6 sm:p-8 md:px-10 md:py-12">
         <form class="space-y-5" novalidate @submit.prevent="submitCredentials">

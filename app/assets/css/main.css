@@ -74,10 +74,6 @@ select.ui-select {
   background-image: none;
 }
 
-select.ui-select::-ms-expand {
-  display: none;
-}
-
 select.ui-select::picker-icon {
   display: none;
 }
@@ -214,7 +210,7 @@ select.ui-select::picker-icon {
     /* Transparent, so the button keeps its edge in forced-colors mode. */
     border: 1px solid transparent;
     border-radius: var(--radius-control-token);
-    box-shadow: 0 1px 2px rgb(31 29 26 / 0.1);
+    box-shadow: var(--shadow-campaign-cta);
     font-size: var(--text-body-lg);
     font-weight: 500;
     line-height: var(--text-body-lg--line-height);
@@ -245,7 +241,7 @@ select.ui-select::picker-icon {
   @media (hover: hover) and (pointer: fine) {
     .campaign-cta:hover:not(:disabled, [aria-disabled='true']) {
       background-color: var(--cmp-cta-bg-hover);
-      box-shadow: 0 4px 12px -6px rgb(31 29 26 / 0.28);
+      box-shadow: var(--shadow-campaign-cta-hover);
       transform: translateY(-1px);
     }
 
@@ -341,10 +337,6 @@ select.ui-select::picker-icon {
     opacity: 0;
     transform: scale(0.5);
   }
-}
-
-.animate-reme-rise {
-  animation: reme-rise var(--duration-reveal) var(--ease-out-standard) both;
 }
 
 .animate-reme-mark {

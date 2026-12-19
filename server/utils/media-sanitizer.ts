@@ -8,7 +8,7 @@ import { getAppEnv } from './env'
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024 // 5 MB
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
-export interface SanitizedMediaResult {
+interface SanitizedMediaResult {
   filename: string
   publicPath: string
   width: number

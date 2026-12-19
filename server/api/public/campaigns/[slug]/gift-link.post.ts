@@ -1,7 +1,7 @@
 import { giftLinkSchema } from '../../../../../shared/schemas/public'
 import { getSqlite } from '../../../../db/client'
 import { getClientIp } from '../../../../utils/client-ip'
-import { getAppEnv } from '../../../../utils/env'
+import { isPublicOriginSecure } from '../../../../utils/env'
 import { parseBodyOrThrow, throwApiError } from '../../../../utils/errors'
 import { giftBot } from '../../../../utils/gift-bot-config'
 import { createGiftLink } from '../../../../utils/gift-claims'
@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
   // replaces the hold cookie. Keep a copy of the claimed reservation token for recovery.
   setCookie(event, chatCookie(slug), token, {
     httpOnly: true,
-    secure: getAppEnv().PUBLIC_APP_ORIGIN.startsWith('https://'),
+    secure: isPublicOriginSecure(),
     sameSite: 'lax',
     path: `/api/public/campaigns/${slug}`,
     maxAge: 86400,

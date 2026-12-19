@@ -4,9 +4,9 @@ Single-clinic, reusable Wheel of Fortune platform for Re'Me Clinic (`wheel.reme-
 
 ## Source of Truth
 
-- **Product specification & invariants:** `docs/product/README.md` (`INV-1.1`–`INV-10.3`, `AT-01`–`AT-15`, `DEC-01`–`DEC-14`)
-- **Engineering architecture & ADRs:** `docs/engineering/README.md` (`ADR-001`–`ADR-010`, `A1`–`A16`)
-- **Project status & open inputs:** `docs/README.md` (`UR-1`–`UR-4`)
+- **Product rules & invariants:** `docs/product.md` (`DEC-01`–`DEC-14`, `INV-1.1`–`INV-10.3`, `AT-01`–`AT-15`)
+- **Architecture, ADRs & backend rules:** `docs/architecture.md` (`ADR-001`–`ADR-010`, `A1`–`A16`)
+- **Operations & launch inputs:** `docs/operations.md` (deploy, backups, bots, Tilda, `UR-1`–`UR-4`)
 
 ## Approved Architecture (Do Not Drift)
 
@@ -29,13 +29,13 @@ Single-clinic, reusable Wheel of Fortune platform for Re'Me Clinic (`wheel.reme-
 
 ## Engineering & Quality Discipline
 
-- Read [frontend rules](DESIGN.md) for frontend changes and [backend rules](.agents/rules/backend-db.md) for server and database changes.
-- Review substantial frontend changes in the running app with synthetic data. Use the project craft, motion, and browser QA skills and validate shared controls in the development-only `/design-gallery` route.
+- Read [frontend rules](DESIGN.md) for frontend changes and [backend rules](docs/architecture.md#правила-для-серверного-кода) for server and database changes.
+- Review substantial frontend changes in the running app with synthetic data and validate shared controls in the development-only `/design-gallery` route.
 
 - **Reuse before building:** Use existing tokens, `shared/domain/*` helpers, and `app/components/ui/*` primitives. Extract a new shared component only when used ≥2 times; avoid pointless wrapper layers.
 - **Strict typing & boundaries:** Validate all untrusted inputs at API and form boundaries with Zod v4. Return uniform `{ error: { code, message, details?, requestId } }` responses; never leak stack traces or SQL errors.
 - **Continuous improvement:** Fix genuine bugs, security flaws, or visual/technical debt in files you touch — never preserve poor earlier decisions out of inertia. Avoid speculative refactoring, unrequested abstractions, or redundant tests.
-- **Self-review & verification:** Before completing any task, inspect your diff against these rules, remove dead code/debug logs, and run `pnpm check` (`typecheck` + `lint` + `test`). For UI milestones, run Playwright + `@axe-core/playwright` across `360×640` and `390×844`.
+- **Self-review & verification:** Before completing any task, inspect your diff against these rules, remove dead code/debug logs, and run `pnpm check` (`typecheck` + `lint` + `format:check` + `test`) and `pnpm knip`. For UI milestones, run `pnpm build` and `pnpm test:e2e` (Playwright + `@axe-core/playwright` at `360×640`, `390×844`, `1440×900`).
 - **Selective subagents:** Main agent owns architecture and implementation. Use subagents only for genuinely independent reviews (security/integrity, competing visual concepts, browser visual QA) — never for routine edits.
 - **Docs & Git:** Keep `docs/` synchronized when contracts or ADRs change; never duplicate product specs. Write concise Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`).
 - **Language & honesty:** Write explanations and reports in Russian (keep code symbols, paths, and technical terms in English). Never omit blockers or skipped checks — explicitly list anything not verified live in a dedicated "Риски и непроверенное" section.

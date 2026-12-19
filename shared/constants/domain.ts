@@ -1,5 +1,9 @@
 export const STAFF_ROLES = ['admin_marketer', 'reception'] as const
 export type StaffRole = (typeof STAFF_ROLES)[number]
+export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
+  admin_marketer: 'Администратор',
+  reception: 'Ресепшн',
+}
 
 export const CAMPAIGN_STATUSES = ['DRAFT', 'ACTIVE', 'PAUSED', 'ENDED'] as const
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number]
@@ -36,6 +40,9 @@ export const PDN_CONSENT = {
   consentLink: 'обработку данных',
 } as const
 
+/** The clinic consent page used when a campaign has no address of its own. */
+export const DEFAULT_PDN_CONSENT_URL = 'https://reme-clinic.ru/personal-data-consent'
+
 // The voluntary callback request is the action itself. Record exactly the label the guest pressed.
 export const MARKETING_CONSENT = 'Напомнить о подарке звонком'
 
@@ -54,6 +61,7 @@ export const RESERVED_SLUGS = new Set([
   'uploads',
   'assets',
   '_nuxt',
+  'prototype',
 ])
 
 export const OPERATION_REASONS = [

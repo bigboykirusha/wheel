@@ -1,6 +1,6 @@
 import { test, type APIRequestContext } from '@playwright/test'
 
-const ADMIN = { email: 'admin@reme-clinic.ru', password: 'RemeAdmin!2026#' }
+export const ADMIN = { email: 'admin@reme-clinic.ru', password: 'RemeAdmin!2026#' }
 export const RECEPTION = { email: 'reception@reme-clinic.ru', password: 'RemeReception!2026#' }
 
 /**

@@ -40,7 +40,7 @@ export const leadFilters = z
     toDate: to,
   }))
 
-export interface LeadQueryFilters {
+interface LeadQueryFilters {
   search?: string
   campaignId?: string
   status?: string
@@ -80,7 +80,6 @@ interface LeadJoinedRow {
   void_reason: string | null
   tg_status: string | null
   tg_error: string | null
-  tg_sent_at_ms: number | null
 }
 
 export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
@@ -192,8 +191,7 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
          e.redemption_note,
          e.void_reason,
          (SELECT td.status FROM telegram_deliveries td WHERE td.lead_id = l.id ORDER BY CASE td.status WHEN 'FAILED' THEN 0 WHEN 'PENDING' THEN 1 WHEN 'SENT' THEN 2 ELSE 3 END, td.updated_at_ms DESC LIMIT 1) AS tg_status,
-         (SELECT td.last_error FROM telegram_deliveries td WHERE td.lead_id = l.id ORDER BY CASE td.status WHEN 'FAILED' THEN 0 WHEN 'PENDING' THEN 1 WHEN 'SENT' THEN 2 ELSE 3 END, td.updated_at_ms DESC LIMIT 1) AS tg_error,
-         (SELECT td.sent_at_ms FROM telegram_deliveries td WHERE td.lead_id = l.id ORDER BY td.updated_at_ms DESC LIMIT 1) AS tg_sent_at_ms
+         (SELECT td.last_error FROM telegram_deliveries td WHERE td.lead_id = l.id ORDER BY CASE td.status WHEN 'FAILED' THEN 0 WHEN 'PENDING' THEN 1 WHEN 'SENT' THEN 2 ELSE 3 END, td.updated_at_ms DESC LIMIT 1) AS tg_error
        FROM leads l
        JOIN entitlements e ON e.lead_id = l.id
        JOIN campaigns c ON c.id = l.campaign_id

@@ -3,7 +3,12 @@ import { cleanAttribution } from '../../shared/domain/attribution'
 import { enabledBots } from '../../shared/domain/gift-delivery'
 import { giftLinkSchema, type GiftLinkRequest } from '../../shared/schemas/public'
 import type { SqliteClient } from '../db/client'
-import { issuanceWindow, parseCampaignConfigs, type DbCampaignRow } from './campaign-mapper'
+import {
+  issuanceWindow,
+  parseCampaignConfigs,
+  safeJsonParse,
+  type DbCampaignRow,
+} from './campaign-mapper'
 import { generateOpaqueToken, sha256Hex } from './crypto'
 import { getAppEnv } from './env'
 import type { GiftBot } from './gift-bot-config'
@@ -174,7 +179,10 @@ export function claimFromBot(db: SqliteClient, bot: GiftBot, event: GiftEvent): 
       // A delayed provider retry must not attach a previous contact to a new reservation.
       if (!starting && event.sentMs !== undefined && event.sentMs + 999 < link.created_ms)
         return null
-      const body = giftLinkSchema.parse(JSON.parse(link.context_json))
+      // A link stored by an older release may no longer match the schema: treat it as expired.
+      const parsedBody = giftLinkSchema.safeParse(safeJsonParse(link.context_json, null))
+      if (!parsedBody.success) return expired
+      const body = parsedBody.data
       const campaign = db
         .prepare('SELECT * FROM campaigns WHERE slug=?')
         .get(link.slug) as DbCampaignRow

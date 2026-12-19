@@ -58,7 +58,6 @@
   --status-warning-dot: #b98a35;
 
   --status-danger-bg: #fbeeea;
-  --status-danger-bg-hover: #f7e2dc;
   --status-danger-border: #efcfc7;
   --status-danger-ink: #a02f22;
   --status-danger-strong: #852418;
@@ -105,14 +104,8 @@
   /* =========================================================================
    * TIER 3 — TYPOGRAPHY, RADII, ELEVATION & MOTION SCALES
    * ========================================================================= */
-  --font-family-display: var(
-    --font-brand-override,
-    'Geologica Variable',
-    'Geologica Fallback',
-    'Golos Text Variable',
-    system-ui,
-    sans-serif
-  );
+  --font-family-display:
+    'Geologica Variable', 'Geologica Fallback', 'Golos Text Variable', system-ui, sans-serif;
   --font-family-ui:
     'Golos Text Variable', 'Golos Text Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-family-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
@@ -152,6 +145,9 @@
   --shadow-action-hover:
     inset 0 1px 0 rgb(255 255 255 / 0.2), 0 2px 4px rgb(31 29 26 / 0.14),
     0 12px 24px -10px color-mix(in srgb, var(--surface-accent) 62%, transparent);
+  /* The guest page action stays flat: a barely visible contact shadow, a little more on hover. */
+  --shadow-campaign-cta: 0 1px 2px rgb(31 29 26 / 0.1);
+  --shadow-campaign-cta-hover: 0 4px 12px -6px rgb(31 29 26 / 0.28);
 }
 
 /* ===========================================================================
@@ -506,7 +502,6 @@
   --color-status-danger: var(--surface-status-danger);
   --color-status-danger-bg: var(--surface-status-danger-bg);
   --color-status-danger-border: var(--surface-status-danger-border);
-  --color-status-danger-bg-hover: var(--status-danger-bg-hover);
   --color-status-danger-strong: var(--status-danger-strong);
   /* Text on the solid danger fill of a confirmation button. */
   --color-status-danger-ink: var(--reme-white);
@@ -543,8 +538,6 @@
   /* Shared type scale (size / line height). Nothing below 12px outside the wheel SVG. */
   --text-caption: 0.75rem;
   --text-caption--line-height: 1rem;
-  --text-legal: 0.75rem;
-  --text-legal--line-height: 1.125rem;
   --text-label: 0.8125rem;
   --text-label--line-height: 1.125rem;
   --text-body: 1rem;

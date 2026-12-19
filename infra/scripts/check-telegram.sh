@@ -3,6 +3,24 @@ set -euo pipefail
 
 # Verifies outbound HTTPS reachability to Telegram Bot API from the production RF host
 # without printing TELEGRAM_BOT_TOKEN in process arguments or terminal output.
+#
+#   sudo ./infra/scripts/check-telegram.sh /etc/reme-wheel/reme-wheel.env
+#
+# The optional env file is read as plain KEY=VALUE lines, never executed.
+if [[ -n "${1:-}" ]]; then
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[[:space:]]*(TELEGRAM_BOT_TOKEN|TELEGRAM_API_BASE_URL)=(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then
+      value="${BASH_REMATCH[1]}"
+    fi
+    export "$key=$value"
+  done <"$1"
+fi
 
 API_BASE="${TELEGRAM_API_BASE_URL:-https://api.telegram.org}"
 API_BASE="${API_BASE%/}"

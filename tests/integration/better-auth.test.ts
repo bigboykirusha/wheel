@@ -64,7 +64,7 @@ describe('Better Auth + Drizzle SQLite compatibility & security config (ADR-003)
             name: 'Public Attacker',
           },
         })
-      ).rejects.toThrow()
+      ).rejects.toMatchObject({ body: { code: 'EMAIL_PASSWORD_SIGN_UP_DISABLED' } })
 
       // 2. Provision an admin_marketer account via Better Auth password hasher + SQLite insert
       const ctx = await auth.$context

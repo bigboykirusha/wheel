@@ -89,8 +89,7 @@ const savingSettings = ref(false)
 const testingTelegram = ref(false)
 const telegramTestOutput = ref<string | null>(null)
 const testUnavailable = computed(() => {
-  if (!settingsRes.value?.settings.telegramBotConfigured)
-    return 'Для проверки нужен токен бота на сервере.'
+  if (!settingsRes.value?.settings.telegramBotConfigured) return 'Бот ещё не подключён на сервере.'
   if (telegramChanged.value) return 'Сначала сохраните изменения Telegram.'
   if (!chatIds.value.length) return 'Добавьте рабочий чат и сохраните настройки.'
   return ''
@@ -269,7 +268,7 @@ const showTildaMockup = import.meta.dev
                 </p>
                 <p class="text-label text-pretty text-ink-secondary">
                   <template v-if="!bot.address">
-                    Не настроен на сервере: проверьте имя бота, токен и секрет вебхука.
+                    Бот не подключён на сервере. Обратитесь к администратору сервера.
                   </template>
                   <template v-else-if="bot.lastSentAtMsk">
                     Последний подарок отправлен {{ bot.lastSentAtMsk }}.
@@ -322,8 +321,8 @@ const showTildaMockup = import.meta.dev
             v-if="settingsRes && !settingsRes.settings.telegramBotConfigured"
             class="mt-3 rounded-control border border-status-warning-border bg-status-warning-bg px-3 py-2 text-label text-status-warning"
           >
-            <strong class="font-semibold">Токен бота не задан.</strong> Укажите
-            <code class="font-mono">TELEGRAM_BOT_TOKEN</code> на сервере и перезапустите сервис.
+            <strong class="font-semibold">Бот не подключён.</strong> Обратитесь к администратору
+            сервера: без бота уведомления видны только в кабинете.
           </p>
 
           <div class="mt-4 space-y-4">

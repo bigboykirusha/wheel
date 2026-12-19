@@ -700,7 +700,6 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
                     :remaining="Math.max(0, p.stockCap - p.totalIssued)"
                     :cap="p.stockCap"
                     :low-threshold="p.lowStockThreshold"
-                    :is-live="true"
                   />
                   <span v-else class="text-caption text-ink-secondary">Без лимита</span>
                 </td>

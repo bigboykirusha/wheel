@@ -25,3 +25,8 @@ export function restoreEmptyIntInput(e: FocusEvent, fallback: number) {
 // The upload control is a label around a hidden file input: it looks like a secondary button.
 export const uploadButton =
   'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-control-border bg-surface px-3 text-body font-medium text-ink shadow-[var(--shadow-control)] transition-[background-color,border-color] duration-[var(--duration-fast)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus dense:min-h-9 hover:border-ink-muted hover:bg-surface-elevated'
+
+/** A prize is addressed by its id; one added in this session has none yet and uses its label. */
+export function sectorKey(sector: { id?: string | null; shortLabel: string }): string {
+  return sector.id || sector.shortLabel
+}

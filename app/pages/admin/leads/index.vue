@@ -20,7 +20,8 @@ import UiInput from '~/components/ui/UiInput.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import type { LeadListItemDTO } from '~~/shared/schemas/admin'
-import { FOLLOW_UP_STATUSES, type FollowUpStatus } from '~~/shared/constants/domain'
+import { FOLLOW_UP_STATUSES } from '~~/shared/constants/domain'
+import { FOLLOW_UP_STATUS_LABELS } from '~~/shared/domain/follow-up'
 import { placementName } from '~~/shared/constants/placements'
 import { formatTelegramDeliveryStatusRu } from '~~/shared/domain/audit-labels'
 import { formatEntitlementStatusRu } from '~~/shared/domain/entitlement-state'
@@ -196,16 +197,9 @@ const statusOptions = [
   { value: 'VOIDED', label: 'Аннулирован' },
 ]
 
-const followUpLabels: Record<FollowUpStatus, string> = {
-  NEW: 'Новая',
-  CONTACTED: 'Связались',
-  BOOKED: 'Записан',
-  WON: 'Визит состоялся',
-  LOST: 'Отказ',
-}
 const followUpOptions = [
   { value: 'ALL', label: 'Все этапы работы' },
-  ...FOLLOW_UP_STATUSES.map((value) => ({ value, label: followUpLabels[value] })),
+  ...FOLLOW_UP_STATUSES.map((value) => ({ value, label: FOLLOW_UP_STATUS_LABELS[value] })),
 ]
 
 const exporting = ref(false)
@@ -216,7 +210,7 @@ async function exportFile(ext: 'csv' | 'xlsx') {
   try {
     const data = await $fetch<Blob>(`/api/admin/leads/export.${ext}`, {
       method: 'POST',
-      body: { ...queryParams.value, search: search.value || undefined },
+      body: queryParams.value,
       responseType: 'blob',
     })
     const a = document.createElement('a')
@@ -484,7 +478,7 @@ onBeforeUnmount(() => {
                 <td class="px-3 py-3">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-label text-ink-secondary">
-                      {{ followUpLabels[lead.followUpStatus] }}
+                      {{ FOLLOW_UP_STATUS_LABELS[lead.followUpStatus] }}
                     </span>
                     <UiBadge
                       v-if="lead.telegramStatus !== 'NONE'"
@@ -554,7 +548,7 @@ onBeforeUnmount(() => {
             class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-2.5 text-label text-ink-secondary"
           >
             <span>
-              {{ followUpLabels[lead.followUpStatus] }}
+              {{ FOLLOW_UP_STATUS_LABELS[lead.followUpStatus] }}
               <span v-if="lead.telegramStatus === 'FAILED'" class="text-status-danger">
                 · сбой Telegram</span
               >

@@ -2,7 +2,7 @@ import { createHmac, randomInt } from 'node:crypto'
 import type { H3Event } from 'h3'
 import type { AppearanceConfig } from '../../shared/schemas/campaign'
 import { sha256Hex } from './crypto'
-import { getAppEnv } from './env'
+import { getAppEnv, isPublicOriginSecure } from './env'
 
 export type LayoutVariant = AppearanceConfig['pageLayout']
 
@@ -28,7 +28,7 @@ export function layoutVariant(
     path: '/',
     httpOnly: true,
     sameSite: 'lax',
-    secure: env.PUBLIC_APP_ORIGIN.startsWith('https://'),
+    secure: isPublicOriginSecure(env),
   })
   return mode
 }

@@ -13,7 +13,7 @@ import {
 import { writeAuditLog } from './audit'
 import { getClinicSettingsRow, safeJsonParse, type DbEntitlementRow } from './campaign-mapper'
 
-export type ServiceErrorResult = {
+type ServiceErrorResult = {
   ok: false
   statusCode: number
   code: string
@@ -21,7 +21,7 @@ export type ServiceErrorResult = {
   details?: Record<string, unknown>
 }
 
-export type RedeemResult =
+type RedeemResult =
   | {
       ok: true
       redeemedAtMs: number

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { enabledBots, giftLabels, type BotChannel } from '~~/shared/domain/gift-delivery'
+import { giftLabels, guestBotChannels, type BotChannel } from '~~/shared/domain/gift-delivery'
 import type { HeldPrize } from '~~/shared/schemas/public'
 import { participationFailure } from '~/composables/useParticipation'
 import { ChevronDown } from '@lucide/vue'
@@ -7,8 +7,8 @@ import CampaignDocumentLink from './CampaignDocumentLink.vue'
 import type { SpinSubmitPayload } from '~/composables/useCampaignDraw'
 import type { CampaignFormFieldView, CampaignViewModel } from '~~/shared/constants/presets'
 import { fullyVisible, revealInFrame } from '~/utils/fullyVisible'
-import { formatRuPhoneInput, isValidRuPhone } from '~/utils/clipboard'
-import { PDN_CONSENT } from '~~/shared/constants/domain'
+import { formatPhoneInputLive, normalizePhoneToE164 } from '~~/shared/domain/phone'
+import { DEFAULT_PDN_CONSENT_URL, PDN_CONSENT } from '~~/shared/constants/domain'
 import { checkContactFields } from '~~/shared/domain/contact-form'
 import { pluralRu } from '~~/shared/domain/typography'
 import { isSafeHttpUrl } from '~~/shared/domain/sqns'
@@ -30,9 +30,7 @@ const emit = defineEmits<{
   metric: [event: 'form_focus' | 'form_start' | 'form_error', kind?: string]
   announce: [text: string]
 }>()
-const bots = computed(
-  () => props.campaign.availableBots ?? enabledBots(props.campaign.giftMethod ?? 'phone')
-)
+const bots = computed(() => guestBotChannels(props.campaign))
 const phoneSelected = ref(false)
 const botMenu = computed(() => bots.value.length > 0 && !phoneSelected.value)
 const linking = ref<BotChannel | null>(null)
@@ -70,7 +68,7 @@ const fieldErrors = ref<FieldErrors>({})
 const pdnUrl = computed(() =>
   props.campaign.pdnConsentUrl && isSafeHttpUrl(props.campaign.pdnConsentUrl)
     ? props.campaign.pdnConsentUrl
-    : 'https://reme-clinic.ru/personal-data-consent'
+    : DEFAULT_PDN_CONSENT_URL
 )
 
 /** The clinic's old default name of the visit field: too long for a 390px placeholder. */
@@ -104,7 +102,10 @@ function announce(text: string) {
 
 function onPhonePaste(event: ClipboardEvent) {
   // Replace an empty mask only when the clipboard already holds a complete phone number.
-  if (localPhone.value === '+7' && isValidRuPhone(event.clipboardData?.getData('text') ?? '')) {
+  if (
+    localPhone.value === '+7' &&
+    normalizePhoneToE164(event.clipboardData?.getData('text') ?? '') !== null
+  ) {
     const input = event.target as HTMLInputElement
     input.select()
   }
@@ -115,7 +116,7 @@ function onPhoneInput(event: Event) {
   // Anchor the caret to the digits after it, even when parentheses or spaces change.
   const end = input.selectionEnd ?? input.value.length
   const trailing = input.value.slice(end).replace(/\D/g, '').length
-  const formatted = formatRuPhoneInput(input.value)
+  const formatted = formatPhoneInputLive(input.value)
   localPhone.value = formatted
   if (input.value !== formatted) {
     input.value = formatted
@@ -137,7 +138,7 @@ function validateForm(): FieldErrors {
   const errors: FieldErrors = {}
   if (!localPhone.value.replace(/\D/g, '').replace(/^[78]/, '')) {
     errors.phone = 'Укажите номер телефона'
-  } else if (!isValidRuPhone(localPhone.value)) {
+  } else if (normalizePhoneToE164(localPhone.value) === null) {
     errors.phone = localPhone.value.startsWith('+7')
       ? 'После +7 должно быть 10 цифр'
       : 'Проверьте номер и код страны'
@@ -151,7 +152,7 @@ function validateForm(): FieldErrors {
 
 function checkField(field: CampaignFormFieldView['key']) {
   if (props.preview || isLocked.value) return
-  // Moving between untouched fields should not shift the next tap target.
+  // A field left empty is not an error yet: only the submit asks for it.
   const value = field === 'phone' ? localPhone.value : contact[field]
   if (!value.trim()) return
   const message = validateForm()[field]
@@ -382,8 +383,10 @@ defineExpose({
           @input="clearFieldError(field.key)"
           @blur="checkField(field.key)"
         />
-        <div class="campaign-feedback" aria-live="polite" aria-atomic="true">
-          <p v-if="fieldErrors[field.key]" :id="fieldErrorId(field.key)" class="campaign-error">
+        <!-- On screen an error is the field's red edge only, so nothing below it moves. The text
+             stays for screen readers, tied to the field through aria-describedby. -->
+        <div aria-live="polite" aria-atomic="true">
+          <p v-if="fieldErrors[field.key]" :id="fieldErrorId(field.key)" class="sr-only">
             {{ fieldErrors[field.key] }}
           </p>
         </div>
@@ -416,14 +419,10 @@ defineExpose({
           ></span
         >
       </label>
-      <p v-if="fieldErrors.pdn" :id="fieldErrorId('pdn')" class="campaign-error">
+      <p v-if="fieldErrors.pdn" :id="fieldErrorId('pdn')" class="sr-only">
         {{ fieldErrors.pdn }}
       </p>
     </div>
-
-    <p v-if="formError" role="alert" class="campaign-error mt-2 animate-reme-message">
-      {{ formError }}
-    </p>
 
     <div v-if="botMenu" class="mt-2 grid gap-2">
       <button
@@ -462,10 +461,14 @@ defineExpose({
           : localSpinning
             ? 'Колесо вращается…'
             : claim
-              ? 'Закрепить подарок'
+              ? 'Забрать подарок'
               : campaign.ctaLabel
       }}</span>
     </button>
+    <!-- A server answer has no field to mark: it goes under the button, which stays in place. -->
+    <p v-if="formError" role="alert" class="campaign-error mt-2 animate-reme-message">
+      {{ formError }}
+    </p>
     <button
       v-if="campaign.giftMethod === 'choice' && bots.length"
       type="button"
@@ -503,7 +506,9 @@ form {
   font-size: 16px;
   /* At 320px the longest placeholder ends in an ellipsis, not a cut letter; the label stays whole. */
   text-overflow: ellipsis;
-  transition: border-color var(--duration-fast) var(--ease-out-standard);
+  transition:
+    border-color var(--duration-fast) var(--ease-out-standard),
+    box-shadow var(--duration-fast) var(--ease-out-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -524,9 +529,11 @@ form {
   color: var(--cmp-field-placeholder);
 }
 
+/* The red edge is the only on-screen sign of an error: 2px, drawn inside the field. */
 .campaign-control[aria-invalid='true'],
 .campaign-control[aria-invalid='true']:focus-visible {
   border-color: var(--cmp-form-danger-ink);
+  box-shadow: inset 0 0 0 1px var(--cmp-form-danger-ink);
 }
 
 .campaign-control[aria-invalid='true']:focus-visible {
@@ -558,10 +565,6 @@ form {
   pointer-events: none;
 }
 
-.campaign-feedback .campaign-error {
-  padding-block-start: 0.125rem;
-  line-height: 1.125rem;
-}
 .campaign-error {
   text-wrap: pretty;
   color: var(--cmp-form-danger-ink);

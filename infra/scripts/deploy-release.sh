@@ -16,11 +16,26 @@ SERVICE_NAME="${SERVICE_NAME:-reme-wheel}"
 SERVICE_USER="${SERVICE_USER:-remewheel}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3000/api/healthz}"
 
+# Read plain KEY=VALUE lines (optionally quoted) without executing the file as shell code.
+load_env_file() {
+  local line key value
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+    [[ "$line" =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then
+      value="${BASH_REMATCH[1]}"
+    fi
+    export "$key=$value"
+  done <"$1"
+}
+
 if [[ -f "$ENV_FILE" ]]; then
-  set -a
-  # shellcheck disable=SC1090
-  source "$ENV_FILE"
-  set +a
+  load_env_file "$ENV_FILE"
 fi
 
 DB_PATH="${DATABASE_PATH:-/var/lib/reme-wheel/wheel.db}"
@@ -48,15 +63,24 @@ if [[ ! -s "$DB_PATH" ]]; then
   exit 1
 fi
 
+PREVIOUS_RELEASE="$(readlink -f "$CURRENT_LINK" || true)"
+
 # No old writer may commit after the pre-deploy snapshot or during migration.
 systemctl stop "$SERVICE_NAME"
 if [[ "$rollback" == false ]]; then
-  BACKUP_DIR="${BACKUP_DIR:-/var/backups/reme-wheel}/pre-deploy" \
-    runuser -u "$SERVICE_USER" -- bash "$TARGET_RELEASE/infra/scripts/backup.sh"
-  (
-    cd "$TARGET_RELEASE"
-    runuser -u "$SERVICE_USER" -- node scripts/db-migrate.mjs
-  )
+  # Nothing has changed yet if the snapshot fails: bring the current release back up.
+  if ! BACKUP_DIR="${BACKUP_DIR:-/var/backups/reme-wheel}/pre-deploy" \
+    runuser -u "$SERVICE_USER" -- bash "$TARGET_RELEASE/infra/scripts/backup.sh"; then
+    systemctl start "$SERVICE_NAME"
+    echo "ERROR: Pre-deploy backup failed; the current release was started again." >&2
+    exit 1
+  fi
+  # A failed migration leaves the service stopped: the schema may be ahead of the old code.
+  if ! (cd "$TARGET_RELEASE" && runuser -u "$SERVICE_USER" -- node scripts/db-migrate.mjs); then
+    echo "ERROR: Migration failed; $SERVICE_NAME is stopped." >&2
+    echo "Restore the pre-deploy backup (infra/scripts/restore.sh), then start $SERVICE_NAME." >&2
+    exit 1
+  fi
 fi
 
 LINK_STAGE="$(mktemp -d "$APP_ROOT/.release-link.XXXXXX")"
@@ -74,4 +98,8 @@ for _ in {1..15}; do
 done
 
 echo "ERROR: Health check failed at ${HEALTH_URL}. Check: journalctl -u ${SERVICE_NAME} -n 100" >&2
+if [[ -n "$PREVIOUS_RELEASE" && "$PREVIOUS_RELEASE" != "$TARGET_RELEASE" ]]; then
+  echo "To return to the previous code: $0 --rollback $PREVIOUS_RELEASE" >&2
+  echo "If this release applied new migrations, restore the pre-deploy backup instead." >&2
+fi
 exit 1

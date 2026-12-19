@@ -1,7 +1,7 @@
 const FORMULA_TRIGGER_RE = /^[=+\-@\t\r\n]/
 
 /**
- * Neutralizes CSV/XLSX formula injection triggers (=, +, -, @, \t, \r) per AC-RED-03 & OWASP.
+ * Neutralizes CSV/XLSX formula injection triggers (=, +, -, @, \t, \r) per ADR-007 & OWASP.
  */
 export function neutralizeSpreadsheetFormula(value: unknown): string {
   if (value === null || value === undefined) return ''

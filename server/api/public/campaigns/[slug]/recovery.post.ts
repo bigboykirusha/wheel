@@ -7,7 +7,7 @@ import {
   type DbEntitlementRow,
 } from '../../../../utils/campaign-mapper'
 import { sha256Hex } from '../../../../utils/crypto'
-import { getAppEnv } from '../../../../utils/env'
+import { getAppEnv, isPublicOriginSecure } from '../../../../utils/env'
 import { throwApiError } from '../../../../utils/errors'
 import {
   buildRecoveryCookieName,
@@ -39,7 +39,7 @@ export default defineEventHandler((event) => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
 
   const env = getAppEnv()
-  const isSecure = env.NODE_ENV === 'production' && env.PUBLIC_APP_ORIGIN.startsWith('https://')
+  const isSecure = isPublicOriginSecure(env)
   const cookieName = buildRecoveryCookieName(slug)
   const hintCookieName = buildRecoveryHintCookieName(slug)
   const clearHintCookie = () => {

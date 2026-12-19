@@ -78,7 +78,6 @@ export interface DbCampaignRow {
   legal_config_json: string
   result_config_json: string
   pending_draft_json: string | null
-  telegram_override_json: string | null
   published_at_ms: number | null
   created_by_user_id: string | null
   created_at_ms: number
@@ -111,12 +110,10 @@ export interface DbSectorRow {
   updated_at_ms: number
 }
 
-export interface DbClinicSettingsRow {
+interface DbClinicSettingsRow {
   id: number
   telegram_enabled: number
   telegram_chat_ids_json: string
-  telegram_include_pii: number
-  telegram_include_utm: number
   last_telegram_test_at_ms: number | null
   last_telegram_test_status: string | null
   yandex_metrica_id: string

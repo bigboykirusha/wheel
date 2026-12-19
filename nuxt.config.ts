@@ -41,9 +41,13 @@ export default defineNuxtConfig({
     },
     'pages:extend'(pages) {
       if (process.env.NODE_ENV === 'development') return
-      // Local tools: the component gallery and the Tilda mock-up page. In production the
-      // mock-up would frame the live campaign (real spins, real analytics events).
-      const devOnly = new Set(['/design-gallery', '/admin/tilda-playground'])
+      // Local tools: the component gallery, the phone lab and the Tilda mock-up page. In production
+      // the lab and the mock-up would frame the live campaign (real spins, real analytics events).
+      const devOnly = new Set([
+        '/design-gallery',
+        '/design-gallery/mobile',
+        '/admin/tilda-playground',
+      ])
       for (let i = pages.length - 1; i >= 0; i--) {
         if (devOnly.has(pages[i]!.path)) pages.splice(i, 1)
       }
@@ -65,6 +69,8 @@ export default defineNuxtConfig({
     optimizeDeps: {
       include: ['altcha-lib/v1'],
     },
+    // Rolldown's timing report only describes this machine's CPU, not a build defect.
+    build: { rolldownOptions: { checks: { bundlerTimings: false } } },
   },
 
   nitro: {

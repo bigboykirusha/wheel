@@ -15,6 +15,7 @@ import UiButton from '~/components/ui/UiButton.vue'
 import UiMenu, { type MenuItem } from '~/components/ui/UiMenu.vue'
 import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
+import { STAFF_ROLE_LABELS } from '~~/shared/constants/domain'
 
 const props = withDefaults(
   defineProps<{
@@ -94,7 +95,7 @@ const currentUser = computed(() => {
   return {
     initials,
     name,
-    roleLabel: isReception.value ? 'Ресепшн' : 'Администратор',
+    roleLabel: isReception.value ? STAFF_ROLE_LABELS.reception : STAFF_ROLE_LABELS.admin_marketer,
   }
 })
 
@@ -156,7 +157,7 @@ watch(
             aria-label="Кабинет Re’Me Clinic"
             class="flex min-h-11 shrink-0 items-center gap-2.5"
           >
-            <RemeMark variant="wordmark" crop="trimmed" class="h-5 w-auto text-ink" />
+            <RemeMark variant="wordmark" class="h-5 w-auto text-ink" />
           </NuxtLink>
 
           <nav

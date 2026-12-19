@@ -128,7 +128,8 @@ test('SSR keeps one first screen, readable terms and a single attributed journey
     expect(fields[3]!.height).toBeGreaterThanOrEqual(44)
     await input.blur()
     await expect(input).toHaveAttribute('aria-invalid', 'true')
-    expect((await actions.boundingBox())!.height).toBeGreaterThan(formHeight)
+    // An error is the red edge only: the claim keeps its height and the button its place.
+    expect((await actions.boundingBox())!.height).toBe(formHeight)
     await input.fill(phone)
     await expect(input).not.toHaveAttribute('aria-invalid', 'true')
     expect((await actions.boundingBox())!.height).toBe(formHeight)

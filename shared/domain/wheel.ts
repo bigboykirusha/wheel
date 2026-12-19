@@ -593,8 +593,9 @@ export function maxPhoneLabelChars(
 }
 
 /**
- * Computes exact final clockwise rotation so the pointer lands strictly inside
- * [12%, 88%] (clamped to [0.15, 0.85]) of the winning sector (INV-1.3).
+ * Computes exact final clockwise rotation so the pointer lands inside the winning sector.
+ * New draws carry a ratio in [0.20, 0.80]; the clamp to [0.15, 0.85] keeps any stored legacy
+ * ratio inside the INV-1.3 band [0.12, 0.88].
  * pointerDeg: 0 = 12 o'clock, 90 = 3 o'clock.
  */
 export function computeTargetRotationDeg(params: {

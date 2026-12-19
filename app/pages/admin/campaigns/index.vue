@@ -36,6 +36,7 @@ import {
 } from '~~/shared/constants/presets'
 import { suggestSlugFromName } from '~~/shared/domain/audit-labels'
 import type { CampaignEditorPayload } from '~~/shared/schemas/campaign'
+import { firstScreenLabel } from '~/utils/campaignPreview'
 
 interface AdminCampaignItem {
   id: string
@@ -153,7 +154,13 @@ const selectedPresetId = ref<PresetId>('brandbook-olive')
 const creatingCampaign = ref(false)
 
 // Share / Tilda / QR dialog state
+// The dialog stays mounted after closing so it can animate out and return focus to its trigger.
 const shareCampaign = ref<AdminCampaignItem | null>(null)
+const shareOpen = ref(false)
+function openShare(cmp: AdminCampaignItem) {
+  shareCampaign.value = cmp
+  shareOpen.value = true
+}
 const endConfirmCampaign = ref<AdminCampaignItem | null>(null)
 /** The name the confirmation shows, kept while the dialog animates out. */
 const endConfirmName = ref('')
@@ -574,11 +581,10 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                   class="my-0.5 text-label text-pretty text-ink-secondary"
                 >
                   {{
-                    cmp.live.compareLayouts
-                      ? 'Сравнение 50/50'
-                      : cmp.live.layout === 'spin_first'
-                        ? 'Сначала колесо'
-                        : 'Сначала телефон'
+                    firstScreenLabel({
+                      compareLayouts: cmp.live.compareLayouts,
+                      pageLayout: cmp.live.layout,
+                    })
                   }}<span v-if="cmp.live.allowRespin"> · Есть вторая попытка</span>
                 </p>
                 <p v-if="cmp.hasPendingDraft" class="text-label font-medium text-status-warning">
@@ -598,7 +604,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                     :to="{ path: '/admin/leads', query: { campaignId: cmp.id, tg: 'failed' } }"
                     class="inline-flex min-h-11 items-center text-status-danger underline underline-offset-2 dense:min-h-9"
                   >
-                    Telegram: {{ cmp.failedTelegramCount }}
+                    Сбои Telegram: {{ cmp.failedTelegramCount }}
                   </NuxtLink>
                 </div>
               </div>
@@ -671,7 +677,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                 <Settings2 aria-hidden="true" class="hidden size-4 sm:block" />
                 Настроить
               </UiButton>
-              <UiButton variant="ghost" size="sm" @click="shareCampaign = cmp">
+              <UiButton variant="ghost" size="sm" @click="openShare(cmp)">
                 <QrCode aria-hidden="true" class="size-4 @max-[19rem]:hidden" />
                 <span>Ссылка<span class="@max-[17rem]:sr-only"> и Tilda</span></span>
               </UiButton>
@@ -783,14 +789,13 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
     <!-- Shared Tilda, Link & QR Dialog -->
     <CampaignShareDialog
       v-if="shareCampaign"
-      :open="Boolean(shareCampaign)"
+      v-model:open="shareOpen"
       :campaign-id="shareCampaign.id"
       :campaign-name="shareCampaign.live.name"
       :slug="shareCampaign.live.slug"
       :updated-at-ms="shareCampaign.updatedAtMs"
       :public-origin="publicOrigin"
       :is-published="shareCampaign.status !== 'DRAFT'"
-      @update:open="(v) => !v && (shareCampaign = null)"
     />
   </AdminShell>
 </template>

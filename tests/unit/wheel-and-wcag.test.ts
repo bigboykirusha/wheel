@@ -32,7 +32,7 @@ const sampleSectors: WheelSectorInput[] = [
   { id: '3', shortLabel: '1 500 ₽', colorHex: '#333333', weight: 30, stockCap: 2, issuedCount: 2 },
 ]
 
-describe('Wheel geometry & probability invariants (INV-1.3, INV-2.3, AC-WHL-02)', () => {
+describe('Wheel geometry & probability invariants (INV-1.3, INV-2.3, AT-02)', () => {
   it('falls back to MARK_DEPLETED under AUTO_HIDE when only 1 eligible sector remains (AT-10)', () => {
     const visible = resolveVisibleWheelSectors(sampleSectors, 'AUTO_HIDE')
     expect(visible.length).toBe(3)

@@ -29,8 +29,8 @@ export function generateUnambiguousCode(prefix: string): string {
 }
 
 /**
- * Generates a cryptographically secure random landing offset ratio inside [0.20, 0.80]
- * (strictly within the [12%, 88%] wedge interior safe zone per INV-1.3).
+ * Generates a cryptographically secure landing offset ratio in [0.20, 0.80],
+ * well inside the INV-1.3 band [0.12, 0.88] of the winning sector.
  */
 export function generateSafeLandingRatio(): number {
   return randomInt(200, 801) / 1000

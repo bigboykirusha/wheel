@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import UiButton from '~/components/ui/UiButton.vue'
 import UiSelect from '~/components/ui/UiSelect.vue'
-import { CONTACT_NOTES } from '~~/shared/constants/domain'
+import { CONTACT_NOTES, FOLLOW_UP_STATUSES } from '~~/shared/constants/domain'
+import { FOLLOW_UP_STATUS_LABELS } from '~~/shared/domain/follow-up'
 import { extractApiErrorMessage } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
 import type { FollowUpStatus } from '~~/shared/constants/domain'
@@ -23,13 +24,10 @@ const contactNotes = [
   { value: '', label: 'Без отметки' },
   ...CONTACT_NOTES.map((value) => ({ value, label: value })),
 ]
-const followUpOptions = [
-  { value: 'NEW', label: 'Новая заявка' },
-  { value: 'CONTACTED', label: 'Связались с пациентом' },
-  { value: 'BOOKED', label: 'Записан на приём' },
-  { value: 'WON', label: 'Визит состоялся' },
-  { value: 'LOST', label: 'Отказ / не актуально' },
-]
+const followUpOptions = FOLLOW_UP_STATUSES.map((value) => ({
+  value,
+  label: FOLLOW_UP_STATUS_LABELS[value],
+}))
 
 // A Telegram refresh must preserve an unsubmitted selection for this lead.
 watch(

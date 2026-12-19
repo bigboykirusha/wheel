@@ -125,7 +125,7 @@ export function createAuth(db: AppDatabase, env: AppEnv = getAppEnv()) {
   })
 }
 
-export type AppAuth = ReturnType<typeof createAuth>
+type AppAuth = ReturnType<typeof createAuth>
 
 let singletonAuth: AppAuth | null = null
 

@@ -58,9 +58,11 @@ const qrSource = computed(() => qrUtmSource.value.trim() || 'qr_clinic')
 let copyResetTimer: number | undefined
 onBeforeUnmount(() => window.clearTimeout(copyResetTimer))
 
+// The dialog stays mounted between openings: every opening starts from the defaults.
 watch(
-  () => props.campaignId,
-  () => {
+  () => props.open,
+  (open) => {
+    if (!open) return
     tab.value = 'link'
     placement.value = 'tilda_banner'
     linkUtmSource.value = ''

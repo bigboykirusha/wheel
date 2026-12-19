@@ -1,5 +1,5 @@
 import { giftLabels } from '../../../../shared/domain/gift-delivery'
-import { MARKETING_CONSENT } from '../../../../shared/constants/domain'
+import { DEFAULT_PDN_CONSENT_URL, MARKETING_CONSENT } from '../../../../shared/constants/domain'
 import type { LeadDetailDTO } from '../../../../shared/domain/lead-detail'
 import { LEGAL_DOCUMENTS } from '../../../../shared/schemas/campaign'
 import { getEffectiveEntitlementStatus } from '../../../../shared/domain/entitlement-state'
@@ -225,9 +225,7 @@ export default defineEventHandler(async (event) => {
             : typeof consent.marketingWithdrawnAtMs === 'number'
               ? formatMskDateTimeRu(consent.marketingWithdrawnAtMs)
               : null,
-        pdnConsentUrl: String(
-          consent.pdnConsentUrl || 'https://reme-clinic.ru/personal-data-consent'
-        ),
+        pdnConsentUrl: String(consent.pdnConsentUrl || DEFAULT_PDN_CONSENT_URL),
         privacyPolicyUrl: String(
           consent.privacyPolicyUrl || 'https://reme-clinic.ru/privacy-policy'
         ),

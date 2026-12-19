@@ -1,5 +1,5 @@
 /**
- * Strictly consent-gated Yandex.Metrica & VK Ads pixel loader (FR-PUB-01, AC-PUB-01).
+ * Strictly consent-gated Yandex.Metrica & VK Ads pixel loader (DEC-07).
  * Zero requests to mc.yandex.ru or top-fwz1.mail.ru ever fire before explicit user consent.
  */
 

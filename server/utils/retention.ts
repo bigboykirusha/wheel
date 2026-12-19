@@ -45,6 +45,10 @@ export function runRetentionBatch(db: SqliteClient, now = Date.now()) {
       db.prepare(
         'DELETE FROM campaign_events WHERE id IN (SELECT id FROM campaign_events WHERE created_at_ms<? LIMIT 1000)'
       ).run(cutoff)
+      // Finished notifications are not needed past the retention period; pending ones still go out.
+      db.prepare(
+        "DELETE FROM telegram_deliveries WHERE id IN (SELECT id FROM telegram_deliveries WHERE status IN ('SENT','FAILED','CANCELLED') AND updated_at_ms<? LIMIT 1000)"
+      ).run(cutoff)
       const leadIds = db
         .prepare(
           'SELECT id FROM leads WHERE erased_at_ms IS NULL AND created_at_ms<? ORDER BY created_at_ms LIMIT 100'

@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { buildTildaInlineSnippet, buildTildaUtmPassthroughSnippet } from '../../shared/domain/tilda'
 import { capture } from './capture'
+import { ADMIN } from './sign-in'
 
 const publicOrigin = 'http://wheel.localhost:3124'
 const adminOrigin = 'http://admin-wheel.localhost:3124'
@@ -17,7 +18,7 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(adminOrigin + '/admin/login')
   await page.waitForLoadState('networkidle')
   await page.getByLabel('Рабочая почта').fill('admin@reme-clinic.ru')
-  await page.locator('input[type="password"]').fill('RemeAdmin!2026#')
+  await page.locator('input[type="password"]').fill(ADMIN.password)
   const [login] = await Promise.all([
     page.waitForResponse((r) => r.url() === adminOrigin + '/api/auth/sign-in/email'),
     page.getByRole('button', { name: 'Войти' }).click(),

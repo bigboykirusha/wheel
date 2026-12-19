@@ -10,7 +10,6 @@ interface SlidingEntry {
 interface SlidingResult {
   allowed: boolean
   retryAfterSec: number
-  remaining: number
 }
 
 const HOUR_MS = 60 * 60 * 1000
@@ -58,18 +57,14 @@ function checkSlidingWindow(
   if (entry.timestamps.length >= maxPerWindow) {
     const oldest = entry.timestamps[0] ?? nowMs
     const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - nowMs) / 1000))
-    return { allowed: false, retryAfterSec, remaining: 0 }
+    return { allowed: false, retryAfterSec }
   }
 
   entry.timestamps.push(nowMs)
 
   pruneMap(buckets, (val) => (val.timestamps[val.timestamps.length - 1] ?? 0) <= cutoff, nowMs)
 
-  return {
-    allowed: true,
-    retryAfterSec: 0,
-    remaining: Math.max(0, maxPerWindow - entry.timestamps.length),
-  }
+  return { allowed: true, retryAfterSec: 0 }
 }
 
 const spinBuckets = new Map<string, SlidingEntry>()

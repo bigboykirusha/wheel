@@ -1,6 +1,6 @@
 import { getSqlite } from '../db/client'
 import { deliverGifts } from '../utils/gift-outbox'
-import { logger } from '../utils/logger'
+import { errorFields, logger } from '../utils/logger'
 import { getAppEnv } from '../utils/env'
 
 export default defineNitroPlugin((nitro) => {
@@ -11,8 +11,8 @@ export default defineNitroPlugin((nitro) => {
     busy = true
     try {
       await deliverGifts(getSqlite())
-    } catch {
-      logger.warn('Gift delivery cycle failed')
+    } catch (err) {
+      logger.warn(errorFields(err), 'Gift delivery cycle failed')
     } finally {
       busy = false
     }

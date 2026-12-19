@@ -9,22 +9,18 @@ import { MONOGRAM_PATH, WORDMARK_PATH, WORDMARK_VIEW_BOX } from '~~/shared/const
 const props = withDefaults(
   defineProps<{
     variant?: 'wordmark' | 'monogram'
-    crop?: 'trimmed' | 'clearspace'
     label?: string
   }>(),
   {
     variant: 'wordmark',
-    crop: 'trimmed',
-    label: "Re'Me Clinic",
+    label: 'Re’Me Clinic',
   }
 )
 
-const viewBox = computed(() => {
-  if (props.variant === 'monogram') {
-    return props.crop === 'clearspace' ? '0 0 89 68.16' : '21 20.5 47.6 27.2'
-  }
-  return props.crop === 'clearspace' ? '0 0 132.5 66.77' : WORDMARK_VIEW_BOX.join(' ')
-})
+// Trimmed to the drawing: the container sets the clear space around the mark.
+const viewBox = computed(() =>
+  props.variant === 'monogram' ? '21 20.5 47.6 27.2' : WORDMARK_VIEW_BOX.join(' ')
+)
 
 const pathD = computed(() => (props.variant === 'monogram' ? MONOGRAM_PATH : WORDMARK_PATH))
 </script>

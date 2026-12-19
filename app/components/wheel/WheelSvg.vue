@@ -11,22 +11,23 @@ import {
   type WheelTextMode,
 } from '~~/shared/domain/wheel'
 import { hasLowAdjacentSeparation, pickAccessibleInk } from '~~/shared/domain/wcag'
+import { MANAGED_UPLOAD_PATH } from '~~/shared/constants/campaign-art'
 
 const props = withDefaults(
   defineProps<{
     sectors: WheelSectorDisplay[]
     textMode?: WheelTextMode
     pointerPosition?: 'top' | 'right'
-    dividerColor?: string
+    dividerColor: string
     dividerWidth?: number
     dividerOpacity?: number
-    retainingRingColor?: string
+    retainingRingColor: string
     retainingRingWidth?: number
     retainingRingOpacity?: number
-    highlightStrokeColor?: string
-    depletedFill?: string
-    depletedInk?: string
-    depletedHatchColor?: string
+    highlightStrokeColor: string
+    depletedFill: string
+    depletedInk: string
+    depletedHatchColor: string
     selectedSectorId?: string | null
     /** The wedge the spin landed on: it stays lit while the others step back. */
     landedSectorId?: string | null
@@ -35,16 +36,10 @@ const props = withDefaults(
   {
     textMode: 'auto',
     pointerPosition: 'top',
-    dividerColor: '#2B2823',
     dividerWidth: 1.2,
     dividerOpacity: 0.42,
-    retainingRingColor: '#2B2823',
     retainingRingWidth: 1.2,
     retainingRingOpacity: 0.42,
-    highlightStrokeColor: '#5A5037',
-    depletedFill: '#F0EDE6',
-    depletedInk: '#59554C',
-    depletedHatchColor: '#C5BCB0',
     selectedSectorId: null,
     landedSectorId: null,
     baseRotationDeg: 0,
@@ -64,7 +59,6 @@ const hubRadius = 47
 const labelFontFamily = "var(--font-family-display, 'Geologica Variable', sans-serif)"
 const sublabelFontFamily = "var(--font-family-ui, 'Golos Text Variable', sans-serif)"
 
-const MANAGED_ICON_PATH = /^\/uploads\/[a-f0-9]{32,64}\.(webp|png|jpg)$/
 const WEDGE_ICON_SIZE = 14 // SVG viewBox units, in the gap between the label and rim.
 
 const sliceCount = computed(() => Math.max(1, props.sectors.length))
@@ -173,7 +167,7 @@ const computedSlices = computed(() => {
     )
 
     const iconPos =
-      sector.iconPath && MANAGED_ICON_PATH.test(sector.iconPath)
+      sector.iconPath && MANAGED_UPLOAD_PATH.test(sector.iconPath)
         ? roundPoint(polarToXY(cx, cy, outerRadius - WEDGE_ICON_SIZE / 2 - 3, midDeg))
         : null
 

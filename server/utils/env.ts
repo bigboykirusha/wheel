@@ -64,6 +64,13 @@ export type AppEnv = Omit<
 
 let cachedEnv: AppEnv | null = null
 
+/** Browsers only return Secure cookies over HTTPS, so the public origin decides the flag. */
+export function isPublicOriginSecure(
+  env: Pick<AppEnv, 'PUBLIC_APP_ORIGIN'> = getAppEnv()
+): boolean {
+  return env.PUBLIC_APP_ORIGIN.startsWith('https://')
+}
+
 export function getAppEnv(source: Record<string, string | undefined> = process.env): AppEnv {
   if (source === process.env && cachedEnv) {
     return cachedEnv
@@ -84,6 +91,12 @@ export function getAppEnv(source: Record<string, string | undefined> = process.e
   }
 
   if (parsed.NODE_ENV === 'production') {
+    if (
+      parsed.ALTCHA_ENABLED &&
+      (parsed.ALTCHA_HMAC_KEY.length < 32 || parsed.ALTCHA_HMAC_KEY.startsWith('replace-with-'))
+    ) {
+      throw new Error('Production with ALTCHA_ENABLED=true requires a random ALTCHA_HMAC_KEY')
+    }
     if (!parsed.PUBLIC_APP_ORIGIN || !parsed.ADMIN_APP_ORIGIN)
       throw new Error('Production requires explicit PUBLIC_APP_ORIGIN and ADMIN_APP_ORIGIN')
     const hosts = [publicOrigin, adminOrigin].map((origin) => safeHostname(origin))

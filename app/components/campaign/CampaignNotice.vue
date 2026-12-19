@@ -20,13 +20,11 @@ const props = withDefaults(
     campaign?: CampaignViewModel | null
     /** Hide the Tilda page's own chrome duplicate: an embed has no header. */
     embedded?: boolean
-    bookingUrl?: string
   }>(),
   {
     presetId: 'brandbook-olive',
     campaign: null,
     embedded: false,
-    bookingUrl: DEFAULT_SQNS_BOOKING_URL,
   }
 )
 
@@ -44,7 +42,7 @@ const preset = computed(() => props.campaign?.presetId ?? props.presetId)
     <header v-if="!embedded && (!campaign || campaign.showLogo)" class="campaign-header">
       <div class="campaign-header-inner">
         <CampaignBrand v-if="campaign" :campaign="campaign" class="h-6 w-auto @3xl:h-7" />
-        <RemeMark v-else variant="wordmark" crop="trimmed" class="h-6 w-auto @3xl:h-7" />
+        <RemeMark v-else variant="wordmark" class="h-6 w-auto @3xl:h-7" />
       </div>
     </header>
     <main class="flex flex-1 flex-col justify-center px-[var(--cmp-gutter)] py-10 text-center">
@@ -56,6 +54,7 @@ const preset = computed(() => props.campaign?.presetId ?? props.presetId)
           {{ typo(title) }}
         </h1>
         <p
+          v-if="description"
           class="mx-auto mt-3 max-w-[40ch] text-body-lg text-pretty text-[var(--cmp-ink-secondary)]"
         >
           {{ typo(description) }}
@@ -63,7 +62,7 @@ const preset = computed(() => props.campaign?.presetId ?? props.presetId)
         <div class="mx-auto mt-7 flex flex-col items-center gap-2 sm:flex-row sm:justify-center">
           <slot name="action">
             <a
-              :href="bookingUrl"
+              :href="DEFAULT_SQNS_BOOKING_URL"
               target="_blank"
               rel="noopener noreferrer"
               class="campaign-cta w-full sm:w-auto"

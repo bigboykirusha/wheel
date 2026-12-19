@@ -50,6 +50,8 @@ export default defineEventHandler(async (event) => {
       bytes: stored.bytes,
     }
   } catch (err) {
+    // A failed disk write is a server fault (500), not a broken image.
+    if ((err as NodeJS.ErrnoException)?.syscall) throw err
     const code = err instanceof Error ? err.message : 'UPLOAD_FAILED'
     if (code === 'SVG_FORBIDDEN') {
       throwApiError(event, {

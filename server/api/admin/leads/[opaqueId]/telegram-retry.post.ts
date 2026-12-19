@@ -56,6 +56,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  if (!getAppEnv().TELEGRAM_BOT_TOKEN) {
+    throwApiError(event, {
+      statusCode: 409,
+      code: 'BOT_NOT_CONFIGURED',
+      message: 'На сервере не настроен бот Telegram.',
+    })
+  }
+
   const nowMs = Date.now()
   const tgConfig = getConfiguredTelegramChatIds(sqlite)
   if (!tgConfig.enabled || tgConfig.chatIds.length === 0) {
