@@ -1,13 +1,13 @@
+import { layoutVariant } from '../../../../utils/layout-comparison'
 import { holdCookie } from '../../../../utils/spin-holds'
 import { recordRejection } from '../../../../utils/journeys'
 import { normalizePhoneToE164 } from '../../../../../shared/domain/phone'
 import { publicSpinRequestSchema } from '../../../../../shared/schemas/public'
 import { getSqlite } from '../../../../db/client'
-import { verifyAltchaPayload } from '../../../../utils/altcha'
 import { getClientIp } from '../../../../utils/client-ip'
 import { getAppEnv } from '../../../../utils/env'
 import { parseBodyOrThrow, throwApiError } from '../../../../utils/errors'
-import { checkSpinIpRateLimit } from '../../../../utils/rate-limit'
+import { limitParticipation, checkParticipationProof } from '../../../../utils/participation-guard'
 import { setRecoveryCookies } from '../../../../utils/recovery'
 import { executeAtomicSpin } from '../../../../utils/spin-engine'
 
@@ -25,41 +25,10 @@ export default defineEventHandler(async (event) => {
   const clientIp = getClientIp(event)
   const userAgent = getRequestHeader(event, 'user-agent') || ''
 
-  // 1. CGNAT-safe per-IP sliding-window limit (A7)
-  const rl = checkSpinIpRateLimit(clientIp, env.SPIN_RATE_LIMIT_PER_HOUR_PER_IP)
-  if (!rl.allowed) {
-    setResponseHeader(event, 'Retry-After', rl.retryAfterSec)
-    throwApiError(event, {
-      statusCode: 429,
-      code: 'RATE_LIMITED',
-      message: 'Слишком много попыток с вашего подключения. Пожалуйста, повторите чуть позже.',
-    })
-  }
-
-  // 2. Zod v4 body validation
+  limitParticipation(event, clientIp, 'spin')
   const body = await parseBodyOrThrow(event, publicSpinRequestSchema)
+  await checkParticipationProof(event, body)
 
-  // 3. Honeypot check (ADR-008)
-  if (body.companyWebsite && body.companyWebsite.trim().length > 0) {
-    throwApiError(event, {
-      statusCode: 400,
-      code: 'BOT_DETECTED',
-      message: 'Не удалось обработать запрос. Обновите страницу и попробуйте снова.',
-    })
-  }
-
-  // 4. Optional self-hosted ALTCHA PoW check (ADR-008)
-  if (env.ALTCHA_ENABLED) {
-    if (!body.altchaPayload || !(await verifyAltchaPayload(body.altchaPayload))) {
-      throwApiError(event, {
-        statusCode: 400,
-        code: 'ALTCHA_REQUIRED',
-        message: 'Не пройдена проверка защиты от автоматических запросов. Попробуйте ещё раз.',
-      })
-    }
-  }
-
-  // 5. Canonical E.164 phone normalization (INV-4.1, AT-06)
   const canonicalPhone = normalizePhoneToE164(body.phone)
   if (!canonicalPhone) {
     throwApiError(event, {
@@ -75,6 +44,7 @@ export default defineEventHandler(async (event) => {
     sqlite,
     {
       campaignSlug: slug,
+      variant: layoutVariant(event, slug),
       revision: body.revision,
       journey: body.journey,
       untracked: body.untracked,

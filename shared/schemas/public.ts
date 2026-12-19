@@ -1,3 +1,4 @@
+import { botChannels, type GiftMethod } from '../domain/gift-delivery'
 import { z } from 'zod'
 import { MARKETING_CONSENT } from '../constants/domain'
 
@@ -31,6 +32,8 @@ export const publicSpinRequestSchema = z.object({
       utmContent: z.string().trim().max(120).optional(),
       utmTerm: z.string().trim().max(120).optional(),
       yclid: z.string().trim().max(120).optional(),
+      gclid: z.string().trim().max(120).optional(),
+      fbclid: z.string().trim().max(120).optional(),
       rbClickid: z.string().trim().max(120).optional(),
       ymUid: z.string().trim().max(120).optional(),
       entryUrl: z.string().trim().max(500).optional(),
@@ -40,9 +43,27 @@ export const publicSpinRequestSchema = z.object({
     .optional(),
 })
 
+export const giftLinkSchema = publicSpinRequestSchema
+  .pick({
+    revision: true,
+    pdnConsent: true,
+    journey: true,
+    untracked: true,
+    attribution: true,
+    companyWebsite: true,
+    altchaPayload: true,
+  })
+  .extend({
+    channel: z.enum(botChannels),
+    selection: publicSpinRequestSchema.shape.selection.unwrap(),
+  })
+  .strict()
+export type GiftLinkRequest = z.infer<typeof giftLinkSchema>
+
 export const attemptSchema = z.object({
   revision: z.number().int().positive(),
   action: z.enum(['draw', 'respin', 'restore']),
+  companyWebsite: z.string().max(200).optional().default(''),
   ...journeyFields,
   phone: z.string().max(32).optional(),
   pdnConsent: z.literal(true).optional(),
@@ -60,16 +81,23 @@ export const publicEventRequestSchema = z.object({
     'wheel_open',
     'wheel_spin',
     'sqns_booking_click',
+    'form_focus',
     'form_start',
     'form_error',
+    'wheel_landed',
     'certificate_shown',
+    'code_copied',
+    'certificate_download',
   ]),
   ...journeyFields,
   revision: z.number().int().positive().optional(),
   errorKind: z.enum(['phone', 'name', 'email', 'messenger', 'visit_type', 'pdn']).optional(),
   deviceType: z.enum(['mobile', 'tablet', 'desktop']).optional(),
   readyMs: z.number().int().min(0).max(60_000).optional(),
+  compact: z.boolean().optional(),
 })
+
+export type PublicEvent = z.infer<typeof publicEventRequestSchema>['eventType']
 
 export interface PublicSectorDTO {
   benefitLabel?: string
@@ -131,8 +159,9 @@ export interface EntitlementViewDTO {
   minAge: number
   singleUse: boolean
   nonStackable: boolean
-  transferability: 'PHONE_BOUND' | 'TRANSFERABLE'
-  isPhoneMasked?: string
+  transferability: 'PHONE_BOUND' | 'TRANSFERABLE' | 'CODE_BOUND'
+  phoneProvided?: boolean
+  giftChannel?: 'phone' | 'telegram' | 'max'
   /** The participant agreed to reminder calls with the current consent text. */
   remindersEnabled: boolean
 }
@@ -158,7 +187,11 @@ export interface PublicCampaignDTO {
   appearance: {
     rimStyle: 'architectural' | 'sculpted' | 'medallion'
     textMode: 'auto' | 'tangential' | 'radial'
+    availableBots?: (typeof botChannels)[number][]
+    giftMethod: GiftMethod
+    botPhoneRequired: boolean
     allowRespin: boolean
+    compareLayouts: boolean
     pageLayout: 'form_first' | 'spin_first'
     headline: string
     ctaLabel: string

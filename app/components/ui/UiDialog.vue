@@ -19,6 +19,7 @@ const props = withDefaults(
     description?: string
     size?: 'sm' | 'md' | 'lg'
     dismissible?: boolean
+    mobileSheet?: boolean
     /**
      * Where focus goes on close when the result replaced the opener (a redeemed card,
      * a deleted row). Falls back to the opener, then to Reka's default.
@@ -112,7 +113,7 @@ const maxWidthClass = computed(() => {
       <DialogContent
         v-bind="description ? {} : { 'aria-describedby': undefined }"
         class="dialog-panel fixed top-1/2 left-1/2 z-dialog flex max-h-[min(88dvh,calc(100dvh-2*max(1rem,env(safe-area-inset-top),env(safe-area-inset-bottom))))] w-[calc(100%-2*max(1rem,env(safe-area-inset-left),env(safe-area-inset-right)))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none sm:p-6"
-        :class="maxWidthClass"
+        :class="[maxWidthClass, { 'dialog-sheet': mobileSheet }]"
         @escape-key-down="guardDismiss"
         @interact-outside="guardDismiss"
         @close-auto-focus="restoreFocus"
@@ -161,6 +162,19 @@ const maxWidthClass = computed(() => {
 </template>
 
 <style scoped>
+@media (max-width: 40rem) and (min-height: 30rem) {
+  .dialog-sheet {
+    top: auto;
+    bottom: 0;
+    translate: -50% 0;
+    width: 100%;
+    max-width: none;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+}
+
 /* In landscape the title and actions can take up nearly the entire screen.
    Keep the confirmation details readable by scrolling the whole panel. */
 @media (max-height: 30rem) {

@@ -268,19 +268,18 @@ async function handleResetPassword() {
         :error="createErrors.name"
         :maxlength="120"
         :disabled="staffBusy"
-        @update:model-value="delete createErrors.name"
         label="Имя и фамилия"
         placeholder="Мария Иванова"
         autocomplete="off"
         size="md"
         required
+        @update:model-value="delete createErrors.name"
       />
       <UiInput
         v-model="newStaffEmail"
         :error="createErrors.email"
         :maxlength="160"
         :disabled="staffBusy"
-        @update:model-value="delete createErrors.email"
         type="email"
         inputmode="email"
         autocomplete="off"
@@ -289,6 +288,7 @@ async function handleResetPassword() {
         placeholder="maria@reme-clinic.ru"
         size="md"
         required
+        @update:model-value="delete createErrors.email"
       />
       <UiSelect
         v-model="newStaffRole"
@@ -306,13 +306,13 @@ async function handleResetPassword() {
         :error="createErrors.password"
         :maxlength="128"
         :disabled="staffBusy"
-        @update:model-value="delete createErrors.password"
         type="password"
         autocomplete="new-password"
         label="Пароль для входа"
         hint="Не менее 12 символов."
         size="md"
         required
+        @update:model-value="delete createErrors.password"
       />
     </form>
     <template #footer>
@@ -348,13 +348,13 @@ async function handleResetPassword() {
         :error="resetError"
         :disabled="staffBusy"
         :maxlength="128"
-        @update:model-value="resetError = ''"
         type="password"
         autocomplete="new-password"
         label="Новый пароль"
         hint="Не менее 12 символов. Открытые сессии сотрудника будут завершены."
         size="md"
         required
+        @update:model-value="resetError = ''"
       />
     </form>
     <template #footer>

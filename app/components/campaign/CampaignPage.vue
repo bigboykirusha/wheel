@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { enabledBots, giftLabels, type BotChannel } from '~~/shared/domain/gift-delivery'
 import CampaignConditions from './CampaignConditions.vue'
 import { ArrowUpRight, Clock, Phone } from '@lucide/vue'
 import CampaignContactForm from './CampaignContactForm.vue'
@@ -26,7 +27,7 @@ import {
 import { typo } from '~~/shared/domain/typography'
 import { prizeLimits, prizeSubtitle } from '~~/shared/domain/public-terms'
 import type { previewDraw as previewResult } from '~/utils/campaignPreview'
-import type { HeldPrize, EntitlementViewDTO } from '~~/shared/schemas/public'
+import type { HeldPrize, EntitlementViewDTO, PublicEvent } from '~~/shared/schemas/public'
 
 const props = withDefaults(
   defineProps<{
@@ -39,7 +40,12 @@ const props = withDefaults(
     wonSectorId?: string | null
 
     entitlement?: EntitlementViewDTO | null
-    attempt?: (action: 'draw' | 'restore' | 'respin', phone?: string) => Promise<HeldPrize | null>
+    attempt?: (
+      action: 'draw' | 'restore' | 'respin',
+      phone?: string,
+      companyWebsite?: string
+    ) => Promise<HeldPrize | null>
+    giftLink?: (channel: BotChannel, prize: HeldPrize) => Promise<string>
     onSubmitSpin?: (payload: SpinSubmitPayload) => Promise<SpinSubmitResult>
 
     previewDraw?: typeof previewResult
@@ -55,6 +61,7 @@ const props = withDefaults(
     resultStatus: 'ISSUED',
     wonSectorId: null,
     entitlement: null,
+    giftLink: undefined,
     onSubmitSpin: undefined,
     attempt: undefined,
     previewDraw: undefined,
@@ -64,7 +71,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  metric: [event: 'form_start' | 'form_error', kind?: string]
+  metric: [event: PublicEvent, kind?: string]
   offerChanged: []
   spinStart: []
   spinComplete: [
@@ -125,6 +132,19 @@ const safeBackgroundImagePath = computed(() => {
 })
 /** A headline past two display lines steps down a size, so the form keeps the first screen. */
 const isLongHeadline = computed(() => props.campaign.headline.length > 48)
+const botMode = computed(() => !!props.campaign.giftMethod && props.campaign.giftMethod !== 'phone')
+const introHint = computed(() => {
+  const method = props.campaign.giftMethod ?? 'phone'
+  if (method === 'phone') return 'Телефон нужен, чтобы забрать подарок'
+  const channels = props.campaign.availableBots ?? enabledBots(method)
+  if (!channels.length) return 'Телефон нужен, чтобы забрать подарок'
+  const names = channels.map((channel) => giftLabels[channel]).join(' или ')
+  const where =
+    method === 'choice'
+      ? (channels.length === 1 ? 'по телефону или в ' : 'по телефону, в ') + names
+      : 'в ' + names
+  return 'Получите подарок ' + where
+})
 const enabledFormFields = computed(() => props.campaign.formFields.filter((item) => item.enabled))
 
 const preset = computed(() => getPresetById(props.campaign.presetId))
@@ -158,8 +178,6 @@ const rootBackgroundStyle = computed(() => {
     base.backgroundPosition = backdrop.value?.position ?? 'center'
     if (props.campaign.backgroundOverlay === false) {
       base['--campaign-overlay'] = 'none'
-      // With the picture left as it is, a canvas band keeps the logo off the photograph.
-      base['--cmp-header-fallback'] = 'var(--cmp-canvas)'
     } else if (backdrop.value?.tone !== preset.value.tone) {
       // A custom photo or a mismatched preset needs stronger protection under every layout.
       base['--campaign-veil'] = '90%'
@@ -167,7 +185,6 @@ const rootBackgroundStyle = computed(() => {
     }
   } else {
     base.backgroundImage = 'var(--cmp-stage-glow)'
-    base['--campaign-overlay'] = 'none'
   }
   return base
 })
@@ -183,15 +200,14 @@ defineExpose({
     data-surface="campaign"
     :data-preset="campaign.presetId"
     :data-backdrop="safeBackgroundImagePath ? 'photo' : undefined"
-    :data-entry="wheelFirst ? 'spin-first' : undefined"
     class="campaign-page-root @container relative isolate flex flex-col antialiased"
     :class="[
-      { 'campaign-live': mode === 'standalone' },
+      { 'campaign-live': mode === 'standalone', 'campaign-embedded': embedded },
       mode === 'standalone' && !embedded ? 'min-h-dvh' : 'min-h-full',
     ]"
     :style="rootBackgroundStyle"
   >
-    <p class="sr-only" aria-live="polite">{{ announcement }}</p>
+    <p class="sr-only" role="status" aria-live="polite">{{ announcement }}</p>
 
     <header v-if="showCountdown || (!embedded && campaign.showLogo)" class="campaign-header">
       <div class="campaign-header-inner">
@@ -277,15 +293,17 @@ defineExpose({
             width-class="w-full"
             rounded-class="rounded-control"
           />
-          <div v-else class="grid gap-2">
-            <UiSkeleton
-              v-for="field in enabledFormFields"
-              :key="field.id"
-              height-class="h-[var(--spacing-target)]"
-              width-class="w-full"
-              rounded-class="rounded-control"
-            />
-            <div class="-mt-1 flex min-h-12 items-center @3xl:my-2 @3xl:min-h-11">
+          <div v-else class="grid">
+            <div class="grid gap-2">
+              <UiSkeleton
+                v-for="field in enabledFormFields"
+                :key="field.id"
+                height-class="h-[var(--spacing-target)] @3xl:h-12"
+                width-class="w-full"
+                rounded-class="rounded-control"
+              />
+            </div>
+            <div class="mb-2 flex min-h-11 items-center @3xl:min-h-12">
               <UiSkeleton height-class="h-4" width-class="w-56" />
             </div>
             <UiSkeleton
@@ -425,6 +443,7 @@ defineExpose({
         :cookies-blocked="cookiesBlocked"
         :arriving="certificateArriving"
         :heading-tag="headingTag"
+        @metric="emit('metric', $event)"
         @sqns-click="emit('sqnsClick')"
       />
       <component
@@ -443,6 +462,7 @@ defineExpose({
         :class="{
           'campaign-spin-first': wheelFirst,
           'campaign-offer': !!held,
+          'campaign-claiming': wheelFirst && !intro && !choiceOpen,
           'campaign-leaving': stageLeaving,
         }"
       >
@@ -482,7 +502,11 @@ defineExpose({
             </div>
           </div>
           <div class="campaign-actions">
-            <div v-if="intro" class="campaign-first-action">
+            <div
+              v-if="intro"
+              class="campaign-first-action"
+              :class="{ 'campaign-bot-intro': botMode }"
+            >
               <button
                 type="button"
                 class="campaign-cta w-full"
@@ -491,7 +515,7 @@ defineExpose({
               >
                 {{ isLocked ? 'Выбираем подарок…' : campaign.ctaLabel }}
               </button>
-              <p class="text-label mt-2 text-balance">Телефон нужен, чтобы забрать подарок</p>
+              <p class="text-label mt-2 text-balance">{{ introHint }}</p>
               <p
                 v-if="formError"
                 role="alert"
@@ -531,8 +555,12 @@ defineExpose({
             <!-- A spin_first page keeps its form while the wheel opens a compact page; a wide page
                  shows it from the start, and its button reserves the gift and claims it in one go. -->
             <CampaignContactForm
+              v-if="!botMode || !intro"
               v-show="!choiceOpen"
+              :key="campaign.giftMethod"
               ref="contactForm"
+              :gift-link="giftLink"
+              :prize="held"
               :class="{ 'campaign-contact--later': intro }"
               :campaign="campaign"
               :local-submitting="localSubmitting"
@@ -571,16 +599,14 @@ defineExpose({
         </section>
       </div>
     </component>
-    <p
-      v-if="screenState === 'wheel'"
-      role="note"
-      aria-label="Правила акции"
-      class="bg-[var(--cmp-canvas)] px-[var(--cmp-gutter)] py-2 text-center text-label text-balance text-[var(--cmp-ink-secondary)]"
-    >
-      Размер сектора не определяет шанс выигрыша.
-    </p>
     <footer
-      v-if="screenState === 'wheel' && (campaign.rulesSummaryText || campaign.rulesUrl)"
+      v-if="
+        screenState === 'wheel' &&
+        (campaign.rulesSummaryText ||
+          campaign.rulesUrl ||
+          campaign.minAge !== 18 ||
+          (campaign.patientEligibility && campaign.patientEligibility !== 'ALL'))
+      "
       class="space-y-1 bg-[var(--cmp-canvas)] px-[var(--cmp-gutter)] py-3 text-center text-label text-[var(--cmp-ink-secondary)]"
     >
       <CampaignConditions :terms="campaign" :expires="campaign.expiresDisplay" />
@@ -606,39 +632,25 @@ defineExpose({
   container-name: campaign-page;
 }
 
-/* The photograph remains continuous behind the wheel. On a stacked page the text
-   sits above or below the disc, so the quiet part of the image moves with it. */
-.campaign-page-root::before {
+/* A frame takes its height from this page, so its own viewport units would feed back into the
+   wheel size and shrink it step by step. Size the stage for a typical phone screen instead. */
+.campaign-embedded {
+  --campaign-viewport-height: 48rem;
+}
+
+/* The switch controls only the photograph. Compact layouts use a continuous wash
+   behind the text so there is no card around the form. */
+.campaign-page-root[data-backdrop='photo']::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  --paper: color-mix(in srgb, var(--cmp-canvas) 92%, transparent);
-  --texture: color-mix(in srgb, var(--cmp-canvas) var(--campaign-veil, 26%), transparent);
-  --wash: linear-gradient(105deg, var(--texture), var(--paper) 72%);
+  --texture: color-mix(in srgb, var(--cmp-canvas) var(--campaign-sheet-veil, 10%), transparent);
+  --wash: linear-gradient(var(--texture), var(--texture));
   background-image: var(--campaign-overlay, var(--wash));
 }
 
-@container campaign-page (width < 56rem) {
-  .campaign-page-root::before {
-    --wash: linear-gradient(
-      var(--paper),
-      color-mix(in srgb, var(--cmp-canvas) 76%, transparent) 36%,
-      var(--texture) 63%,
-      var(--paper) 94%
-    );
-  }
-}
-
-/* On a photograph the text stands on its own sheet, so the veil only settles the picture:
-   an even light film and a soft fade under the logo. */
-.campaign-page-root[data-backdrop='photo']::before {
-  --texture: color-mix(in srgb, var(--cmp-canvas) var(--campaign-sheet-veil, 10%), transparent);
-  --wash:
-    linear-gradient(color-mix(in srgb, var(--cmp-canvas) 72%, transparent), transparent 9rem),
-    linear-gradient(var(--texture), var(--texture));
-}
 .campaign-page-root[data-backdrop='photo'] .campaign-form-stage,
 .campaign-page-root[data-backdrop='photo'] .campaign-message > div {
   background: color-mix(in srgb, var(--cmp-canvas) 94%, transparent);
@@ -646,30 +658,25 @@ defineExpose({
   border-radius: var(--radius-card-token);
   padding: clamp(1rem, 4cqw, 2rem);
 }
-@container campaign-page (width < 32rem) {
-  /* A phone gives the sheet half the gutter, so the fields keep their width. */
-  .campaign-page-root[data-backdrop='photo'] .campaign-form-stage {
-    inline-size: calc(100% + var(--cmp-gutter));
-    margin-inline: calc(var(--cmp-gutter) / -2);
-    padding: 1rem calc(var(--cmp-gutter) / 2 + 0.25rem);
-  }
-}
+
 @container campaign-page (width < 56rem) {
-  /* A compact spin-first page spreads the form over the grid with no box to hold a sheet,
-     so it keeps the stacked wash. */
-  .campaign-page-root[data-backdrop='photo'][data-entry='spin-first']::before {
+  .campaign-page-root[data-backdrop='photo']::before {
+    --paper: color-mix(in srgb, var(--cmp-canvas) 92%, transparent);
     --texture: color-mix(in srgb, var(--cmp-canvas) var(--campaign-veil, 26%), transparent);
     --wash: linear-gradient(
       var(--paper),
-      color-mix(in srgb, var(--cmp-canvas) 76%, transparent) 36%,
+      color-mix(in srgb, var(--cmp-canvas) 80%, transparent) 38%,
       var(--texture) 63%,
       var(--paper) 94%
     );
   }
-}
 
-.campaign-header {
-  background: var(--cmp-header-bg, var(--cmp-header-fallback, transparent));
+  .campaign-page-root[data-backdrop='photo'] .campaign-form-stage {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -709,7 +716,7 @@ defineExpose({
   }
 }
 @container campaign-page (min-width: 56rem) {
-  .campaign-first-action {
+  .campaign-first-action:not(.campaign-bot-intro) {
     display: none;
   }
 }
@@ -816,6 +823,15 @@ defineExpose({
     text-align: center;
     margin: 0;
   }
+  /* Keep both draws in place. Once the gift is chosen, put the form within reach. */
+  .campaign-claiming {
+    grid-template-areas: 'title' 'action' 'wheel';
+    gap: 1rem;
+    padding-block-start: 1rem;
+  }
+  .campaign-claiming .campaign-caption {
+    min-height: 0;
+  }
   .campaign-spin-first .campaign-headline {
     margin: 0;
   }
@@ -894,7 +910,7 @@ defineExpose({
    portrait phone in the editor retains its own proportions. */
 @media (orientation: landscape) {
   @container campaign-page (34rem <= width < 56rem) {
-    .campaign-live::before {
+    .campaign-live[data-backdrop='photo']::before {
       --wash: linear-gradient(105deg, var(--texture), var(--paper) 72%);
     }
     .campaign-live .campaign-participation {

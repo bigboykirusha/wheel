@@ -1,3 +1,4 @@
+import { isLoopbackHostname, safeHostname } from '../../shared/domain/hosts'
 import { z } from 'zod'
 
 const originSchema = z.url().transform((value, ctx) => {
@@ -35,32 +36,30 @@ const rawEnvSchema = z.object({
   BETTER_AUTH_URL: optionalOrigin,
   TILDA_ALLOWED_ORIGINS: z.string().default('https://reme-clinic.ru https://www.reme-clinic.ru'),
   SPIN_RATE_LIMIT_PER_HOUR_PER_IP: z.coerce.number().int().min(1).max(1000).default(45),
+  SPIN_RATE_LIMIT_PER_30S_PER_IP: z.coerce.number().int().min(1).max(1000).default(5),
   ALTCHA_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
   ALTCHA_HMAC_KEY: z.string().default(''),
+  GIFT_TELEGRAM_NAME: z.string().trim().default(''),
+  GIFT_TELEGRAM_TOKEN: z.string().trim().default(''),
+  GIFT_TELEGRAM_SECRET: z.string().trim().default(''),
+  GIFT_MAX_NAME: z.string().trim().default(''),
+  GIFT_MAX_TOKEN: z.string().trim().default(''),
+  GIFT_MAX_SECRET: z.string().trim().default(''),
   TELEGRAM_BOT_TOKEN: z.string().default(''),
   TELEGRAM_API_BASE_URL: z.string().url().default('https://api.telegram.org'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 })
 
-export interface AppEnv {
-  NODE_ENV: 'development' | 'test' | 'production'
-  APP_ORIGIN: string
+export type AppEnv = Omit<
+  z.output<typeof rawEnvSchema>,
+  'PUBLIC_APP_ORIGIN' | 'ADMIN_APP_ORIGIN' | 'BETTER_AUTH_URL'
+> & {
   PUBLIC_APP_ORIGIN: string
   ADMIN_APP_ORIGIN: string
-  DATABASE_PATH: string
-  UPLOADS_DIR: string
-  BETTER_AUTH_SECRET: string
   BETTER_AUTH_URL: string
-  TILDA_ALLOWED_ORIGINS: string
-  SPIN_RATE_LIMIT_PER_HOUR_PER_IP: number
-  ALTCHA_ENABLED: boolean
-  ALTCHA_HMAC_KEY: string
-  TELEGRAM_BOT_TOKEN: string
-  TELEGRAM_API_BASE_URL: string
-  LOG_LEVEL: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent'
 }
 
 let cachedEnv: AppEnv | null = null
@@ -82,6 +81,21 @@ export function getAppEnv(source: Record<string, string | undefined> = process.e
   const adminOrigin = parsed.ADMIN_APP_ORIGIN || parsed.BETTER_AUTH_URL || parsed.APP_ORIGIN
   if (parsed.BETTER_AUTH_URL && parsed.BETTER_AUTH_URL !== adminOrigin) {
     throw new Error('BETTER_AUTH_URL must match ADMIN_APP_ORIGIN')
+  }
+
+  if (parsed.NODE_ENV === 'production') {
+    if (!parsed.PUBLIC_APP_ORIGIN || !parsed.ADMIN_APP_ORIGIN)
+      throw new Error('Production requires explicit PUBLIC_APP_ORIGIN and ADMIN_APP_ORIGIN')
+    const hosts = [publicOrigin, adminOrigin].map((origin) => safeHostname(origin))
+    if (
+      !hosts.every(isLoopbackHostname) &&
+      (hosts[0] === hosts[1] ||
+        hosts.some(isLoopbackHostname) ||
+        !publicOrigin.startsWith('https://') ||
+        !adminOrigin.startsWith('https://'))
+    ) {
+      throw new Error('Production requires separate HTTPS hosts for public and admin origins')
+    }
   }
 
   const resolved: AppEnv = {

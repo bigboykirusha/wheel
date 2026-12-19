@@ -37,6 +37,13 @@ describe('keyboardShift', () => {
     expect(keyboardShift(keyboard, { top: 100, bottom: 900 })).toEqual({ inset: 336, scroll: 88 })
   })
 
+  it('brings a previous field back below the top edge when focus moves up', () => {
+    expect(keyboardShift({ ...keyboard, offsetTop: 60 }, { top: 30, bottom: 74 })).toEqual({
+      inset: 336,
+      scroll: -42,
+    })
+  })
+
   it('measures against a visual viewport the browser already panned', () => {
     expect(keyboardShift({ ...keyboard, offsetTop: 150 }, { top: 520, bottom: 700 })).toEqual({
       inset: 336,

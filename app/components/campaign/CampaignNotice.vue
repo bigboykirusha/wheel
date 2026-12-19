@@ -41,10 +41,7 @@ const preset = computed(() => props.campaign?.presetId ?? props.presetId)
     class="@container flex flex-col bg-[var(--cmp-canvas)] text-[var(--cmp-ink)] antialiased"
     :class="embedded ? 'min-h-full' : 'min-h-dvh'"
   >
-    <header
-      v-if="!embedded && (!campaign || campaign.showLogo)"
-      class="bg-[var(--cmp-header-bg,transparent)]"
-    >
+    <header v-if="!embedded && (!campaign || campaign.showLogo)" class="campaign-header">
       <div class="campaign-header-inner">
         <CampaignBrand v-if="campaign" :campaign="campaign" class="h-6 w-auto @3xl:h-7" />
         <RemeMark v-else variant="wordmark" crop="trimmed" class="h-6 w-auto @3xl:h-7" />

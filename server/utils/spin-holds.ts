@@ -1,4 +1,6 @@
+import { heldRecoveryCredential } from './recovery'
 import { randomInt } from 'node:crypto'
+import type { LayoutVariant } from './layout-comparison'
 import { PRIZE_HOLD_MS } from '../../shared/constants/domain'
 import { journeyHash, markJourney } from './journeys'
 import type { HeldPrize } from '../../shared/schemas/public'
@@ -9,12 +11,15 @@ import {
   getClinicSettingsRow,
   issuanceWindow,
   parseCampaignConfigs,
+  validActivePrizes,
   type DbCampaignRow,
   type DbSectorRow,
 } from './campaign-mapper'
 import { generateOpaqueToken, generateSafeLandingRatio, sha256Hex } from './crypto'
 
 export const holdCookie = (slug: string) => `reme_hold_${sha256Hex(slug).slice(0, 20)}`
+/** A copy of the reservation token claimed in a messenger. It recovers only a chat-issued gift. */
+export const chatCookie = (slug: string) => `reme_chat_${sha256Hex(slug).slice(0, 20)}`
 interface Hold {
   token_hash: string
   sector_id: string
@@ -31,11 +36,14 @@ export function readHold(
   now: number
 ) {
   if (!token) return
+  return readHoldByHash(db, c, sha256Hex(token), now)
+}
+export function readHoldByHash(db: SqliteClient, c: DbCampaignRow, hash: string, now: number) {
   return db
     .prepare(
       'SELECT * FROM spin_holds WHERE token_hash=? AND campaign_id=? AND revision=? AND expires_ms>?'
     )
-    .get(sha256Hex(token), c.id, c.offer_revision, now) as Hold | undefined
+    .get(hash, c.id, c.offer_revision, now) as Hold | undefined
 }
 /** Reservations can empty the draw pool temporarily while physical stock is still available. */
 export function hasAvailableStock(db: SqliteClient, campaignId: string) {
@@ -84,8 +92,10 @@ export function holdPrize(
   input: {
     slug: string
     action: Action
+    variant?: LayoutVariant
     revision: number
     token?: string
+    pendingToken?: string
     phone?: string
     journey?: string
     untracked?: boolean
@@ -111,9 +121,19 @@ export function holdPrize(
         return { ok: false, code: 'CAMPAIGN_PAUSED', message: 'Акция временно приостановлена.' }
       if (schedule === 'prestart')
         return { ok: false, code: 'CAMPAIGN_NOT_STARTED', message: 'Акция ещё не началась.' }
-      if (campaignRetentionDays(c, now) > getClinicSettingsRow(db).data_retention_days)
+      const { valid, appearance } = parseCampaignConfigs(c, input.variant)
+      if (
+        !valid ||
+        !validActivePrizes(db, c.id) ||
+        campaignRetentionDays(c, now) > getClinicSettingsRow(db).data_retention_days
+      )
         return { ok: false, code: 'CAMPAIGN_PAUSED', message: 'Акция временно приостановлена.' }
-      const { appearance } = parseCampaignConfigs(c)
+      if (appearance.compareLayouts && !input.variant)
+        return {
+          ok: false,
+          code: 'OFFER_CHANGED',
+          message: 'Условия изменились. Обновите страницу.',
+        }
       const needsPhone = appearance.pageLayout === 'form_first'
       const old = readHold(db, c, input.token, now)
       if (!old && input.action !== 'draw')
@@ -135,7 +155,19 @@ export function holdPrize(
           code: 'ALREADY_PARTICIPATED',
           message: 'Этот номер уже участвовал в акции.',
         }
-      const token = old ? input.token! : generateOpaqueToken(32)
+      if (
+        !old &&
+        input.pendingToken &&
+        db
+          .prepare('SELECT 1 FROM entitlements WHERE campaign_id=? AND recovery_token_hash=?')
+          .get(c.id, sha256Hex(heldRecoveryCredential(input.slug, input.pendingToken)))
+      )
+        return {
+          ok: false,
+          code: 'ALREADY_PARTICIPATED',
+          message: 'Подарок уже выдан. Обновите страницу, чтобы открыть сертификат.',
+        }
+      const token = old ? input.token! : (input.pendingToken ?? generateOpaqueToken(32))
       // Holds use an exclusive upper bound, while the last campaign millisecond is inclusive.
       const expiresAtMs = Math.min(
         old?.expires_ms ?? now + PRIZE_HOLD_MS,
@@ -171,7 +203,8 @@ export function holdPrize(
         return {
           ok: false,
           code: 'COOKIE_REQUIRED',
-          message: 'Для продолжения откройте акцию в браузере с разрешёнными cookie.',
+          message:
+            'Связь прервалась или cookie недоступны. Повторите через 5 минут в браузере с разрешёнными cookie.',
         }
       if (!candidates.length) {
         if (!hasAvailableStock(db, c.id))
@@ -185,6 +218,7 @@ export function holdPrize(
       const chosen = drawSector(candidates)
       const landing = generateSafeLandingRatio()
       if (old) {
+        db.prepare('DELETE FROM gift_links WHERE hold_hash=?').run(old.token_hash)
         db.prepare(
           'UPDATE spin_holds SET sector_id=?, landing=?, respun=1 WHERE token_hash=? AND respun=0'
         ).run(chosen.id, landing, old.token_hash)
@@ -205,6 +239,7 @@ export function holdPrize(
       if (input.journey)
         markJourney(db, c, input.journey, now, repeat ? 'respin' : 'spin', undefined, {
           untracked: input.untracked,
+          variant: input.variant,
         })
       return {
         ok: true,

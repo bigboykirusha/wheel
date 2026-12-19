@@ -397,14 +397,34 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     expect(await consent.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(48)
     await adminPage.getByRole('tab', { name: 'Оформление' }).click()
     await adminPage.getByRole('button', { name: 'Обсидиан и шампань' }).click()
-    await expect(preview.locator('header')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(preview).toHaveAttribute('data-preset', 'mineral-fig')
+    const header = preview.locator('header')
+    const panel = preview.locator('[data-contact-form]')
+    const overlay = adminPage.getByRole('switch', { name: 'Приглушить фон под текстом' })
+    await adminPage.getByRole('region', { name: 'Фон страницы' }).getByRole('button').nth(1).click()
+    await expect(overlay).toBeChecked()
+    await expect(panel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(header).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const color = await header.evaluate((element) => getComputedStyle(element).backgroundColor)
+    const veil = () =>
+      preview.evaluate((element) => getComputedStyle(element, '::before').backgroundImage)
+    await expect.poll(veil).toContain('linear-gradient')
+    await overlay.click()
+    await expect.poll(veil).toBe('none')
+    await expect(header).toHaveCSS('background-color', color)
+    await expect(panel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await overlay.click()
+    await expect.poll(veil).toContain('linear-gradient')
+    await expect(header).toHaveCSS('background-color', color)
     await assertZeroAxeViolations(adminPage)
     await capture(adminPage, 'constructor-form-first-dark-390')
     await adminPage.getByRole('button', { name: 'Десктоп' }).click()
+    await expect(panel).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await assertZeroAxeViolations(adminPage)
     await capture(adminPage, 'constructor-form-first-dark-desktop')
     await adminPage.getByRole('button', { name: /Новогодняя хвоя/ }).click()
     await expect(preview).toHaveAttribute('data-preset', 'new-year-fir')
+    await expect(preview.locator('header')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await assertZeroAxeViolations(adminPage)
     await capture(adminPage, 'constructor-new-year')
     await adminPage.getByRole('button', { name: 'Архитектура Re’Me' }).click()
@@ -611,29 +631,29 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     }
     // The deletion scenario runs only on the disposable database created by globalSetup.
     if (!process.env.E2E_BASE_URL) {
-    const snapshot = await lookup()
-    const confirm = { phone: guestPhone, previewRevision: snapshot.previewRevision }
-    for (const [data, status] of [
-      [confirm, 400],
-      [{ ...confirm, confirmVoidActive: false }, 400],
-      [{ ...confirm, confirmVoidActive: true, previewRevision: '0'.repeat(64) }, 409],
-    ] as const) {
-      const rejected = await adminCtx.request.post('/api/admin/privacy/erase-by-phone', {
-        headers,
-        data,
-      })
-      expect(rejected.status()).toBe(status)
-    }
-    expect(await lookup()).toEqual(snapshot)
-    await phoneSearch.fill('+79990000123')
-    await expect(eraseAction).toHaveCount(0)
-    await phoneSearch.fill(guestPhone)
-    await adminPage.getByRole('button', { name: 'Найти записи' }).click()
-    await eraseAction.click()
-    await eraseDialog.getByRole('button', { name: 'Удалить безвозвратно' }).click()
-    await expect(eraseDialog).toHaveCount(0)
-    await expect(phoneSearch).toHaveValue('')
-    expect((await lookup()).matches).toEqual([])
+      const snapshot = await lookup()
+      const confirm = { phone: guestPhone, previewRevision: snapshot.previewRevision }
+      for (const [data, status] of [
+        [confirm, 400],
+        [{ ...confirm, confirmVoidActive: false }, 400],
+        [{ ...confirm, confirmVoidActive: true, previewRevision: '0'.repeat(64) }, 409],
+      ] as const) {
+        const rejected = await adminCtx.request.post('/api/admin/privacy/erase-by-phone', {
+          headers,
+          data,
+        })
+        expect(rejected.status()).toBe(status)
+      }
+      expect(await lookup()).toEqual(snapshot)
+      await phoneSearch.fill('+79990000123')
+      await expect(eraseAction).toHaveCount(0)
+      await phoneSearch.fill(guestPhone)
+      await adminPage.getByRole('button', { name: 'Найти записи' }).click()
+      await eraseAction.click()
+      await eraseDialog.getByRole('button', { name: 'Удалить безвозвратно' }).click()
+      await expect(eraseDialog).toHaveCount(0)
+      await expect(phoneSearch).toHaveValue('')
+      expect((await lookup()).matches).toEqual([])
     }
     await adminPage.setViewportSize({ width: 1440, height: 900 })
 

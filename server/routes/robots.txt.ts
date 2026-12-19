@@ -23,6 +23,7 @@ export default defineEventHandler((event) => {
           'User-agent: *',
           // Link previews (Telegram, VK) fetch the share image from the API.
           'Allow: /api/public/campaigns/*/og.png',
+          'Allow: /api/public/campaigns/*/og.jpg',
           'Disallow: /admin',
           'Disallow: /api/',
         ]

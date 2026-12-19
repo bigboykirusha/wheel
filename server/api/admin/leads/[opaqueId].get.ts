@@ -1,3 +1,4 @@
+import { giftLabels } from '../../../../shared/domain/gift-delivery'
 import { MARKETING_CONSENT } from '../../../../shared/constants/domain'
 import type { LeadDetailDTO } from '../../../../shared/domain/lead-detail'
 import { LEGAL_DOCUMENTS } from '../../../../shared/schemas/campaign'
@@ -172,7 +173,12 @@ export default defineEventHandler(async (event) => {
       campaignStatus: row.campaign_status,
       customerName: isErased ? '[Удалено по 152-ФЗ]' : row.display_name || '',
       canonicalPhone: row.canonical_phone || '',
-      phoneFormatted: row.canonical_phone ? formatPhoneDisplay(row.canonical_phone) : '—',
+      phoneFormatted: row.canonical_phone
+        ? formatPhoneDisplay(row.canonical_phone)
+        : !isErased && snap.giftChannel
+          ? giftLabels[snap.giftChannel] + ' · без номера'
+          : '—',
+      giftChannel: isErased ? null : (snap.giftChannel ?? 'phone'),
       email: row.email || '',
       messenger: custom.messenger || '',
       visitType: custom.visit_type || custom.visitType || '',

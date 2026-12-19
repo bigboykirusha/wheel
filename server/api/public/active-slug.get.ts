@@ -6,7 +6,7 @@ export default defineEventHandler(() => {
   const nowMs = Date.now()
   const row = sqlite
     .prepare(
-      `SELECT slug, name FROM campaigns
+      `SELECT slug FROM campaigns
        WHERE status = 'ACTIVE'
          AND is_archived = 0
          AND (starts_at_ms IS NULL OR starts_at_ms <= @nowMs)
@@ -20,7 +20,7 @@ export default defineEventHandler(() => {
        ORDER BY published_at_ms DESC, updated_at_ms DESC
        LIMIT 1`
     )
-    .get({ nowMs, today: formatMskDateYmd(nowMs) }) as { slug: string; name: string } | undefined
+    .get({ nowMs, today: formatMskDateYmd(nowMs) }) as { slug: string } | undefined
 
   return {
     activeCampaign: row ?? null,

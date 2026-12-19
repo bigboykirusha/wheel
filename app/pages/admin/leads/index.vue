@@ -156,6 +156,17 @@ const {
 // The client-only search starts idle on the server. Keep its first render identical during hydration.
 const loading = computed(() => leadsStatus.value === 'idle' || leadsStatus.value === 'pending')
 const leads = computed(() => leadsRes.value?.items ?? [])
+const channelBadge = { phone: 'Сайт', telegram: 'Telegram', max: 'MAX' } as const
+// Without bot gifts on the page every row would say «Сайт»: show the badge only when it tells apart.
+const mixedChannels = computed(() =>
+  leads.value.some((lead) => lead.giftChannel && lead.giftChannel !== 'phone')
+)
+// A bot gift without a phone is named by the badge, so the line itself stays short.
+const who = (lead: LeadListItemDTO) =>
+  lead.customerName ||
+  (lead.canonicalPhone || !lead.giftChannel || lead.giftChannel === 'phone'
+    ? lead.phoneFormatted
+    : 'Без номера')
 const total = computed(() => leadsRes.value?.total ?? 0)
 const totalPages = computed(() => leadsRes.value?.totalPages ?? 1)
 watch(
@@ -432,11 +443,18 @@ onBeforeUnmount(() => {
                     :to="`/admin/leads/${lead.opaqueId}`"
                     class="line-clamp-2 font-medium wrap-anywhere text-ink hover:text-accent hover:underline"
                   >
-                    {{ lead.customerName || lead.phoneFormatted }}
+                    {{ who(lead) }}
                   </NuxtLink>
                   <span v-if="lead.customerName" class="text-label text-ink-secondary tabular-nums">
                     {{ lead.phoneFormatted }}
                   </span>
+                  <UiBadge
+                    v-if="lead.giftChannel && mixedChannels"
+                    class="mt-1"
+                    size="sm"
+                    :tone="lead.giftChannel === 'phone' ? 'neutral' : 'brand'"
+                    >{{ channelBadge[lead.giftChannel] }}</UiBadge
+                  >
                 </td>
                 <td class="px-3 py-3 wrap-anywhere">
                   <p class="font-medium text-pretty text-ink">{{ lead.prizeNominal }}</p>
@@ -502,11 +520,18 @@ onBeforeUnmount(() => {
           <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
             <div class="min-w-0">
               <p class="text-body font-semibold text-ink @[16rem]:text-body-lg">
-                {{ lead.customerName || lead.phoneFormatted }}
+                {{ who(lead) }}
               </p>
               <p v-if="lead.customerName" class="mt-0.5 text-label text-ink-secondary tabular-nums">
                 {{ lead.phoneFormatted }}
               </p>
+              <UiBadge
+                v-if="lead.giftChannel && mixedChannels"
+                class="mt-1"
+                size="sm"
+                :tone="lead.giftChannel === 'phone' ? 'neutral' : 'brand'"
+                >{{ channelBadge[lead.giftChannel] }}</UiBadge
+              >
             </div>
             <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="sm">{{
               formatEntitlementStatusRu(lead.status).label

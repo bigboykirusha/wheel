@@ -33,10 +33,10 @@ export async function verifyAltchaPayload(payload: string): Promise<boolean> {
     if (usedSalts.has(salt)) return false
 
     const ok = await verifySolution(payload, getHmacKey(), true)
-    if (ok) {
-      usedSalts.set(salt, now + CHALLENGE_TTL_MS)
-    }
-    return ok
+    // Another request may have finished verifying the same proof while we awaited it.
+    if (!ok || usedSalts.has(salt)) return false
+    usedSalts.set(salt, now + CHALLENGE_TTL_MS)
+    return true
   } catch {
     return false
   }

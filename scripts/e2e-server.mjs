@@ -53,19 +53,30 @@ export default async function startServers() {
         NODE_ENV: 'production',
         E2E_FIXTURES: '1',
         TELEGRAM_BOT_TOKEN: '',
-        DATABASE_PATH: join(fixtureRoot,name + '-wheel.db'),
-        UPLOADS_DIR: join(fixtureRoot,name + '-uploads'),
+        GIFT_TELEGRAM_NAME: 'test_clinic_bot',
+        GIFT_TELEGRAM_TOKEN: 'test-guest-telegram',
+        GIFT_TELEGRAM_SECRET: 't'.repeat(40),
+        GIFT_MAX_NAME: 'test_max_bot',
+        GIFT_MAX_TOKEN: 'test-guest-max',
+        GIFT_MAX_SECRET: 'm'.repeat(40),
+        DATABASE_PATH: join(fixtureRoot, name + '-wheel.db'),
+        UPLOADS_DIR: join(fixtureRoot, name + '-uploads'),
         PUBLIC_APP_ORIGIN: publicOrigin,
         ADMIN_APP_ORIGIN: adminOrigin,
         NUXT_PUBLIC_APP_ORIGIN: publicOrigin,
         BETTER_AUTH_URL: adminOrigin,
         BETTER_AUTH_SECRET: 'e2e-only-test-secret-key-at-least-32-characters-long',
         SPIN_RATE_LIMIT_PER_HOUR_PER_IP: '100',
+        SPIN_RATE_LIMIT_PER_30S_PER_IP: '100',
         TILDA_ALLOWED_ORIGINS:
           port === 3124 ? 'http://tilda.localhost:3125' : 'http://127.0.0.1:3125',
       }
       execFileSync(process.execPath, ['scripts/seed.mjs'], { env: { ...env, NODE_ENV: 'test' } })
-      const child = spawn(process.execPath, ['.output/server/index.mjs'], { env, stdio: 'inherit' })
+      const child = spawn(
+        process.execPath,
+        ['--import', './tests/e2e/fixtures/gift-providers.mjs', '.output/server/index.mjs'],
+        { env, stdio: 'inherit' }
+      )
       await once(child, 'spawn')
       children.push(child)
       const deadline = Date.now() + 45_000

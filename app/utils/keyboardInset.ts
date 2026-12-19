@@ -23,6 +23,7 @@ export function keyboardShift(view: VisibleArea, target?: { top: number; bottom:
   if (!inset || !target) return { inset, scroll: 0 }
   const visibleTop = view.offsetTop + CLEARANCE_PX
   const visibleBottom = view.offsetTop + view.height - CLEARANCE_PX
+  if (target.top < visibleTop) return { inset, scroll: Math.floor(target.top - visibleTop) }
   if (target.bottom <= visibleBottom) return { inset, scroll: 0 }
   // Lift the bottom clear of the keyboard, but never push the top out of view.
   const scroll = Math.min(target.bottom - visibleBottom, Math.max(0, target.top - visibleTop))

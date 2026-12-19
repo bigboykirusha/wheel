@@ -1,4 +1,7 @@
+import { generateOpaqueToken } from '../../../../utils/crypto'
+import { pendingDrawToken } from '../../../../utils/recovery'
 import { attemptSchema } from '../../../../../shared/schemas/public'
+import { layoutVariant } from '../../../../utils/layout-comparison'
 import { normalizePhoneToE164 } from '../../../../../shared/domain/phone'
 import { getSqlite } from '../../../../db/client'
 import { holdPrize, holdCookie } from '../../../../utils/spin-holds'
@@ -10,9 +13,8 @@ import {
   SERVICE_BUSY,
   throwApiError,
 } from '../../../../utils/errors'
-import { checkSpinIpRateLimit } from '../../../../utils/rate-limit'
+import { limitParticipation, checkParticipationProof } from '../../../../utils/participation-guard'
 import { getClientIp } from '../../../../utils/client-ip'
-import { verifyAltchaPayload } from '../../../../utils/altcha'
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug')!.toLowerCase()
   const env = getAppEnv()
@@ -20,37 +22,42 @@ export default defineEventHandler(async (event) => {
   const body = await parseBodyOrThrow(event, attemptSchema)
   const cookie = holdCookie(slug)
   const token = getCookie(event, cookie)
-  setResponseHeader(event, 'Cache-Control', 'no-store')
-  if (body.action === 'restore' && !token) return null
-  const limit = checkSpinIpRateLimit('hold:' + ip, env.SPIN_RATE_LIMIT_PER_HOUR_PER_IP)
-  if (!limit.allowed) {
-    setResponseHeader(event, 'Retry-After', limit.retryAfterSec)
-    throwApiError(event, {
-      statusCode: 429,
-      code: 'RATE_LIMITED',
-      message: 'Слишком много попыток. Попробуйте позже.',
-    })
+  const pendingCookie = cookie + '_pending'
+  const nonce = getCookie(event, pendingCookie)
+  const pendingToken =
+    nonce && body.journey ? pendingDrawToken(slug, body.revision, body.journey, nonce) : undefined
+  const options = {
+    httpOnly: true,
+    secure: env.PUBLIC_APP_ORIGIN.startsWith('https://'),
+    sameSite: 'lax' as const,
+    path: `/api/public/campaigns/${slug}`,
   }
-  if (
-    body.action === 'draw' &&
-    env.ALTCHA_ENABLED &&
-    (!body.altchaPayload || !(await verifyAltchaPayload(body.altchaPayload)))
-  )
+  setResponseHeader(event, 'Cache-Control', 'no-store')
+  if (body.action === 'restore' && !token && !pendingToken) {
+    if (body.journey)
+      setCookie(event, pendingCookie, generateOpaqueToken(32), { ...options, maxAge: 1800 })
+    return null
+  }
+  limitParticipation(event, ip, body.action)
+  if (body.action === 'draw') await checkParticipationProof(event, body)
+  const phone = body.pdnConsent && body.phone ? normalizePhoneToE164(body.phone) : undefined
+  if (body.phone !== undefined && !phone) {
     throwApiError(event, {
       statusCode: 400,
-      code: 'ALTCHA_REQUIRED',
-      message: 'Не удалось пройти проверку. Попробуйте ещё раз.',
+      code: 'INVALID_PHONE',
+      message: 'Проверьте номер телефона и подтвердите согласие на обработку данных.',
     })
-  const phone =
-    body.pdnConsent && body.phone ? normalizePhoneToE164(body.phone) || undefined : undefined
+  }
   let result: ReturnType<typeof holdPrize>
   try {
     result = holdPrize(getSqlite(), {
       slug,
       action: body.action,
+      variant: layoutVariant(event, slug),
       revision: body.revision,
-      token,
-      phone,
+      token: token ?? pendingToken,
+      pendingToken,
+      phone: phone ?? undefined,
       journey: body.journey,
       untracked: body.untracked,
     })
@@ -63,11 +70,9 @@ export default defineEventHandler(async (event) => {
     recordRejection(getSqlite(), slug, body.journey, result.code)
     throwApiError(event, { statusCode: 409, code: result.code, message: result.message })
   }
+  if (nonce) deleteCookie(event, pendingCookie, options)
   setCookie(event, cookie, result.token, {
-    httpOnly: true,
-    secure: env.PUBLIC_APP_ORIGIN.startsWith('https://'),
-    sameSite: 'lax',
-    path: `/api/public/campaigns/${slug}`,
+    ...options,
     maxAge: Math.max(1, Math.ceil((result.prize.expiresAtMs - Date.now()) / 1000)),
   })
   return result.prize

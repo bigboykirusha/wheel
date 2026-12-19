@@ -1,3 +1,4 @@
+import { giftLabels, type GiftMethod } from './gift-delivery'
 import { formatMskDateYmdToRu } from './msk'
 import type { CampaignEditorPayload, SectorEditorInput } from '../schemas/campaign'
 
@@ -44,6 +45,9 @@ export function campaignChanges(before: CampaignEditorPayload, after: CampaignEd
     endsAtDate,
     appearance: {
       pageLayout,
+      giftMethod,
+      botPhoneRequired,
+      compareLayouts,
       allowRespin,
       headline,
       ctaLabel,
@@ -67,6 +71,9 @@ export function campaignChanges(before: CampaignEditorPayload, after: CampaignEd
     startsAtDate,
     endsAtDate,
     pageLayout,
+    giftMethod,
+    botPhoneRequired,
+    compareLayouts,
     allowRespin,
     headline,
     ctaLabel,
@@ -98,6 +105,9 @@ export function campaignChanges(before: CampaignEditorPayload, after: CampaignEd
   compare('Порядок участия', a.pageLayout, b.pageLayout, (v) =>
     v === 'spin_first' ? 'сначала колесо' : 'сначала телефон'
   )
+  compare('Получение подарка', a.giftMethod, b.giftMethod, (v) => giftLabels[v as GiftMethod])
+  compare('Запрос номера в боте', a.botPhoneRequired, b.botPhoneRequired)
+  compare('Сравнение первых экранов', a.compareLayouts, b.compareLayouts)
   compare('Дополнительная попытка', a.allowRespin, b.allowRespin)
   compare('Правила выдачи и сроки', a.rules, b.rules)
   if (fingerprint(a.artwork) !== fingerprint(b.artwork)) {

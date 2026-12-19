@@ -1,9 +1,13 @@
+import { allowsWebClaim, enabledBots, type BotChannel } from '../../shared/domain/gift-delivery'
 import { formatLeadWonTelegramText } from '../../shared/domain/telegram'
 import { markJourney } from './journeys'
+import { cleanAttribution } from '../../shared/domain/attribution'
+import type { LayoutVariant } from './layout-comparison'
 import {
   drawSector,
   drawPool,
   readHold,
+  readHoldByHash,
   phoneBlocked,
   contactTag,
   hasAvailableStock,
@@ -26,6 +30,7 @@ import {
   getClinicSettingsRow,
   parseCampaignConfigs,
   parseSectorConfigs,
+  validActivePrizes,
   type DbCampaignRow,
   type DbEntitlementRow,
   type FrozenTermsSnapshot,
@@ -49,12 +54,22 @@ const MAX_RECOVERY_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 days bounded recovery
 export interface SpinEngineInput {
   revision?: number
   journey?: string
+  variant?: LayoutVariant
   untracked?: boolean
   token?: string
   selection?: { sectorId: string; respun: boolean }
   campaignSlug: string
   idempotencyKey: string
-  canonicalPhone: string
+  canonicalPhone: string | null
+  /** Server only, never populated from a browser payload. */
+  bot?: {
+    channel: BotChannel
+    accountHash: string
+    recipient: string
+    holdHash: string
+    recoveryHash: string
+    consentMs: number
+  }
   submittedFields?: ContactFields
   displayName?: string
   email?: string
@@ -67,6 +82,8 @@ export interface SpinEngineInput {
     utmContent?: string
     utmTerm?: string
     yclid?: string
+    gclid?: string
+    fbclid?: string
     rbClickid?: string
     ymUid?: string
     entryUrl?: string
@@ -148,7 +165,7 @@ export function executeAtomicSpin(
     // 1. A2 / INV-5.1: Re-read idempotency_key_hash FIRST inside BEGIN IMMEDIATE
     const existingEntitlement = sqlite
       .prepare(
-        `SELECT e.*, l.canonical_phone,l.display_name,l.email,l.custom_fields_json,l.opaque_id AS lead_opaque_id, l.erased_at_ms AS lead_erased_at_ms,
+        `SELECT e.*, l.canonical_phone,(SELECT account_hash FROM gift_deliveries WHERE lead_id=l.id) AS bot_account,l.display_name,l.email,l.custom_fields_json,l.opaque_id AS lead_opaque_id, l.erased_at_ms AS lead_erased_at_ms,
                 l.marketing_consent AS lead_marketing_consent
          FROM entitlements e
          JOIN leads l ON l.id = e.lead_id
@@ -159,7 +176,8 @@ export function executeAtomicSpin(
           idempotency_expires_at_ms: number
           recovery_token_hash: string | null
           recovery_expires_at_ms: number | null
-          canonical_phone: string
+          canonical_phone: string | null
+          bot_account: string | null
           display_name: string | null
           email: string | null
           custom_fields_json: string | null
@@ -189,6 +207,7 @@ export function executeAtomicSpin(
         existingEntitlement.custom_fields_json ?? '{}'
       ) as Partial<ContactFields> & { visitType?: string }
       if (
+        (existingEntitlement.bot_account ?? undefined) !== input.bot?.accountHash ||
         existingEntitlement.canonical_phone !== input.canonicalPhone ||
         (existingEntitlement.display_name ?? '') !==
           (submitted?.name ?? input.displayName?.trim() ?? '') ||
@@ -261,20 +280,40 @@ export function executeAtomicSpin(
       }
     }
     const settings = getClinicSettingsRow(sqlite)
-    if (campaignRetentionDays(campaign, nowMs) > settings.data_retention_days)
+    const { valid, appearance, legal, result, form } = parseCampaignConfigs(campaign, input.variant)
+    if (
+      !valid ||
+      !validActivePrizes(sqlite, campaign.id) ||
+      campaignRetentionDays(campaign, nowMs) > settings.data_retention_days
+    )
       return {
         ok: false,
         statusCode: 409,
         code: 'CAMPAIGN_PAUSED',
         message: 'Акция временно приостановлена.',
       }
-    const { appearance, legal, result, form } = parseCampaignConfigs(campaign)
-    if (input.revision !== undefined && input.revision !== campaign.offer_revision)
+    if (
+      (input.revision !== undefined && input.revision !== campaign.offer_revision) ||
+      (appearance.compareLayouts && !input.variant)
+    )
       return {
         ok: false,
         statusCode: 409,
         code: 'OFFER_CHANGED',
         message: 'Условия изменились. Обновите страницу.',
+      }
+    const bot = input.bot
+    const allowed = bot
+      ? enabledBots(appearance.giftMethod).includes(bot.channel) &&
+        appearance.pageLayout === 'spin_first' &&
+        appearance.botPhoneRequired === Boolean(input.canonicalPhone)
+      : allowsWebClaim(appearance.giftMethod) && Boolean(input.canonicalPhone)
+    if (!allowed)
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'OFFER_CHANGED',
+        message: 'Способ получения изменился. Обновите страницу акции.',
       }
     if (input.submittedFields) {
       const { errors, values } = checkContactFields(form.fields, input.submittedFields)
@@ -307,8 +346,17 @@ export function executeAtomicSpin(
         code: 'OFFER_CHANGED',
         message: 'Условия изменились. Обновите страницу.',
       }
-    const hold = needsHold ? readHold(sqlite, campaign, input.token, nowMs) : undefined
-    if (hold?.contact_tag && hold.contact_tag !== contactTag(input.token!, input.canonicalPhone)) {
+    const hold = bot
+      ? readHoldByHash(sqlite, campaign, bot.holdHash, nowMs)
+      : needsHold
+        ? readHold(sqlite, campaign, input.token, nowMs)
+        : undefined
+    if (
+      hold?.contact_tag &&
+      (!input.token ||
+        !input.canonicalPhone ||
+        hold.contact_tag !== contactTag(input.token, input.canonicalPhone))
+    ) {
       return {
         ok: false,
         statusCode: 409,
@@ -316,13 +364,35 @@ export function executeAtomicSpin(
         message: 'Укажите номер телефона, с которым вы крутили колесо.',
       }
     }
-    if (phoneBlocked(sqlite, campaign, input.canonicalPhone, nowMs))
+    if (
+      bot &&
+      sqlite
+        .prepare(
+          `SELECT 1 FROM gift_deliveries d JOIN leads l ON l.id=d.lead_id
+      WHERE d.account_hash=? AND (l.campaign_id=? OR l.created_at_ms>=?) LIMIT 1`
+        )
+        .get(
+          bot.accountHash,
+          campaign.id,
+          campaign.cooldown_mode === 'CLINIC_COOLDOWN_DAYS' && campaign.cooldown_days
+            ? nowMs - campaign.cooldown_days * 86400000
+            : null
+        )
+    )
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'ALREADY_PARTICIPATED',
+        message: 'Этот аккаунт уже участвовал в акции или действует перерыв между розыгрышами.',
+      }
+    if (input.canonicalPhone && phoneBlocked(sqlite, campaign, input.canonicalPhone, nowMs))
       return {
         ok: false,
         statusCode: 409,
         code: 'ALREADY_PARTICIPATED',
         message: 'Этот номер уже участвовал в акции. Назовите его администратору клиники.',
       }
+    const eligibleSectors = drawPool(sqlite, campaign, nowMs, hold?.token_hash)
     if (
       needsHold &&
       (!hold ||
@@ -336,8 +406,6 @@ export function executeAtomicSpin(
         message: 'Бронь больше не действует. Попробуйте снова.',
       }
     }
-    const eligibleSectors = drawPool(sqlite, campaign, nowMs, hold?.token_hash)
-
     const tgConfig = getConfiguredTelegramChatIds(sqlite, settings)
 
     const notifyExhaustion = () => {
@@ -387,6 +455,13 @@ export function executeAtomicSpin(
         statusCode: 409,
         code: 'HOLD_EXPIRED',
         message: 'Подарок больше недоступен. Обновите страницу.',
+      }
+    if (!input.canonicalPhone && chosen.code_mode === 'STATIC')
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'PHONE_REQUIRED',
+        message: 'Для общего промокода нужен телефон.',
       }
     const landing = hold?.landing ?? generateSafeLandingRatio()
     if (hold) sqlite.prepare('DELETE FROM spin_holds WHERE token_hash=?').run(hold.token_hash)
@@ -515,7 +590,13 @@ export function executeAtomicSpin(
       singleUse: legal.singleUse,
       nonStackable: legal.nonStackable,
       stackableWithLoyalty: legal.stackableWithLoyalty,
-      transferability: sectorRules.transferability ?? legal.transferability,
+      giftChannel: bot?.channel ?? 'phone',
+      phoneProvided: !!input.canonicalPhone,
+      transferability:
+        !input.canonicalPhone &&
+        (sectorRules.transferability ?? legal.transferability) === 'PHONE_BOUND'
+          ? 'CODE_BOUND'
+          : (sectorRules.transferability ?? legal.transferability),
       resultHeadline: sectorOverride.headline || result.resultHeadline,
       resultDescription: sectorOverride.description || result.resultDescription,
       resultImagePath: sectorOverride.imagePath ?? null,
@@ -537,21 +618,14 @@ export function executeAtomicSpin(
       privacyPolicyUrl: legal.privacyPolicyUrl,
       advertisingConsentUrl: legal.advertisingConsentUrl,
       policySha256,
-      submittedAtMs: nowMs,
-      capturedAtMsk: formatMskDateTimeRu(nowMs),
+      submittedAtMs: bot?.consentMs ?? nowMs,
+      capturedAtMsk: formatMskDateTimeRu(bot?.consentMs ?? nowMs),
       clientIp: input.clientIp,
       userAgent: input.userAgent.slice(0, 400),
     }
 
     const attribution = {
-      utmSource: input.attribution?.utmSource || null,
-      utmMedium: input.attribution?.utmMedium || null,
-      utmCampaign: input.attribution?.utmCampaign || null,
-      utmContent: input.attribution?.utmContent || null,
-      utmTerm: input.attribution?.utmTerm || null,
-      yclid: input.attribution?.yclid || null,
-      rbClickid: input.attribution?.rbClickid || null,
-      ymUid: input.attribution?.ymUid || null,
+      ...cleanAttribution(input.attribution),
       entryUrl: `/c/${campaign.slug}`,
       referrer: null,
       deviceType: input.attribution?.deviceType ?? null,
@@ -585,13 +659,22 @@ export function executeAtomicSpin(
         nowMs
       )
 
+    if (bot)
+      sqlite
+        .prepare(
+          'INSERT INTO gift_deliveries(lead_id,account_hash,channel,recipient,next_ms) VALUES(?,?,?,?,?)'
+        )
+        .run(leadId, bot.accountHash, bot.channel, bot.recipient, nowMs)
+
     // 9. Persist Entitlement with unambiguous code uniqueness retry (A11, INV-3.2)
     const entitlementId = randomUUID()
     const opaqueLookupToken = generateOpaqueToken(18)
-    const recoverySecret = hold
-      ? heldRecoveryCredential(input.campaignSlug, input.token!)
-      : recoveryCredential(entitlementId, input.idempotencyKey)
-    const recoveryTokenHash = sha256Hex(recoverySecret)
+    const recoverySecret = bot
+      ? null
+      : hold
+        ? heldRecoveryCredential(input.campaignSlug, input.token!)
+        : recoveryCredential(entitlementId, input.idempotencyKey)
+    const recoveryTokenHash = bot ? bot.recoveryHash : sha256Hex(recoverySecret!)
     const recoveryExpiresAtMs = Math.min(expiresAtMs, nowMs + MAX_RECOVERY_TTL_MS)
 
     const insertEntitlementStmt = sqlite.prepare(
@@ -666,6 +749,7 @@ export function executeAtomicSpin(
     if (input.journey)
       markJourney(sqlite, campaign, input.journey, nowMs, 'spin', leadId, {
         untracked: input.untracked,
+        variant: input.variant,
       })
     // 10. Server-side wheel_lead_submit funnel event (A16)
     sqlite

@@ -1,14 +1,19 @@
 import type { SqliteClient } from '../db/client'
+import type { LayoutVariant } from './layout-comparison'
 import { parseCampaignConfigs, type DbCampaignRow } from './campaign-mapper'
 import { sha256Hex } from './crypto'
 import { isSqliteBusy } from './errors'
 const fields = {
   open: 'started_ms',
+  focus: 'focused_ms',
   input: 'input_ms',
   error: 'error_ms',
   spin: 'spin_ms',
   respin: 'respin_ms',
+  landed: 'landed_ms',
   shown: 'shown_ms',
+  copy: 'copied_ms',
+  download: 'downloaded_ms',
   click: 'clicked_ms',
 } as const
 export const journeyHash = (campaign: DbCampaignRow, key: string) =>
@@ -21,19 +26,29 @@ export function markJourney(
   now: number,
   event: keyof typeof fields,
   leadId?: string,
-  options?: { untracked?: boolean; errorKind?: string }
+  options?: { untracked?: boolean; errorKind?: string; variant?: LayoutVariant; compact?: boolean }
 ) {
   const id = journeyHash(c, key)
   if (event === 'open' || event === 'spin' || event === 'respin') {
-    const mode = parseCampaignConfigs(c).appearance.pageLayout
+    const { appearance } = parseCampaignConfigs(c, options?.variant)
+    const mode = appearance.pageLayout
+    // Only the first open sets the cohort. Wide screens show the form in either mode.
+    const revision =
+      event === 'open' && appearance.compareLayouts && options?.variant && options.compact
+        ? c.offer_revision
+        : null
     db.prepare(
-      'INSERT OR IGNORE INTO journeys(id,campaign_id,mode,started_ms,untracked) VALUES(?,?,?,?,?)'
-    ).run(id, c.id, mode, now, options?.untracked ? 1 : 0)
+      'INSERT OR IGNORE INTO journeys(id,campaign_id,mode,started_ms,untracked,comparison_revision) VALUES(?,?,?,?,?,?)'
+    ).run(id, c.id, mode, now, options?.untracked ? 1 : 0, revision)
   }
   if (event === 'open') return
   const field = fields[event]
-  const issuedOnly = event === 'shown' || event === 'click' ? 'AND issued_ms IS NOT NULL' : ''
-  db.prepare(`UPDATE journeys SET ${field}=coalesce(${field},?) WHERE id=? ${issuedOnly}`).run(
+  const condition = ['shown', 'click', 'copy', 'download'].includes(event)
+    ? 'AND issued_ms IS NOT NULL'
+    : event === 'landed'
+      ? 'AND spin_ms IS NOT NULL'
+      : ''
+  db.prepare(`UPDATE journeys SET ${field}=coalesce(${field},?) WHERE id=? ${condition}`).run(
     now,
     id
   )

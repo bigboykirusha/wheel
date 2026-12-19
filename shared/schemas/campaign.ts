@@ -1,3 +1,4 @@
+import { giftMethods } from '../domain/gift-delivery'
 import { z } from 'zod'
 import {
   CODE_MODES,
@@ -55,9 +56,12 @@ const campaignFormFieldSchema = z.object({
 export type CampaignFormField = z.infer<typeof campaignFormFieldSchema>
 
 export const appearanceConfigSchema = z.object({
+  giftMethod: z.enum(giftMethods).default('phone'),
+  botPhoneRequired: z.boolean().default(true),
   rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
   textMode: z.enum(['auto', 'tangential', 'radial']).default('auto'),
   allowRespin: z.boolean().default(false),
+  compareLayouts: z.boolean().default(false),
   pageLayout: z.enum(['form_first', 'spin_first']).default('form_first'),
   headline: z
     .string()
@@ -570,6 +574,7 @@ export function buildStarterSectors(presetId: PresetId): SectorEditorInput[] {
 }
 
 export interface AdminCampaignDetailDTO {
+  availableBots?: import('../domain/gift-delivery').BotChannel[]
   dataRetentionDays: number
   id: string
   status: CampaignStatus

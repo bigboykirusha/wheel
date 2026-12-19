@@ -1,6 +1,8 @@
 import { exportLeads } from '../../server/utils/leads-export'
 import { markJourney } from '../../server/utils/journeys'
 import { readCohorts } from '../../server/utils/cohorts'
+import { listAdminCampaigns } from '../../server/utils/campaign-list'
+import { readAnalyticsOverview } from '../../server/utils/analytics-overview'
 import { randomUUID } from 'node:crypto'
 import { sha256Hex } from '../../server/utils/crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -61,6 +63,158 @@ afterEach(() => {
 const setupTestDb = () => createTestDb(join(tempDir, 'test.db'))
 
 describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15, A1..A16)', () => {
+  it('does not issue or reserve against a damaged published configuration', () => {
+    const h = setupTestDb()
+    const db = h.sqlite
+    try {
+      seedActiveCampaign(h)
+      const settings = getClinicSettingsRow(db)
+      const checkPaused = () => {
+        const sectors = db.prepare('SELECT * FROM campaign_sectors').all() as DbSectorRow[]
+        const c = db.prepare('SELECT * FROM campaigns').get() as DbCampaignRow
+        expect(JSON.stringify(buildPublicCampaignDTO(c, sectors, settings))).not.toContain(
+          'internal-only'
+        )
+        expect(listAdminCampaigns(db).campaigns[0]?.id).toBe(c.id)
+        expect(buildPublicCampaignDTO(c, sectors, settings, Date.now(), false).publicState).toBe(
+          'paused'
+        )
+        expect(holdPrize(db, { slug: c.slug, action: 'draw', revision: 1 })).toMatchObject({
+          ok: false,
+          code: 'CAMPAIGN_PAUSED',
+        })
+        expect(
+          executeAtomicSpin(db, {
+            campaignSlug: c.slug,
+            canonicalPhone: '+79000000110',
+            idempotencyKey: randomUUID(),
+            pdnConsent: true,
+            clientIp: '127.0.0.1',
+            userAgent: 'test',
+          })
+        ).toMatchObject({ ok: false, code: 'CAMPAIGN_PAUSED' })
+      }
+      for (const invalid of ['{', 'null', '[]', '{"pageLayout":"unknown"}']) {
+        db.prepare('UPDATE campaigns SET appearance_config_json=?').run(invalid)
+        checkPaused()
+      }
+      db.exec(
+        `UPDATE campaigns SET appearance_config_json='{"pageLayout":"spin_first","metaTitle":""}',name='internal-only'`
+      )
+      for (const statement of [
+        "UPDATE campaign_sectors SET prize_payload_json='{'",
+        "UPDATE campaign_sectors SET prize_payload_json='{}'",
+        "UPDATE campaign_sectors SET prize_payload_json='{\"amountRub\":100}',offer_rules_json='[]'",
+        "UPDATE campaign_sectors SET offer_rules_json='{}',result_override_json='{'",
+      ]) {
+        db.exec(statement)
+        checkPaused()
+      }
+      expect(db.prepare('SELECT * FROM spin_holds').all()).toHaveLength(0)
+      expect(db.prepare('SELECT * FROM entitlements').all()).toHaveLength(0)
+    } finally {
+      db.close()
+    }
+  })
+
+  it.each(['form_first', 'spin_first'] as const)(
+    'keeps %s through reservation, issuance, replay and redemption',
+    (variant) => {
+      const h = setupTestDb()
+      const db = h.sqlite
+      try {
+        seedActiveCampaign(h)
+        const pageLayout = variant === 'form_first' ? 'spin_first' : 'form_first'
+        db.prepare('UPDATE campaigns SET appearance_config_json=?').run(
+          JSON.stringify({ pageLayout, compareLayouts: true })
+        )
+        const c = db.prepare('SELECT * FROM campaigns').get() as DbCampaignRow
+        const journey = randomUUID()
+        const now = Date.now()
+        const range = { campaignId: c.id, fromMs: null, toMs: null, nowMs: now + 1000 }
+        markJourney(db, c, journey, now, 'open', undefined, { variant, compact: true })
+        markJourney(db, c, journey, now + 1, 'open', undefined, { variant, compact: false })
+        for (const step of ['landed', 'download', 'copy'] as const)
+          markJourney(db, c, journey, now + 1, step)
+        expect(readCohorts(db, range).cohorts[0]).toMatchObject({
+          mode: variant,
+          landed: 0,
+          downloaded: 0,
+          copied: 0,
+        })
+        const issue = {
+          journey,
+          revision: c.offer_revision,
+          campaignSlug: c.slug,
+          canonicalPhone: '+79000000112',
+          idempotencyKey: randomUUID(),
+          pdnConsent: true as const,
+          clientIp: '127.0.0.1',
+          userAgent: 'test',
+        }
+        expect(executeAtomicSpin(db, issue)).toMatchObject({ ok: false, code: 'OFFER_CHANGED' })
+        const hold = holdPrize(
+          db,
+          { slug: c.slug, revision: c.offer_revision, action: 'draw', journey, variant },
+          now + 2
+        )
+        expect(hold.ok).toBe(variant === 'spin_first')
+        const result = executeAtomicSpin(
+          db,
+          {
+            ...issue,
+            variant,
+            ...(hold.ok
+              ? {
+                  token: hold.token,
+                  selection: { sectorId: hold.prize.winningSectorId, respun: false },
+                }
+              : {}),
+          },
+          { nowMs: now + 3 }
+        )
+        if (!result.ok) throw Error(result.message)
+        if (hold.ok)
+          expect(
+            holdPrize(
+              db,
+              {
+                slug: c.slug,
+                revision: c.offer_revision,
+                action: 'draw',
+                journey,
+                variant,
+                pendingToken: hold.token,
+                token: hold.token,
+              },
+              now + 4
+            )
+          ).toMatchObject({ ok: false, code: 'ALREADY_PARTICIPATED' })
+        expect(executeAtomicSpin(db, issue, { nowMs: now + 4 })).toMatchObject({
+          ok: true,
+          replayed: true,
+        })
+        for (const step of ['landed', 'copy', 'download', 'copy'] as const)
+          markJourney(db, c, journey, now + 5, step)
+        expect(
+          redeemEntitlementAtomic(db, {
+            entitlementId: result.entitlement.id,
+            actorUserId: 'u-admin',
+            actorRole: 'admin_marketer',
+            nowMs: now + 6,
+          }).ok
+        ).toBe(true)
+        const report = readAnalyticsOverview(db, range)
+        expect(report.comparisons).toEqual([
+          { revision: c.offer_revision, mode: variant, entries: 1, issued: 1, redeemed: 1 },
+        ])
+        expect(report.cohorts[0]).toMatchObject({ landed: 1, copied: 1, downloaded: 1 })
+        expect(readAnalyticsOverview(db, { ...range, campaignId: null }).comparisons).toEqual([])
+      } finally {
+        db.close()
+      }
+    }
+  )
   it.each(['spin_first', 'form_first'])(
     'one reservation and one certificate for %s under retries and second choice',
     (pageLayout) => {
@@ -87,8 +241,8 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
           now
         )
         if (!first.ok) throw Error(first.message)
-        expect(first.prize.landingOffsetRatio).toBeGreaterThanOrEqual(0.12)
-        expect(first.prize.landingOffsetRatio).toBeLessThanOrEqual(0.88)
+        expect(first.prize.landingOffsetRatio).toBeGreaterThanOrEqual(0.2)
+        expect(first.prize.landingOffsetRatio).toBeLessThanOrEqual(0.8)
         expect(drawPool(db, c, now)).toHaveLength(1)
         expect(drawPool(db, c, now + 300001)).toHaveLength(2)
         expect(
@@ -544,11 +698,11 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       expect(heroWins).toHaveLength(1)
       expect(fallbackWins).toHaveLength(24)
 
-      // AT-02: Every landingOffsetRatio sits strictly inside [0.15, 0.85]
+      // AT-02: New draws use only the central 60% of the winning wedge.
       for (const r of results) {
         if (r.ok) {
-          expect(r.landingOffsetRatio).toBeGreaterThanOrEqual(0.15)
-          expect(r.landingOffsetRatio).toBeLessThanOrEqual(0.85)
+          expect(r.landingOffsetRatio).toBeGreaterThanOrEqual(0.2)
+          expect(r.landingOffsetRatio).toBeLessThanOrEqual(0.8)
         }
       }
 
@@ -1116,6 +1270,8 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
           utmSource: 'telegram_channel',
           utmCampaign: 'svetlana@example.ru',
           yclid: 'secret-yclid-123',
+          gclid: 'secret-gclid-123',
+          fbclid: 'secret-fbclid-123',
           ymUid: 'secret-ym-999',
           entryUrl: 'https://wheel.reme-clinic.ru/c/erasure-test?yclid=secret-yclid-123',
           deviceType: 'mobile',
@@ -1487,6 +1643,7 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
       const [entry] = listExpiringFollowUps(handle.sqlite, now).items
       expect(getCallableLead(handle.sqlite, entry!.leadOpaqueId, now)).toBeDefined()
 
+      handle.sqlite.prepare('UPDATE leads SET next_contact_ms=?').run(now + 86400000)
       // Withdrawal always works and takes the lead out of the call list.
       expect(
         setReminderConsent(handle.sqlite, {
@@ -1507,6 +1664,8 @@ describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15,
         .map((r) => (r as { action: string }).action)
       expect(actions).toEqual(['MARKETING_CONSENT_GIVEN', 'MARKETING_CONSENT_WITHDRAWN'])
 
+      expect(toggle(now)).toMatchObject({ ok: true })
+      expect(getCallableLead(handle.sqlite, entry!.leadOpaqueId, now)).toBeUndefined()
       // A spent certificate cannot be used to opt in again.
       handle.sqlite
         .prepare("UPDATE entitlements SET status = 'REDEEMED', redeemed_at_ms = ? WHERE code = ?")

@@ -16,6 +16,9 @@ interface CampaignListQuery {
 }
 
 const pageSize = 20
+// A damaged offer must remain reachable in the editor, even when public participation is paused.
+const appearanceJson =
+  'CASE WHEN json_valid(appearance_config_json) THEN appearance_config_json END'
 const matchesSearch = "(@q='' OR instr(ulower(name),@q)>0 OR instr(slug,@q)>0)"
 
 export function listAdminCampaigns(
@@ -45,10 +48,11 @@ export function listAdminCampaigns(
     .prepare(
       `WITH visible AS MATERIALIZED (
     SELECT id,slug,name,status,is_archived,updated_at_ms,starts_at_ms,ends_at_ms,offer_revision,edit_revision,published_at_ms,theme_preset,
-      json_extract(appearance_config_json,'$.backgroundImagePath') AS backdrop,
-      json_extract(appearance_config_json,'$.rimStyle') AS rimStyle,
-      json_extract(appearance_config_json,'$.pageLayout') AS layout,
-      json_extract(appearance_config_json,'$.allowRespin') AS respin,
+      json_extract(${appearanceJson},'$.backgroundImagePath') AS backdrop,
+      json_extract(${appearanceJson},'$.rimStyle') AS rimStyle,
+      json_extract(${appearanceJson},'$.pageLayout') AS layout,
+      json_extract(${appearanceJson},'$.compareLayouts') AS comparison,
+      json_extract(${appearanceJson},'$.allowRespin') AS respin,
       pending_draft_json IS NOT NULL AS pending,validity_mode,validity_fixed_date,validity_relative_days,redemption_hard_cutoff_date,
       CASE status WHEN 'ACTIVE' THEN 0 WHEN 'PAUSED' THEN 1 WHEN 'DRAFT' THEN 2 ELSE 3 END AS priority
     FROM campaigns
@@ -73,12 +77,13 @@ export function listAdminCampaigns(
     backdrop: string | null
     rimStyle: WheelRimStyle | null
     layout: string | null
+    comparison: number | null
     respin: number | null
   })[]
   const sectors = sqlite
     .prepare(
       `SELECT campaign_id,id,short_label AS shortLabel,color_hex AS colorHex,
-        json_extract(prize_payload_json,'$.featured') AS featured,
+        CASE WHEN json_valid(prize_payload_json) THEN json_extract(prize_payload_json,'$.featured') END AS featured,
         status,weight,stock_cap AS stockCap,issued_count AS issuedCount,low_stock_threshold AS lowStockThreshold
         FROM campaign_sectors WHERE status='ACTIVE' AND campaign_id IN (SELECT value FROM json_each(?)) ORDER BY display_order`
     )
@@ -117,6 +122,7 @@ export function listAdminCampaigns(
       background: row.backdrop,
       rimStyle: row.rimStyle ?? undefined,
       layout: row.layout === 'spin_first' ? 'spin_first' : 'form_first',
+      compareLayouts: row.comparison === 1,
       allowRespin: row.respin === 1,
       sectors: (byCampaign.get(row.id) ?? []).map(({ featured, ...sector }) => ({
         ...sector,

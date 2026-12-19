@@ -5,7 +5,7 @@ import CampaignNotice from '~/components/campaign/CampaignNotice.vue'
 import { useConsentPixels } from '~/composables/useConsentPixels'
 import type { CampaignViewModel, PresetId } from '~~/shared/constants/presets'
 import { formatCampaignCountdownMsk } from '~~/shared/domain/msk'
-import type { EntitlementViewDTO, PublicCampaignDTO } from '~~/shared/schemas/public'
+import type { EntitlementViewDTO, PublicCampaignDTO, PublicEvent } from '~~/shared/schemas/public'
 
 definePageMeta({ layout: false, key: (route) => route.path })
 
@@ -23,6 +23,7 @@ if (rawSlug.value && rawSlug.value !== slug.value) {
 }
 const isEmbed = computed(() => route.query.embed === '1')
 const setupStartedAt = import.meta.client ? performance.now() : 0
+const ssrEvent = useRequestEvent()
 
 const {
   data: publicDto,
@@ -31,6 +32,14 @@ const {
   refresh,
 } = await useFetch<PublicCampaignDTO>(() => `/api/public/campaigns/${slug.value}`, {
   key: () => `public-campaign-${slug.value}`,
+  onResponse({ response }) {
+    // An internal SSR fetch does not automatically forward the assignment to the browser.
+    if (import.meta.server && ssrEvent) {
+      for (const cookie of response.headers.getSetCookie()) {
+        if (cookie.startsWith('reme_layout_')) ssrEvent.node.res.appendHeader('Set-Cookie', cookie)
+      }
+    }
+  },
 })
 
 if (loadError.value?.statusCode === 404) {
@@ -55,7 +64,7 @@ const ogDescription = computed(
 )
 const ogImageUrl = computed(() => {
   const version = publicDto.value?.updatedAtMs ? `?v=${publicDto.value.updatedAtMs}` : ''
-  return `${ogOrigin.value}/api/public/campaigns/${slug.value}/og.png${version}`
+  return `${ogOrigin.value}/api/public/campaigns/${slug.value}/og.jpg${version}`
 })
 
 useSeoMeta({
@@ -70,7 +79,7 @@ useSeoMeta({
   ogImage: ogImageUrl,
   ogImageWidth: 1200,
   ogImageHeight: 630,
-  ogImageType: 'image/png',
+  ogImageType: 'image/jpeg',
   ogImageAlt: ogTitle,
   twitterCard: 'summary_large_image',
   twitterTitle: ogTitle,
@@ -82,6 +91,12 @@ useSeoMeta({
 // UTM and embed variants of one campaign point search engines at the one clean URL.
 useHead({
   link: [{ rel: 'canonical', href: () => `${ogOrigin.value}/c/${slug.value}` }],
+  meta: [
+    {
+      name: 'viewport',
+      content: 'width=device-width, initial-scale=1, viewport-fit=cover',
+    },
+  ],
   htmlAttrs: {
     'data-surface': 'campaign',
     'data-preset': () => publicDto.value?.themePreset || 'brandbook-olive',
@@ -109,6 +124,9 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     rimStyle: dto.appearance.rimStyle,
     textMode: dto.appearance.textMode,
     ...dto.legal,
+    giftMethod: dto.appearance.giftMethod,
+    availableBots: dto.appearance.availableBots,
+    botPhoneRequired: dto.appearance.botPhoneRequired,
     allowRespin: dto.appearance.allowRespin,
     pageLayout: dto.appearance.pageLayout,
     headline: dto.appearance.headline,
@@ -149,19 +167,12 @@ const pixels = useConsentPixels({
   vkPixelId: () => publicDto.value?.analytics.vkPixelId || '',
 })
 
-const { attempt, journey, submitSpin, detectDeviceType } = useParticipation(slug.value, publicDto)
+// A gift from a chat may have no number behind it, so do not send that guest to the desk with one.
+const byPhoneOnly = computed(() => (publicDto.value?.appearance.giftMethod ?? 'phone') === 'phone')
+const { attempt, journey, giftLink, submitSpin, detectDeviceType, standalonePath } =
+  useParticipation(slug.value, publicDto, hasRecoveryHint)
 
-function sendPublicEvent(
-  eventType:
-    | 'wheel_open'
-    | 'wheel_spin'
-    | 'sqns_booking_click'
-    | 'certificate_shown'
-    | 'form_start'
-    | 'form_error',
-  readyMs?: number,
-  errorKind?: string
-) {
+function sendPublicEvent(eventType: PublicEvent, readyMs?: number, errorKind?: string) {
   $fetch(`/api/public/campaigns/${slug.value}/events`, {
     method: 'POST',
     body: {
@@ -170,34 +181,47 @@ function sendPublicEvent(
       revision: publicDto.value?.revision,
       errorKind,
       deviceType: detectDeviceType(),
+      compact:
+        eventType === 'wheel_open' && publicDto.value?.appearance.compareLayouts
+          ? (campaignContent.value?.clientWidth ?? window.innerWidth) <
+            56 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+          : undefined,
       ...(readyMs !== undefined ? { readyMs } : {}),
     },
   }).catch(() => {
     // Analytics failure never interrupts UX
   })
-  if (
-    eventType === 'wheel_open' ||
-    eventType === 'wheel_spin' ||
-    eventType === 'sqns_booking_click'
-  )
-    pixels.trackGoal(eventType)
+  pixels.trackGoal(eventType)
 }
 
 const holdRequired = computed(
-  () => viewModel.value?.pageLayout === 'spin_first' || viewModel.value?.allowRespin
+  () =>
+    viewModel.value?.pageLayout === 'spin_first' ||
+    viewModel.value?.allowRespin ||
+    publicDto.value?.appearance.compareLayouts
 )
 onMounted(() => {
-  let opened = false
+  let openedRevision: number | undefined
+  let initialLoad = true
   watch(
-    publicDto,
-    (campaign) => {
-      if (!campaign || opened) return
-      opened = true
-      pixels.hydrateConsent()
+    [publicDto, screenState],
+    ([campaign, state]) => {
+      if (!campaign) return
+      if (initialLoad) {
+        initialLoad = false
+        pixels.hydrateConsent()
+        if (!cookiesBlocked.value || hasRecoveryHint.value) requestRecovery()
+      }
+      if (
+        state !== 'wheel' ||
+        campaign.publicState !== 'wheel' ||
+        openedRevision === campaign.revision ||
+        (cookiesBlocked.value && holdRequired.value)
+      )
+        return
+      openedRevision = campaign.revision
       const readyMs = Math.min(60_000, Math.round(performance.now() - setupStartedAt))
-      if (!hasRecoveryHint.value && campaign.publicState === 'wheel')
-        sendPublicEvent('wheel_open', readyMs)
-      if (!cookiesBlocked.value || hasRecoveryHint.value) requestRecovery()
+      sendPublicEvent('wheel_open', readyMs)
     },
     { immediate: true, flush: 'post' }
   )
@@ -213,19 +237,38 @@ async function handleSubmitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitR
 
 function handleSpinComplete(payload: { entitlement?: EntitlementViewDTO }) {
   if (payload.entitlement) applyRecoveredEntitlement(payload.entitlement)
-  sendPublicEvent('certificate_shown')
 }
+watch(
+  () => recoveredEntitlement.value?.id,
+  (id) => {
+    if (!id) return
+    // Only the first display in this tab is a conversion, even when the page reloads.
+    try {
+      const key = 'reme_shown_' + slug
+      if (sessionStorage.getItem(key) === id) return
+      sessionStorage.setItem(key, id)
+    } catch {
+      // Private browsing may deny storage. Server-side steps are still deduplicated.
+    }
+    sendPublicEvent('certificate_shown')
+  },
+  { flush: 'post' }
+)
 </script>
 
 <template>
   <div ref="campaignContent" class="flow-root">
     <CampaignNotice
-      v-if="recoveryFailed"
+      v-if="recoveryFailed && !recoveredEntitlement"
       :campaign="viewModel"
       :preset-id="publicDto?.themePreset"
       :embedded="isEmbed"
       title="Не удалось загрузить сертификат"
-      description="Сертификат сохранён за вашим номером. Проверьте подключение и повторите."
+      :description="
+        byPhoneOnly
+          ? 'Сертификат сохранён за вашим номером. Проверьте подключение и повторите.'
+          : 'Сертификат сохранён. Проверьте подключение и повторите.'
+      "
     >
       <template #action>
         <button
@@ -251,7 +294,11 @@ function handleSpinComplete(payload: { entitlement?: EntitlementViewDTO }) {
             ? 'Доступ к сертификату отозван'
             : 'Срок сохранённого доступа истёк'
       "
-      description="По вопросам о сертификате обратитесь к администратору клиники: назовите номер телефона, на который он выдан."
+      :description="
+        byPhoneOnly
+          ? 'По вопросам о сертификате обратитесь к администратору клиники: назовите номер телефона, на который он выдан.'
+          : 'По вопросам о сертификате обратитесь к администратору клиники: назовите промокод из чата или номер телефона, на который он выдан.'
+      "
     >
       <template #action>
         <button type="button" class="campaign-cta w-full sm:w-auto" @click="recoveryNotice = null">
@@ -264,13 +311,15 @@ function handleSpinComplete(payload: { entitlement?: EntitlementViewDTO }) {
       :embedded="isEmbed"
       :campaign="viewModel"
       :preset-id="publicDto?.themePreset"
-      title="Для брони нужны cookie"
+      :title="
+        publicDto?.appearance.compareLayouts ? 'Для участия нужны cookie' : 'Для брони нужны cookie'
+      "
       description="Откройте акцию в браузере с разрешёнными cookie. Подарок ещё не разыгран."
     >
       <template #action>
         <a
           v-if="isEmbed"
-          :href="'/c/' + slug"
+          :href="standalonePath"
           class="campaign-cta"
           target="_blank"
           rel="noopener noreferrer"
@@ -282,6 +331,17 @@ function handleSpinComplete(payload: { entitlement?: EntitlementViewDTO }) {
       </template>
     </CampaignNotice>
     <template v-else-if="viewModel">
+      <p v-if="recoveryFailed" class="bg-surface p-3 text-center text-label text-ink" role="status">
+        Не удалось обновить статус сертификата.
+        <button
+          type="button"
+          class="min-h-11 underline"
+          :disabled="checkingRecovery"
+          @click="requestRecovery"
+        >
+          Повторить
+        </button>
+      </p>
       <p
         v-if="screenState === 'wheel' && (cookiesBlocked || (isEmbed && storageBlocked))"
         class="bg-surface p-3 text-center text-label text-ink"
@@ -289,7 +349,7 @@ function handleSpinComplete(payload: { entitlement?: EntitlementViewDTO }) {
         Сохраните код после выдачи. Браузер может не восстановить результат.
         <a
           v-if="isEmbed"
-          :href="'/c/' + slug"
+          :href="standalonePath"
           class="inline-flex min-h-11 items-center underline"
           target="_blank"
           rel="noopener noreferrer"
@@ -306,6 +366,7 @@ function handleSpinComplete(payload: { entitlement?: EntitlementViewDTO }) {
         :entitlement="recoveredEntitlement"
         :on-submit-spin="handleSubmitSpin"
         :attempt="attempt"
+        :gift-link="giftLink"
         @metric="(event, kind) => sendPublicEvent(event, undefined, kind)"
         @offer-changed="recheckCampaign"
         @spin-start="sendPublicEvent('wheel_spin')"

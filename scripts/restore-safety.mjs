@@ -103,25 +103,56 @@ function reconcileRights(db, source, now) {
   // implicitly, or reopen cross-campaign issuance with incomplete cooldown and stock.
   let missingRights = 0
   let closedRights = 0
+  let extensions = 0
+  let reversed = 0
   const lookup = db.prepare(
-    'SELECT status FROM entitlements WHERE id=? AND lead_id=? AND campaign_id=?'
+    'SELECT status,expires_at_ms,redeemed_at_ms FROM entitlements WHERE id=? AND lead_id=? AND campaign_id=?'
   )
+  const reversal = source.prepare(`SELECT 1 FROM audit_logs WHERE entity_type='entitlement'
+    AND entity_id=? AND action IN ('UNREDEEMED','RESTORE_UNREDEEMED') AND json_extract(diff_json,'$.prevRedeemedAtMs')=?`)
+  const proof =
+    db.prepare(`INSERT INTO audit_logs(category,action,actor_role,entity_type,entity_id,diff_json,created_at_ms)
+    VALUES('ENTITLEMENT',?,'system','entitlement',?,?,?)`)
+  const extend = db.prepare('UPDATE entitlements SET expires_at_ms=? WHERE id=?')
   const close = db.prepare(`UPDATE entitlements SET status=@status,
     redeemed_at_ms=@redeemed_at_ms, redeemed_by_user_id=@redeemed_by_user_id, redemption_note=NULL,
     voided_at_ms=@voided_at_ms, voided_by_user_id=@voided_by_user_id, void_reason=NULL
     WHERE id=@id`)
   for (const current of source
     .prepare(
-      `SELECT id,lead_id,campaign_id,status,redeemed_at_ms,
+      `SELECT id,lead_id,campaign_id,status,expires_at_ms,redeemed_at_ms,
       redeemed_by_user_id,voided_at_ms,voided_by_user_id FROM entitlements`
     )
     .iterate()) {
     const archived = lookup.get(current.id, current.lead_id, current.campaign_id)
-    if (!archived) missingRights++
-    else if (
-      archived.status !== 'VOIDED' &&
+    if (!archived) {
+      missingRights++
+      continue
+    }
+    // Never reopen a voided certificate or infer a reversal from an older source.
+    if (archived.status === 'VOIDED') continue
+    if (current.expires_at_ms > archived.expires_at_ms) {
+      extensions += extend.run(current.expires_at_ms, current.id).changes
+      proof.run(
+        'RESTORE_EXTENDED',
+        current.id,
+        JSON.stringify({ expiresAtMs: current.expires_at_ms }),
+        now
+      )
+    }
+    if (current.status === 'ISSUED' && archived.status === 'REDEEMED') {
+      if (!reversal.get(current.id, archived.redeemed_at_ms))
+        throw new Error('Unverified redemption reversal. Reconcile certificates offline.')
+      reversed += close.run(current).changes
+      proof.run(
+        'RESTORE_UNREDEEMED',
+        current.id,
+        JSON.stringify({ prevRedeemedAtMs: archived.redeemed_at_ms }),
+        now
+      )
+    } else if (
       current.status !== 'ISSUED' &&
-      current.status !== archived.status
+      (current.status !== archived.status || current.redeemed_at_ms !== archived.redeemed_at_ms)
     )
       closedRights += close.run(current).changes
   }
@@ -138,13 +169,17 @@ function reconcileRights(db, source, now) {
     if (missingRights || !stillLive.get(row.id, row.offer_revision))
       paused += pause.run(now, row.id).changes
   }
-  return { closedRights, missingRights, paused }
+  return { closedRights, missingRights, paused, extensions, reversed }
 }
 
 export function reconcileRestore(db, source, now) {
   const clearedSessions = syncAccess(db, source)
   syncSettings(db, source, now)
+  // Chat links belong to holds. Do not rely on foreign key cascades in the staging copy.
+  db.prepare('DELETE FROM gift_links').run()
   const clearedHolds = db.prepare('DELETE FROM spin_holds').run().changes
+  // Restoring a snapshot must never message guests from a stale queue.
+  db.prepare('UPDATE gift_deliveries SET recipient=NULL WHERE recipient IS NOT NULL').run()
   db.exec(`UPDATE entitlements SET recovery_token_hash=NULL,recovery_expires_at_ms=NULL,
     idempotency_expires_at_ms=0`)
   const cancelled = db

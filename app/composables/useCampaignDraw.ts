@@ -36,12 +36,17 @@ interface DrawOptions {
   mode: 'standalone' | 'preview'
   embedded: boolean
   screenState: PublicScreenState
-  attempt?: (action: 'draw' | 'restore' | 'respin', phone?: string) => Promise<HeldPrize | null>
+  attempt?: (
+    action: 'draw' | 'restore' | 'respin',
+    phone?: string,
+    companyWebsite?: string
+  ) => Promise<HeldPrize | null>
   onSubmitSpin?: (payload: SpinSubmitPayload) => Promise<SpinSubmitResult>
 
   previewDraw?: typeof previewDraw
 }
 type DrawEvents = {
+  metric: [event: 'wheel_landed']
   spinStart: []
   spinComplete: [
     payload: {
@@ -106,6 +111,7 @@ export function useCampaignDraw(
   function wheelOpensPage() {
     const root = rootRef.value
     if (!wheelFirst.value || !root) return false
+    if (props.campaign.giftMethod && props.campaign.giftMethod !== 'phone') return true
     // The same 56rem the container query uses: rem follows the root font size.
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
     return root.getBoundingClientRect().width < 56 * rem
@@ -324,7 +330,7 @@ export function useCampaignDraw(
     else {
       choiceOpen.value = false
       void nextTick(() => {
-        contactForm.value?.focusPhone()
+        contactForm.value?.focusClaim()
         revealActions()
       })
     }
@@ -356,6 +362,7 @@ export function useCampaignDraw(
           prize.winningSectorId,
           () => {
             phase.value = 'ready'
+            if (props.mode === 'standalone' && !document.hidden) emit('metric', 'wheel_landed')
             finish()
           },
           leaving
@@ -379,7 +386,9 @@ export function useCampaignDraw(
     try {
       const prize = preview
         ? props.previewDraw?.simulatePrize(props.campaign, action === 'respin' ? held.value : null)
-        : await props.attempt?.(action, contact?.phone)
+        : await props.attempt?.(action, contact?.phone, contact?.companyWebsite)
+      // Reduced motion can immediately start a separate claim request in animatePrize.
+      phase.value = 'ready'
       if (
         !prize ||
         disposed ||
@@ -412,9 +421,8 @@ export function useCampaignDraw(
         false
       )
     } catch (error) {
-      showFailure(participationFailure(error))
-    } finally {
-      if (localSubmitting.value) phase.value = 'ready'
+      phase.value = 'ready'
+      if (!disposed && props.screenState === 'wheel') showFailure(participationFailure(error))
     }
   }
   async function handleFormSubmit(payload: SpinSubmitPayload) {
@@ -431,6 +439,7 @@ export function useCampaignDraw(
       : undefined
     try {
       const result = await props.onSubmitSpin({ ...payload, selection })
+      if (disposed || props.screenState !== 'wheel') return
       if (!result.ok) {
         showFailure(result)
         return

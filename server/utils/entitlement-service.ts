@@ -505,6 +505,13 @@ export function eraseLeadsPiiAtomic(
         )
         .run(leadId)
 
+      sqlite
+        .prepare(
+          'DELETE FROM gift_links WHERE account_hash IN (SELECT account_hash FROM gift_deliveries WHERE lead_id=?)'
+        )
+        .run(leadId)
+      sqlite.prepare('DELETE FROM gift_deliveries WHERE lead_id=?').run(leadId)
+
       // 2. UTM values are free text and can contain identifiers. Retain only the device category.
       const oldAttr = safeJsonParse<Record<string, unknown>>(lead.attribution_json, {})
       const safeAttr = {

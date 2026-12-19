@@ -14,10 +14,10 @@ export function useKeyboardInset(root: Ref<HTMLElement | null>, enabled: () => b
     if (!view || !enabled()) return
     const doc = document.documentElement
     let frame = 0
-    let open = false
-    // Scroll only when the keyboard opens or a field takes focus, never on later resizes, so a
-    // visitor who scrolls up to look at the wheel is left there.
+    let previousInset = 0
+    let focusChanged = false
     const update = (event: Event) => {
+      focusChanged ||= event.type === 'focusin'
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         const page = root.value
@@ -41,11 +41,12 @@ export function useKeyboardInset(root: Ref<HTMLElement | null>, enabled: () => b
           scale: view.scale,
         }
         const { inset, scroll } = keyboardShift(area, target?.getBoundingClientRect())
-        const opened = inset > 0 && !open
-        open = inset > 0
+        // A keyboard can open in several steps. Leave manual scrolling alone once it settles.
+        const reveal = focusChanged || inset > previousInset
+        focusChanged = false
+        previousInset = inset
         doc.style.paddingBlockEnd = inset ? inset + 'px' : ''
-        if (scroll > 0 && (opened || event.type === 'focusin'))
-          window.scrollBy({ top: scroll, behavior: 'instant' })
+        if (scroll && reveal) window.scrollBy({ top: scroll, behavior: 'instant' })
       })
     }
     view.addEventListener('resize', update)

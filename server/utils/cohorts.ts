@@ -22,7 +22,8 @@ export function readCohorts(
     .prepare(
       `
     SELECT j.mode, j.untracked, count(*) entries,
-           count(j.input_ms) inputs, count(j.error_ms) errors,
+           count(j.focused_ms) focused, count(j.input_ms) inputs, count(j.error_ms) errors,
+           count(j.landed_ms) landed, count(j.copied_ms) copied, count(j.downloaded_ms) downloaded,
            count(j.rejection) rejected, count(j.spin_ms) spins, count(j.respin_ms) respins,
            count(j.issued_ms) issued, count(j.shown_ms) shown, count(j.clicked_ms) clicks,
            count(j.contacted_ms) contacted, count(j.booked_ms) bookings, count(j.visited_ms) visits,

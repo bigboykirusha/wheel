@@ -2,14 +2,13 @@
 import {
   ArrowUpRight,
   Ban,
-  BellOff,
-  BellRing,
   CalendarClock,
   Check,
   CheckCircle2,
   Copy,
   Download,
   Phone,
+  PhoneCall,
   ReceiptRussianRuble,
 } from '@lucide/vue'
 import CertificateSeal from '~/components/brand/CertificateSeal.vue'
@@ -19,7 +18,7 @@ import { copyTextSafely } from '~/utils/clipboard'
 import { CLINIC_PHONE } from '~~/shared/constants/clinic'
 import { MARKETING_CONSENT } from '~~/shared/constants/domain'
 import { typo } from '~~/shared/domain/typography'
-import { prizeLimits, prizeSubtitle } from '~~/shared/domain/public-terms'
+import { certificateRestrictions, prizeLimits, prizeSubtitle } from '~~/shared/domain/public-terms'
 import type {
   CampaignSectorView,
   CampaignViewModel,
@@ -53,6 +52,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   sqnsClick: []
+  metric: [event: 'code_copied' | 'certificate_download']
 }>()
 
 const toast = useToast()
@@ -101,6 +101,12 @@ const effectiveSqnsUrl = computed(
 )
 
 // The button explicitly requests a phone reminder. Nothing happens on issue or restore.
+const canRemind = computed(() => {
+  if (props.entitlement)
+    // A number shared in a chat may belong to whoever opened a forwarded link.
+    return (props.entitlement.giftChannel ?? 'phone') === 'phone'
+  return props.campaign.giftMethod === 'phone' || props.campaign.giftMethod === 'choice'
+})
 const remindersOn = ref(props.entitlement?.remindersEnabled ?? false)
 const remindersBusy = ref(false)
 watch([() => props.entitlement?.id, () => props.entitlement?.remindersEnabled], ([, enabled]) => {
@@ -187,6 +193,9 @@ const artwork = computed(() => {
     patientEligibility: props.campaign.patientEligibility,
     stackableWithLoyalty: props.campaign.stackableWithLoyalty,
     transferability: props.campaign.transferability ?? ('PHONE_BOUND' as const),
+    // A sample for a chat without a number must not promise redemption by phone.
+    giftMethod: props.campaign.giftMethod,
+    botPhoneRequired: props.campaign.botPhoneRequired,
     singleUse: !!props.campaign.singleUse,
     nonStackable: !!props.campaign.nonStackable,
   }
@@ -210,6 +219,7 @@ async function saveImage() {
     // Let WebKit finish reading the blob before releasing it.
     window.setTimeout(() => URL.revokeObjectURL(download.href), 30_000)
     download.click()
+    if (!sample) emit('metric', 'certificate_download')
   } catch {
     toast.error(
       'Картинку не удалось сохранить',
@@ -226,6 +236,7 @@ async function handleCopy() {
     toast.error('Не удалось скопировать промокод', 'Выделите код и скопируйте его вручную.')
     return
   }
+  if (props.entitlement) emit('metric', 'code_copied')
   copied.value = true
   copyFlash.value += 1
   window.clearTimeout(copyResetTimer)
@@ -331,12 +342,15 @@ async function handleCopy() {
                   <span>{{ typo(limit) }}</span>
                 </li>
               </ul>
+              <p class="mt-3 text-caption leading-relaxed">
+                {{ typo(certificateRestrictions(entitlement ?? campaign)) }}
+              </p>
             </div>
           </div>
 
           <!-- The stub tears off along a perforation: the one divider on the card. -->
           <div
-            class="flex flex-col gap-3 border-t border-dashed border-[var(--cmp-cert-stub-border)] bg-[var(--cmp-cert-stub-bg)] p-4 @3xl:gap-4 text-[var(--cmp-cert-stub-ink)] @3xl:border-t-0 @3xl:border-l @3xl:p-8"
+            class="flex flex-col border-t border-dashed border-[var(--cmp-cert-stub-border)] bg-[var(--cmp-cert-stub-bg)] p-4 text-[var(--cmp-cert-stub-ink)] @3xl:border-t-0 @3xl:border-l @3xl:p-8"
           >
             <a
               v-if="isActiveVoucher"
@@ -344,7 +358,7 @@ async function handleCopy() {
               :href="effectiveSqnsUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="campaign-cta w-full"
+              class="campaign-cta mb-3 w-full @3xl:mb-4"
               @click.stop="emit('sqnsClick')"
             >
               <span class="min-w-0 text-center text-balance wrap-break-word">{{
@@ -428,7 +442,14 @@ async function handleCopy() {
               </p>
             </div>
 
-            <div class="no-print space-y-2">
+            <div
+              v-if="!isActiveVoucher || cookiesBlocked || canRemind"
+              class="no-print space-y-2"
+              :class="{
+                'mt-1': isActiveVoucher && !cookiesBlocked,
+                'mt-3 @3xl:mt-4': cookiesBlocked || !isActiveVoucher,
+              }"
+            >
               <p
                 v-if="cookiesBlocked && isActiveVoucher"
                 class="text-label text-[var(--cmp-cert-stub-muted)]"
@@ -436,22 +457,34 @@ async function handleCopy() {
                 Сохраните сертификат. Без cookie он доступен только до закрытия или обновления
                 страницы.
               </p>
-              <div v-else-if="isActiveVoucher || remindersOn" class="flex flex-col">
+              <div
+                v-else-if="canRemind && (isActiveVoucher || remindersOn)"
+                class="flex items-center justify-center gap-2 text-data"
+              >
+                <span
+                  role="status"
+                  :class="
+                    remindersOn
+                      ? 'flex items-center gap-1.5 text-[var(--cmp-cert-stub-muted)]'
+                      : 'sr-only'
+                  "
+                >
+                  <template v-if="remindersOn">
+                    <CheckCircle2 class="size-4 shrink-0" aria-hidden="true" />
+                    Напоминание включено
+                  </template>
+                </span>
                 <button
                   type="button"
-                  class="flex min-h-11 w-full items-center justify-center gap-2 rounded-control border border-[var(--cmp-cert-stub-control-border)] px-2 py-2 text-data font-medium @md:px-4 @md:text-body text-[var(--cmp-cert-stub-ink)] transition-colors hover:bg-[var(--cmp-cert-code-bg)] aria-disabled:opacity-60"
+                  class="campaign-text-link px-1 text-data text-balance text-[var(--cmp-cert-stub-ink)] aria-disabled:opacity-60"
+                  :class="{ 'shrink-0': remindersOn }"
+                  :aria-label="remindersOn ? 'Отменить напоминание' : undefined"
                   :aria-disabled="remindersBusy || undefined"
                   :aria-busy="remindersBusy || undefined"
                   @click.stop="setReminders(!remindersOn)"
                 >
-                  <component
-                    :is="remindersOn ? BellOff : BellRing"
-                    class="size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span aria-live="polite">{{
-                    remindersOn ? 'Отменить напоминание' : MARKETING_CONSENT
-                  }}</span>
+                  <PhoneCall v-if="!remindersOn" class="size-4 shrink-0" aria-hidden="true" />
+                  <span>{{ remindersOn ? 'Отменить' : MARKETING_CONSENT }}</span>
                 </button>
               </div>
 

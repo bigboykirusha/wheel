@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import { signIn } from './sign-in'
 import { assertNoHorizontalOverflow, assertZeroAxeViolations } from './a11y'
 import { capture } from './capture'
 
@@ -36,10 +37,7 @@ test('a marketer adapts a template and the published phone, button and wheel mat
   test.slow()
   const width = page.viewportSize()!.width
   const narrow = width < 1024
-  const staff = await page.request.post('/api/auth/sign-in/email', {
-    headers: { origin: baseURL },
-    data: { email: 'admin@reme-clinic.ru', password: 'RemeAdmin!2026#' },
-  })
+  const staff = await signIn(page.request, baseURL!)
   expect(staff.ok()).toBe(true)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/admin/campaigns')

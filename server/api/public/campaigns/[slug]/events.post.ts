@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { markJourney } from '../../../../utils/journeys'
+import { layoutVariant } from '../../../../utils/layout-comparison'
 import {
   campaignRetentionDays,
   getClinicSettingsRow,
@@ -48,7 +49,7 @@ export default defineEventHandler(async (event) => {
   const now = Date.now()
   // A previously issued certificate remains usable after the draw closes.
   if (
-    ['wheel_open', 'form_start', 'form_error'].includes(body.eventType) &&
+    ['wheel_open', 'form_focus', 'form_start', 'form_error'].includes(body.eventType) &&
     (campaign.status !== 'ACTIVE' ||
       issuanceWindow(campaign, now) !== 'open' ||
       (body.revision !== undefined && campaign.offer_revision !== body.revision) ||
@@ -61,9 +62,13 @@ export default defineEventHandler(async (event) => {
   if (body.journey || body.eventType === 'wheel_open') {
     const steps = {
       wheel_open: 'open',
+      form_focus: 'focus',
       form_start: 'input',
       form_error: 'error',
+      wheel_landed: 'landed',
       certificate_shown: 'shown',
+      certificate_download: 'download',
+      code_copied: 'copy',
       sqns_booking_click: 'click',
     } as const
     if (body.eventType !== 'wheel_spin')
@@ -74,10 +79,15 @@ export default defineEventHandler(async (event) => {
         now,
         steps[body.eventType],
         undefined,
-        { untracked: !body.journey || body.untracked, errorKind: body.errorKind }
+        {
+          untracked: !body.journey || body.untracked,
+          errorKind: body.errorKind,
+          variant: layoutVariant(event, slug),
+          compact: body.compact,
+        }
       )
   }
-  if (['form_start', 'form_error', 'certificate_shown'].includes(body.eventType)) {
+  if (!['wheel_open', 'wheel_spin', 'sqns_booking_click'].includes(body.eventType)) {
     setResponseStatus(event, 204)
     return null
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { campaignTag } from '~~/shared/domain/attribution'
 import { ArrowRight, Check, Code2, Copy, Download, ExternalLink, QrCode } from '@lucide/vue'
 import QrCodeSvg from '~/components/ui/QrCodeSvg.vue'
 import UiButton from '~/components/ui/UiButton.vue'
@@ -40,6 +41,18 @@ const linkUtmSource = ref('')
 const qrUtmSource = ref('')
 const tildaMode = ref<'inline' | 'utm'>('inline')
 const copyStatus = ref<'idle' | 'copied' | 'manual'>('idle')
+const tagError = computed(() => {
+  const value = (
+    tab.value === 'qr'
+      ? qrUtmSource.value
+      : tab.value === 'link' && placement.value === 'custom'
+        ? linkUtmSource.value
+        : ''
+  ).trim()
+  return value && !campaignTag.test(value)
+    ? 'Укажите название канала без телефона, почты или ссылки.'
+    : ''
+})
 const qrSource = computed(() => qrUtmSource.value.trim() || 'qr_clinic')
 
 let copyResetTimer: number | undefined
@@ -71,7 +84,7 @@ const previewCover = computed(() =>
   props.isPublished && ['telegram', 'vk', 'max', 'whatsapp'].includes(placement.value)
     ? '/api/public/campaigns/' +
       encodeURIComponent(props.slug) +
-      '/og.png' +
+      '/og.jpg' +
       (props.updatedAtMs ? '?v=' + props.updatedAtMs : '')
     : ''
 )
@@ -109,6 +122,7 @@ function qrDownloadHref(format: 'svg' | 'png') {
 }
 
 const copyText = computed(() => {
+  if (tagError.value) return ''
   if (tab.value === 'tilda') return activeSnippet.value
   return tab.value === 'qr' ? qrUrl.value : directUrl.value
 })
@@ -163,6 +177,7 @@ const showTildaMockup = import.meta.dev
         <UiInput
           v-if="placement === 'custom'"
           v-model="linkUtmSource"
+          :error="tagError"
           :maxlength="120"
           label="Метка канала"
           optional-label="необязательно"
@@ -171,7 +186,7 @@ const showTildaMockup = import.meta.dev
           autocomplete="off"
           :spellcheck="false"
         />
-        <div>
+        <div v-if="!tagError">
           <p class="text-label font-medium text-ink-secondary">Ссылка на акцию</p>
           <p
             class="mt-1.5 select-all rounded-control border border-border bg-canvas px-3 py-2.5 font-mono text-label break-all text-ink"
@@ -232,7 +247,7 @@ const showTildaMockup = import.meta.dev
               v-if="failedCover !== previewCover"
               variant="ghost"
               size="sm"
-              :href="previewCover"
+              :href="previewCover.replace('/og.jpg', '/og.png')"
               download="ReMe-cover.png"
               ><Download aria-hidden="true" class="size-4" />Скачать обложку</UiButton
             >
@@ -251,16 +266,17 @@ const showTildaMockup = import.meta.dev
       <div v-else-if="tab === 'qr'" class="space-y-4">
         <UiInput
           v-model="qrUtmSource"
+          :error="tagError"
           :maxlength="64"
           label="Метка канала"
           optional-label="по умолчанию qr_clinic"
           placeholder="qr_clinic"
-          hint="Так в «Аналитике» будут видны пациенты, отсканировавшие код."
+          hint="Метка сохраняется при выдаче подарка."
           autocomplete="off"
           :spellcheck="false"
         />
 
-        <div class="flex flex-col items-center">
+        <div v-if="!tagError" class="flex flex-col items-center">
           <div class="size-44 rounded-control border border-border bg-surface p-2">
             <QrCodeSvg :seed="qrUrl" fg-color="#1F1D1A" />
           </div>
@@ -271,7 +287,7 @@ const showTildaMockup = import.meta.dev
           </p>
         </div>
 
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div v-if="!tagError" class="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <UiButton variant="primary" size="sm" @click="copyValue">
             <QrCode aria-hidden="true" class="size-4" />
             <span>{{ copyStatus === 'copied' ? 'Скопировано' : 'Копировать ссылку' }}</span>

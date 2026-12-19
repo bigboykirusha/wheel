@@ -43,11 +43,16 @@ if [[ "$TARGET_RELEASE" != "$RELEASE_ROOT/"* ]]; then
   exit 1
 fi
 
+if [[ ! -s "$DB_PATH" ]]; then
+  echo "ERROR: Existing database required. Use the provisioning procedure for first install." >&2
+  exit 1
+fi
+
+# No old writer may commit after the pre-deploy snapshot or during migration.
+systemctl stop "$SERVICE_NAME"
 if [[ "$rollback" == false ]]; then
-  if [[ -f "$DB_PATH" ]]; then
-    BACKUP_DIR="${BACKUP_DIR:-/var/backups/reme-wheel}/pre-deploy" \
-      runuser -u "$SERVICE_USER" -- bash "$TARGET_RELEASE/infra/scripts/backup.sh"
-  fi
+  BACKUP_DIR="${BACKUP_DIR:-/var/backups/reme-wheel}/pre-deploy" \
+    runuser -u "$SERVICE_USER" -- bash "$TARGET_RELEASE/infra/scripts/backup.sh"
   (
     cd "$TARGET_RELEASE"
     runuser -u "$SERVICE_USER" -- node scripts/db-migrate.mjs

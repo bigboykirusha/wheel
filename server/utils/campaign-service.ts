@@ -1,3 +1,5 @@
+import { botChannels } from '../../shared/domain/gift-delivery'
+import { giftBot } from './gift-bot-config'
 import { randomUUID } from 'node:crypto'
 import type { SqliteClient } from '../db/client'
 import {
@@ -75,6 +77,7 @@ export function loadAdminCampaignDetail(
   }
 
   return {
+    availableBots: botChannels.filter((channel) => giftBot(channel)),
     dataRetentionDays: getClinicSettingsRow(sqlite).data_retention_days,
     id: row.id,
     status: row.status,
@@ -215,6 +218,7 @@ export function validateCampaignAgainstDb(
   const existingMap = new Map(existingSectors.map((s) => [s.id, { issuedCount: s.issued_count }]))
 
   const validation = validateCampaignConfig(payload, {
+    availableBots: botChannels.filter((channel) => giftBot(channel)),
     dataRetentionDays: getClinicSettingsRow(sqlite).data_retention_days,
     existingSlugs,
     currentSlug: campaign.slug,

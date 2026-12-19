@@ -2,8 +2,7 @@ import { tellEmbeddingPage } from '~/utils/fullyVisible'
 
 function cookiesAvailable() {
   if (!navigator.cookieEnabled) return false
-  // Some browsers allow first-party cookies yet silently block them in an iframe.
-  if (window.top === window.self) return true
+  // WebViews can report cookies enabled while silently rejecting writes.
   try {
     document.cookie = 'reme_probe=1; Max-Age=5; SameSite=Lax'
     const available = document.cookie.split(';').some((c) => c.trim() === 'reme_probe=1')
@@ -23,7 +22,9 @@ export function useCampaignFrame(
   onMounted(() => {
     cookiesBlocked.value = !cookiesAvailable()
     try {
-      sessionStorage.getItem('reme_probe')
+      sessionStorage.setItem('reme_probe', '1')
+      storageBlocked.value = sessionStorage.getItem('reme_probe') !== '1'
+      sessionStorage.removeItem('reme_probe')
     } catch {
       storageBlocked.value = true
     }

@@ -1,4 +1,6 @@
+import type { BotChannel } from '~~/shared/domain/gift-delivery'
 import type { PublicScreenState } from '~~/shared/constants/presets'
+import { campaignPath, cleanAttribution, parseAttribution } from '~~/shared/domain/attribution'
 import type { SpinSubmitPayload, SpinSubmitResult } from './useCampaignDraw'
 import type { EntitlementViewDTO, HeldPrize, PublicCampaignDTO } from '~~/shared/schemas/public'
 
@@ -77,28 +79,26 @@ function detectDeviceType(): 'mobile' | 'tablet' | 'desktop' {
   return 'desktop'
 }
 
-function captureAttribution() {
-  if (typeof window === 'undefined') return undefined
-  const sp = new URLSearchParams(window.location.search)
-  const getParam = (key: string) => sp.get(key)?.trim().slice(0, 120) || undefined
-  return {
-    utmSource: getParam('utm_source'),
-    utmMedium: getParam('utm_medium'),
-    utmCampaign: getParam('utm_campaign'),
-    utmContent: getParam('utm_content'),
-    utmTerm: getParam('utm_term'),
-    yclid: getParam('yclid'),
-    rbClickid: getParam('rb_clickid'),
-    ymUid: getParam('_ym_uid'),
-    entryUrl: window.location.origin + window.location.pathname,
-    referrer: document.referrer ? new URL(document.referrer).origin : undefined,
-    deviceType: detectDeviceType(),
+/** First tagged entry in the current 30-minute tab visit. Never persist the full URL or referrer. */
+function visitAttribution(slug: string, journey: string) {
+  const key = 'reme_source_' + slug
+  const current = parseAttribution(window.location.search)
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
+    if (saved?.journey === journey) return cleanAttribution(saved.tags)
+    if (Object.keys(current).length)
+      sessionStorage.setItem(key, JSON.stringify({ journey, tags: current }))
+    else sessionStorage.removeItem(key)
+  } catch {
+    // The current page remains usable with blocked storage.
   }
+  return current
 }
 
 export function useParticipation(
   slug: string,
-  publicDto: Readonly<Ref<PublicCampaignDTO | undefined>>
+  publicDto: Readonly<Ref<PublicCampaignDTO | undefined>>,
+  hasRecoveryHint: Readonly<Ref<boolean>>
 ) {
   async function solveOptionalAltcha(): Promise<string | undefined> {
     if (!publicDto.value?.altchaEnabled) return undefined
@@ -134,7 +134,16 @@ export function useParticipation(
 
   const journey = tabKey('reme_visit_' + slug, 30 * 60_000)
   const retry = tabKey('reme_retry_' + slug, 15 * 60_000)
-  async function attempt(action: 'draw' | 'respin' | 'restore', phone?: string) {
+  const standalonePath = ref(campaignPath(slug, {}))
+  onMounted(() => {
+    if (!hasRecoveryHint.value)
+      standalonePath.value = campaignPath(slug, visitAttribution(slug, journey.get()))
+  })
+  async function attempt(
+    action: 'draw' | 'respin' | 'restore',
+    phone?: string,
+    companyWebsite?: string
+  ) {
     const altchaPayload = action === 'draw' ? await solveOptionalAltcha() : undefined
     return $fetch<HeldPrize | null>(`/api/public/campaigns/${slug}/attempt`, {
       method: 'POST',
@@ -143,11 +152,28 @@ export function useParticipation(
         action,
         revision: publicDto.value?.revision,
         phone,
+        companyWebsite,
         pdnConsent: phone ? true : undefined,
         altchaPayload,
         ...journey.identifiers(),
       },
     })
+  }
+  async function giftLink(channel: BotChannel, prize: HeldPrize) {
+    const { url } = await $fetch<{ url: string }>(`/api/public/campaigns/${slug}/gift-link`, {
+      method: 'POST',
+      timeout: 15000,
+      body: {
+        channel,
+        revision: publicDto.value?.revision,
+        pdnConsent: true,
+        selection: { sectorId: prize.winningSectorId, respun: prize.respun },
+        ...journey.identifiers(),
+        altchaPayload: await solveOptionalAltcha(),
+        attribution: { ...visitAttribution(slug, journey.get()), deviceType: detectDeviceType() },
+      },
+    })
+    return url
   }
   async function submitSpin(payload: SpinSubmitPayload): Promise<SpinSubmitResult> {
     try {
@@ -174,11 +200,16 @@ export function useParticipation(
           pdnConsent: payload.pdnConsent,
           companyWebsite: payload.companyWebsite,
           altchaPayload,
-          attribution: captureAttribution(),
+          attribution: { ...visitAttribution(slug, journey.get()), deviceType: detectDeviceType() },
         },
       })
 
       retry.clear()
+      try {
+        sessionStorage.removeItem('reme_source_' + slug)
+      } catch {
+        // No storage available.
+      }
 
       return {
         ok: true,
@@ -195,5 +226,5 @@ export function useParticipation(
     }
   }
 
-  return { attempt, journey, submitSpin, detectDeviceType }
+  return { attempt, journey, giftLink, submitSpin, detectDeviceType, standalonePath }
 }

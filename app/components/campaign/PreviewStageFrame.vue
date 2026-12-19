@@ -82,6 +82,8 @@ const previewKey = computed(() =>
     turn.value,
     props.campaign.pageLayout,
     props.campaign.allowRespin,
+    props.campaign.giftMethod,
+    props.campaign.botPhoneRequired,
     ...props.campaign.sectors.filter((s) => !s.isDepleted).map((s) => s.id),
   ].join(':')
 )

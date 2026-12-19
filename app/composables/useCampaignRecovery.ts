@@ -76,13 +76,28 @@ export function useCampaignRecovery(
     // With cookies blocked, the issue response is the only copy in this tab.
     // A recovery attempt would always return 204, even just after issuance.
     if (cookiesBlocked.value && spinSettled && !endedLocally()) return
-    if (screenState.value === 'result' || hasRecoveryHint.value || recoveryFailed.value)
-      requestRecovery()
-    else if (!spinSettled) void recheckCampaign()
+    // A second tab may have claimed by phone while this one was hidden.
+    const onWheel = screenState.value === 'wheel'
+    const recover = screenState.value === 'result' || hasRecoveryHint.value || recoveryFailed.value
+    if (recover || (onWheel && !cookiesBlocked.value)) requestRecovery()
+    if (!spinSettled && (onWheel || !recover)) void recheckCampaign()
+  }
+
+  // Not throttled: a click inside a Tilda frame also focuses it, just before the guest leaves for
+  // the chat, and a throttle would then swallow the real return.
+  function syncOnFocus() {
+    if (
+      screenState.value === 'wheel' &&
+      publicDto.value &&
+      publicDto.value.appearance.giftMethod !== 'phone'
+    )
+      syncVisibleState()
   }
 
   onMounted(() => {
     document.addEventListener('visibilitychange', syncVisibleState)
+    // A desktop messenger can take focus without hiding this tab.
+    window.addEventListener('focus', syncOnFocus)
     watch(
       () => {
         if (screenState.value === 'result') {
@@ -126,6 +141,7 @@ export function useCampaignRecovery(
     )
   })
   function applyRecoveredEntitlement(entitlement: EntitlementViewDTO) {
+    recoveryFailed.value = false
     recoveredEntitlement.value = entitlement
     screenState.value = 'result'
     hasRecoveryHint.value = false
@@ -189,6 +205,7 @@ export function useCampaignRecovery(
 
   onBeforeUnmount(() => {
     document.removeEventListener('visibilitychange', syncVisibleState)
+    window.removeEventListener('focus', syncOnFocus)
     campaignController?.abort()
     recoveryController?.abort()
   })

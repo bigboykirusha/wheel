@@ -232,8 +232,8 @@ watch(
       <!-- Mobile Navigation Drawer -->
       <div
         v-show="mobileMenuOpen"
-        ref="mobileDrawer"
         :id="mobileMenuId"
+        ref="mobileDrawer"
         class="max-h-[calc(100dvh-3.75rem)] overflow-y-auto overscroll-contain border-t border-border bg-surface px-frame-gutter py-3 @[44rem]:hidden"
         @keydown.esc="closeMobileMenu"
       >
@@ -244,12 +244,12 @@ watch(
             :to="item.to"
             :aria-current="activeSection === item.key ? 'page' : undefined"
             class="flex min-h-11 items-center gap-2.5 rounded-control px-3 text-body font-medium"
-            @click="closeMobileMenu"
             :class="
               activeSection === item.key
                 ? 'bg-surface-elevated text-ink'
                 : 'text-ink-secondary hover:bg-canvas'
             "
+            @click="closeMobileMenu"
           >
             <component :is="item.icon" aria-hidden="true" class="size-4 text-ink-muted" />
             <span>{{ item.label }}</span>

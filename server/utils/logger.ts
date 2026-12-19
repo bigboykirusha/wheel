@@ -1,4 +1,5 @@
 import pino from 'pino'
+import { attributionKeys } from '../../shared/domain/attribution'
 import { getAppEnv } from './env'
 
 const PRIVATE_FIELDS = [
@@ -36,23 +37,29 @@ const PRIVATE_FIELDS = [
   'otp',
   'recoveryToken',
   'accessToken',
+  'accountHash',
+  'recipient',
+  'startHash',
+  'chat_id',
+  'user_id',
+  'payload',
+  'contact',
+  'vcf_info',
   'refreshToken',
   'apiKey',
   'message',
   'reason',
   'note',
-  'utmSource',
-  'utmMedium',
-  'utmCampaign',
-  'utmContent',
-  'utmTerm',
-  'utm_medium',
-  'utm_campaign',
-  'utm_term',
-  'utm_source',
-  'utm_content',
+  'altchaPayload',
+  'attribution_json',
+  'entryUrl',
+  'referrer',
+  'journey',
+  ...new Set([...Object.keys(attributionKeys), ...Object.values(attributionKeys)]),
 ]
 const REDACTED_PATHS = [
+  'req.headers["x-telegram-bot-api-secret-token"]',
+  'req.headers["x-max-bot-api-secret"]',
   'req.headers.cookie',
   'req.headers.authorization',
   'res.headers["set-cookie"]',

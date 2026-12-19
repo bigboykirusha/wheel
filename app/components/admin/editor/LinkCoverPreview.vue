@@ -102,7 +102,7 @@ watch(
       </div>
       <div class="space-y-1 p-3 text-label wrap-anywhere">
         <p class="font-semibold text-ink">
-          {{ draft.appearance.metaTitle.trim() || draft.name + ' — Re’Me Clinic' }}
+          {{ draft.appearance.metaTitle.trim() || draft.appearance.headline + ' — Re’Me Clinic' }}
         </p>
         <p class="text-pretty text-ink-secondary">
           {{

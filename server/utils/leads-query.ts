@@ -1,3 +1,4 @@
+import { giftLabels } from '../../shared/domain/gift-delivery'
 import type { LeadListItemDTO } from '../../shared/schemas/admin'
 import { z } from 'zod'
 import { FOLLOW_UP_STATUSES, MARKETING_CONSENT } from '../../shared/constants/domain'
@@ -217,7 +218,12 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
       campaignSlug: r.campaign_slug,
       customerName: isErased ? '[Удалено по 152-ФЗ]' : r.display_name || '',
       canonicalPhone: r.canonical_phone || '',
-      phoneFormatted: r.canonical_phone ? formatPhoneDisplay(r.canonical_phone) : '—',
+      phoneFormatted: r.canonical_phone
+        ? formatPhoneDisplay(r.canonical_phone)
+        : !isErased && snap.giftChannel
+          ? giftLabels[snap.giftChannel] + ' · без номера'
+          : '—',
+      giftChannel: isErased ? null : (snap.giftChannel ?? 'phone'),
       email: r.email || '',
       messenger: custom.messenger || '',
       prizeNominal: snap.shortLabel || 'Подарок',

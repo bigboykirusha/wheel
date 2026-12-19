@@ -14,9 +14,7 @@
   --reme-white: #ffffff;
   --reme-porcelain: #faf9f6;
   --reme-stone-50: #f7f5f0;
-  --reme-stone-300: #ddd3ba;
   --reme-stone-400: #c7beb0;
-  --reme-stone-500: #a39a8a;
   --reme-stone-600: #6b6456;
   --reme-stone-700: #59554c;
   --reme-ink-900: #1f1d1a;
@@ -183,8 +181,7 @@
 [data-surface='campaign'] {
   /* Default: Re'Me architecture — warm paper ground, white sheets, olive-bronze action. */
   --cmp-canvas: #f7f5f1;
-  /* No --cmp-header-bg by default: the header is open over the lit paper and takes the canvas only
-     over a photograph (CampaignPage sets --cmp-header-fallback). A preset may still paint a band. */
+  --cmp-header-bg: var(--cmp-canvas);
   /* A hairline the eye still finds (3.7:1 on white, ≥3.2:1 on every light ground), not a frame. */
   --cmp-input-border: var(--stone-500);
   /* Fields follow the preset: white paper on light pages, a raised obsidian step on the dark one. */
@@ -231,9 +228,6 @@
   --cmp-cert-stub-ink: var(--reme-ink-900);
   --cmp-cert-stub-muted: var(--reme-stone-700);
   --cmp-cert-stub-border: #d4c9b6;
-  --cmp-cert-stub-control-border: var(--reme-stone-300);
-  /* The promo code field: a tinted well, visible on white and cream stubs. */
-  --cmp-cert-code-bg: var(--cmp-canvas);
   /* The promo code plate: as tall as the booking button, so it is lighter than the button and
      drawn by a hairline in the stub's divider colour instead of a solid fill. */
   --cmp-cert-code-plate-bg: color-mix(in srgb, var(--cmp-canvas) 45%, var(--cmp-cert-stub-bg));
@@ -315,8 +309,6 @@
   --cmp-cert-stub-ink: #f5efe4;
   --cmp-cert-stub-muted: #c6bcac;
   --cmp-cert-stub-border: rgba(207, 184, 124, 0.3);
-  --cmp-cert-stub-control-border: rgba(207, 184, 124, 0.3);
-  --cmp-cert-code-bg: rgba(245, 239, 228, 0.07);
   --cmp-cert-code-plate-bg: rgba(245, 239, 228, 0.035);
   --cmp-cert-face-accent: var(--reme-champagne);
   --cmp-stage-glow:
@@ -417,7 +409,6 @@
   /* Brushed champagne: the one warm metal on a light page. */
   --wheel-band: #ddcba0;
   --wheel-band-line: #9e844f;
-  --wheel-disc-edge: #8c7f60;
   --wheel-divider: #9c8e70;
   --wheel-ring: #8c7f60;
   --wheel-highlight: var(--reme-olive-600);
@@ -439,7 +430,6 @@
 [data-wheel-rim='sculpted'] {
   --wheel-band: #75664f;
   --wheel-band-line: #d9ccab;
-  --wheel-disc-edge: #75664f;
   --wheel-divider: #b3a585;
   --wheel-ring: #75664f;
   --wheel-highlight: #6c5e49;
@@ -461,7 +451,6 @@
 [data-preset='warm-terracotta'] [data-wheel-rim='sculpted'] {
   --wheel-band: #5e4034;
   --wheel-band-line: #e3cbb5;
-  --wheel-disc-edge: #5e4034;
   --wheel-divider: #b89a86;
   --wheel-ring: #5e4034;
   --wheel-highlight: #6e4232;
@@ -477,7 +466,6 @@
 [data-wheel-rim='medallion'] {
   --wheel-band: #2c261f;
   --wheel-band-line: rgba(207, 184, 124, 0.7);
-  --wheel-disc-edge: #15110d;
   --wheel-divider: #241f1a;
   --wheel-ring: var(--reme-champagne);
   --wheel-highlight: var(--reme-champagne);

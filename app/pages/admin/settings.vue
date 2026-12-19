@@ -53,6 +53,12 @@ const {
   refresh: refreshSettings,
 } = await useFetch<{
   settings: ClinicSettingsDTO
+  guestBots?: Array<{
+    channel: 'telegram' | 'max'
+    address: string | null
+    lastSentAtMsk: string | null
+    liveCampaigns: number
+  }>
 }>('/api/admin/settings', {
   headers: import.meta.server
     ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
@@ -239,10 +245,65 @@ const showTildaMockup = import.meta.dev
       class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12"
     >
       <div class="space-y-5 lg:col-span-7">
+        <section
+          v-if="settingsRes?.guestBots"
+          class="rounded-card border border-border bg-surface p-5"
+          aria-labelledby="guest-bots"
+        >
+          <h2 id="guest-bots" class="text-body-lg font-semibold text-ink">Боты для гостей</h2>
+          <p class="mt-0.5 text-caption text-ink-secondary">
+            Через них гости забирают подарок в мессенджере. Способ получения выбирается в акции.
+          </p>
+          <ul class="mt-3 divide-y divide-border">
+            <li
+              v-for="bot in settingsRes.guestBots"
+              :key="bot.channel"
+              class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 py-3 last:pb-0"
+            >
+              <div class="min-w-0">
+                <p class="text-body font-medium wrap-anywhere text-ink">
+                  {{ bot.channel === 'telegram' ? 'Telegram' : 'MAX' }}
+                  <span v-if="bot.address" class="font-normal text-ink-secondary">
+                    · {{ bot.address }}</span
+                  >
+                </p>
+                <p class="text-label text-pretty text-ink-secondary">
+                  <template v-if="!bot.address">
+                    Не настроен на сервере: проверьте имя бота, токен и секрет вебхука.
+                  </template>
+                  <template v-else-if="bot.lastSentAtMsk">
+                    Последний подарок отправлен {{ bot.lastSentAtMsk }}.
+                  </template>
+                  <template v-else>Подарков через этого бота ещё не было.</template>
+                  {{
+                    bot.liveCampaigns
+                      ? ' Выбран в акциях и черновиках: ' + bot.liveCampaigns + '.'
+                      : ''
+                  }}
+                </p>
+              </div>
+              <UiBadge
+                :tone="bot.address ? 'success' : bot.liveCampaigns ? 'danger' : 'neutral'"
+                dot
+                size="sm"
+              >
+                {{
+                  bot.address
+                    ? 'Подключён'
+                    : bot.liveCampaigns
+                      ? 'Не подключён, а акции его ждут'
+                      : 'Не подключён'
+                }}
+              </UiBadge>
+            </li>
+          </ul>
+        </section>
         <div class="rounded-card border border-border bg-surface p-5">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 class="text-body-lg font-semibold text-ink">Уведомления в Telegram</h2>
+              <h2 class="text-body-lg font-semibold text-ink">
+                Уведомления сотрудникам в Telegram
+              </h2>
               <p class="mt-0.5 text-caption text-ink-secondary">
                 Оповещения о новых выданных подарках и остатках тиража в рабочий чат клиники.
               </p>

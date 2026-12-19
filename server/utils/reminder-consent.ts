@@ -33,7 +33,8 @@ export function setReminderConsent(
        FROM entitlements e
        JOIN campaigns c ON c.id = e.campaign_id
        JOIN leads l ON l.id = e.lead_id
-       WHERE c.slug = ? AND e.id = ? AND e.recovery_token_hash = ?`
+       WHERE c.slug = ? AND e.id = ? AND e.recovery_token_hash = ? AND l.canonical_phone IS NOT NULL
+         AND coalesce(json_extract(e.terms_snapshot_json,'$.giftChannel'),'phone') = 'phone'`
         )
         .get(input.slug, input.entitlementId, sha256Hex(input.recoverySecret)) as
         | {
@@ -84,9 +85,7 @@ export function setReminderConsent(
 
       if (changed) {
         sqlite
-          .prepare(
-            'UPDATE leads SET marketing_consent = ?, consent_snapshot_json = ?,next_contact_ms=NULL WHERE id = ?'
-          )
+          .prepare('UPDATE leads SET marketing_consent = ?, consent_snapshot_json = ? WHERE id = ?')
           .run(input.enabled ? 1 : 0, JSON.stringify(nextSnapshot), row.lead_id)
         writeAuditLog(sqlite, {
           category: 'ENTITLEMENT',

@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { certificateRestrictions } from '~~/shared/domain/public-terms'
 import type { CampaignViewModel } from '~~/shared/constants/presets'
-import type { EntitlementViewDTO } from '~~/shared/schemas/public'
+import CampaignDocumentLink from './CampaignDocumentLink.vue'
+import { isSafeHttpUrl } from '~~/shared/domain/sqns'
 
-defineProps<{ terms: CampaignViewModel | EntitlementViewDTO; expires?: string }>()
+defineProps<{ terms: CampaignViewModel; expires?: string }>()
 </script>
 <template>
   <p>{{ certificateRestrictions(terms, expires) }}</p>
   <p v-if="terms.rulesSummaryText">{{ terms.rulesSummaryText }}</p>
   <p>{{ terms.organizerLegalLine }}</p>
-  <a
-    v-if="terms.rulesUrl"
+  <CampaignDocumentLink
+    v-if="terms.rulesUrl && isSafeHttpUrl(terms.rulesUrl)"
+    kind="rules"
+    :campaign="terms"
     :href="terms.rulesUrl"
-    target="_blank"
-    rel="noopener noreferrer"
     class="inline-flex min-h-11 items-center underline underline-offset-4"
-    >Правила акции</a
+    >Правила акции</CampaignDocumentLink
   >
 </template>

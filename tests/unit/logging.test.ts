@@ -26,6 +26,8 @@ it('redacts contact fields, structured exceptions, credentials and identifiers i
       canonical_phone: marker,
       customerName: marker,
       attribution: { utm_source: marker },
+      tags: { gclid: marker, fbclid: marker, yclid: marker, rb_clickid: marker, ymUid: marker },
+      visit: { journey: marker, entryUrl: marker, referrer: marker, altchaPayload: marker },
       payload: {
         displayName: marker,
         email: marker,

@@ -1,3 +1,4 @@
+import { campaignTag } from '../../shared/domain/attribution'
 import QRCode from 'qrcode'
 import { resolveEffectivePublicOrigin } from '../../shared/domain/hosts'
 import { getSqlite } from '../db/client'
@@ -10,8 +11,13 @@ export function campaignQr(type: 'svg' | 'png') {
     await requireStaff(event, { roles: ['admin_marketer'] })
     const id = getRouterParam(event, 'id')
     const query = getQuery(event)
-    const utmSource =
-      typeof query.utm_source === 'string' ? query.utm_source.trim().slice(0, 64) : ''
+    const utmSource = typeof query.utm_source === 'string' ? query.utm_source.trim() : ''
+    if (utmSource && (utmSource.length > 64 || !campaignTag.test(utmSource)))
+      throwApiError(event, {
+        statusCode: 400,
+        code: 'INVALID_SOURCE',
+        message: 'Укажите метку без контактных данных.',
+      })
 
     const row = getSqlite().prepare('SELECT slug FROM campaigns WHERE id = ?').get(id) as
       { slug: string } | undefined

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { normalizeTelegramChatIds } from '../../shared/domain/telegram'
 import type { SqliteClient } from '../db/client'
@@ -316,9 +316,11 @@ export async function processPendingTelegramDeliveries(
       failed += changes
       logger.warn({ deliveryId: row.id, httpStatus: result.httpStatus }, 'Telegram delivery failed')
     } else {
+      // Stagger retries after an outage. Respect the explicit Telegram cooldown when supplied.
+      const baseDelay = RETRY_DELAYS_MS[Math.min(nextAttemptCount - 1, RETRY_DELAYS_MS.length - 1)]!
       const delayMs = result.retryAfterSec
         ? result.retryAfterSec * 1000
-        : (RETRY_DELAYS_MS[Math.min(nextAttemptCount - 1, RETRY_DELAYS_MS.length - 1)] ?? 600_000)
+        : baseDelay + randomInt(Math.ceil(baseDelay / 5))
       rescheduled += markRetry.run(
         nextAttemptCount,
         finishedMs + delayMs,

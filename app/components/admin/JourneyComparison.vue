@@ -1,18 +1,28 @@
 <script setup lang="ts">
 import { ChevronDown, Smartphone } from '@lucide/vue'
 import MiniWheelIcon from '~/components/wheel/MiniWheelIcon.vue'
-import { participationSteps, modeName, modeMeasures, share } from '~/utils/analyticsReport'
+import {
+  clinicSteps,
+  participationSteps,
+  modeName,
+  modeMeasures,
+  share,
+} from '~/utils/analyticsReport'
 import type { AnalyticsResponse, JourneyCohort } from '~~/shared/domain/analytics'
 import { formatRuNumber, getPresetById } from '~~/shared/constants/presets'
 defineProps<{ stats: AnalyticsResponse['kpis']; cohorts: JourneyCohort[] }>()
 
 const details = {
+  focused: 'Перешли к форме',
   inputs: 'Начали ввод',
   errors: 'Ошибка формы',
   spins: 'Крутили колесо',
   respins: 'Второй прокрут',
   rejected: 'Получили отказ',
+  landed: 'Колесо остановилось',
   shown: 'Увидели сертификат',
+  copied: 'Скопировали код',
+  downloaded: 'Запустили скачивание',
   clicks: 'Перешли к записи',
   contacted: 'Удалось связаться',
   withdrawn: 'Отозвали согласие',
@@ -29,7 +39,7 @@ const details = {
       <p class="mt-1 text-label text-ink-secondary">Доля от входов за выбранный период</p>
       <dl class="mt-4 space-y-3.5">
         <div
-          v-for="(step, index) in participationSteps(stats)"
+          v-for="step in participationSteps(stats)"
           :key="step.label"
           class="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-3 gap-y-1 text-label tabular-nums"
         >
@@ -43,16 +53,45 @@ const details = {
             class="col-span-full h-2 overflow-hidden rounded-full bg-surface-elevated"
           >
             <div
-              class="analytics-bar h-full rounded-full"
-              :class="index === 5 ? 'bg-status-success' : 'bg-accent'"
+              class="analytics-bar h-full rounded-full bg-accent"
               :style="{ width: (stats.views ? (step.count / stats.views) * 100 : 0) + '%' }"
             />
           </dd>
         </div>
       </dl>
+      <template v-if="stats.cohortIssued">
+        <h3 class="mt-5 border-t border-border pt-4 text-label font-semibold text-ink">
+          В клинике
+          <span class="font-normal text-ink-secondary"
+            >· из {{ formatRuNumber(stats.cohortIssued) }} выданных сертификатов</span
+          >
+        </h3>
+        <dl class="mt-3 space-y-3.5">
+          <div
+            v-for="step in clinicSteps(stats)"
+            :key="step.label"
+            class="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-3 gap-y-1 text-label tabular-nums"
+          >
+            <dt class="font-medium text-ink">{{ step.label }}</dt>
+            <dd class="font-semibold">{{ formatRuNumber(step.count) }}</dd>
+            <dd class="min-w-14 text-right text-ink-secondary">
+              {{ share(step.count, stats.cohortIssued) }}
+            </dd>
+            <dd
+              aria-hidden="true"
+              class="col-span-full h-2 overflow-hidden rounded-full bg-surface-elevated"
+            >
+              <div
+                class="analytics-bar h-full rounded-full bg-status-success"
+                :style="{ width: Math.min(100, (step.count / stats.cohortIssued) * 100) + '%' }"
+              />
+            </dd>
+          </div>
+        </dl>
+      </template>
       <p class="mt-4 text-label text-pretty text-ink-secondary">
-        Повторный вход в той же вкладке в течение 30 минут считаем один раз. Запись, визит и
-        погашение отмечаются отдельно.
+        Повторный вход в той же вкладке в течение 30 минут считаем один раз. Гость может прийти в
+        клинику и без онлайн-записи, поэтому визиты считаем от выданных сертификатов.
       </p>
     </section>
     <section v-if="cohorts.length" class="rounded-card border border-border bg-surface p-4 sm:p-5">

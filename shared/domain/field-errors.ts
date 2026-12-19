@@ -23,6 +23,7 @@ const EDITOR_FIELDS: Record<string, { tab: ValidationTab; label: string }> = {
   'appearance.metaDescription': { tab: 'appearance', label: 'Описание при отправке ссылки' },
   'appearance.headline': { tab: 'campaign', label: 'Заголовок страницы' },
   'appearance.subtitle': { tab: 'appearance', label: 'Подпись на картинке' },
+  'appearance.giftMethod': { tab: 'campaign', label: 'Получение подарка' },
   'appearance.pageLayout': { tab: 'campaign', label: 'Первый экран' },
   'appearance.ctaLabel': { tab: 'campaign', label: 'Текст кнопки запуска колеса' },
   'form.fields.label': { tab: 'form', label: 'Название поля' },

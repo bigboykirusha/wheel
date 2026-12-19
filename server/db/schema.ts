@@ -446,6 +446,40 @@ export const spinHolds = sqliteTable(
   ]
 )
 
+// The browser's reservation credential never travels to a messenger.
+export const giftLinks = sqliteTable('gift_links', {
+  holdHash: text('hold_hash')
+    .primaryKey()
+    .references(() => spinHolds.tokenHash, { onDelete: 'cascade' }),
+  startHash: text('start_hash').notNull().unique(),
+  channel: text('channel').notNull(),
+  accountHash: text('account_hash').unique(),
+  contextJson: text('context_json').notNull(),
+  recoveryHash: text('recovery_hash').notNull(),
+  createdMs: integer('created_ms').notNull(),
+})
+
+export const giftDeliveries = sqliteTable(
+  'gift_deliveries',
+  {
+    leadId: text('lead_id')
+      .primaryKey()
+      .references(() => leads.id, { onDelete: 'cascade' }),
+    accountHash: text('account_hash').notNull(),
+    channel: text('channel').notNull(),
+    recipient: text('recipient'),
+    attempts: integer('attempts').notNull().default(0),
+    nextMs: integer('next_ms').notNull(),
+    sentMs: integer('sent_ms'),
+  },
+  (t) => [
+    index('gift_account').on(t.accountHash),
+    index('gift_pending')
+      .on(t.nextMs)
+      .where(sql`${t.recipient} IS NOT NULL`),
+  ]
+)
+
 export const journeys = sqliteTable(
   'journeys',
   {
@@ -455,18 +489,26 @@ export const journeys = sqliteTable(
       .references(() => campaigns.id, { onDelete: 'cascade' }),
     mode: text('mode').notNull(),
     startedMs: integer('started_ms').notNull(),
+    comparisonRevision: integer('comparison_revision'),
+    focusedMs: integer('focused_ms'),
     inputMs: integer('input_ms'),
     errorMs: integer('error_ms'),
     spinMs: integer('spin_ms'),
     respinMs: integer('respin_ms'),
     issuedMs: integer('issued_ms'),
+    landedMs: integer('landed_ms'),
     shownMs: integer('shown_ms'),
+    copiedMs: integer('copied_ms'),
+    downloadedMs: integer('downloaded_ms'),
     clickedMs: integer('clicked_ms'),
     bookedMs: integer('booked_ms'),
     visitedMs: integer('visited_ms'),
     visitedBy: text('visited_by'),
     visitedSource: text('visited_source'),
     contactedMs: integer('contacted_ms'),
+    /** The guest took a link to a gift bot; with no issue, the chat was abandoned. */
+    botLinkMs: integer('bot_link_ms'),
+    botChannel: text('bot_channel'),
     untracked: integer('untracked', { mode: 'boolean' }).notNull().default(false),
     errorKind: text('error_kind'),
     rejection: text('rejection'),

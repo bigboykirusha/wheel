@@ -155,6 +155,26 @@ select.ui-select::picker-icon {
     }
   }
 
+  /* In a Tilda frame the parent owns the safe area. Keep the full-bleed paper on standalone pages. */
+  html[data-surface='campaign'] [data-surface='campaign'].min-h-dvh {
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    --campaign-viewport-height: calc(
+      100svh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  .campaign-header {
+    background-color: var(--cmp-header-bg);
+  }
+
+  /* Extend the solid header through the safe area without shifting its contents. */
+  html[data-surface='campaign'] .min-h-dvh > .campaign-header {
+    margin: calc(-1 * env(safe-area-inset-top)) calc(-1 * env(safe-area-inset-right)) 0
+      calc(-1 * env(safe-area-inset-left));
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+
   .campaign-header-inner {
     display: flex;
     align-items: center;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { giftLabels } from '~~/shared/domain/gift-delivery'
 import { campaignPreview, editorIssuanceEndMs } from '~/utils/campaignPreview'
 import {
   AlertTriangle,
@@ -294,6 +295,7 @@ const existingSectorsById = computed(() => {
 
 const readiness = computed(() =>
   validateCampaignConfig(draft.value, {
+    availableBots: serverMeta.value?.availableBots,
     dataRetentionDays: serverMeta.value?.dataRetentionDays,
     currentSlug: serverMeta.value?.live.slug,
     published: isLiveCampaign.value,
@@ -737,7 +739,15 @@ const lifecycleOptions = computed<Array<{ id: PublicScreenState | 'contact'; lab
   () => [
     { id: 'wheel', label: 'Старт' },
     ...(draft.value.appearance.pageLayout === 'spin_first'
-      ? [{ id: 'contact' as const, label: 'Контактная форма' }]
+      ? [
+          {
+            id: 'contact' as const,
+            label:
+              draft.value.appearance.giftMethod === 'phone'
+                ? 'Контактная форма'
+                : 'Получение подарка',
+          },
+        ]
       : []),
     { id: 'result', label: 'Сертификат' },
     { id: 'prestart', label: 'До старта' },
@@ -1218,11 +1228,13 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 <h2 class="text-section font-medium">Перед публикацией</h2>
                 <p class="text-data text-balance text-ink-secondary">
                   {{
-                    draft.appearance.pageLayout === 'spin_first'
-                      ? 'Сначала колесо'
-                      : 'Сначала телефон'
+                    draft.appearance.compareLayouts
+                      ? 'Сравнение первых экранов 50/50'
+                      : draft.appearance.pageLayout === 'spin_first'
+                        ? 'Сначала колесо'
+                        : 'Сначала телефон'
                   }}
-                  · {{ prizeCount }} ·
+                  · {{ giftLabels[draft.appearance.giftMethod] }} · {{ prizeCount }} ·
                   {{
                     draft.appearance.allowRespin ? 'одна дополнительная попытка' : 'одна попытка'
                   }}
@@ -1316,8 +1328,14 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         :after="draft"
       />
       <p v-if="!isLiveCampaign" class="mt-2 text-body text-ink-secondary">
-        {{ draft.appearance.pageLayout === 'spin_first' ? 'Сначала колесо' : 'Сначала телефон' }} ·
-        {{ prizeCount }} ·
+        {{
+          draft.appearance.compareLayouts
+            ? 'Сравнение 50/50'
+            : draft.appearance.pageLayout === 'spin_first'
+              ? 'Сначала колесо'
+              : 'Сначала телефон'
+        }}
+        · {{ giftLabels[draft.appearance.giftMethod] }} · {{ prizeCount }} ·
         {{
           issuanceEnd
             ? 'до ' + formatMskDateRu(issuanceEnd) + ' включительно'

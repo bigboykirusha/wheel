@@ -1,6 +1,7 @@
 import { assertZeroAxeViolations, assertNoHorizontalOverflow } from './a11y'
 import { expect, test } from '@playwright/test'
 import { capture } from './capture'
+import { RECEPTION, signIn } from './sign-in'
 import sharp from 'sharp'
 
 type KeyboardTestWindow = Window & { __keyboard: (px: number) => void }
@@ -24,6 +25,13 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       data: {},
     })
     expect(csrfBlocked.status()).toBe(403)
+    expect(await csrfBlocked.json()).toEqual({
+      error: {
+        code: 'CSRF_MISSING_ORIGIN',
+        message: expect.any(String),
+        requestId: csrfBlocked.headers()['x-request-id'],
+      },
+    })
     for (const headers of [{ referer: baseURL + '/admin' }, { origin: baseURL + '/admin' }]) {
       expect((await request.post('/api/admin/leads', { headers, data: {} })).status()).toBe(403)
     }
@@ -41,7 +49,8 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     })
     expect(blockedSignup.status()).toBeGreaterThanOrEqual(400)
     expect(blockedSignup.status()).toBeLessThan(500)
-    // Only sign-in, sign-out and the session read reach Better Auth; password reset stays closed.
+    // Session details require the staff guard at /api/admin/me.
+    expect((await request.get('/api/auth/get-session')).status()).toBe(403)
     for (const path of ['/api/auth/request-password-reset', '/api/auth/reset-password']) {
       const closed = await request.post(path, {
         headers: originHeader,
@@ -51,6 +60,9 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     }
 
     // 2. Verify public API never leaks weight/stock_cap/remaining_stock (INV-1.2)
+    expect(await (await request.get('/api/public/active-slug')).json()).toEqual({
+      activeCampaign: { slug: expect.any(String) },
+    })
     const publicDto = await request.get('/api/public/campaigns/bellarti-winter')
     expect(publicDto.status()).toBe(200)
     const rawDtoText = await publicDto.text()
@@ -102,7 +114,11 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
 
     expect(blockedTrackers).toEqual([])
     await expect(page.locator('footer')).toHaveCount(0)
-    await expect(page.getByRole('note', { name: 'Правила акции' })).toContainText('Размер сектора')
+    await expect(page.getByText(/Размер сектора не определяет/)).toHaveCount(0)
+    await expect(page.locator('.campaign-header')).not.toHaveCSS(
+      'background-color',
+      'rgba(0, 0, 0, 0)'
+    )
     await expect(
       page.getByRole('button', { name: /Только необходимые|Все подарки и условия|Призы и правила/ })
     ).toHaveCount(0)
@@ -117,6 +133,12 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       name: /согласие на обработку данных/,
     })
     const viewport = page.viewportSize()!
+    if (viewport.width < 896) {
+      await expect(contactForm).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(contactForm).toHaveCSS('border-top-width', '0px')
+    } else {
+      await expect(contactForm).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    }
     if (testInfo.project.name === 'desktop-1440') {
       for (const [width, height] of [
         [768, 1024],
@@ -210,6 +232,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     expect(
       (await page.locator('.campaign-consent a').boundingBox())!.height
     ).toBeGreaterThanOrEqual(44)
+    await assertZeroAxeViolations(page)
     await capture(page, 'validation', testInfo.project.name)
 
     // 7. Fill unique phone per project with paste-style RU format "8 (910) ..." & mandatory PDn consent
@@ -228,8 +251,9 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(pdnCheckbox).toHaveAccessibleDescription(
       'Отметьте согласие, чтобы получить подарок'
     )
-    await expect(pdnCheckbox).toHaveCSS('width', '44px')
-    await expect(pdnCheckbox).toHaveCSS('height', '44px')
+    const consentTarget = viewport.width >= 48 * 16 ? '48px' : '44px'
+    await expect(pdnCheckbox).toHaveCSS('width', consentTarget)
+    await expect(pdnCheckbox).toHaveCSS('height', consentTarget)
     expect(await pdnCheckbox.evaluate((el) => getComputedStyle(el, '::before').borderWidth)).toBe(
       '2px'
     )
@@ -317,6 +341,15 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(issuedCode)
     }
 
+    // A failed background refresh must not take an already displayed code away.
+    await page.route(
+      '**/api/public/campaigns/bellarti-winter/recovery',
+      (route) => route.fulfill({ status: 503 }),
+      { times: 1 }
+    )
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(page.getByText(/Не удалось обновить статус/)).toBeVisible()
+    await expect(page.locator('[data-booking]')).toBeVisible()
     // 9. Reload same browser -> HttpOnly bounded recovery cookie restores EXACT same certificate (AT-07)
     // without flashing the wheel before /recovery resolves.
     await capture(page, 'certificate', testInfo.project.name)
@@ -353,15 +386,22 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       if (req.url().endsWith('/reminders')) changes++
     })
     expect(changes).toBe(0)
+    expect((await reminders.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await reminders.click()
     const stopReminders = page.getByRole('button', { name: 'Отменить напоминание' })
     await expect(stopReminders).toBeVisible()
+    const reminderStatus = page.getByText('Напоминание включено')
+    await expect(reminderStatus).toBeVisible()
+    await assertNoHorizontalOverflow(page)
+    await assertZeroAxeViolations(page)
     await expect(page.getByText(/Разрешить звонок|Разрешить Re’Me Clinic/)).toHaveCount(0)
     expect(changes).toBe(1)
     await page.reload()
     await expect(stopReminders).toBeVisible()
+    await expect(reminderStatus).toBeVisible()
     await stopReminders.click()
     await expect(reminders).toBeVisible()
+    await expect(reminderStatus).toBeHidden()
     expect(changes).toBe(2)
 
     const recoveryPath = '**/api/public/campaigns/bellarti-winter/recovery'
@@ -399,6 +439,35 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(cleanPhone).toHaveValue('')
     await expect(cleanPage.getByRole('checkbox')).not.toBeChecked()
     await cleanContext.close()
+  })
+
+  test('recovers the same reservation after losing the entire draw response', async ({
+    request,
+    baseURL,
+  }) => {
+    const path = '/api/public/campaigns/first-visit/attempt'
+    const headers = { origin: baseURL! }
+    const body = { revision: 1, journey: crypto.randomUUID() }
+    const restore = () => request.post(path, { headers, data: { ...body, action: 'restore' } })
+    await restore()
+    // Independent transport receives the response but never installs its Set-Cookie.
+    const first = await fetch(baseURL + path, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        cookie: (await request.storageState()).cookies
+          .map((c) => c.name + '=' + c.value)
+          .join('; '),
+      },
+      body: JSON.stringify({ ...body, action: 'draw' }),
+    })
+    expect(first.status).toBe(200)
+    const prize = await first.json()
+    expect(await (await restore()).json()).toEqual(prize)
+    expect(
+      await (await request.post(path, { headers, data: { ...body, action: 'draw' } })).json()
+    ).toEqual(prize)
   })
 
   test('spin first reserves exactly one gift, supports one respin and retries a failed claim', async ({
@@ -455,8 +524,8 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
         expect(r.ok()).toBe(true)
         const data = await r.json()
         expect(JSON.stringify(data)).not.toMatch(/code|weight|stock|phone|token|secret/i)
-        expect(data.landingOffsetRatio).toBeGreaterThanOrEqual(0.12)
-        expect(data.landingOffsetRatio).toBeLessThanOrEqual(0.88)
+        expect(data.landingOffsetRatio).toBeGreaterThanOrEqual(0.2)
+        expect(data.landingOffsetRatio).toBeLessThanOrEqual(0.8)
         await expect
           .poll(() =>
             page.evaluate(() =>
@@ -501,18 +570,24 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       }
       const submit = page.getByRole('button', { name: 'Закрепить подарок' })
       await expect(submit).toBeVisible({ timeout: 8000 })
-      expect(await position()).toEqual(initialPosition)
+      const claimPosition = await position()
+      expect(claimPosition[2]).toBe(initialPosition[2])
+      const submitBox = (await submit.boundingBox())!
+      expect(submitBox.y + submitBox.height).toBeLessThanOrEqual((await wheel.boundingBox())!.y)
       await expect(page.getByRole('button', { name: /Попробовать другой/ })).toHaveCount(0)
-      // An in-app iOS browser keeps the page height under the keyboard: the claim scrolls above
-      // it, and the wheel itself stays where it was.
+      // The claim precedes the wheel and remains visible while the keyboard slides up.
       await form.locator('input[type=tel]').focus()
+      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(160))
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.style.paddingBlockEnd))
+        .toBe('160px')
       await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(336))
       await expect
         .poll(() =>
           submit.evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight - 336)
         )
         .toBe(true)
-      expect(await position()).toEqual(initialPosition)
+      expect(await position()).toEqual(claimPosition)
       await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(0))
       await expect
         .poll(() => page.evaluate(() => document.documentElement.style.paddingBlockEnd))
@@ -590,10 +665,7 @@ test('workspace lists and filters are accessible at the device width', async ({ 
   page.on('console', (message) => {
     if (/hydration.*mismatch/i.test(message.text())) hydrationErrors.push(message.text())
   })
-  const session = await page.request.post('/api/auth/sign-in/email', {
-    headers: { origin: baseURL },
-    data: { email: 'admin@reme-clinic.ru', password: 'RemeAdmin!2026#' },
-  })
+  const session = await signIn(page.request, baseURL)
   expect(session.ok()).toBe(true)
   for (const route of ['campaigns', 'leads', 'analytics', 'redeem', 'settings']) {
     await page.goto('/admin/' + route)
@@ -602,7 +674,7 @@ test('workspace lists and filters are accessible at the device width', async ({ 
     await assertNoHorizontalOverflow(page)
     await assertZeroAxeViolations(page)
     if (route === 'redeem') {
-      const query = page.getByRole('searchbox',{name:'Код или телефон'})
+      const query = page.getByRole('searchbox', { name: 'Код или телефон' })
       await query.fill('12')
       await expect(page.getByText(/Для поиска по телефону введите/)).toBeVisible()
       await query.fill('TEST-' + 'X'.repeat(95))
@@ -610,18 +682,21 @@ test('workspace lists and filters are accessible at the device width', async ({ 
       await assertNoHorizontalOverflow(page)
     }
     if (route === 'settings' && !process.env.E2E_BASE_URL) {
-      await expect(page.getByRole('button',{name:'Проверить отправку'})).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Проверить отправку' })).toBeDisabled()
       const settings = await page.request.get('/api/admin/settings')
       expect(settings.status()).toBe(200)
-      const {settings:{revision,dataRetentionDays}} = await settings.json()
-      const updates = {headers:{origin:baseURL}, data:{revision,dataRetentionDays}}
-      const first = await page.request.patch('/api/admin/settings',updates)
+      const {
+        settings: { revision, dataRetentionDays },
+      } = await settings.json()
+      const updates = { headers: { origin: baseURL }, data: { revision, dataRetentionDays } }
+      const first = await page.request.patch('/api/admin/settings', updates)
       expect(first.status()).toBe(200)
-      const stale = await page.request.patch('/api/admin/settings',updates)
+      const stale = await page.request.patch('/api/admin/settings', updates)
       expect(stale.status()).toBe(409)
       expect((await stale.json()).error.code).toBe('SETTINGS_CHANGED')
-      const staleTest = await page.request.post('/api/admin/settings/telegram-test',{
-        headers:updates.headers,data:{revision}
+      const staleTest = await page.request.post('/api/admin/settings/telegram-test', {
+        headers: updates.headers,
+        data: { revision },
       })
       expect(staleTest.status()).toBe(409)
       expect((await staleTest.json()).error.code).toBe('SETTINGS_CHANGED')
@@ -643,30 +718,30 @@ test('workspace lists and filters are accessible at the device width', async ({ 
         const box = await toggle.boundingBox()
         expect(box?.width).toBeGreaterThanOrEqual(44)
         expect(box?.height).toBeGreaterThanOrEqual(44)
-        await page.getByRole('tab',{name:/Сотрудники|Команда/}).click()
-        await page.getByRole('button',{name:'Добавить сотрудника'}).click()
-        const dialog = page.getByRole('dialog',{name:'Новый сотрудник клиники'})
+        await page.getByRole('tab', { name: /Сотрудники|Команда/ }).click()
+        await page.getByRole('button', { name: 'Добавить сотрудника' }).click()
+        const dialog = page.getByRole('dialog', { name: 'Новый сотрудник клиники' })
         const name = dialog.getByLabel('Имя и фамилия')
         await name.fill('Я')
         await dialog.getByLabel('Рабочая почта').fill('user@example.test')
         const pass = dialog.getByLabel('Пароль для входа')
         await pass.fill('small')
-        await dialog.getByRole('button',{name:'Добавить',exact:true}).click()
+        await dialog.getByRole('button', { name: 'Добавить', exact: true }).click()
         await expect(name).toBeFocused()
-        await expect(name).toHaveAttribute('aria-invalid','true')
-        await expect(pass).toHaveAttribute('aria-invalid','true')
+        await expect(name).toHaveAttribute('aria-invalid', 'true')
+        await expect(pass).toHaveAttribute('aria-invalid', 'true')
         await assertZeroAxeViolations(page)
       }
       if (route === 'campaigns') {
-        const menu = page.getByRole('button',{name:'Меню разделов'})
+        const menu = page.getByRole('button', { name: 'Меню разделов' })
         await menu.click()
-        await page.getByRole('button',{name:'Выйти',exact:true}).focus()
+        await page.getByRole('button', { name: 'Выйти', exact: true }).focus()
         await page.keyboard.press('Tab')
-        await expect(menu).toHaveAttribute('aria-expanded','false')
+        await expect(menu).toHaveAttribute('aria-expanded', 'false')
         await menu.click()
         await page.keyboard.press('Escape')
         await expect(menu).toBeFocused()
-        await expect(menu).toHaveAttribute('aria-expanded','false')
+        await expect(menu).toHaveAttribute('aria-expanded', 'false')
       }
     }
   }
@@ -676,10 +751,7 @@ test('workspace lists and filters are accessible at the device width', async ({ 
 test('campaign metrics drill down and the editor previews a specific certificate without saving', async ({
   page,
 }, testInfo) => {
-  const session = await page.request.post('/api/auth/sign-in/email', {
-    headers: { origin: baseURL },
-    data: { email: 'admin@reme-clinic.ru', password: 'RemeAdmin!2026#' },
-  })
+  const session = await signIn(page.request, baseURL)
   expect(session.ok()).toBe(true)
   await page.goto('/admin/campaigns')
   const row = page.locator('[data-campaign-row="cmp-bellarti-winter"]')
@@ -738,11 +810,8 @@ test('phone first with optional second spin, revision conflict and masked recept
 }, info) => {
   const width = page.viewportSize()!.width
   const headers = { origin: baseURL }
-  const login = await page.request.post('/api/auth/sign-in/email', {
-    headers,
-    data: { email: 'admin@reme-clinic.ru', password: 'RemeAdmin!2026#' },
-  })
-  expect(login.ok()).toBe(true)
+  const login = await signIn(page.request, baseURL)
+  expect(login.ok(), 'sign-in ' + login.status()).toBe(true)
   const creation = await page.request.post('/api/admin/campaigns', {
     headers,
     data: { name: 'Проверка бронирования ' + width, slug: 'audit-' + width + '-' + info.retry },
@@ -868,14 +937,7 @@ test('phone first with optional second spin, revision conflict and masked recept
   expect(after).toEqual(frozen)
   expect((await page.request.post(endpoint + '/end', { headers })).ok()).toBe(true)
   await page.context().clearCookies()
-  expect(
-    (
-      await page.request.post('/api/auth/sign-in/email', {
-        headers,
-        data: { email: 'reception@reme-clinic.ru', password: 'RemeReception!2026#' },
-      })
-    ).ok()
-  ).toBe(true)
+  expect((await signIn(page.request, baseURL, RECEPTION)).ok()).toBe(true)
   await page.goto('/admin/redeem', { waitUntil: 'networkidle' })
   for (const path of [
     '/api/admin/campaigns/options',

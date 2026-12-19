@@ -57,7 +57,7 @@ test.describe('Isolated production hosts and Tilda', () => {
     expect(dashboard?.headers()['cache-control']).toContain('no-store')
     const me = await page.evaluate(async () => {
       const response = await fetch('/api/admin/me')
-      return {status:response.status,cache:response.headers.get('cache-control')}
+      return { status: response.status, cache: response.headers.get('cache-control') }
     })
     expect(me.status).toBe(200)
     expect(me.cache).toContain('no-store')
@@ -168,7 +168,10 @@ test.describe('Isolated production hosts and Tilda', () => {
           },
         })
       })
-      await page.goto(tildaOrigin + '/fixture?utm_source=clinic&yclid=synthetic-click')
+      await page.goto(
+        tildaOrigin +
+          '/fixture?utm_source=Clinic&yclid=synthetic-click&gclid=CaseSensitive&utm_term=guest%40example.test&private=omitted'
+      )
       const rootLink = new URL(
         (await page.getByRole('link', { name: 'Все акции' }).getAttribute('href'))!
       )
@@ -185,7 +188,19 @@ test.describe('Isolated production hosts and Tilda', () => {
       await expect.poll(() => iframe.evaluate((el) => el.style.height)).not.toBe('680px')
 
       await expect(page.locator('dialog')).toHaveCount(0)
-      await expect(page.getByRole('link', { name: /на отдельной странице/ })).toBeVisible()
+      await expect(iframe).toHaveAttribute('allow', 'clipboard-write')
+      for (const fallback of [
+        page.getByRole('link', { name: /на отдельной странице/ }),
+        inline.getByRole('link', { name: 'Открыть акцию отдельно' }),
+      ]) {
+        await expect(fallback).toBeVisible()
+        const url = new URL((await fallback.getAttribute('href'))!, publicOrigin)
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+          utm_source: 'clinic',
+          yclid: 'synthetic-click',
+          gclid: 'CaseSensitive',
+        })
+      }
 
       // The iframe can award a prize even when the embedding browser denies storage access.
       await inline.locator('input[type="tel"]').fill('8 (910) 555-57-92')

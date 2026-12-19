@@ -43,19 +43,11 @@ export function getRequestId(event: H3Event): string {
  * Never leaks stack traces or raw SQL errors.
  */
 export function throwApiError(event: H3Event, opts: ApiErrorOptions): never {
-  const requestId = getRequestId(event)
+  event.context.apiError = opts
   throw createError({
     statusCode: opts.statusCode,
     statusMessage: opts.code,
     message: opts.message,
-    data: {
-      error: {
-        code: opts.code,
-        message: opts.message,
-        ...(opts.details !== undefined ? { details: opts.details } : {}),
-        requestId,
-      },
-    },
   })
 }
 

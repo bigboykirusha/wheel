@@ -1,13 +1,14 @@
-const FORWARDED_ATTRIBUTION_KEYS = [
-  'utm_source',
-  'utm_medium',
-  'utm_campaign',
-  'utm_content',
-  'utm_term',
-  'yclid',
-  'rb_clickid',
-  '_ym_uid',
-] as const
+import { attributionKeys, campaignTag, clickId } from './attribution'
+
+const FORWARDED_ATTRIBUTION_KEYS = Object.values(attributionKeys)
+
+const copyTagScript = `function copyTag(from, to, key) {
+    var tag = (from.get(key) || '').trim();
+    if (!tag || to.has(key)) return;
+    if (key.indexOf('utm_') === 0) {
+      if (${campaignTag}.test(tag)) to.set(key, tag.toLowerCase().slice(0, 120));
+    } else if (tag.length <= 120 && ${clickId}.test(tag)) to.set(key, tag);
+  }`
 
 export interface CampaignUrlOptions {
   publicOrigin: string
@@ -41,6 +42,7 @@ export function buildTildaUtmPassthroughSnippet(publicOrigin: string): string {
   var wheelOrigin = ${JSON.stringify(cleanOrigin)};
   var keys = ${keysJson};
   var src = new URLSearchParams(window.location.search);
+  ${copyTagScript}
   function decorate() {
     var links = document.querySelectorAll('a[href^="' + wheelOrigin + '"]');
     for (var i = 0; i < links.length; i++) {
@@ -49,7 +51,7 @@ export function buildTildaUtmPassthroughSnippet(publicOrigin: string): string {
         if (u.origin !== wheelOrigin || (u.pathname !== '/' && !u.pathname.startsWith('/c/'))) continue;
         for (var k = 0; k < keys.length; k++) {
           var key = keys[k];
-          if (src.has(key) && !u.searchParams.has(key)) u.searchParams.set(key, src.get(key));
+          copyTag(src, u.searchParams, key);
         }
         if (!u.searchParams.has('utm_source')) u.searchParams.set('utm_source', 'tilda_site');
         links[i].href = u.toString();
@@ -76,6 +78,7 @@ export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: st
     id="reme-wheel-inline"
     title="Колесо фортуны Re'Me Clinic"
     loading="lazy"
+    allow="clipboard-write"
     referrerpolicy="origin"
     style="width: 100%; height: 680px; border: 0; border-radius: 18px; display: block;"
   ></iframe>
@@ -90,8 +93,9 @@ export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: st
   if (!frame) return;
   var u = new URL(baseUrl);
   var sp = new URLSearchParams(window.location.search);
+  ${copyTagScript}
   for (var i = 0; i < keys.length; i++) {
-    if (sp.has(keys[i])) u.searchParams.set(keys[i], sp.get(keys[i]));
+    copyTag(sp, u.searchParams, keys[i]);
   }
   if (!u.searchParams.has('utm_source')) u.searchParams.set('utm_source', 'tilda_inline');
   var pending, timer;
@@ -130,6 +134,8 @@ export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: st
     }
   });
   frame.src = u.toString();
+  u.searchParams.delete('embed');
+  frame.nextElementSibling.href = u.toString();
 })();
 </script>`
 }

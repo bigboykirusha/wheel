@@ -40,7 +40,6 @@ export interface CuratedPreset {
   accentColor: string
   swatches: [string, string, string]
   rimStyle: WheelRimStyle
-  pointerPosition: 'top' | 'right'
   wedgePalette: string[]
 }
 
@@ -84,6 +83,9 @@ export interface CampaignViewModel {
   presetId: PresetId
   rimStyle: WheelRimStyle
   textMode?: 'auto' | 'tangential' | 'radial'
+  giftMethod?: import('../domain/gift-delivery').GiftMethod
+  availableBots?: import('../domain/gift-delivery').BotChannel[]
+  botPhoneRequired?: boolean
   allowRespin?: boolean
   rulesUrl?: string
   rulesSummaryText?: string
@@ -91,7 +93,7 @@ export interface CampaignViewModel {
   organizerLegalLine?: string
   minAge?: number
   singleUse?: boolean
-  transferability?: 'PHONE_BOUND' | 'TRANSFERABLE'
+  transferability?: 'PHONE_BOUND' | 'TRANSFERABLE' | 'CODE_BOUND'
   nonStackable?: boolean
   patientEligibility?: 'ALL' | 'NEW_ONLY' | 'EXISTING_ONLY'
   stackableWithLoyalty?: boolean
@@ -106,6 +108,7 @@ export interface CampaignViewModel {
   backgroundOverlay?: boolean
   logoImagePath?: string | null
   pdnConsentUrl?: string
+  previewDocuments?: { pdn: string; rules: string }
 
   customEndedHeadline?: string
   customEndedDescription?: string
@@ -122,7 +125,6 @@ export const CURATED_PRESETS: CuratedPreset[] = [
     accentColor: '#5A5037',
     swatches: ['#FFFFFF', '#E9E2D2', '#5A5037'],
     rimStyle: 'architectural',
-    pointerPosition: 'top',
     wedgePalette: ['#FFFFFF', '#E9E2D2', '#D2C6A8', '#FFFFFF', '#E9E2D2', '#D2C6A8'],
   },
   {
@@ -133,7 +135,6 @@ export const CURATED_PRESETS: CuratedPreset[] = [
     accentColor: '#5E5438',
     swatches: ['#FAF7F2', '#7B6F4B', '#DDD3BA'],
     rimStyle: 'sculpted',
-    pointerPosition: 'top',
     wedgePalette: ['#FAF7F2', '#7B6F4B', '#DDD3BA', '#FAF7F2', '#7B6F4B', '#DDD3BA'],
   },
   {
@@ -144,7 +145,6 @@ export const CURATED_PRESETS: CuratedPreset[] = [
     accentColor: '#5A5037',
     swatches: ['#221D18', '#CFB87C', '#EDE5D6'],
     rimStyle: 'medallion',
-    pointerPosition: 'top',
     wedgePalette: ['#EDE5D6', '#6E5E45', '#B59D65', '#EDE5D6', '#6E5E45', '#B59D65'],
   },
   {
@@ -155,7 +155,6 @@ export const CURATED_PRESETS: CuratedPreset[] = [
     accentColor: '#435240',
     swatches: ['#FAF8F4', '#4E5D4B', '#DDD6C4'],
     rimStyle: 'architectural',
-    pointerPosition: 'top',
     wedgePalette: ['#FFFFFF', '#4E5D4B', '#E5E1D5', '#FFFFFF', '#4E5D4B', '#E5E1D5'],
   },
   {
@@ -166,7 +165,6 @@ export const CURATED_PRESETS: CuratedPreset[] = [
     accentColor: '#7A4735',
     swatches: ['#FAF7F2', '#84513E', '#DFD5C0'],
     rimStyle: 'sculpted',
-    pointerPosition: 'top',
     wedgePalette: ['#FAF7F2', '#84513E', '#DFD5C0', '#FAF7F2', '#84513E', '#DFD5C0'],
   },
   {
@@ -177,7 +175,6 @@ export const CURATED_PRESETS: CuratedPreset[] = [
     accentColor: '#E3CA91',
     swatches: ['#12352C', '#843D4C', '#E3CA91'],
     rimStyle: 'medallion',
-    pointerPosition: 'top',
     wedgePalette: ['#F5EFE2', '#31594D', '#DDC597', '#843D4C', '#F5EFE2', '#416D60'],
   },
   {
@@ -188,7 +185,6 @@ export const CURATED_PRESETS: CuratedPreset[] = [
     accentColor: '#704763',
     swatches: ['#F9EBEF', '#704763', '#E8B19E'],
     rimStyle: 'architectural',
-    pointerPosition: 'top',
     wedgePalette: ['#F9EBEF', '#704763', '#E8B19E', '#594E69'],
   },
 ]

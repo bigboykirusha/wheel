@@ -9,11 +9,7 @@ import { checkAuthBackoff, clearAuthBackoff, recordAuthFailure } from '../../uti
 // Only the endpoints the workspace uses reach Better Auth. Anything else it ships (sign-up,
 // password reset and change, profile updates, account deletion) stays closed even if a future
 // version enables it by default: staff accounts are managed through /api/admin/staff/*.
-const ALLOWED_AUTH_PATHS = new Set([
-  '/api/auth/sign-in/email',
-  '/api/auth/sign-out',
-  '/api/auth/get-session',
-])
+const ALLOWED_AUTH_PATHS = new Set(['/api/auth/sign-in/email', '/api/auth/sign-out'])
 
 /**
  * Reconstructs a clean Web Request for Better Auth while overwriting client-supplied
@@ -126,5 +122,22 @@ export default defineEventHandler(async (event) => {
   }
 
   const webReq = await buildSanitizedAuthRequest(event, clientIp)
-  return getAuth().handler(webReq)
+  const auth = getAuth()
+  const current =
+    method === 'POST' && path === '/api/auth/sign-out'
+      ? await auth.api.getSession({ headers: webReq.headers })
+      : null
+  const response = await auth.handler(webReq)
+  if (response.ok && current) {
+    writeAuditLog(getSqlite(), {
+      category: 'AUTH',
+      action: 'LOGOUT',
+      actorUserId: current.user.id,
+      actorRole: current.user.role,
+      entityType: 'user',
+      entityId: current.user.id,
+      ipAddress: clientIp,
+    })
+  }
+  return response
 })

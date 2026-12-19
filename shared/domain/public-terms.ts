@@ -49,6 +49,8 @@ export function prizeLimits(
 
 type Restrictions = Pick<
   CampaignViewModel,
+  | 'giftMethod'
+  | 'botPhoneRequired'
   | 'minAge'
   | 'singleUse'
   | 'transferability'
@@ -62,7 +64,13 @@ export function certificateRestrictions(t: Restrictions, expires?: string) {
   return [
     String(t.minAge ?? 18) + '+',
     t.singleUse && 'Однократно',
-    t.transferability === 'PHONE_BOUND' && 'По номеру телефона',
+    t.transferability === 'CODE_BOUND' && 'По персональному промокоду',
+    t.transferability === 'PHONE_BOUND' &&
+      (t.giftMethod && t.giftMethod !== 'phone' && t.botPhoneRequired === false
+        ? t.giftMethod === 'choice'
+          ? 'По телефону или персональному коду'
+          : 'По персональному промокоду'
+        : 'По номеру телефона'),
     t.transferability === 'TRANSFERABLE' && 'Можно передать другому человеку',
     expires,
     t.nonStackable ? 'Не суммируется с акциями' : 'Суммируется с акциями',

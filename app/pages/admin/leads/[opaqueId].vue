@@ -117,6 +117,12 @@ async function handleEraseLead() {
 function humanReason(reason: string | null | undefined): string {
   return reason === '[ERASED]' ? 'удалена вместе с персональными данными' : reason || ''
 }
+
+const claimedBy = {
+  phone: 'на сайте, по телефону',
+  telegram: 'в боте Telegram',
+  max: 'в боте MAX',
+} as const
 </script>
 
 <template>
@@ -179,7 +185,12 @@ function humanReason(reason: string | null | undefined): string {
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="min-w-0 text-title font-semibold wrap-anywhere text-ink">
-                  {{ lead.customerName || 'Гость ·· ' + lead.canonicalPhone.slice(-4) }}
+                  {{
+                    lead.customerName ||
+                    (lead.canonicalPhone
+                      ? 'Гость ·· ' + lead.canonicalPhone.slice(-4)
+                      : 'Гость без номера')
+                  }}
                 </h1>
                 <UiBadge :tone="formatEntitlementStatusRu(lead.status).tone" dot size="md">
                   {{ formatEntitlementStatusRu(lead.status).label }}
@@ -217,6 +228,10 @@ function humanReason(reason: string | null | undefined): string {
                   {{ lead.campaignName }}
                 </NuxtLink>
                 · Выдан {{ lead.issuedAtMsk }}
+              </p>
+              <p v-if="lead.giftChannel" class="mt-1 text-label text-ink-secondary">
+                Получил подарок:
+                <span class="font-medium text-ink">{{ claimedBy[lead.giftChannel] }}</span>
               </p>
             </div>
 
@@ -283,7 +298,7 @@ function humanReason(reason: string | null | undefined): string {
       <aside class="min-w-0 space-y-5" aria-label="Каналы и персональные данные">
         <section class="rounded-card border border-border bg-surface p-5">
           <div class="flex items-center justify-between gap-2">
-            <h2 class="text-body-lg font-semibold text-ink">Доставка в Telegram</h2>
+            <h2 class="text-body-lg font-semibold text-ink">Оповещение в чат клиники</h2>
             <UiButton
               v-if="!lead.isErased"
               variant="secondary"

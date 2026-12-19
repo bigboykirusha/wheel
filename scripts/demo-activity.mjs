@@ -8,6 +8,7 @@
 // The server must run the seeded campaigns. Spins go through the per-IP limit
 // (SPIN_RATE_LIMIT_PER_HOUR_PER_IP, 45 by default), so run it once per hour at most.
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const BASE = (process.env.DEMO_BASE_URL || 'http://localhost:3000').replace(/\/$/, '')
 const host = new URL(BASE).hostname
@@ -105,17 +106,26 @@ const deviceFor = () =>
   ])
 
 async function request(path, { method = 'GET', body, cookie, device = 'desktop' } = {}) {
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: {
-      'content-type': 'application/json',
-      origin: BASE,
-      'user-agent': USER_AGENTS[device],
-      ...(cookie ? { cookie } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    redirect: 'manual',
-  })
+  const send = () =>
+    fetch(`${BASE}${path}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        origin: BASE,
+        'user-agent': USER_AGENTS[device],
+        ...(cookie ? { cookie } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      redirect: 'manual',
+    })
+  let res = await send()
+  const retryAfter = Number(res.headers.get('retry-after'))
+  // A synthetic batch can fill the short participation window. Keep the same idempotency key.
+  if (res.status === 429 && retryAfter > 0 && retryAfter <= 30 && /\/(attempt|spin)$/.test(path)) {
+    await res.body?.cancel()
+    await delay(retryAfter * 1000)
+    res = await send()
+  }
   const json = await res.json().catch(() => null)
   return { res, json }
 }
@@ -138,13 +148,24 @@ async function draw(slug, device, body, respin = false) {
   const info = await request(url)
   if (!info.res.ok) return info
   const campaign = info.json
+  // Never send synthetic optional contacts the published form does not collect.
+  const enabled = new Set(
+    campaign.formFields.filter((field) => field.enabled).map((field) => field.key)
+  )
+  const { name, messenger, ...submission } = body
+  if (enabled.has('name')) submission.name = name
+  if (enabled.has('messenger')) submission.messenger = messenger
   const common = { revision: campaign.revision, journey: body.journey ?? randomUUID() }
-  let cookie
+  let cookie = info.res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ')
   let selection
   if (campaign.appearance.pageLayout === 'spin_first' || campaign.appearance.allowRespin) {
     const withPhone = campaign.appearance.pageLayout === 'form_first'
     const held = await request(url + '/attempt', {
       method: 'POST',
+      cookie,
       device,
       body: {
         ...common,
@@ -153,9 +174,8 @@ async function draw(slug, device, body, respin = false) {
       },
     })
     if (!held.res.ok) return held
-    cookie = held.res.headers
-      .getSetCookie()
-      .map((c) => c.split(';')[0])
+    cookie = [cookie, ...held.res.headers.getSetCookie().map((c) => c.split(';')[0])]
+      .filter(Boolean)
       .join('; ')
     if (respin && held.json.canRespin) {
       const second = await request(url + '/attempt', {
@@ -172,7 +192,7 @@ async function draw(slug, device, body, respin = false) {
     method: 'POST',
     device,
     cookie,
-    body: { ...common, ...body, selection },
+    body: { ...common, ...submission, selection },
   })
 }
 
@@ -215,6 +235,7 @@ const issued = new Set()
 let patientIndex = 0
 for (const { slug, opens, spins, bookings } of plan) {
   if (!(await request('/api/public/campaigns/' + slug)).res.ok) continue
+  const before = issued.size
   const entries = Array.from({ length: opens }, () => randomUUID())
   for (let i = 0; i < opens; i += 1) {
     await event(slug, 'wheel_open', deviceFor(), weighted(CHANNELS[slug]), entries[i])
@@ -255,7 +276,7 @@ for (const { slug, opens, spins, bookings } of plan) {
   for (let i = 0; i < bookings; i += 1) {
     await event(slug, 'sqns_booking_click', deviceFor(), weighted(CHANNELS[slug]), entries[i])
   }
-  console.log(`  ${slug}: ${opens} opens, ${spins} spins`)
+  console.log(`  ${slug}: ${opens} opens, ${issued.size - before} certificates issued`)
 }
 
 // 2. Staff: the desk redeems, the marketer works the list.
@@ -324,7 +345,7 @@ console.log(
 )
 
 // 3. Stress cases for the redeem desk, after the loop above so it cannot redeem or void them.
-//    Two long three-word names share the last four digits (search «5577» finds both); every guest
+//    Two phones share the last four digits (search «5577» finds both); every guest
 //    of `open-days` gets the shared code OPENDAYS; one certificate is past its date.
 const STRESS = [
   {

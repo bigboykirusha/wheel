@@ -2,7 +2,6 @@
 import ListPagination from '~/components/admin/ListPagination.vue'
 import {
   AlertTriangle,
-  ArrowRight,
   Settings2,
   ChartNoAxesColumn,
   Archive,
@@ -58,6 +57,7 @@ interface AdminCampaignItem {
     presetId: PresetId
     rimStyle?: CampaignEditorPayload['appearance']['rimStyle']
     layout: 'form_first' | 'spin_first'
+    compareLayouts: boolean
     background: string | null
     allowRespin: boolean
     sectors: Array<
@@ -75,36 +75,6 @@ interface AdminCampaignItem {
       >
     >
   }
-}
-
-interface RecentDashboardFeed {
-  recentWinners: Array<{
-    opaqueId: string
-    customerName: string
-    campaignName: string
-    prizeNominal: string
-    code: string
-    status: string
-    issuedAtMsk: string
-  }>
-  lowStock: Array<{
-    sectorId: string
-    campaignId: string
-    campaignName: string
-    shortLabel: string
-    remaining: number
-    stockCap: number
-    threshold: number
-  }>
-  failedDeliveries: Array<{
-    id: string
-    eventType: string
-    chatId: string
-    error: string
-    leadOpaqueId: string | null
-    campaignName: string
-    updatedAtMsk: string
-  }>
 }
 
 definePageMeta({
@@ -164,14 +134,11 @@ const {
     : undefined,
 })
 
-const { data: recentFeed, refresh: refreshRecent } = await useFetch<RecentDashboardFeed>(
-  '/api/admin/dashboard/recent',
-  {
-    headers: import.meta.server
-      ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
-      : undefined,
-  }
-)
+const { data: recentFeed, refresh: refreshRecent } = await useFetch('/api/admin/dashboard/recent', {
+  headers: import.meta.server
+    ? useRequestHeaders(['cookie', 'host', 'x-forwarded-for', 'x-real-ip'])
+    : undefined,
+})
 
 watch(listRes, (next) => {
   if (next && next.page !== page.value) page.value = next.page
@@ -195,7 +162,7 @@ watch(endConfirmCampaign, (item) => {
 })
 const busyId = ref<string | null>(null)
 
-const hasFailedDeliveries = computed(() => Boolean(recentFeed.value?.failedDeliveries.length))
+const hasFailedDeliveries = computed(() => Boolean(recentFeed.value?.hasFailedDeliveries))
 
 const groupedSections = computed(() => {
   const list = campaigns.value
@@ -340,9 +307,18 @@ async function runCampaignAction(
       }
     )
     endConfirmCampaign.value = null
-    await Promise.all([refreshCampaigns(), refreshRecent()])
-    refocusRow(cmp.id)
     if (action === 'clone') {
+      statusFilter.value = 'DRAFT'
+      search.value = searchQuery.value = ''
+      page.value = 1
+    }
+    await Promise.all([refreshCampaigns(), refreshRecent()])
+    if (action !== 'clone') refocusRow(cmp.id)
+    if (action === 'clone') {
+      await nextTick()
+      document
+        .querySelector<HTMLElement>(`[data-campaign-row="${CSS.escape(res.campaign.id)}"] a`)
+        ?.focus()
       toast.success('Акция дублирована', `Создан черновик «${res.campaign.live.name}»`)
     } else if (action === 'pause') {
       toast.info('Акция поставлена на паузу', cmp.live.name)
@@ -597,7 +573,12 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                   v-else-if="cmp.status === 'ACTIVE'"
                   class="my-0.5 text-label text-pretty text-ink-secondary"
                 >
-                  {{ cmp.live.layout === 'spin_first' ? 'Сначала колесо' : 'Сначала телефон'
+                  {{
+                    cmp.live.compareLayouts
+                      ? 'Сравнение 50/50'
+                      : cmp.live.layout === 'spin_first'
+                        ? 'Сначала колесо'
+                        : 'Сначала телефон'
                   }}<span v-if="cmp.live.allowRespin"> · Есть вторая попытка</span>
                 </p>
                 <p v-if="cmp.hasPendingDraft" class="text-label font-medium text-status-warning">
@@ -717,43 +698,6 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
         :total-pages="listRes.totalPages"
       />
     </div>
-
-    <!-- Recent Certificates Strip -->
-    <section
-      v-if="(recentFeed?.recentWinners.length ?? 0) > 0"
-      class="mt-8 border-t border-border pt-5"
-    >
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-body-lg font-semibold text-ink">Последние сертификаты</h2>
-        <NuxtLink
-          to="/admin/leads"
-          class="-my-2 inline-flex min-h-11 shrink-0 items-center text-data font-medium whitespace-nowrap text-accent dense:min-h-9 hover:underline"
-        >
-          Все заявки <ArrowRight aria-hidden="true" class="ms-1 size-4" />
-        </NuxtLink>
-      </div>
-      <div class="mt-2.5 divide-y divide-border text-body dense:text-data">
-        <div
-          v-for="w in (recentFeed?.recentWinners ?? []).slice(0, 4)"
-          :key="w.opaqueId"
-          class="flex min-h-11 flex-wrap items-center justify-between gap-2 py-1.5"
-        >
-          <div class="min-w-0 wrap-anywhere">
-            <NuxtLink
-              :to="`/admin/leads/${w.opaqueId}`"
-              class="py-3.5 font-medium text-ink hover:text-accent hover:underline"
-            >
-              {{ w.customerName }}
-            </NuxtLink>
-            <span class="text-ink-secondary"> · {{ w.prizeNominal }} · </span>
-            <span class="font-mono text-label text-ink tabular-nums dense:text-data">{{
-              w.code
-            }}</span>
-          </div>
-          <span class="text-label text-ink-secondary tabular-nums">{{ w.issuedAtMsk }}</span>
-        </div>
-      </div>
-    </section>
 
     <!-- Streamlined New Campaign Dialog -->
     <UiDialog

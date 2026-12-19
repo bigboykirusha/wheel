@@ -4,9 +4,7 @@ import CampaignNotice from '~/components/campaign/CampaignNotice.vue'
 definePageMeta({ layout: false })
 
 const route = useRoute()
-const { data, error, refresh, status } = await useFetch<{
-  activeCampaign: { slug: string; name: string } | null
-}>('/api/public/active-slug')
+const { data, error, refresh, status } = await useFetch('/api/public/active-slug')
 
 async function openActiveCampaign() {
   const campaign = data.value?.activeCampaign

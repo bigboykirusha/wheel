@@ -15,6 +15,23 @@ import { listAdminCampaigns } from '../../server/utils/campaign-list'
 import { lookupCertificates } from '../../server/utils/redeem-lookup'
 import { createTestDb, seedActiveCampaign } from './campaign-fixture'
 
+it('prevents a clinic cooldown longer than data retention', () => {
+  const h = createTestDb(':memory:')
+  const db = h.sqlite
+  try {
+    seedActiveCampaign(h, { cooldownMode: 'CLINIC_COOLDOWN_DAYS', cooldownDays: 180 })
+    db.exec('UPDATE clinic_settings SET data_retention_days=90')
+    expect(retentionConflict(db, 90)).toContain('пауза')
+    expect(retentionConflict(db, 180)).toBeNull()
+    const payload = loadAdminCampaignDetail(db, 'cmp-1')!.editor
+    expect(validateCampaignAgainstDb(db, 'cmp-1', payload).issues).toContainEqual(
+      expect.objectContaining({ code: 'COOLDOWN_OUTLIVES_RETENTION' })
+    )
+  } finally {
+    db.close()
+  }
+})
+
 const staff = { user: { id: 'u-admin', role: 'admin_marketer' }, clientIp: '127.0.0.1' }
 
 it('keeps the issued nominal, audience and limits intact across publication, draft edits and closure', () => {
@@ -133,6 +150,9 @@ it('protects the final MSK day on publication, issue, extension and changes to r
     if (!issued.ok) throw new Error(issued.code)
     db.exec("UPDATE campaigns SET status='ENDED'")
     expect(retentionConflict(db, 30, now)).toContain('действующие сертификаты')
+    db.prepare("UPDATE entitlements SET status='REDEEMED',redeemed_at_ms=?").run(now)
+    expect(retentionConflict(db, 30, now)).toContain('действующие сертификаты')
+    db.exec("UPDATE entitlements SET status='ISSUED',redeemed_at_ms=NULL")
     expect(
       extendEntitlementAtomic(db, {
         entitlementId: issued.entitlement.id,

@@ -1,3 +1,4 @@
+import type { GiftChannel } from '../domain/gift-delivery'
 import { z } from 'zod'
 import { normalizePhoneToE164 } from '../domain/phone'
 import { normalizeTelegramChatIds } from '../domain/telegram'
@@ -137,6 +138,8 @@ export interface LeadListItemDTO {
   customerName: string
   canonicalPhone: string
   phoneFormatted: string
+  /** How the guest claimed the gift; null once the lead is erased. */
+  giftChannel: GiftChannel | null
   email: string
   messenger: string
   prizeNominal: string

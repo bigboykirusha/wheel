@@ -42,7 +42,9 @@ function mapLookupRow(row: LookupJoinedRow, nowMs: number) {
     campaignSlug: row.campaign_slug,
     customerName: row.customer_name || '',
     canonicalPhone: row.canonical_phone || '',
-    phoneFormatted: row.canonical_phone ? formatPhoneDisplay(row.canonical_phone) : '—',
+    phoneFormatted: row.canonical_phone
+      ? formatPhoneDisplay(row.canonical_phone)
+      : 'По персональному коду',
     prizeNominal: snap.shortLabel || 'Подарок',
     prizeTitle: snap.fullTitle || 'Подарочный сертификат',
     ...frozenConditions(snap),

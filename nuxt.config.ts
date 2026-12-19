@@ -24,6 +24,11 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
 
   hooks: {
+    'nitro:config'(config) {
+      // Keep Nuxt's HTML error pages for visitors. API errors have their own JSON contract.
+      const handlers = config.errorHandler ?? []
+      config.errorHandler = ['~~/server/api-error', ...[handlers].flat()]
+    },
     // Nuxt supplies the legacy flag for both bundles. Vite 8 reads dev.sourcemap.css.
     'vite:extendConfig'(config) {
       if (config.css?.devSourcemap === undefined) return
@@ -70,16 +75,9 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
-    databasePath: process.env.DATABASE_PATH || './data/wheel.db',
-    uploadsDir: process.env.UPLOADS_DIR || './data/uploads',
-    appOrigin: publicOriginDefault,
-    publicAppOrigin: publicOriginDefault,
-    adminAppOrigin: adminOriginDefault,
-    betterAuthSecret: process.env.BETTER_AUTH_SECRET || '',
     public: {
       appOrigin: publicOriginDefault,
-      publicAppOrigin: publicOriginDefault,
-      adminAppOrigin: adminOriginDefault,
+      adminOrigin: adminOriginDefault,
     },
   },
 

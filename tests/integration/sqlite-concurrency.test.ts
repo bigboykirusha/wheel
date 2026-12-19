@@ -12,7 +12,11 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createDatabaseHandle, runDatabaseMigrations } from '../../server/db/client'
+import {
+  openProductionDatabase,
+  createDatabaseHandle,
+  runDatabaseMigrations,
+} from '../../server/db/client'
 let tempDir = ''
 
 beforeEach(() => {
@@ -24,6 +28,20 @@ afterEach(() => {
     rmSync(tempDir, { recursive: true, force: true })
     tempDir = ''
   }
+})
+
+it('opens only pre-provisioned production databases', () => {
+  const path = join(tempDir, 'production.db')
+  expect(() => openProductionDatabase(path)).toThrow()
+  const empty = createDatabaseHandle(path)
+  empty.sqlite.close()
+  expect(() => openProductionDatabase(path)).toThrow()
+  const migrated = createTestDb(path)
+  migrated.sqlite.close()
+  const running = openProductionDatabase(path)
+  running.sqlite.exec('DROP TRIGGER trg_audit_logs_no_delete')
+  running.sqlite.close()
+  expect(() => openProductionDatabase(path)).toThrow(/not ready/)
 })
 
 describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)', () => {
@@ -239,15 +257,32 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
       }
       const redeemed = issue('+79160000005')
       const voided = issue('+79160000006')
-      issue('+79160000007')
+      const reversed = issue('+79160000007')
+      const redeemedAt = Date.now()
+      db.prepare(
+        "UPDATE entitlements SET status='REDEEMED',redeemed_at_ms=?,redeemed_by_user_id='u-admin' WHERE id=?"
+      ).run(redeemedAt, reversed)
       db.exec(`
         INSERT INTO account(id,account_id,user_id,provider_id,password,created_at,updated_at)
           VALUES('admin','u-admin','u-admin','credential','previous',1,1);
         UPDATE leads SET marketing_consent=1,consent_snapshot_json=json_set(consent_snapshot_json,'$.marketingAccepted',json('true'));
         INSERT INTO spin_holds(token_hash,campaign_id,revision,sector_id,landing,expires_ms)
           VALUES('synthetic','cmp-1',1,'cmp-1-fall',0.5,4102444800000);
+        INSERT INTO gift_links(hold_hash,start_hash,channel,account_hash,context_json,recovery_hash,created_ms)
+          VALUES('synthetic','start','telegram','account','{}','recovery',1);
+        INSERT INTO gift_deliveries(lead_id,account_hash,channel,recipient,next_ms)
+          SELECT id,'account','telegram','7654321',0 FROM leads WHERE canonical_phone='+79160000007';
       `)
       await db.backup(stage)
+      const second = join(tempDir, 'second.db')
+      await db.backup(second)
+      const extended = redeemedAt + 60 * 86400000
+      db.prepare(
+        "UPDATE entitlements SET status='ISSUED',redeemed_at_ms=NULL,redeemed_by_user_id=NULL,expires_at_ms=? WHERE id=?"
+      ).run(extended, reversed)
+      db.prepare(
+        "INSERT INTO audit_logs(category,action,entity_type,entity_id,diff_json,created_at_ms) VALUES('ENTITLEMENT','UNREDEEMED','entitlement',?,?,?)"
+      ).run(reversed, JSON.stringify({ prevRedeemedAtMs: redeemedAt }), redeemedAt + 1)
       db.exec(`
         UPDATE account SET password='current' WHERE id='admin';
         UPDATE user SET is_active=0 WHERE id='u-rec';
@@ -268,6 +303,27 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
       execFileSync(process.execPath, [script, stage, live], { stdio: 'pipe' })
       const restored = createDatabaseHandle(stage).sqlite
       try {
+        expect(
+          restored
+            .prepare(
+              'SELECT status,expires_at_ms,redeemed_at_ms,redeemed_by_user_id FROM entitlements WHERE id=?'
+            )
+            .get(reversed)
+        ).toEqual({
+          status: 'ISSUED',
+          expires_at_ms: extended,
+          redeemed_at_ms: null,
+          redeemed_by_user_id: null,
+        })
+        execFileSync(process.execPath, [script, second, stage], { stdio: 'pipe' })
+        const again = createDatabaseHandle(second).sqlite
+        try {
+          expect(
+            again.prepare('SELECT status,expires_at_ms FROM entitlements WHERE id=?').get(reversed)
+          ).toEqual({ status: 'ISSUED', expires_at_ms: extended })
+        } finally {
+          again.close()
+        }
         expect(restored.prepare('SELECT password FROM account').pluck().get()).toBe('current')
         expect(restored.prepare("SELECT is_active FROM user WHERE id='u-rec'").pluck().get()).toBe(
           0
@@ -290,6 +346,11 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
             .get()
         ).toBeUndefined()
         expect(restored.prepare('SELECT 1 FROM spin_holds').get()).toBeUndefined()
+        // A snapshot never resends a queued messenger gift or revives a chat link.
+        expect(restored.prepare('SELECT 1 FROM gift_links').get()).toBeUndefined()
+        expect(
+          restored.prepare('SELECT 1 FROM gift_deliveries WHERE recipient IS NOT NULL').get()
+        ).toBeUndefined()
         expect(
           restored
             .prepare(

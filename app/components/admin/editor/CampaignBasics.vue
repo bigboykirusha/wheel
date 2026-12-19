@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { giftMethods, giftLabels } from '~~/shared/domain/gift-delivery'
 import { Check, ChevronDown, ChevronRight } from '@lucide/vue'
 import MiniWheelIcon from '~/components/wheel/MiniWheelIcon.vue'
 import { sectorSwatch } from '~~/shared/domain/wheel'
@@ -11,6 +12,17 @@ import { updateIntField, restoreEmptyIntInput } from '~/utils/editorControls'
 import { editorIssuanceEndMs } from '~/utils/campaignPreview'
 import { formatMskDateRu } from '~~/shared/domain/msk'
 const draft = defineModel<CampaignEditorPayload>({ required: true })
+const withBots = computed(() => draft.value.appearance.giftMethod !== 'phone')
+function setMethod(value: string) {
+  const method = giftMethods.find((item) => item === value)
+  if (!method) return
+  const appearance = draft.value.appearance
+  appearance.giftMethod = method
+  if (method !== 'phone') {
+    appearance.pageLayout = 'spin_first'
+    appearance.compareLayouts = false
+  }
+}
 const implicitEnd = computed(() =>
   draft.value.endsAtDate ? null : editorIssuanceEndMs(draft.value)
 )
@@ -49,7 +61,37 @@ const wheelColors = computed(() =>
 
     <section class="space-y-3" aria-labelledby="participation-path">
       <h3 id="participation-path" class="text-body font-semibold">Как участвует гость</h3>
+      <UiSelect
+        label="Как получить подарок"
+        data-field="appearance.giftMethod"
+        :model-value="draft.appearance.giftMethod"
+        :options="giftMethods.map((value) => ({ value, label: giftLabels[value] }))"
+        :error="fieldError('appearance.giftMethod')"
+        @update:model-value="setMethod"
+      />
+      <template v-if="withBots">
+        <p class="text-caption text-ink-secondary">
+          Сначала гость крутит колесо на любом устройстве.
+          {{
+            draft.appearance.giftMethod === 'choice'
+              ? 'После выигрыша он выбирает телефон, Telegram или MAX.'
+              : 'После выигрыша он переходит в чат с ботом ' +
+                giftLabels[draft.appearance.giftMethod] +
+                '.'
+          }}
+        </p>
+        <UiSwitch
+          v-model="draft.appearance.botPhoneRequired"
+          label="Запрашивать номер в боте"
+          :description="
+            draft.appearance.botPhoneRequired
+              ? 'Гость делится своим номером кнопкой в чате. Остальные поля формы в боте не запрашиваются.'
+              : 'Бот отправит индивидуальный код при запуске. Повторное участие проверяется по аккаунту в каждом мессенджере отдельно.'
+          "
+        />
+      </template>
       <div
+        v-else
         class="grid grid-cols-2 gap-2 @max-[17rem]:grid-cols-1"
         role="group"
         aria-label="Первый экран"
@@ -87,6 +129,12 @@ const wheelColors = computed(() =>
           <span class="text-caption text-pretty text-ink-secondary">{{ path.description }}</span>
         </button>
       </div>
+      <UiSwitch
+        v-if="!withBots"
+        v-model="draft.appearance.compareLayouts"
+        label="Сравнить первые экраны 50/50"
+        description="Гость случайно получит один из двух вариантов на время сеанса. Выбор выше переключает предпросмотр. Результаты для узких экранов появятся в аналитике акции."
+      />
       <UiSwitch
         v-model="draft.appearance.allowRespin"
         label="Один дополнительный прокрут"
@@ -262,7 +310,13 @@ const wheelColors = computed(() =>
           v-model="draft.legal.transferability"
           label="Передача сертификата другому человеку"
           :options="[
-            { value: 'PHONE_BOUND', label: 'Только по номеру участника' },
+            {
+              value: 'PHONE_BOUND',
+              label:
+                withBots && !draft.appearance.botPhoneRequired
+                  ? 'Только участнику, без номера — по личному коду'
+                  : 'Только по номеру участника',
+            },
             { value: 'TRANSFERABLE', label: 'Можно передать другому' },
           ]"
         />

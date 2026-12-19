@@ -143,7 +143,19 @@ export function normalizePresetId(raw: string | null | undefined): PresetId {
   return 'brandbook-olive'
 }
 
-export function parseCampaignConfigs(row: DbCampaignRow): {
+// Accept partial objects from older campaigns, but never issue against an unreadable offer.
+function configObject(raw: string) {
+  const value = safeJsonParse<unknown>(raw, null)
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
+}
+
+export function parseCampaignConfigs(
+  row: DbCampaignRow,
+  variant?: AppearanceConfig['pageLayout']
+): {
+  valid: boolean
   presetId: PresetId
   appearance: AppearanceConfig
   form: FormConfig
@@ -151,10 +163,10 @@ export function parseCampaignConfigs(row: DbCampaignRow): {
   result: ResultConfig
 } {
   const presetId = normalizePresetId(row.theme_preset)
-  const rawAppearance = safeJsonParse<Record<string, unknown>>(row.appearance_config_json, {})
+  const rawAppearance = configObject(row.appearance_config_json)
   if (
     !row.is_guaranteed_prize &&
-    rawAppearance.metaDescription ===
+    rawAppearance?.metaDescription ===
       'Получите гарантированный подарочный сертификат в клинике эстетической медицины Re’Me.'
   ) {
     delete rawAppearance.metaDescription
@@ -163,24 +175,32 @@ export function parseCampaignConfigs(row: DbCampaignRow): {
     ...buildDefaultAppearance(presetId),
     ...rawAppearance,
   })
-  const rawForm = safeJsonParse<{ fields?: unknown[] }>(row.form_config_json, {})
-  const form = formConfigSchema.safeParse({
-    fields:
-      Array.isArray(rawForm.fields) && rawForm.fields.length > 0
-        ? rawForm.fields
-        : defaultFormFields(),
-  })
-  const rawLegal = safeJsonParse<Record<string, unknown>>(row.legal_config_json, {})
+  if (appearance.success && appearance.data.compareLayouts && variant) {
+    appearance.data.pageLayout = variant
+  }
+  const rawForm = configObject(row.form_config_json)
+  const form = formConfigSchema.safeParse({ fields: defaultFormFields(), ...rawForm })
+  const rawLegal = configObject(row.legal_config_json)
   // A certificate can be redeemed only once. Preserve the rest of a legacy legal bundle.
   const legal = legalConfigSchema.safeParse({
     ...buildDefaultLegal(),
     ...rawLegal,
     singleUse: true,
   })
-  const rawResult = safeJsonParse<Record<string, unknown>>(row.result_config_json, {})
+  const rawResult = configObject(row.result_config_json)
   const result = resultConfigSchema.safeParse({ ...buildDefaultResult(), ...rawResult })
 
   return {
+    valid: !!(
+      rawAppearance &&
+      rawForm &&
+      rawLegal &&
+      rawResult &&
+      appearance.success &&
+      form.success &&
+      legal.success &&
+      result.success
+    ),
     presetId,
     appearance: appearance.success ? appearance.data : buildDefaultAppearance(presetId),
     form: form.success ? form.data : { fields: defaultFormFields() },
@@ -196,6 +216,31 @@ const storedPrizeSchema = prizePayloadSchema.extend({
   percent: prizePayloadSchema.shape.percent.catch(null),
   serviceLine: prizePayloadSchema.shape.serviceLine.catch(''),
 })
+
+/** Editor fallbacks must never turn a damaged published prize into a different offer. */
+export function validActivePrizes(sqlite: SqliteClient, campaignId: string) {
+  const rows = sqlite
+    .prepare(
+      "SELECT full_title,prize_type,prize_payload_json,offer_rules_json,result_override_json FROM campaign_sectors WHERE campaign_id=? AND status='ACTIVE'"
+    )
+    .all(campaignId) as DbSectorRow[]
+  return rows.every(validPrize)
+}
+
+function validPrize(row: DbSectorRow) {
+  const payload = prizePayloadSchema.safeParse(configObject(row.prize_payload_json))
+  if (!payload.success || !offerRulesSchema.safeParse(configObject(row.offer_rules_json)).success)
+    return false
+  if (
+    row.result_override_json !== null &&
+    !resultOverrideSchema.safeParse(configObject(row.result_override_json)).success
+  )
+    return false
+  if (row.prize_type === 'FIXED_DISCOUNT') return !!payload.data.amountRub
+  if (row.prize_type === 'PERCENT_DISCOUNT') return !!payload.data.percent
+  // Older free-service campaigns used the complete title as the offer.
+  return !!(payload.data.giftName || row.full_title.trim())
+}
 
 export function parseSectorConfigs(row: DbSectorRow): {
   payload: PrizePayload
@@ -245,7 +290,10 @@ export function issuanceWindow(row: DbCampaignRow, nowMs: number) {
 }
 
 export function campaignRetentionDays(row: DbCampaignRow, nowMs: number) {
-  return minimumRetentionDays(campaignValidity(row), Math.max(nowMs, row.starts_at_ms ?? nowMs))
+  return Math.max(
+    minimumRetentionDays(campaignValidity(row), Math.max(nowMs, row.starts_at_ms ?? nowMs)),
+    row.cooldown_mode === 'CLINIC_COOLDOWN_DAYS' ? (row.cooldown_days ?? Infinity) : 0
+  )
 }
 
 export function campaignEndLabel(row: DbCampaignRow) {
@@ -389,7 +437,7 @@ export function buildPublicCampaignDTO(
   nowMs: number = Date.now(),
   altchaEnabled = false
 ): PublicCampaignDTO {
-  const { presetId, appearance, form, legal, result } = parseCampaignConfigs(campaign)
+  const { valid, presetId, appearance, form, legal, result } = parseCampaignConfigs(campaign)
 
   const { publicSectors, hasEligible } = publicWheel(campaign, sectorRows)
   const endsAtMs = campaignEndMs(campaign)
@@ -399,6 +447,8 @@ export function buildPublicCampaignDTO(
   if (campaign.status === 'ENDED' || campaign.status === 'DRAFT' || schedule === 'ended') {
     publicState = 'ended'
   } else if (
+    !valid ||
+    sectorRows.some((s) => s.status === 'ACTIVE' && !validPrize(s)) ||
     campaign.status === 'PAUSED' ||
     campaignRetentionDays(campaign, nowMs) > settings.data_retention_days
   ) {
@@ -417,7 +467,7 @@ export function buildPublicCampaignDTO(
   return {
     id: campaign.id,
     slug: campaign.slug,
-    name: campaign.name,
+    name: appearance.headline,
     status: campaign.status,
     publicState,
     isGuaranteedPrize: Boolean(campaign.is_guaranteed_prize),
@@ -435,7 +485,10 @@ export function buildPublicCampaignDTO(
     appearance: {
       rimStyle: appearance.rimStyle,
       textMode: appearance.textMode,
+      giftMethod: appearance.giftMethod,
+      botPhoneRequired: appearance.botPhoneRequired,
       allowRespin: appearance.allowRespin,
+      compareLayouts: appearance.compareLayouts,
       pageLayout: appearance.pageLayout,
       headline: appearance.headline,
       ctaLabel: appearance.ctaLabel,
@@ -445,7 +498,7 @@ export function buildPublicCampaignDTO(
       backgroundOverlay: appearance.backgroundOverlay,
       logoImagePath: appearance.logoImagePath ?? null,
       ogImagePath: appearance.ogImagePath ?? null,
-      metaTitle: appearance.metaTitle || `${campaign.name} — Re’Me Clinic`,
+      metaTitle: appearance.metaTitle || `${appearance.headline} — Re’Me Clinic`,
       metaDescription: appearance.metaDescription,
     },
     formFields: form.fields,
@@ -491,7 +544,9 @@ export interface FrozenTermsSnapshot extends Pick<
   singleUse: boolean
   nonStackable: boolean
   stackableWithLoyalty: boolean
-  transferability: 'PHONE_BOUND' | 'TRANSFERABLE'
+  transferability: 'PHONE_BOUND' | 'TRANSFERABLE' | 'CODE_BOUND'
+  phoneProvided?: boolean
+  giftChannel?: 'phone' | 'telegram' | 'max'
   resultHeadline: string
   resultDescription: string
   resultImagePath: string | null
@@ -578,6 +633,8 @@ export function buildEntitlementViewDTO(
     rulesUrl: snap.rulesUrl,
     organizerLegalLine: snap.organizerLegalLine,
     rulesSummaryText: snap.rulesSummaryText,
+    phoneProvided: snap.phoneProvided ?? true,
+    giftChannel: snap.giftChannel,
     remindersEnabled: Boolean(entitlement.lead_marketing_consent),
   }
 }

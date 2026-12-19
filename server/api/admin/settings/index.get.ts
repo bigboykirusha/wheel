@@ -4,6 +4,8 @@ import { getClinicSettingsRow } from '../../../utils/campaign-mapper'
 import { getConfiguredTelegramChatIds } from '../../../utils/telegram-outbox'
 import { getAppEnv } from '../../../utils/env'
 import { requireStaff } from '../../../utils/staff-guard'
+import { giftBot } from '../../../utils/gift-bot-config'
+import { botChannels, enabledBots, type GiftMethod } from '../../../../shared/domain/gift-delivery'
 
 export default defineEventHandler(async (event) => {
   await requireStaff(event, { roles: ['admin_marketer'] })
@@ -11,7 +13,30 @@ export default defineEventHandler(async (event) => {
   const row = getClinicSettingsRow(db)
   const env = getAppEnv()
 
+  // Only public facts: the bot's address and when it last delivered. Tokens never leave the server.
+  const liveMethods = db
+    .prepare(
+      `SELECT coalesce(json_extract(appearance_config_json,'$.giftMethod'),'phone') method
+         FROM campaigns WHERE status IN ('DRAFT','ACTIVE','PAUSED') AND is_archived=0`
+    )
+    .pluck()
+    .all() as GiftMethod[]
+  const guestBots = botChannels.map((channel) => {
+    const bot = giftBot(channel, env)
+    const lastSentMs = db
+      .prepare('SELECT max(sent_ms) FROM gift_deliveries WHERE channel=?')
+      .pluck()
+      .get(channel) as number | null
+    return {
+      channel,
+      address: bot ? bot.link.replace('https://', '') : null,
+      lastSentAtMsk: lastSentMs ? formatMskDateTimeRu(lastSentMs) : null,
+      liveCampaigns: liveMethods.filter((m) => enabledBots(m).includes(channel)).length,
+    }
+  })
+
   return {
+    guestBots,
     settings: {
       revision: row.updated_at_ms,
       telegramEnabled: Boolean(row.telegram_enabled),

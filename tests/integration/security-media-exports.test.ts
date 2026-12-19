@@ -2,6 +2,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
+import { solveChallenge } from 'altcha-lib/v1'
+import { createAltchaChallenge, verifyAltchaPayload } from '../../server/utils/altcha'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDatabaseHandle, runDatabaseMigrations } from '../../server/db/client'
 import { writeAuditLog } from '../../server/utils/audit'
@@ -67,6 +69,34 @@ describe('Media sanitizer, rate limiting & audit PII scrubbing (AC-WHL-03, A4, A
     const meta = await sharp(savedBytes).metadata()
     expect(meta.format).toBe('webp')
     expect(meta.exif).toBeUndefined()
+  })
+
+  it('accepts a proof only once even if two requests verify it concurrently', async () => {
+    const challenge = await createAltchaChallenge()
+    const solution = await solveChallenge(
+      challenge.challenge,
+      challenge.salt,
+      challenge.algorithm,
+      challenge.maxnumber
+    ).promise
+    expect(solution).toBeTruthy()
+    const payload = Buffer.from(
+      JSON.stringify({ ...challenge, number: solution!.number })
+    ).toString('base64')
+    const results = await Promise.all([verifyAltchaPayload(payload), verifyAltchaPayload(payload)])
+    expect(results.filter(Boolean)).toHaveLength(1)
+    expect(await verifyAltchaPayload(payload)).toBe(false)
+  }, 15000)
+
+  it('limits bursts separately from the hourly quota and preserves a retry window', () => {
+    for (let n = 0; n < 5; n++) expect(checkSpinIpRateLimit('a', 6, n).allowed).toBe(true)
+    expect(checkSpinIpRateLimit('a', 6, 1000)).toMatchObject({ allowed: false, retryAfterSec: 29 })
+    expect(checkSpinIpRateLimit('b', 6, 1000).allowed).toBe(true)
+    expect(checkSpinIpRateLimit('a', 6, 30000).allowed).toBe(true)
+    expect(checkSpinIpRateLimit('a', 6, 60000)).toMatchObject({
+      allowed: false,
+      retryAfterSec: 3540,
+    })
   })
 
   it('enforces per-(account + IP) progressive backoff without global admin lockout DoS (A13)', () => {

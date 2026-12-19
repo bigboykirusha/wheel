@@ -181,6 +181,13 @@ export function useWheelSpin(options: WheelSpinOptions) {
       if (activeAnim !== animation) return
       applyStaticDeg(targetDeg)
       cancelActive()
+      if (!document.hidden && !prefersReducedMotion() && navigator.maxTouchPoints > 0) {
+        try {
+          navigator.vibrate?.(8)
+        } catch {
+          // Some embedded browsers expose the API but forbid using it.
+        }
+      }
       req.onFinish()
     }
     animation.onfinish = finish

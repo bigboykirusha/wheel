@@ -71,14 +71,13 @@ export function useStaffAuth() {
   const user = useState<StaffUserState | null>('staff-user', () => null)
   const loaded = useState<boolean>('staff-auth-loaded', () => false)
   const resolvedPublicOrigin = useState<string>('staff-public-origin', () =>
-    String(
-      config.public.publicAppOrigin || config.public.appOrigin || 'http://localhost:3000'
-    ).replace(/\/$/, '')
+    String(config.public.appOrigin || 'http://localhost:3000').replace(/\/$/, '')
   )
   const resolvedAdminOrigin = useState<string>('staff-admin-origin', () =>
-    String(
-      config.public.adminAppOrigin || config.public.appOrigin || 'http://localhost:3000'
-    ).replace(/\/$/, '')
+    String(config.public.adminOrigin || config.public.appOrigin || 'http://localhost:3000').replace(
+      /\/$/,
+      ''
+    )
   )
 
   async function fetchMe(force = false) {
@@ -113,10 +112,6 @@ export function useStaffAuth() {
   }
 
   async function signOut() {
-    await $fetch('/api/admin/auth/audit', {
-      method: 'POST',
-      body: { action: 'LOGOUT' },
-    }).catch(() => {})
     try {
       await $fetch('/api/auth/sign-out', {
         method: 'POST',
@@ -126,13 +121,13 @@ export function useStaffAuth() {
       const status =
         (err as { statusCode?: number; status?: number })?.statusCode ??
         (err as { status?: number })?.status
-      if (status !== 401 && status !== 403) {
+      if (status !== 401) {
         throw err
       }
     }
     user.value = null
     loaded.value = false
-    await navigateTo('/admin/login')
+    await navigateTo('/admin/login', { external: true, replace: true })
   }
 
   const isAdmin = computed(() => user.value?.role === 'admin_marketer')

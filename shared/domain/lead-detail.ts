@@ -1,3 +1,4 @@
+import type { GiftChannel } from './gift-delivery'
 import type { EntitlementEffectiveStatus, FollowUpStatus } from '../constants/domain'
 import type { EntitlementViewDTO } from '../schemas/public'
 
@@ -26,6 +27,8 @@ export interface LeadDetailDTO extends CertificateConditions {
   customerName: string
   canonicalPhone: string
   phoneFormatted: string
+  /** How the guest claimed the gift; null once the lead is erased. */
+  giftChannel: GiftChannel | null
   email: string
   messenger: string
   visitType: string

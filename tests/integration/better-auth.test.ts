@@ -22,6 +22,23 @@ afterEach(() => {
   }
 })
 
+it('requires explicit separate HTTPS production origins outside local fixtures', () => {
+  const config = {
+    NODE_ENV: 'production',
+    BETTER_AUTH_SECRET: randomUUID(),
+    PUBLIC_APP_ORIGIN: 'https://public.example.org',
+    ADMIN_APP_ORIGIN: 'https://admin.example.org',
+  }
+  expect(getAppEnv(config).BETTER_AUTH_URL).toBe(config.ADMIN_APP_ORIGIN)
+  for (const ADMIN_APP_ORIGIN of [
+    undefined,
+    config.PUBLIC_APP_ORIGIN,
+    'http://admin.example.org',
+    'http://localhost:3000',
+  ])
+    expect(() => getAppEnv({ ...config, ADMIN_APP_ORIGIN })).toThrow()
+})
+
 describe('Better Auth + Drizzle SQLite compatibility & security config (ADR-003)', () => {
   it('blocks sign-up, signs in a previously enrolled staff account with its password, and revokes sessions immediately', async () => {
     const dbPath = join(tempDir, 'auth.db')

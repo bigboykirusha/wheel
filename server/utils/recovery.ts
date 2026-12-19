@@ -13,6 +13,11 @@ export function recoveryCredential(entitlementId: string, idempotencyKey: string
   return signRecovery(`v1:${entitlementId}:${idempotencyKey}`)
 }
 
+// A lost first draw response must not strand the reservation. The journey alone is never a credential.
+export function pendingDrawToken(slug: string, revision: number, journey: string, nonce: string) {
+  return signRecovery(`draw:v1:${slug}:${revision}:${journey}:${nonce}`)
+}
+
 // If the entire claim response is lost the browser still has the random HttpOnly hold.
 export function heldRecoveryCredential(slug: string, hold: string) {
   return signRecovery(`held:v1:${slug}:${hold}`)

@@ -73,12 +73,16 @@ function checkSlidingWindow(
 }
 
 const spinBuckets = new Map<string, SlidingEntry>()
+const burstBuckets = new Map<string, SlidingEntry>()
 
 export function checkSpinIpRateLimit(
   ip: string,
   maxPerHour: number,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  maxPer30Seconds = 5
 ): SlidingResult {
+  const burst = checkSlidingWindow(burstBuckets, ip, maxPer30Seconds, 30_000, nowMs)
+  if (!burst.allowed) return burst
   return checkSlidingWindow(spinBuckets, ip, maxPerHour, HOUR_MS, nowMs)
 }
 
@@ -173,10 +177,12 @@ export function clearAuthBackoff(accountKey: string, ip: string): void {
 
 export function resetRateLimitersForTest(): void {
   spinBuckets.clear()
+  burstBuckets.clear()
   eventBuckets.clear()
   redeemLookupBuckets.clear()
   authBackoffMap.clear()
   lastSweepMs.delete(spinBuckets)
+  lastSweepMs.delete(burstBuckets)
   lastSweepMs.delete(eventBuckets)
   lastSweepMs.delete(redeemLookupBuckets)
   lastSweepMs.delete(authBackoffMap)

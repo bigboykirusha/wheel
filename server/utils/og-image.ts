@@ -279,14 +279,25 @@ function renderOgWheelSvg(params: {
     </g>`
 }
 
-export async function renderCampaignOgPng({
-  presetId,
-  appearance,
-  sectors,
-  isGuaranteedPrize,
-}: LinkCover): Promise<Buffer> {
+/** Link previews and the editor share the same 1200 × 630 artwork. */
+export async function renderCampaignCover(input: LinkCover, format: 'jpeg' | 'png' = 'jpeg') {
+  const image = await composeCover(input)
+  if (format === 'png') return image.png().toBuffer()
+
+  // Compose once even for detailed photos which need stronger compression.
+  const { data, info } = await image.removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const pixels = sharp(data, { raw: info })
+  for (const quality of [90, 76, 55, 35]) {
+    const jpeg = await pixels.jpeg({ quality, mozjpeg: true }).toBuffer()
+    if (jpeg.length < 250_000) return jpeg
+  }
+  return pixels.jpeg({ quality: 22, mozjpeg: true }).toBuffer()
+}
+
+async function composeCover({ presetId, appearance, sectors, isGuaranteedPrize }: LinkCover) {
   const custom = artworkFile(appearance.ogImagePath)
-  if (custom) return sharp(custom).resize(1200, 630, { fit: 'cover' }).png().toBuffer()
+  if (custom)
+    return sharp(custom).resize(1200, 630, { fit: 'cover' }).flatten({ background: '#FAF8F4' })
 
   const palette = OG_PALETTES[presetId] ?? OG_PALETTES['brandbook-olive']
   const photo = artworkFile(appearance.backgroundImagePath, true)
@@ -360,26 +371,23 @@ export async function renderCampaignOgPng({
   const background = photo
     ? sharp(photo).resize(1200, 630, { fit: 'cover' })
     : sharp({ create: { width: 1200, height: 630, channels: 3, background: palette.bg } })
-  return background
-    .composite([
-      { input: Buffer.from(svg) },
-      ...(logo
-        ? [
-            {
-              input: logo.data,
-              left: 84,
-              top: Math.round((festive ? 86 : 99) - logo.info.height / 2),
-            },
-          ]
-        : []),
-      {
-        input: cta.data,
-        left: Math.round(84 + (ctaWidth - cta.info.width) / 2),
-        top: Math.round(515 - cta.info.height / 2),
-      },
-      { input: title.data, left: 84, top: titleTop },
-      { input: subtitle.data, left: 84, top: titleTop + title.info.height + 30 },
-    ])
-    .png()
-    .toBuffer()
+  return background.composite([
+    { input: Buffer.from(svg) },
+    ...(logo
+      ? [
+          {
+            input: logo.data,
+            left: 84,
+            top: Math.round((festive ? 86 : 99) - logo.info.height / 2),
+          },
+        ]
+      : []),
+    {
+      input: cta.data,
+      left: Math.round(84 + (ctaWidth - cta.info.width) / 2),
+      top: Math.round(515 - cta.info.height / 2),
+    },
+    { input: title.data, left: 84, top: titleTop },
+    { input: subtitle.data, left: 84, top: titleTop + title.info.height + 30 },
+  ])
 }

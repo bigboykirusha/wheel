@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import * as schema from './schema'
 import { getAppEnv } from '../utils/env'
@@ -33,11 +33,14 @@ export function ensureAppendOnlyAuditTriggers(sqlite: SqliteClient): void {
   `)
 }
 
-export function createDatabaseHandle(dbPath: string): { sqlite: SqliteClient; db: AppDatabase } {
-  if (dbPath !== ':memory:') {
+export function createDatabaseHandle(
+  dbPath: string,
+  fileMustExist = false
+): { sqlite: SqliteClient; db: AppDatabase } {
+  if (!fileMustExist && dbPath !== ':memory:') {
     mkdirSync(dirname(resolve(dbPath)), { recursive: true })
   }
-  const sqlite = new Database(dbPath)
+  const sqlite = new Database(dbPath, { fileMustExist })
   applyMandatoryPragmas(sqlite)
   // SQLite's built-in LOWER() is ASCII-only; register UTF-8 Cyrillic lowercase helper for admin search.
   sqlite.function('ulower', { deterministic: true }, (value: unknown) =>
@@ -66,11 +69,45 @@ export function openMigratedDatabase(dbPath: string) {
   }
 }
 
+// In production only the migration CLI may create a database or update its schema.
+export function openProductionDatabase(path: string) {
+  const handle = createDatabaseHandle(path, true)
+  try {
+    const journal = JSON.parse(readFileSync(resolve('drizzle/meta/_journal.json'), 'utf8')) as {
+      entries: { when: number }[]
+    }
+    const applied = handle.sqlite
+      .prepare('SELECT max(created_at) FROM __drizzle_migrations')
+      .pluck()
+      .get()
+    if (
+      handle.sqlite
+        .prepare(
+          "SELECT count(*) FROM sqlite_master WHERE type='trigger' AND tbl_name='audit_logs' AND name IN ('trg_audit_logs_no_update','trg_audit_logs_no_delete')"
+        )
+        .pluck()
+        .get() !== 2 ||
+      !applied ||
+      applied !== journal.entries.at(-1)?.when ||
+      !handle.sqlite.prepare('SELECT 1 FROM clinic_settings WHERE id=1').get()
+    )
+      throw new Error('Database is not ready for this release')
+    return handle
+  } catch (error) {
+    handle.sqlite.close()
+    throw error
+  }
+}
+
 let singleton: { sqlite: SqliteClient; db: AppDatabase } | null = null
 
 function getDbHandle(): { sqlite: SqliteClient; db: AppDatabase } {
   if (!singleton) {
-    singleton = openMigratedDatabase(getAppEnv().DATABASE_PATH)
+    const env = getAppEnv()
+    singleton =
+      env.NODE_ENV === 'production'
+        ? openProductionDatabase(env.DATABASE_PATH)
+        : openMigratedDatabase(env.DATABASE_PATH)
   }
   return singleton
 }

@@ -3,6 +3,8 @@
  * Zero requests to mc.yandex.ru or top-fwz1.mail.ru ever fire before explicit user consent.
  */
 
+import type { PublicEvent } from '~~/shared/schemas/public'
+
 const CONSENT_COOKIE_NAME = 'reme_analytics_consent'
 
 declare global {
@@ -14,7 +16,12 @@ declare global {
 
 function readConsentCookie(): 'granted' | 'denied' | null {
   if (typeof document === 'undefined') return null
-  const cookies = document.cookie.split(';')
+  let cookies: string[]
+  try {
+    cookies = document.cookie.split(';')
+  } catch {
+    return null
+  }
   for (const part of cookies) {
     const [k, v] = part.trim().split('=')
     if (k === CONSENT_COOKIE_NAME) {
@@ -81,7 +88,11 @@ export function useConsentPixels(config: {
     const stored = readConsentCookie()
     if (stored === 'granted') {
       consentState.value = 'granted'
-      injectPixelsIfGranted()
+      try {
+        injectPixelsIfGranted()
+      } catch {
+        // A blocked counter must never interrupt participation or recovery.
+      }
     } else if (stored === 'denied') {
       consentState.value = 'denied'
     } else {
@@ -89,10 +100,13 @@ export function useConsentPixels(config: {
     }
   }
 
-  function trackGoal(
-    goalName: 'wheel_open' | 'wheel_lead_submit' | 'wheel_spin' | 'sqns_booking_click'
-  ) {
-    if (typeof window === 'undefined' || consentState.value !== 'granted') return
+  function sendGoal(goalName: PublicEvent | 'wheel_lead_submit') {
+    if (
+      typeof window === 'undefined' ||
+      consentState.value !== 'granted' ||
+      readConsentCookie() !== 'granted'
+    )
+      return
     const ymId = toValue(config.yandexMetricaId).trim()
     if (ymId && /^\d+$/.test(ymId)) {
       window.ym?.(Number(ymId), 'reachGoal', goalName)
@@ -106,6 +120,12 @@ export function useConsentPixels(config: {
 
   return {
     hydrateConsent,
-    trackGoal,
+    trackGoal(goal: Parameters<typeof sendGoal>[0]) {
+      try {
+        sendGoal(goal)
+      } catch {
+        // The first-party event was submitted separately.
+      }
+    },
   }
 }

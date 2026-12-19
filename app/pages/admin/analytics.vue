@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import type { AnalyticsResponse } from '~~/shared/domain/analytics'
-import { reportPeriod, teamReport } from '~/utils/analyticsReport'
+import {
+  giftChannelNames,
+  modeName,
+  reportPeriod,
+  share,
+  teamReport,
+} from '~/utils/analyticsReport'
 import JourneyComparison from '~/components/admin/JourneyComparison.vue'
 import { copyTextSafely } from '~/utils/clipboard'
 import UiDialog from '~/components/ui/UiDialog.vue'
@@ -16,6 +22,7 @@ import UiStockGauge from '~/components/ui/UiStockGauge.vue'
 import UiTabs from '~/components/ui/UiTabs.vue'
 import { placementName } from '~~/shared/constants/placements'
 import { formatRuNumber, formatRuPercent } from '~~/shared/constants/presets'
+import { formatMskDateYmdToRu } from '~~/shared/domain/msk'
 
 definePageMeta({
   layout: false,
@@ -125,6 +132,53 @@ const outcomes = computed(() => {
     { label: 'Истекли', count: expired, color: 'bg-status-warning' },
     { label: 'Аннулированы', count: voided, color: 'bg-status-danger' },
   ]
+})
+
+// Phone-only clinics never see the channel table: it would repeat the totals.
+const showChannels = computed(() =>
+  (analytics.value?.giftChannels ?? []).some(
+    (c) => c.channel !== 'phone' && (c.issued > 0 || (c.abandoned ?? 0) > 0)
+  )
+)
+const timeline = computed(() => {
+  const t = analytics.value?.timeline
+  if (!t || t.buckets.length < 2) return null
+  const peak = Math.max(1, ...t.buckets.map((b) => Math.max(b.issued, b.redeemed)))
+  // Week labels are wider than day numbers: fewer of them fit on a phone.
+  const every = Math.ceil(t.buckets.length / (t.unit === 'week' ? 6 : 10))
+  const label = (ymd: string) => {
+    const [, m, d] = ymd.split('-')
+    return t.unit === 'day' ? String(Number(d)) : d + '.' + m
+  }
+  const total = (key: 'issued' | 'redeemed') => t.buckets.reduce((n, b) => n + b[key], 0)
+  const best = t.buckets.reduce((a, b) => (b.issued > a.issued ? b : a))
+  return {
+    ...t,
+    bars: t.buckets.map((b, i) => ({
+      ...b,
+      issuedPct: (b.issued / peak) * 100,
+      redeemedPct: (b.redeemed / peak) * 100,
+      label: i % every === 0 ? label(b.fromYmd) : '',
+      title:
+        (t.unit === 'week' ? 'Неделя с ' : '') +
+        formatMskDateYmdToRu(b.fromYmd) +
+        ': выдано ' +
+        b.issued +
+        ', погашено ' +
+        b.redeemed,
+    })),
+    summary:
+      'Выдано ' +
+      formatRuNumber(total('issued')) +
+      ', погашений в эти дни ' +
+      formatRuNumber(total('redeemed')) +
+      '. Больше всего выдач ' +
+      (t.unit === 'week' ? 'за неделю с ' : '') +
+      formatMskDateYmdToRu(best.fromYmd) +
+      ' — ' +
+      formatRuNumber(best.issued) +
+      '.',
+  }
 })
 
 function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
@@ -269,11 +323,183 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
       <div v-else class="mt-4 text-body text-ink-secondary">
         За выбранный период нет входов, которые можно связать с выдачей.
       </div>
+      <section
+        v-if="analytics.comparisons.length"
+        class="mt-4 rounded-card border border-border bg-surface p-4 sm:p-5"
+      >
+        <h2 class="text-body-lg font-semibold">Сравнение первых экранов 50/50</h2>
+        <p class="mt-1 text-label text-ink-secondary">
+          Сравнивайте варианты одной версии на узких экранах. Долю выдач считаем от входов, долю
+          погашений — от выданных сертификатов.
+        </p>
+        <table
+          class="mt-4 w-full table-fixed text-right text-label tabular-nums"
+          aria-label="Результаты сравнения первых экранов"
+        >
+          <thead class="text-ink-secondary">
+            <tr>
+              <th scope="col" class="w-[30%] pb-2 text-left font-medium">Первый шаг</th>
+              <th scope="col" class="w-[18%] pb-2 font-medium">Входы</th>
+              <th scope="col" class="pb-2 font-medium">Выдали</th>
+              <th scope="col" class="pb-2 font-medium">Погасили</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="c in analytics.comparisons"
+              :key="c.revision + c.mode"
+              class="border-t border-border"
+            >
+              <th scope="row" class="py-3 text-left font-medium">
+                <span class="block text-caption text-ink-secondary">Версия {{ c.revision }}</span>
+                {{ modeName(c.mode) }}
+              </th>
+              <td>{{ formatRuNumber(c.entries) }}</td>
+              <td>
+                {{ formatRuNumber(c.issued)
+                }}<strong class="block">{{ share(c.issued, c.entries) }}</strong>
+              </td>
+              <td>
+                {{ formatRuNumber(c.redeemed)
+                }}<strong class="block">{{ share(c.redeemed, c.issued) }}</strong>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
       <h2 class="mt-7 text-title font-semibold">Сертификаты по дате выдачи</h2>
       <p class="mt-1 text-label text-ink-secondary">
         {{ reportPeriod(analytics.window) }} · Выдано {{ formatRuNumber(analytics.kpis.issued) }}.
         Учитываем также тех, кто открыл акцию раньше.
       </p>
+      <p v-if="analytics.timeline.buckets.length === 1" class="mt-4 text-body">
+        Погашено за день независимо от даты выдачи —
+        {{ formatRuNumber(analytics.timeline.redeemedTotal) }}
+      </p>
+      <section
+        v-if="timeline"
+        class="mt-4 rounded-card border border-border bg-surface p-4 sm:p-5"
+        aria-labelledby="timeline-heading"
+      >
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="timeline-heading" class="text-body-lg font-semibold text-ink">
+            {{
+              timeline.unit === 'day'
+                ? 'Выдачи и погашения по дням'
+                : 'Выдачи и погашения по неделям'
+            }}
+          </h2>
+          <p class="flex gap-3 text-label text-ink-secondary">
+            <span class="inline-flex items-center gap-1.5"
+              ><span aria-hidden="true" class="size-2.5 rounded-sm bg-accent" />Выдано</span
+            >
+            <span class="inline-flex items-center gap-1.5"
+              ><span
+                aria-hidden="true"
+                class="size-2.5 rounded-sm bg-status-success"
+              />Погашено</span
+            >
+          </p>
+        </div>
+        <div
+          aria-hidden="true"
+          class="mt-4 grid h-36 items-end gap-0.5 sm:gap-1.5"
+          :style="{ gridTemplateColumns: `repeat(${timeline.bars.length}, minmax(0, 1fr))` }"
+        >
+          <div
+            v-for="b in timeline.bars"
+            :key="b.fromYmd"
+            :title="b.title"
+            class="flex h-full items-end gap-px"
+          >
+            <span
+              class="min-h-px flex-1 rounded-t-sm bg-accent"
+              :style="{ height: b.issuedPct + '%' }"
+            />
+            <span
+              class="min-h-px flex-1 rounded-t-sm bg-status-success"
+              :style="{ height: b.redeemedPct + '%' }"
+            />
+          </div>
+        </div>
+        <div
+          aria-hidden="true"
+          class="mt-1.5 grid gap-0.5 text-caption text-ink-secondary tabular-nums sm:gap-1.5"
+          :style="{ gridTemplateColumns: `repeat(${timeline.bars.length}, minmax(0, 1fr))` }"
+        >
+          <span
+            v-for="b in timeline.bars"
+            :key="b.fromYmd"
+            class="overflow-visible text-center whitespace-nowrap"
+            >{{ b.label }}</span
+          >
+        </div>
+        <table class="sr-only">
+          <caption>
+            {{
+              timeline.unit === 'day'
+                ? 'Выдачи и погашения по дням'
+                : 'Выдачи и погашения по неделям'
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ timeline.unit === 'day' ? 'День' : 'Неделя с' }}</th>
+              <th scope="col">Выдано</th>
+              <th scope="col">Погашено</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="b in timeline.bars" :key="b.fromYmd">
+              <th scope="row">{{ formatMskDateYmdToRu(b.fromYmd) }}</th>
+              <td>{{ b.issued }}</td>
+              <td>{{ b.redeemed }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="mt-2 text-label text-ink-secondary">
+          {{ timeline.summary }}
+          <template v-if="timeline.truncated"> Показаны последние 52 недели.</template>
+        </p>
+      </section>
+      <section
+        v-if="showChannels"
+        class="mt-4 rounded-card border border-border bg-surface p-4 sm:p-5"
+      >
+        <h2 class="text-body-lg font-semibold text-ink">Как гости получают подарок</h2>
+        <table
+          aria-label="Сертификаты по способу получения"
+          class="mt-3 w-full text-label tabular-nums"
+        >
+          <thead class="border-b border-border text-ink-secondary">
+            <tr>
+              <th scope="col" class="pb-2 text-left font-medium">Способ</th>
+              <th scope="col" class="pb-2 pl-2 text-right font-medium">Выдано</th>
+              <th scope="col" class="pb-2 pl-2 text-right font-medium">Погашено</th>
+              <th scope="col" class="pb-2 pl-2 text-right font-medium">Не забрали</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-surface-subtle">
+            <tr v-for="c in analytics.giftChannels" :key="c.channel">
+              <th scope="row" class="py-2 pr-2 text-left font-medium">
+                {{ giftChannelNames[c.channel] }}
+              </th>
+              <td class="py-2 text-right">{{ formatRuNumber(c.issued) }}</td>
+              <td class="py-2 text-right">{{ formatRuNumber(c.redeemed) }}</td>
+              <td
+                class="py-2 text-right"
+                :class="c.abandoned ? 'font-semibold text-status-warning' : 'text-ink-secondary'"
+              >
+                {{ c.abandoned === null ? '—' : formatRuNumber(c.abandoned) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="mt-3 text-label text-pretty text-ink-secondary">
+          «Не забрали» — входы за период, где гость получил ссылку в чат, но сертификат так и не
+          выдан: не нажал «Старт», не поделился номером или не успел за 5 минут брони.
+        </p>
+      </section>
       <div
         v-if="analytics.kpis.issued"
         class="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-12"

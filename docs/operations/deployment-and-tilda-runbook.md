@@ -9,7 +9,7 @@ Single-process production deployment, operations, and Tilda integration guide fo
 | Hostname (Configurable) | Surface & Role | Routing & Cookie Isolation |
 | :--- | :--- | :--- |
 | **`reme-clinic.ru`** | Existing Tilda clinic website | **Unchanged.** Hosted on Tilda (`project7012411`). Links out or embeds `/c/<slug>?embed=1`. |
-| **`wheel.reme-clinic.ru`** | Public campaigns & certificates (`PUBLIC_APP_ORIGIN`) | `/` redirects `302` to active `/c/<slug>` (preserving UTM); `/admin*`, `/api/admin*`, `/api/auth*` return **`404`** at both Caddy and Nitro. Host-only recovery cookies (`Path=/api/public/campaigns/<slug>`). `robots.txt` closes `/admin` and `/api/` (except the share image `og.png`); each campaign page, including the `?embed=1` copy, carries a canonical URL without UTM. |
+| **`wheel.reme-clinic.ru`** | Public campaigns & certificates (`PUBLIC_APP_ORIGIN`) | `/` redirects `302` to active `/c/<slug>` (preserving UTM); `/admin*`, `/api/admin*`, `/api/auth*` return **`404`** at both Caddy and Nitro. Host-only recovery cookies (`Path=/api/public/campaigns/<slug>`). `robots.txt` closes `/admin` and `/api/` (except the share images `og.jpg` and `og.png`); each campaign page, including the `?embed=1` copy, carries a canonical URL without UTM. |
 | **`admin-wheel.reme-clinic.ru`** | Staff workspace (`ADMIN_APP_ORIGIN`) | `/` redirects `302` to `/admin` (`/admin/campaigns` for admin, `/admin/redeem` for reception, `/admin/login` when signed out); `X-Robots-Tag: noindex, nofollow`, `robots.txt` disallows everything. Host-only, HttpOnly session cookie with the Secure attribute over HTTPS. |
 
 **Local development & verification URLs (single process on port `3000`):**
@@ -66,10 +66,18 @@ TILDA_ALLOWED_ORIGINS="https://reme-clinic.ru https://www.reme-clinic.ru"
 DATABASE_PATH=/var/lib/reme-wheel/wheel.db
 UPLOADS_DIR=/var/lib/reme-wheel/uploads
 SPIN_RATE_LIMIT_PER_HOUR_PER_IP=45
+SPIN_RATE_LIMIT_PER_30S_PER_IP=5
 ALTCHA_ENABLED=false
 ALTCHA_HMAC_KEY=<min-32-char-random-secret>
 TELEGRAM_BOT_TOKEN=<clinic-bot-token>
 TELEGRAM_API_BASE_URL=https://api.telegram.org
+# Optional gift bots (section 3.7). Leave empty to keep "По телефону" only.
+GIFT_TELEGRAM_NAME=<bot_username_without_@>
+GIFT_TELEGRAM_TOKEN=<separate-gift-bot-token>
+GIFT_TELEGRAM_SECRET=<32-64 chars: A-Z a-z 0-9 - >
+GIFT_MAX_NAME=<max_bot_name>
+GIFT_MAX_TOKEN=<max-bot-token>
+GIFT_MAX_SECRET=<32-64 chars: A-Z a-z 0-9 - , different from the Telegram secret>
 AGE_PUBLIC_KEY=age1...
 BACKUP_DIR=/var/backups/reme-wheel
 BACKUP_RETENTION_DAYS=14
@@ -131,6 +139,14 @@ curl -fsS http://127.0.0.1:3000/api/healthz
 
 ---
 
+### 3.7 Gift Bots in Telegram and MAX (Optional)
+- A campaign can deliver the gift in a chat (`Как получить подарок`: Telegram, MAX or the guest's choice). The editor blocks publishing until the selected bot is configured. Use a gift bot that is separate from the staff alert bot (`TELEGRAM_BOT_TOKEN`); the server rejects identical tokens.
+- Webhooks are registered once by hand on the public host. The server never calls `setWebhook` itself:
+  - Telegram: `curl -sS "https://api.telegram.org/bot$GIFT_TELEGRAM_TOKEN/setWebhook" -d url=https://wheel.reme-clinic.ru/hooks/gifts/telegram -d secret_token=$GIFT_TELEGRAM_SECRET -d allowed_updates='["message"]'`
+  - MAX: `curl -sS -X POST https://platform-api2.max.ru/subscriptions -H "Authorization: $GIFT_MAX_TOKEN" -H 'Content-Type: application/json' -d '{"url":"https://wheel.reme-clinic.ru/hooks/gifts/max","update_types":["bot_started","message_created"],"secret":"'$GIFT_MAX_SECRET'"}'`
+- Rehearse each bot on a draft campaign before publishing: open the campaign, spin, press «Забрать в …», start the bot, and, with «Запрашивать номер в боте» on, share the number. The code arrives from the queue within a few seconds; the page shows the certificate when the guest returns to it.
+- A restore clears the chat queue and chat links (section 3.6), so restored gifts are not sent to guests again.
+
 ## 4. Tilda Integration Guide (For Non-Technical Clinic Staff)
 
 Open **`Акции → Ссылка и Tilda`** (or the **`Ссылка и Tilda`** button in the campaign constructor header) to copy a direct link, QR code or T123 inline embed. Select Telegram, VK, MAX or WhatsApp in «Ссылка» to review or download the published link cover. A chat may cache an earlier image. Review unpublished artwork separately under «Оформление → Обложка ссылки и логотип».
@@ -138,7 +154,7 @@ Open **`Акции → Ссылка и Tilda`** (or the **`Ссылка и Tilda
 1. **Direct Link & Tilda Button/Banner (Recommended Primary Replacement for GameLead):**
    - Today `reme-clinic.ru` links out from the `Специальные предложения Re’Me` slider (`t1196`) to `game-lead.ru/...`.
    - Replace that button URL with `https://wheel.reme-clinic.ru/c/<slug>` (or `https://wheel.reme-clinic.ru/` to always open the currently active campaign) and republish the Tilda page once.
-   - Optional: paste the **UTM Pass-Through** snippet once into Tilda Footer (`Настройки сайта → Ещё → HTML-код перед </body>`) so incoming `utm_*`, `yclid`, and `rb_clickid` tags automatically carry over to the wheel.
+   - Optional: paste the **UTM Pass-Through** snippet once into Tilda Footer (`Настройки сайта → Ещё → HTML-код перед </body>`) so incoming `utm_*`, `yclid`, `rb_clickid`, `_ym_uid`, `gclid` and `fbclid` tags automatically carry over to the wheel.
 2. **Printed Clinic QR Codes:**
    - Download `PNG` (print) or `SVG` (vector layout) from **`Ссылка и Tilda → QR на стойке`** (`?utm_source=qr_clinic` included).
 3. **Inline block (T123)**

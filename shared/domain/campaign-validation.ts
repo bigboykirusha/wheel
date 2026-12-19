@@ -1,3 +1,4 @@
+import { allowsWebClaim, enabledBots, giftLabels, type BotChannel } from './gift-delivery'
 import { RESERVED_SLUGS } from '../constants/domain'
 import { evaluateContrast, pickAccessibleInk } from './wcag'
 import {
@@ -127,6 +128,7 @@ export function validateCampaignConfig(
   payload: CampaignEditorPayload,
   opts?: {
     nowMs?: number
+    availableBots?: BotChannel[]
     dataRetentionDays?: number
     existingSlugs?: ReadonlySet<string>
     currentSlug?: string
@@ -137,6 +139,43 @@ export function validateCampaignConfig(
   const issues: ValidationIssue[] = []
   const warnings: ValidationIssue[] = []
 
+  const delivery = payload.appearance
+  if (delivery.giftMethod !== 'phone') {
+    const missing = enabledBots(delivery.giftMethod).filter(
+      (bot) => opts?.availableBots && !opts.availableBots.includes(bot)
+    )
+    if (missing.length)
+      issues.push({
+        code: 'GIFT_BOT_UNAVAILABLE',
+        tab: 'campaign',
+        field: 'appearance.giftMethod',
+        severity: 'blocker',
+        message:
+          'Для публикации подключите на сервере ' +
+          missing.map((bot) => giftLabels[bot]).join(' и ') +
+          '. Черновик можно сохранить.',
+      })
+    if (delivery.pageLayout !== 'spin_first' || delivery.compareLayouts)
+      issues.push({
+        code: 'BOT_LAYOUT',
+        tab: 'campaign',
+        field: 'appearance.giftMethod',
+        severity: 'blocker',
+        message: 'Для выдачи в боте выберите «Сначала колесо» без сравнения экранов.',
+      })
+    if (
+      !delivery.botPhoneRequired &&
+      payload.sectors.some((s) => s.status === 'ACTIVE' && s.codeMode === 'STATIC')
+    )
+      issues.push({
+        code: 'BOT_STATIC',
+        tab: 'campaign',
+        field: 'appearance.giftMethod',
+        severity: 'blocker',
+        message:
+          'Общий код требует номер телефона. Включите запрос номера или выберите индивидуальные коды для всех подарков.',
+      })
+  }
   const name = campaignEditorPayloadSchema.shape.name.safeParse(payload.name)
   if (!name.success) {
     issues.push({
@@ -310,6 +349,20 @@ export function validateCampaignConfig(
     })
   }
 
+  if (
+    payload.cooldownMode === 'CLINIC_COOLDOWN_DAYS' &&
+    opts?.dataRetentionDays &&
+    (payload.cooldownDays ?? 0) > opts.dataRetentionDays
+  ) {
+    issues.push({
+      code: 'COOLDOWN_OUTLIVES_RETENTION',
+      tab: 'campaign',
+      field: 'cooldownDays',
+      severity: 'blocker',
+      message: `Пауза между акциями не может превышать срок хранения данных — ${formatDaysRu(opts.dataRetentionDays)}.`,
+    })
+  }
+
   // 4. Sector count, weights, stock & INV-2.1 / INV-6.2 / INV-8.2 / INV-10.3
   validateOfferCopy(payload, issues)
   const activeSectors = payload.sectors.filter((s) => s.status !== 'ARCHIVED')
@@ -325,7 +378,7 @@ export function validateCampaignConfig(
       code: 'MANY_SECTORS',
       tab: 'sectors',
       severity: 'warning',
-      message: 'Больше 8 призов: проверьте, читаются ли подписи на экране 360×640.',
+      message: 'На телефоне лучше читаются 6–8 призов. Проверьте подписи на экране 360×640.',
     })
   }
 
@@ -437,6 +490,14 @@ export function validateCampaignConfig(
     }
 
     if (sec.prizeType === 'FREE_SERVICE_OR_GIFT') {
+      if (!sec.prizeValue.trim())
+        issues.push(
+          sectorIssue(
+            'GIFT_NAME_REQUIRED',
+            'sectors.prizeValue',
+            'Укажите название услуги или подарка.'
+          )
+        )
       if (!sec.valuationRub || sec.benefitKind === 'DISCOUNT')
         issues.push(
           sectorIssue(
@@ -568,33 +629,35 @@ export function validateCampaignConfig(
     })
   }
 
-  // 5. Form mandatory phone check (FR-FRM-01)
-  const phoneField = payload.form.fields.find((f) => f.key === 'phone')
-  if (!phoneField || !phoneField.enabled || !phoneField.required) {
-    issues.push({
-      code: 'PHONE_FIELD_REQUIRED',
-      tab: 'form',
-      severity: 'blocker',
-      message: 'Поле «Номер телефона» обязательно и не может быть отключено.',
-    })
-  }
-  const visitIndex = payload.form.fields.findIndex((field) => field.key === 'visit_type')
-  const visitField = payload.form.fields[visitIndex]
-  if (visitField?.enabled) {
-    const options = visitField.options ?? []
-    if (
-      options.length === 0 ||
-      options.some((option) => !option.trim()) ||
-      new Set(options).size !== options.length
-    ) {
+  // Bot-only campaigns hide the web form and never collect its fields.
+  if (allowsWebClaim(payload.appearance.giftMethod)) {
+    const phoneField = payload.form.fields.find((f) => f.key === 'phone')
+    if (!phoneField || !phoneField.enabled || !phoneField.required) {
       issues.push({
-        code: 'INVALID_VISIT_OPTIONS',
+        code: 'PHONE_FIELD_REQUIRED',
         tab: 'form',
-        field: 'form.fields.options',
-        formFieldIndex: visitIndex,
         severity: 'blocker',
-        message: `Добавьте уникальные варианты для поля «${visitField.label}».`,
+        message: 'Поле «Номер телефона» обязательно и не может быть отключено.',
       })
+    }
+    const visitIndex = payload.form.fields.findIndex((field) => field.key === 'visit_type')
+    const visitField = payload.form.fields[visitIndex]
+    if (visitField?.enabled) {
+      const options = visitField.options ?? []
+      if (
+        options.length === 0 ||
+        options.some((option) => !option.trim()) ||
+        new Set(options).size !== options.length
+      ) {
+        issues.push({
+          code: 'INVALID_VISIT_OPTIONS',
+          tab: 'form',
+          field: 'form.fields.options',
+          formFieldIndex: visitIndex,
+          severity: 'blocker',
+          message: `Добавьте уникальные варианты для поля «${visitField.label}».`,
+        })
+      }
     }
   }
 

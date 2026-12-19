@@ -12,7 +12,7 @@ export function retentionConflict(db: SqliteClient, days: number, now = Date.now
   const outstanding = db
     .prepare(
       `SELECT 1 FROM entitlements e JOIN leads l ON l.id=e.lead_id
-     WHERE l.erased_at_ms IS NULL AND e.status='ISSUED' AND e.expires_at_ms>=?
+     WHERE l.erased_at_ms IS NULL AND e.status IN ('ISSUED','REDEEMED') AND e.expires_at_ms>=?
        AND e.expires_at_ms>l.created_at_ms+? LIMIT 1`
     )
     .get(now, days * 86_400_000)
@@ -20,7 +20,7 @@ export function retentionConflict(db: SqliteClient, days: number, now = Date.now
     return 'При таком сроке данные будут удалены раньше, чем истекут действующие сертификаты. Выберите более долгий срок хранения.'
   const active = db
     .prepare(
-      `SELECT name, starts_at_ms, ends_at_ms, validity_mode, validity_fixed_date,
+      `SELECT name, cooldown_mode, cooldown_days, starts_at_ms, ends_at_ms, validity_mode, validity_fixed_date,
     validity_relative_days, redemption_hard_cutoff_date FROM campaigns WHERE status='ACTIVE'`
     )
     .iterate() as Iterable<DbCampaignRow>
@@ -28,7 +28,7 @@ export function retentionConflict(db: SqliteClient, days: number, now = Date.now
     const end = campaignEndMs(row)
     if (end !== null && end < now) continue
     if (campaignRetentionDays(row, now) > days)
-      return `Сертификаты акции «${row.name}» действуют дольше выбранного срока хранения. Сначала измените условия акции или поставьте её на паузу.`
+      return `Срок сертификата или пауза между участиями в акции «${row.name}» превышает срок хранения. Сначала измените условия акции или поставьте её на паузу.`
   }
   return null
 }
