@@ -618,7 +618,7 @@ form {
   block-size: 1.25rem;
   background: var(--cmp-field-bg);
   border: 1.5px solid var(--cmp-input-border);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-sm-token);
   transition:
     background-color var(--duration-fast) var(--ease-out-standard),
     border-color var(--duration-fast) var(--ease-out-standard),

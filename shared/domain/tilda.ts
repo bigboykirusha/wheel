@@ -66,6 +66,8 @@ export function buildTildaUtmPassthroughSnippet(publicOrigin: string): string {
 
 /**
  * Ready-to-copy Tilda T123 inline iframe snippet with automatic height sync (no double scrollbars).
+ * The frame's corner repeats the campaign card radius (`--radius-card-token` on the campaign
+ * surface) as a number: the pasted snippet cannot read the app's tokens.
  */
 export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: string }): string {
   const cleanOrigin = params.publicOrigin.trim().replace(/\/$/, '')
@@ -80,7 +82,7 @@ export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: st
     loading="lazy"
     allow="clipboard-write"
     referrerpolicy="origin"
-    style="width: 100%; height: 680px; border: 0; border-radius: 18px; display: block;"
+    style="width: 100%; height: 680px; border: 0; border-radius: 16px; display: block;"
   ></iframe>
   <a href="${baseEmbedUrl.split('?')[0]}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;min-height:44px">Открыть акцию на отдельной странице</a>
 </div>
