@@ -4,8 +4,6 @@ import { capture } from './capture'
 import { RECEPTION, signIn } from './sign-in'
 import sharp from 'sharp'
 
-type KeyboardTestWindow = Window & { __keyboard: (px: number) => void }
-
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3123'
 
 test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => {
@@ -467,26 +465,6 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       locale: 'ru-RU',
       recordVideo,
     })
-    // Stand in for an in-app iOS browser: the keyboard shrinks only the visual viewport.
-    await ctx.addInitScript(() => {
-      const view = new EventTarget()
-      let covered = 0
-      for (const [key, read] of Object.entries({
-        height: () => window.innerHeight - covered,
-        width: () => window.innerWidth,
-        offsetTop: () => 0,
-        offsetLeft: () => 0,
-        pageTop: () => window.scrollY,
-        pageLeft: () => window.scrollX,
-        scale: () => 1,
-      }))
-        Object.defineProperty(view, key, { get: read })
-      Object.defineProperty(window, 'visualViewport', { get: () => view })
-      ;(window as unknown as KeyboardTestWindow).__keyboard = (px: number) => {
-        covered = px
-        view.dispatchEvent(new Event('resize'))
-      }
-    })
     const page = await ctx.newPage()
     const video = page.video()
     try {
@@ -559,54 +537,13 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       const submitBox = (await submit.boundingBox())!
       expect(submitBox.y + submitBox.height).toBeLessThanOrEqual((await wheel.boundingBox())!.y)
       await expect(page.getByRole('button', { name: /Попробовать другой/ })).toHaveCount(0)
-      // The claim precedes the wheel and remains visible while the keyboard slides up.
-      await form.locator('input[type=tel]').focus()
-      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(160))
-      await expect
-        .poll(() => page.evaluate(() => document.documentElement.style.paddingBlockEnd))
-        .toBe('160px')
-      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(336))
-      await expect
-        .poll(() =>
-          submit.evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight - 336)
-        )
-        .toBe(true)
-      expect(await position()).toEqual(claimPosition)
-      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(0))
-      await expect
-        .poll(() => page.evaluate(() => document.documentElement.style.paddingBlockEnd))
-        .toBe('')
-      // An Android WebView shrinks the page instead: the layout keeps its height until the
-      // keyboard is gone, even when the consent takes the focus meanwhile.
-      const heldHeight = () =>
-        page.evaluate(() =>
-          document
-            .querySelector<HTMLElement>('.campaign-page-root')!
-            .style.getPropertyValue('--campaign-viewport-height')
-        )
-      const headingTop = () =>
-        page
-          .locator('#campaign-contact-heading')
-          .evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY))
-      const top = await headingTop()
-      await form.locator('input[type=tel]').focus()
-      await page.setViewportSize({ width: size.width, height: size.height - 300 })
-      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(0))
-      await expect.poll(heldHeight).toBe(size.height + 'px')
-      expect(await headingTop()).toBe(top)
-      await form.getByRole('checkbox').focus()
-      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(0))
-      await expect.poll(heldHeight).toBe(size.height + 'px')
-      expect(await headingTop()).toBe(top)
-      await page.setViewportSize(size)
-      await page.evaluate(() => (window as unknown as KeyboardTestWindow).__keyboard(0))
-      await expect.poll(heldHeight).toBe('')
       // Errors are red edges only: the claim button stays under the finger.
       const submitTop = () =>
         submit.evaluate((el) => el.getBoundingClientRect().top + window.scrollY)
       const submitBefore = await submitTop()
       await submit.click()
       await expect(form.locator('input[type=tel]')).toHaveAttribute('aria-invalid', 'true')
+      await expect(form.locator('input[type=tel]')).toBeFocused()
       expect(await submitTop()).toBe(submitBefore)
       await assertZeroAxeViolations(page)
       await form.locator('input[type=tel]').fill(phone)

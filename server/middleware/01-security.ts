@@ -183,10 +183,7 @@ export default defineEventHandler((event) => {
       : /^\/c\/[^/]+\/?$/.test(pathname) && query.embed === '1')
   const frameAncestors = isEmbedCampaignView
     ? parseAllowedEmbedAncestors(env.TILDA_ALLOWED_ORIGINS)
-    : import.meta.dev && /^\/c\/[^/]+\/?$/.test(pathname)
-      ? // The dev-only phone lab (/design-gallery/mobile) frames the page as a visitor sees it.
-        "'self'"
-      : "'none'"
+    : "'none'"
 
   // 3. Global security headers
   setResponseHeader(event, 'X-Content-Type-Options', 'nosniff')

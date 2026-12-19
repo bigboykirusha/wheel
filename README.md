@@ -44,7 +44,7 @@ pnpm db:demo             # по желанию: синтетическая ак�
 
 `pnpm db:seed` печатает логины сотрудников. Все телефоны в сиде и демо из диапазона `+7 900 000-xx-xx`. `pnpm db:seed -- --reset` очищает акции, заявки и журнал (сотрудники остаются) и создаёт данные заново. База разработки лежит в `data/wheel.db`.
 
-Раздельные хосты можно проверить локально: `http://wheel.localhost:3000` (публичный, `/admin` отдаёт 404) и `http://admin-wheel.localhost:3000` (кабинет). Только в `pnpm dev` есть витрина компонентов `/design-gallery`, лаборатория телефонов `/design-gallery/mobile` (страница акции в рамках iPhone и Android с клавиатурой) и макет страницы Tilda `/admin/tilda-playground`.
+Раздельные хосты можно проверить локально: `http://wheel.localhost:3000` (публичный, `/admin` отдаёт 404) и `http://admin-wheel.localhost:3000` (кабинет). Только в `pnpm dev` есть витрина компонентов `/design-gallery` и макет страницы Tilda `/admin/tilda-playground`.
 
 ## Команды
 

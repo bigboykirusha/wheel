@@ -13,7 +13,6 @@ import { findBackdrop, MANAGED_UPLOAD_PATH } from '~~/shared/constants/campaign-
 import CertificateCard from '~/components/campaign/CertificateCard.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import WheelStage from '~/components/wheel/WheelStage.vue'
-import { useKeyboardInset } from '~/composables/useKeyboardInset'
 
 import { CLINIC_PHONE } from '~~/shared/constants/clinic'
 
@@ -112,9 +111,6 @@ const {
   acceptGift,
   handleFormSubmit,
 } = useCampaignDraw(props, contactOpen, emit)
-
-// A page of its own (not a frame, not the editor) keeps the claim above an on-screen keyboard.
-useKeyboardInset(rootRef, () => props.mode === 'standalone' && !props.embedded)
 
 const offerSummary = computed(() => {
   const sector = heldSector.value
