@@ -77,12 +77,6 @@ function applyPreset(presetId: PresetId) {
   )
 }
 
-// Background choices are equal cards; the chosen one carries the accent ring.
-const backdropCard =
-  'block overflow-hidden rounded-control border border-border bg-surface text-left hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent'
-const backdropCaption =
-  'block px-2.5 py-2 text-label leading-snug font-medium text-balance text-ink'
-
 const pageMediaFields = [
   {
     field: 'logoImagePath',
@@ -120,12 +114,12 @@ const pageMediaFields = [
         </p>
       </div>
       <!-- One grid of equal cards: no image, the theme's backdrops, then the clinic's own. -->
-      <div class="grid grid-cols-2 gap-2 @lg:grid-cols-3">
+      <div class="grid grid-cols-2 gap-2.5 @min-[30rem]:grid-cols-3">
         <button
           ref="noBackdropCard"
           type="button"
           :aria-pressed="!draft.appearance.backgroundImagePath"
-          :class="backdropCard"
+          class="ui-thumbnail"
           :disabled="uploadingMedia"
           @click="draft.appearance.backgroundImagePath = null"
         >
@@ -134,14 +128,17 @@ const pageMediaFields = [
             :style="{ backgroundColor: presetCanvas }"
             aria-hidden="true"
           />
-          <span :class="backdropCaption">Без фона</span>
+          <span
+            class="flex flex-1 items-center px-2.5 py-2 text-label font-medium text-balance text-ink"
+            >Без фона</span
+          >
         </button>
         <button
           v-for="item in CAMPAIGN_BACKDROPS[draft.themePreset]"
           :key="item.id"
           type="button"
           :aria-pressed="selectedBackdrop?.id === item.id"
-          :class="backdropCard"
+          class="ui-thumbnail"
           :disabled="uploadingMedia"
           @click="chooseBackdrop(item.id)"
         >
@@ -154,14 +151,17 @@ const pageMediaFields = [
             decoding="async"
             class="h-16 w-full object-cover"
           />
-          <span :class="backdropCaption">{{ item.name }}</span>
+          <span
+            class="flex flex-1 items-center px-2.5 py-2 text-label font-medium text-balance text-ink"
+            >{{ item.name }}</span
+          >
         </button>
 
         <div v-if="customBackground" class="relative">
           <button
             type="button"
             :aria-pressed="draft.appearance.backgroundImagePath === customBackground"
-            :class="[backdropCard, 'w-full']"
+            class="ui-thumbnail size-full"
             :disabled="uploadingMedia"
             @click="draft.appearance.backgroundImagePath = customBackground"
           >
@@ -173,7 +173,10 @@ const pageMediaFields = [
               height="124"
               class="h-16 w-full object-cover"
             />
-            <span :class="backdropCaption">Свой фон</span>
+            <span
+              class="flex flex-1 items-center px-2.5 py-2 text-label font-medium text-balance text-ink"
+              >Свой фон</span
+            >
           </button>
           <!-- The visible chip is small; its hit area grows to 44px around it. -->
           <button

@@ -65,25 +65,30 @@ async function saveFollowUp() {
 }
 </script>
 <template>
-  <section class="rounded-card border border-border bg-surface p-5">
-    <h2 class="text-body-lg font-semibold text-ink">Обработка заявки</h2>
-    <div class="mt-3 space-y-3">
+  <section class="ui-panel">
+    <h2 class="text-body font-semibold text-ink">Обработка заявки</h2>
+    <div class="mt-3 grid items-start gap-3 sm:grid-cols-2">
       <UiSelect
         v-model="followUpStatus"
         label="Этап работы"
         :options="followUpOptions"
         :disabled="lead.isErased || savingFollowUp"
       />
-      <p v-if="lead.staffNote" class="whitespace-pre-line text-label text-ink-secondary">
-        {{ lead.staffNote }}
-      </p>
+
       <UiSelect
         v-model="staffNote"
         label="Отметка администратора"
         :options="contactNotes"
         :disabled="lead.isErased || savingFollowUp"
       />
+      <p
+        v-if="lead.staffNote"
+        class="whitespace-pre-line text-label text-ink-secondary sm:col-span-2"
+      >
+        {{ lead.staffNote }}
+      </p>
       <UiButton
+        class="sm:col-span-2 sm:justify-self-start"
         variant="secondary"
         :disabled="lead.isErased || !changed"
         :loading="savingFollowUp"

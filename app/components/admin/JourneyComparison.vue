@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, Smartphone } from '@lucide/vue'
-import MiniWheelIcon from '~/components/wheel/MiniWheelIcon.vue'
+import { ChevronDown } from '@lucide/vue'
 import {
   clinicSteps,
   participationSteps,
@@ -9,7 +8,7 @@ import {
   share,
 } from '~/utils/analyticsReport'
 import type { AnalyticsResponse, JourneyCohort } from '~~/shared/domain/analytics'
-import { formatRuNumber, getPresetById } from '~~/shared/constants/presets'
+import { formatRuNumber } from '~~/shared/constants/presets'
 defineProps<{ stats: AnalyticsResponse['kpis']; cohorts: JourneyCohort[] }>()
 
 const details = {
@@ -33,9 +32,9 @@ const details = {
 } satisfies Partial<Record<keyof JourneyCohort, string>>
 </script>
 <template>
-  <div class="mt-5 grid items-start gap-4 lg:grid-cols-2">
-    <section class="flex flex-col rounded-card border border-border bg-surface p-4 sm:p-5">
-      <h2 class="text-body-lg font-semibold text-ink">Воронка участия</h2>
+  <div class="mt-5 grid gap-4" :class="{ 'lg:grid-cols-2': cohorts.length }">
+    <section class="flex flex-col ui-panel">
+      <h2 class="text-body font-semibold text-ink">Воронка участия</h2>
       <p class="mt-1 text-label text-ink-secondary">Доля от входов за выбранный период</p>
       <dl class="mt-4 space-y-3.5">
         <div
@@ -50,7 +49,7 @@ const details = {
           </dd>
           <dd
             aria-hidden="true"
-            class="col-span-full h-2 overflow-hidden rounded-full bg-surface-elevated"
+            class="col-span-full h-1.5 overflow-hidden rounded-full bg-surface-elevated"
           >
             <div
               class="analytics-bar h-full rounded-full bg-accent"
@@ -79,7 +78,7 @@ const details = {
             </dd>
             <dd
               aria-hidden="true"
-              class="col-span-full h-2 overflow-hidden rounded-full bg-surface-elevated"
+              class="col-span-full h-1.5 overflow-hidden rounded-full bg-surface-elevated"
             >
               <div
                 class="analytics-bar h-full rounded-full bg-status-success"
@@ -90,12 +89,11 @@ const details = {
         </dl>
       </template>
       <p class="mt-4 text-label text-pretty text-ink-secondary">
-        Повторный вход в той же вкладке в течение 30 минут считаем один раз. Гость может прийти в
-        клинику и без онлайн-записи, поэтому визиты считаем от выданных сертификатов.
+        Входы в одной вкладке за 30 минут считаем один раз. Визиты учитываем и без онлайн-записи.
       </p>
     </section>
-    <section v-if="cohorts.length" class="rounded-card border border-border bg-surface p-4 sm:p-5">
-      <h2 class="text-body-lg font-semibold">
+    <section v-if="cohorts.length" class="ui-panel">
+      <h2 class="text-body font-semibold">
         {{ cohorts.length > 1 ? 'Сравнение сценариев' : 'Сценарий участия' }}
       </h2>
       <table
@@ -116,16 +114,6 @@ const details = {
               scope="col"
               class="pb-2 text-pretty align-bottom font-medium @max-[18rem]:text-caption"
             >
-              <Smartphone
-                v-if="c.mode === 'form_first'"
-                class="mb-1 ml-auto size-6 text-accent"
-                aria-hidden="true"
-              />
-              <MiniWheelIcon
-                v-else
-                class="mb-1 ml-auto size-6"
-                :colors="getPresetById('brandbook-olive').wedgePalette"
-              />
               {{ modeName(c.mode) }}
             </th>
           </tr>
@@ -141,7 +129,7 @@ const details = {
             <th scope="row" class="py-3 text-left font-medium text-pretty">{{ item.label }}</th>
             <td v-for="c in cohorts" :key="c.mode" class="py-2.5">
               <template v-if="c[item.base]">
-                <strong class="block text-body font-semibold sm:text-title">{{
+                <strong class="block text-body font-semibold sm:text-section">{{
                   share(c[item.count], c[item.base])
                 }}</strong>
                 <span class="text-caption text-ink-secondary"
@@ -165,9 +153,7 @@ const details = {
         }}
       </p>
       <details class="group mt-2">
-        <summary
-          class="flex min-h-11 cursor-pointer items-center justify-between text-label font-medium"
-        >
+        <summary class="ui-disclosure">
           Все шаги и ошибки
           <ChevronDown
             aria-hidden="true"

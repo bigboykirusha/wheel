@@ -118,6 +118,11 @@ const {
   handleFormSubmit,
 } = useCampaignDraw(props, contactOpen, emit)
 
+const drawingLabel = computed(() =>
+  localSpinning.value && props.campaign.mechanic === 'envelope'
+    ? 'Открываем конверт…'
+    : 'Выбираем подарок…'
+)
 const scratching = computed(() => localSpinning.value && props.campaign.mechanic === 'scratch')
 function startGift() {
   if (isLocked.value || held.value) return
@@ -310,11 +315,12 @@ defineExpose({
           <UiSkeleton
             v-if="intro"
             class="campaign-action-skeleton"
+            :class="{ 'campaign-first-action': !botMode }"
             height-class="h-[3.25rem]"
             width-class="w-full"
             rounded-class="rounded-full"
           />
-          <div v-else class="grid">
+          <div v-if="!intro || !botMode" class="grid" :class="{ 'campaign-contact--later': intro }">
             <div class="grid gap-2">
               <UiSkeleton
                 v-for="field in enabledFormFields"
@@ -372,9 +378,7 @@ defineExpose({
           <template v-else>Страница временно недоступна</template>
         </component>
 
-        <p
-          class="mx-auto mt-3 max-w-[40ch] text-body-lg text-pretty text-[var(--cmp-ink-secondary)]"
-        >
+        <p class="mx-auto mt-3 max-w-[40ch] text-body text-pretty text-[var(--cmp-ink-secondary)]">
           <template v-if="screenState === 'prestart'">
             {{
               typo(
@@ -534,9 +538,7 @@ defineExpose({
                 :disabled="isLocked && !scratching"
                 @click="scratching ? giftStageRef?.uncover() : reserve('draw')"
               >
-                {{
-                  scratching ? 'Открыть сразу' : isLocked ? 'Выбираем подарок…' : campaign.ctaLabel
-                }}
+                {{ scratching ? 'Открыть сразу' : isLocked ? drawingLabel : campaign.ctaLabel }}
               </button>
               <p class="text-label mt-2 text-balance">{{ introHint }}</p>
               <p
@@ -558,7 +560,7 @@ defineExpose({
                   scratching
                     ? 'Открыть сразу'
                     : localSpinning
-                      ? 'Выбираем подарок…'
+                      ? drawingLabel
                       : localSubmitting
                         ? 'Сохраняем…'
                         : 'Забрать этот подарок'
@@ -805,7 +807,7 @@ defineExpose({
   }
 }
 .offer-body {
-  font-size: var(--text-body-lg);
+  font-size: var(--text-body);
   text-wrap: pretty;
   margin-bottom: 1rem;
 }

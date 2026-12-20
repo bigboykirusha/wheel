@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Check } from '@lucide/vue'
 import { CURATED_PRESETS, type PresetId } from '~~/shared/constants/presets'
 import CampaignCover from './CampaignCover.vue'
 defineProps<{ mechanic?: import('~~/shared/domain/mechanic').Mechanic }>()
@@ -18,7 +17,7 @@ const value = defineModel<PresetId>({ required: true })
         type="button"
         :aria-pressed="value === preset.id"
         :title="preset.subtitle"
-        class="relative flex min-w-0 flex-col overflow-hidden rounded-control border border-border bg-surface text-left hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent"
+        class="ui-thumbnail"
         @click="value = preset.id"
       >
         <CampaignCover
@@ -26,12 +25,6 @@ const value = defineModel<PresetId>({ required: true })
           :preset-id="preset.id"
           class="h-18 w-full @min-[30rem]:h-22"
         />
-        <span
-          v-if="value === preset.id"
-          aria-hidden="true"
-          class="absolute top-2 left-2 grid size-6 place-items-center rounded-full bg-ink text-surface shadow-sm"
-          ><Check class="size-4"
-        /></span>
         <span
           class="flex flex-1 items-center px-2.5 py-2 text-label font-medium text-balance text-ink"
           >{{ preset.name }}</span

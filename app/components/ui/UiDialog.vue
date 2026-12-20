@@ -164,7 +164,8 @@ const maxWidthClass = computed(() => {
 
         <div
           v-if="$slots.footer"
-          class="mt-5 flex shrink-0 flex-wrap items-center justify-end gap-2"
+          class="flex shrink-0 flex-wrap items-center justify-end gap-2"
+          :class="bodyScrollable ? 'mt-2 border-t border-border pt-4' : 'mt-5'"
         >
           <slot name="footer" />
         </div>

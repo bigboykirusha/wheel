@@ -638,6 +638,8 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       .getByRole('tab')
       .evaluateAll((tabs) => tabs.map((el) => Math.round(el.getBoundingClientRect().top)))
     expect(Math.max(...tabTops) - Math.min(...tabTops)).toBeLessThanOrEqual(2)
+    await expect(adminPage.getByRole('combobox', { name: 'Категория событий' })).toBeVisible()
+    await expect(adminPage.getByRole('tablist', { name: 'Категория событий' })).toBeHidden()
     await capture(adminPage, 'audit-mobile-390')
     const privacyTab = adminPage.getByRole('tab', { name: 'Данные', exact: true })
     await expect(privacyTab).toBeInViewport({ ratio: 0.99 })

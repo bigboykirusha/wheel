@@ -417,9 +417,7 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
     </template>
 
     <!-- Keep search and filters in place when a warning appears. -->
-    <div
-      class="grid grid-cols-1 items-center gap-2 @[24rem]:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] @work:flex @work:justify-between"
-    >
+    <div class="ui-filter-bar">
       <UiTabs
         v-model="statusFilter"
         :items="[...filterTabs]"

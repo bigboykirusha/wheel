@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { allowsWebClaim } from '~~/shared/domain/gift-delivery'
 import { defaultFormFields, LEGAL_DOCUMENTS } from '~~/shared/schemas/campaign'
-import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from '@lucide/vue'
+import { ArrowDown, ArrowUp, ChevronDown, Trash2 } from '@lucide/vue'
 import UiDisclosureToggle from '~/components/ui/UiDisclosureToggle.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
@@ -103,15 +103,14 @@ async function moveField(idx: number, delta: number) {
             />
           </div>
           <details v-if="field.enabled" class="group col-span-full min-w-0 border-t border-border">
-            <summary
-              class="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-control text-label font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dense:min-h-9 [&::-webkit-details-marker]:hidden hover:text-ink"
-            >
-              <ChevronRight
+            <summary class="ui-disclosure">
+              <span
+                >Настроить поле<span class="sr-only"> «{{ field.label }}»</span></span
+              >
+              <ChevronDown
                 aria-hidden="true"
-                class="size-4 shrink-0 transition-transform duration-[var(--duration-fast)] group-open:rotate-90"
+                class="size-4 shrink-0 transition-transform group-open:rotate-180"
               />
-              Настроить поле
-              <span class="sr-only">«{{ field.label }}»</span>
             </summary>
             <div class="grid min-w-0 grid-cols-1 gap-3 pb-2 @md:grid-cols-2">
               <UiInput

@@ -71,8 +71,15 @@ export async function certificateImage(
   ctx.font = '400 32px ' + sans
   ctx.fillText(sample ? 'Образец сертификата' : 'Подарочный сертификат', inset, 280)
   ctx.fillStyle = '#20211A'
-  ctx.font = '400 114px ' + display
-  ctx.fillText(shortLabel, inset, 418, available)
+  // Shrink both axes together so long gift names and codes retain their proportions.
+  const fitLine = (value: string, weight: number, size: number, family: string, y: number) => {
+    ctx.font = weight + ' ' + size + 'px ' + family
+    const width = ctx.measureText(value).width
+    if (width > available)
+      ctx.font = weight + ' ' + Math.floor((size * available) / width) + 'px ' + family
+    ctx.fillText(value, inset, y)
+  }
+  fitLine(shortLabel, 400, 114, display, 418)
   ctx.font = '400 44px ' + sans
   lines.forEach((line, i) => ctx.fillText(line, inset, 498 + 56 * i))
   ctx.beginPath()
@@ -95,8 +102,7 @@ export async function certificateImage(
     stubY + 92
   )
   ctx.fillStyle = '#FFFDF8'
-  ctx.font = '600 78px ' + mono
-  ctx.fillText(code, inset, stubY + 199, available)
+  fitLine(code, 600, 78, mono, stubY + 199)
   ctx.font = '400 34px ' + sans
   if (sample) ctx.fillText('Образец · не действует в клинике', inset, stubY + 281, available)
   else {

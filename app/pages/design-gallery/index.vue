@@ -78,7 +78,6 @@ const typeScale = [
   { token: 'text-label', spec: '13 / 18', use: 'Подписи полей, вкладки, колонки' },
   { token: 'text-data', spec: '14 / 20', use: 'Таблицы, фильтры и компактные кнопки' },
   { token: 'text-body', spec: '16 / 24', use: 'Текст кабинета, кнопки' },
-  { token: 'text-body-lg', spec: '16 / 24', use: 'Текст акции, поля ввода, заголовки карточек' },
   { token: 'text-section', spec: '18 / 26', use: 'Заголовок диалога, одиночный подзаголовок' },
   { token: 'text-title', spec: '24 / 30', use: 'Заголовок страницы' },
   { token: 'text-title-lg', spec: '30 / 36', use: 'Заголовок страницы от 768px' },

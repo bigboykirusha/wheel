@@ -78,7 +78,7 @@ const textModeOptions = [
       role="group"
       aria-labelledby="wheel-colors"
       tabindex="-1"
-      class="grid grid-cols-3 gap-2 rounded-control @min-[29rem]:grid-cols-6 focus-visible:outline-2 focus-visible:outline-focus"
+      class="grid grid-cols-3 gap-2.5 rounded-control @min-[30rem]:grid-cols-6 focus-visible:outline-2 focus-visible:outline-focus"
     >
       <button
         v-for="palette in palettes"
@@ -97,7 +97,7 @@ const textModeOptions = [
         {{ palette.label }}
         <span
           v-if="selected === palette.label"
-          class="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-ink text-surface"
+          class="absolute top-1 left-1 grid size-4 place-items-center rounded-full bg-ink text-surface"
           aria-hidden="true"
           ><Check class="size-3"
         /></span>

@@ -170,7 +170,7 @@ const claimedBy = {
          the action log runs full width. DOM order equals reading order on a phone. -->
     <div
       v-else
-      class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-start"
+      class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-start"
     >
       <!-- 152-FZ Erased Notice -->
       <div
@@ -184,9 +184,9 @@ const claimedBy = {
         </p>
       </div>
 
-      <div class="min-w-0 space-y-5">
+      <div class="min-w-0 space-y-4">
         <!-- Contact + Certificate Header -->
-        <section class="rounded-card border border-border bg-surface p-5">
+        <section class="ui-panel">
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
@@ -235,25 +235,17 @@ const claimedBy = {
                 <span class="font-medium text-ink">{{ claimedBy[lead.giftChannel] }}</span>
               </p>
             </div>
-
-            <div
-              class="max-w-full rounded-control bg-surface-subtle px-3.5 py-2 text-right wrap-anywhere"
-            >
-              <p class="text-label text-ink-secondary">Код сертификата</p>
-              <p class="font-mono text-body-lg font-semibold tracking-wider text-ink">
-                {{ lead.code }}
-              </p>
-              <p class="text-label text-ink-secondary">
-                {{ lead.codeMode === 'STATIC' ? 'Общий' : 'Индивидуальный' }}
-              </p>
-            </div>
           </div>
-        </section>
-
-        <!-- Frozen Terms & Audited Entitlement Controls -->
-        <section class="rounded-card border border-border bg-surface p-5">
-          <div class="flex flex-col items-start gap-3">
-            <h2 class="text-body-lg font-semibold wrap-anywhere text-ink">
+          <div class="mt-4 flex flex-col items-start gap-3 border-t border-border pt-4">
+            <div class="flex w-full flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <span class="text-label text-ink-secondary">{{
+                lead.codeMode === 'STATIC' ? 'Общий код' : 'Индивидуальный код'
+              }}</span>
+              <span class="font-mono text-body font-semibold tracking-wide wrap-anywhere">{{
+                lead.code
+              }}</span>
+            </div>
+            <h2 class="text-body font-semibold wrap-anywhere text-ink">
               {{ formatPrizeHeading(lead.prizeNominal, lead.prizeTitle) }}
             </h2>
             <CertificateTerms :item="lead" class="text-data" />
@@ -296,10 +288,10 @@ const claimedBy = {
       </div>
 
       <!-- Telegram Deliveries + Attribution + Personal data -->
-      <aside class="min-w-0 space-y-5" aria-label="Каналы и персональные данные">
-        <section class="rounded-card border border-border bg-surface p-5">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-body-lg font-semibold text-ink">Оповещение в чат клиники</h2>
+      <aside class="ui-panel divide-y divide-border" aria-label="Каналы и персональные данные">
+        <section class="py-4 first:pt-0 last:pb-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-body font-semibold text-ink">Чат клиники</h2>
             <UiButton
               v-if="!lead.isErased"
               variant="secondary"
@@ -312,7 +304,7 @@ const claimedBy = {
           </div>
 
           <div v-if="lead.deliveries.length === 0" class="mt-3 text-label text-ink-secondary">
-            Уведомления Telegram не формировались (канал был отключён или без Chat ID).
+            Уведомление в Telegram не отправляли.
           </div>
           <div v-else class="mt-3 divide-y divide-surface-subtle text-label">
             <div v-for="d in lead.deliveries" :key="d.id" class="py-2.5 first:pt-0 last:pb-0">
@@ -333,9 +325,9 @@ const claimedBy = {
           </div>
         </section>
 
-        <section class="rounded-card border border-border bg-surface p-5">
-          <h2 class="text-body-lg font-semibold text-ink">Откуда пришёл участник</h2>
-          <dl class="mt-3 grid grid-cols-2 gap-2.5 text-body wrap-anywhere">
+        <section class="py-4 first:pt-0 last:pb-0">
+          <h2 class="text-body font-semibold text-ink">Источник заявки</h2>
+          <dl class="mt-3 grid grid-cols-2 gap-2.5 text-data wrap-anywhere">
             <div>
               <dt class="text-label text-ink-secondary">Источник</dt>
               <dd class="font-medium text-ink">
@@ -359,11 +351,11 @@ const claimedBy = {
           </dl>
         </section>
 
-        <section class="rounded-card border border-border bg-surface p-5">
-          <h2 class="mb-3 text-body-lg font-semibold text-ink">Персональные данные</h2>
-          <div class="flex flex-wrap items-center gap-2">
-            <LeadConsentProof v-if="!lead.isErased" :lead="lead" />
-            <UiButton v-if="!lead.isErased" variant="danger-quiet" @click="eraseOpen = true">
+        <section v-if="!lead.isErased" class="py-4 first:pt-0 last:pb-0">
+          <h2 class="mb-3 text-body font-semibold text-ink">Персональные данные</h2>
+          <div class="grid gap-2">
+            <LeadConsentProof :lead="lead" />
+            <UiButton variant="danger-quiet" @click="eraseOpen = true">
               <Trash2 aria-hidden="true" class="size-4" />
               <span>Удалить персональные данные</span>
             </UiButton>
@@ -372,8 +364,8 @@ const claimedBy = {
       </aside>
 
       <!-- Audit Trail Slice -->
-      <section class="rounded-card border border-border bg-surface p-5 lg:col-span-2">
-        <h2 class="text-body-lg font-semibold text-ink">Журнал действий по сертификату</h2>
+      <section class="ui-panel lg:col-span-2">
+        <h2 class="text-body font-semibold text-ink">Журнал действий по сертификату</h2>
         <p v-if="lead.audit.length === 0" class="mt-2 text-label text-ink-secondary">
           Событий по этому сертификату пока нет.
         </p>

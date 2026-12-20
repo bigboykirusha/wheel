@@ -212,7 +212,7 @@ defineExpose({ spinTo: reveal, uncover })
 .reveal {
   position: relative;
   container-type: inline-size;
-  padding: 11% 3% 12%;
+  padding: 11% 3% 17%;
   user-select: none;
   -webkit-user-select: none;
 }

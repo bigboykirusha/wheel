@@ -76,7 +76,7 @@ function handleBack() {
         <h1 class="text-title font-semibold text-balance">
           {{ typo(heading) }}
         </h1>
-        <p class="text-body-lg text-pretty text-ink-secondary">
+        <p class="text-body text-pretty text-ink-secondary">
           {{ typo(description) }}
         </p>
         <div class="pt-2">

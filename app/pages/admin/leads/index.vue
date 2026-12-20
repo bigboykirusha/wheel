@@ -408,7 +408,7 @@ function resetFilters() {
     <!-- Desktop Semantic Table -->
     <div v-else :aria-busy="loading" :inert="loading" class="aria-busy:opacity-60">
       <div
-        class="mt-5 hidden overflow-hidden rounded-card border border-border bg-surface @work:block"
+        class="mt-4 hidden overflow-hidden rounded-card border border-border bg-surface @work:block"
       >
         <div class="overflow-x-auto">
           <table class="w-full table-fixed border-collapse text-left">
@@ -510,17 +510,19 @@ function resetFilters() {
       </div>
 
       <!-- Mobile Card Stack -->
-      <div class="mt-5 grid gap-3 sm:grid-cols-2 @work:hidden">
+      <div
+        class="mt-4 grid overflow-hidden rounded-card border border-border bg-surface max-sm:divide-y max-sm:divide-border sm:grid-cols-2 sm:gap-px sm:bg-border @work:hidden"
+      >
         <NuxtLink
           v-for="lead in leads"
           :key="lead.opaqueId"
           :to="`/admin/leads/${lead.opaqueId}`"
-          class="@container block min-w-0 rounded-card border border-border bg-surface p-4 wrap-anywhere hover:border-accent max-[22rem]:px-3"
+          class="@container block min-w-0 bg-surface p-4 wrap-anywhere hover:bg-surface-subtle focus-visible:-outline-offset-2"
         >
           <!-- Same order as the table row: who, status; what and code; where from and when. -->
           <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
             <div class="min-w-0">
-              <p class="text-body font-semibold text-ink @[16rem]:text-body-lg">
+              <p class="text-body font-semibold text-ink">
                 {{ who(lead) }}
               </p>
               <p v-if="lead.customerName" class="mt-0.5 text-label text-ink-secondary tabular-nums">
@@ -552,7 +554,7 @@ function resetFilters() {
             <span class="tabular-nums">До {{ lead.expiresAtMsk.slice(0, 10) }}</span>
           </p>
           <div
-            class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-2.5 text-label text-ink-secondary"
+            class="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-label text-ink-secondary"
           >
             <span>
               Заявка · {{ FOLLOW_UP_STATUS_LABELS[lead.followUpStatus] }}
@@ -567,17 +569,15 @@ function resetFilters() {
 
       <ListPagination v-model="page" :total="total" :total-pages="totalPages" />
     </div>
-    <details class="group mt-6 border-t border-border">
-      <summary
-        class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-body font-medium text-ink [&::-webkit-details-marker]:hidden"
-      >
+    <details class="group mt-5 border-y border-border open:pb-4">
+      <summary class="ui-disclosure min-h-12 text-body font-semibold text-ink">
         Выгрузить заявки для бухгалтерии
         <ChevronDown
           aria-hidden="true"
           class="size-4 shrink-0 text-ink-secondary group-open:rotate-180"
         />
       </summary>
-      <p class="mb-3 text-caption text-ink-secondary">
+      <p class="mb-3 text-label text-ink-secondary">
         Все страницы по текущему фильтру. В файле есть персональные данные, тип приза, стоимость и
         отметка о превышении 4 000 ₽.
       </p>

@@ -207,7 +207,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
       title="Сводка для команды"
       description="Для чата или отчёта. Только общие показатели."
     >
-      <p class="select-text whitespace-pre-line wrap-anywhere text-body tabular-nums">
+      <p class="select-text whitespace-pre-line wrap-anywhere text-data tabular-nums">
         {{ summary }}
       </p>
       <p v-if="copyStatus === 'manual'" role="alert" class="mt-2 text-label text-status-warning">
@@ -273,11 +273,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
       aria-label="Загрузка аналитики"
       class="mt-5 grid gap-4 lg:grid-cols-2"
     >
-      <div
-        v-for="n in 2"
-        :key="n"
-        class="space-y-4 rounded-card border border-border bg-surface p-4 sm:p-5"
-      >
+      <div v-for="n in 2" :key="n" class="space-y-4 ui-panel">
         <UiSkeleton height-class="h-(--text-label--line-height)" width-class="w-20" />
         <UiSkeleton v-for="i in 7" :key="i" height-class="h-5" width-class="w-full" />
       </div>
@@ -323,11 +319,8 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
       <div v-else class="mt-4 text-body text-ink-secondary">
         За выбранный период нет входов, которые можно связать с выдачей.
       </div>
-      <section
-        v-if="analytics.comparisons.length"
-        class="mt-4 rounded-card border border-border bg-surface p-4 sm:p-5"
-      >
-        <h2 class="text-body-lg font-semibold">Сравнение первых экранов 50/50</h2>
+      <section v-if="analytics.comparisons.length" class="mt-4 ui-panel">
+        <h2 class="text-body font-semibold">Сравнение первых экранов 50/50</h2>
         <p class="mt-1 text-label text-ink-secondary">
           Сравнивайте варианты одной версии на узких экранах. Долю выдач считаем от входов, долю
           погашений — от выданных сертификатов.
@@ -367,7 +360,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
           </tbody>
         </table>
       </section>
-      <h2 class="mt-7 text-title font-semibold">Сертификаты по дате выдачи</h2>
+      <h2 class="mt-7 text-section font-semibold">Сертификаты по дате выдачи</h2>
       <p class="mt-1 text-label text-ink-secondary">
         {{ reportPeriod(analytics.window) }} · Выдано {{ formatRuNumber(analytics.kpis.issued) }}.
         Учитываем также тех, кто открыл акцию раньше.
@@ -376,13 +369,9 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
         Погашено за день независимо от даты выдачи —
         {{ formatRuNumber(analytics.timeline.redeemedTotal) }}
       </p>
-      <section
-        v-if="timeline"
-        class="mt-4 rounded-card border border-border bg-surface p-4 sm:p-5"
-        aria-labelledby="timeline-heading"
-      >
+      <section v-if="timeline" class="mt-4 ui-panel" aria-labelledby="timeline-heading">
         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="timeline-heading" class="text-body-lg font-semibold text-ink">
+          <h2 id="timeline-heading" class="text-body font-semibold text-ink">
             {{
               timeline.unit === 'day'
                 ? 'Выдачи и погашения по дням'
@@ -462,11 +451,8 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
           <template v-if="timeline.truncated"> Показаны последние 52 недели.</template>
         </p>
       </section>
-      <section
-        v-if="showChannels"
-        class="mt-4 rounded-card border border-border bg-surface p-4 sm:p-5"
-      >
-        <h2 class="text-body-lg font-semibold text-ink">Как гости получают подарок</h2>
+      <section v-if="showChannels" class="mt-4 ui-panel">
+        <h2 class="text-body font-semibold text-ink">Как гости получают подарок</h2>
         <table
           aria-label="Сертификаты по способу получения"
           class="mt-3 w-full text-label tabular-nums"
@@ -502,119 +488,108 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
       </section>
       <div
         v-if="analytics.kpis.issued"
-        class="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
+        class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1fr_1.15fr]"
       >
-        <div class="space-y-5 lg:col-span-7">
-          <section class="rounded-card border border-border bg-surface p-4 sm:p-5">
-            <h2 class="text-body-lg font-semibold">Статусы сертификатов</h2>
-            <p class="mt-1 text-label text-pretty text-ink-secondary">
-              Текущий статус всех сертификатов, выданных за выбранный период.
-            </p>
-            <div aria-hidden="true" class="mt-4 flex h-2.5 overflow-hidden rounded-full">
-              <span
-                v-for="item in outcomes"
-                :key="item.label"
-                :class="item.color"
-                :style="{ flexGrow: item.count }"
-              />
-            </div>
-            <dl class="mt-4 grid gap-x-5 gap-y-3 text-label sm:grid-cols-2">
-              <div
-                v-for="item in outcomes"
-                :key="item.label"
-                class="flex items-center justify-between gap-1"
-              >
-                <dt class="flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    :class="item.color"
-                    class="size-2 shrink-0 rounded-full"
-                  />{{ item.label }}
-                </dt>
-                <dd class="font-semibold tabular-nums">{{ formatRuNumber(item.count) }}</dd>
-              </div>
-            </dl>
-          </section>
-          <section class="rounded-card border border-border bg-surface p-4 sm:p-5">
-            <h2 class="text-body-lg font-semibold text-ink">Устройства участников</h2>
-            <div class="mt-3 space-y-2.5 text-label">
-              <div
-                v-for="d in analytics.deviceSplit"
-                :key="d.key"
-                class="flex items-center justify-between gap-3"
-              >
-                <span class="inline-flex items-center gap-2 text-ink">
-                  <component
-                    :is="deviceIcon(d.key)"
-                    aria-hidden="true"
-                    class="size-4 text-ink-secondary"
-                  />
-                  <span>{{ d.label }}</span>
-                </span>
-                <span class="font-medium text-ink tabular-nums">
-                  {{ d.count }}
-                  <span class="text-ink-secondary">({{ formatRuPercent(d.pct) }})</span>
-                </span>
-              </div>
-            </div>
-          </section>
-        </div>
+        <section class="ui-panel">
+          <h2 class="text-body font-semibold">Статусы сертификатов</h2>
 
-        <!-- UTM & Devices -->
-        <div class="space-y-5 lg:col-span-5">
-          <section class="rounded-card border border-border bg-surface p-4 sm:p-5">
-            <h2 class="text-body-lg font-semibold text-ink">Сертификаты по источникам</h2>
-            <p v-if="!analytics.utmBreakdown.length" class="mt-3 text-caption text-ink-secondary">
-              Нет выдач за выбранный период.
-            </p>
-            <template v-else>
-              <table
-                aria-label="Сертификаты по источникам"
-                class="mt-3 w-full text-label tabular-nums @max-[20rem]:block @max-[20rem]:[&_:is(thead,tbody)]:block @max-[20rem]:[&_tr]:grid @max-[20rem]:[&_tr]:grid-cols-[31%_41%_28%]"
-              >
-                <thead class="border-b border-border text-ink-secondary">
-                  <tr>
-                    <th scope="col" class="pb-2 text-left font-medium @max-[20rem]:sr-only">
-                      Источник
-                    </th>
-                    <th scope="col" class="pb-2 text-right font-medium">Выдано</th>
-                    <th scope="col" class="pb-2 pl-2 text-right font-medium">Погашено</th>
-                    <th scope="col" class="pb-2 pl-2 text-right font-medium">Доля</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-surface-subtle">
-                  <tr v-for="u in analytics.utmBreakdown" :key="u.source">
-                    <th
-                      scope="row"
-                      class="py-2 pr-2 text-left font-medium wrap-anywhere @max-[20rem]:col-span-full @max-[20rem]:pb-0"
-                    >
-                      {{ placementName(u.source) }}
-                    </th>
-                    <td class="py-2 text-right">{{ formatRuNumber(u.spins) }}</td>
-                    <td class="py-2 text-right">{{ formatRuNumber(u.redeemed) }}</td>
-                    <td class="py-2 pl-2 text-right text-ink-secondary">
-                      {{ formatRuPercent(u.redeemPct) }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </template>
-          </section>
-        </div>
+          <div aria-hidden="true" class="mt-3 flex h-1.5 overflow-hidden rounded-full">
+            <span
+              v-for="item in outcomes"
+              :key="item.label"
+              :class="item.color"
+              :style="{ flexGrow: item.count }"
+            />
+          </div>
+          <dl class="mt-4 grid gap-x-5 gap-y-2 text-label sm:grid-cols-2 lg:grid-cols-1">
+            <div
+              v-for="item in outcomes"
+              :key="item.label"
+              class="flex items-center justify-between gap-1"
+            >
+              <dt class="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  :class="item.color"
+                  class="size-2 shrink-0 rounded-full"
+                />{{ item.label }}
+              </dt>
+              <dd class="font-semibold tabular-nums">{{ formatRuNumber(item.count) }}</dd>
+            </div>
+          </dl>
+        </section>
+        <section class="ui-panel">
+          <h2 class="text-body font-semibold text-ink">Устройства участников</h2>
+          <div class="mt-3 space-y-2.5 text-label">
+            <div
+              v-for="d in analytics.deviceSplit"
+              :key="d.key"
+              class="flex items-center justify-between gap-3"
+            >
+              <span class="inline-flex items-center gap-2 text-ink">
+                <component
+                  :is="deviceIcon(d.key)"
+                  aria-hidden="true"
+                  class="size-4 text-ink-secondary"
+                />
+                <span>{{ d.label }}</span>
+              </span>
+              <span class="font-medium text-ink tabular-nums">
+                {{ d.count }}
+                <span class="text-ink-secondary">({{ formatRuPercent(d.pct) }})</span>
+              </span>
+            </div>
+          </div>
+        </section>
+        <section class="ui-panel @container">
+          <h2 class="text-body font-semibold text-ink">Сертификаты по источникам</h2>
+          <p v-if="!analytics.utmBreakdown.length" class="mt-3 text-caption text-ink-secondary">
+            Нет выдач за выбранный период.
+          </p>
+          <template v-else>
+            <table
+              aria-label="Сертификаты по источникам"
+              class="mt-3 w-full text-label tabular-nums @max-[20rem]:block @max-[20rem]:[&_:is(thead,tbody)]:block @max-[20rem]:[&_tr]:grid @max-[20rem]:[&_tr]:grid-cols-[31%_41%_28%]"
+            >
+              <thead class="border-b border-border text-ink-secondary">
+                <tr>
+                  <th scope="col" class="pb-2 text-left font-medium @max-[20rem]:sr-only">
+                    Источник
+                  </th>
+                  <th scope="col" class="pb-2 text-right font-medium">Выдано</th>
+                  <th scope="col" class="pb-2 pl-2 text-right font-medium">Погашено</th>
+                  <th scope="col" class="pb-2 pl-2 text-right font-medium">Доля</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-surface-subtle">
+                <tr v-for="u in analytics.utmBreakdown" :key="u.source">
+                  <th
+                    scope="row"
+                    class="py-2 pr-2 text-left font-medium wrap-anywhere @max-[20rem]:col-span-full @max-[20rem]:pb-0"
+                  >
+                    {{ placementName(u.source) }}
+                  </th>
+                  <td class="py-2 text-right">{{ formatRuNumber(u.spins) }}</td>
+                  <td class="py-2 text-right">{{ formatRuNumber(u.redeemed) }}</td>
+                  <td class="py-2 pl-2 text-right text-ink-secondary">
+                    {{ formatRuPercent(u.redeemPct) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </template>
+        </section>
       </div>
 
       <!-- Per-Prize Distribution -->
       <section
         v-if="prizeNeedsCampaign"
         aria-labelledby="prize-scope-heading"
-        class="mt-6 rounded-card border border-border bg-surface px-5 py-4"
+        class="mt-5 border-t border-border pt-4"
       >
-        <h2 id="prize-scope-heading" class="text-body-lg font-semibold text-ink">
-          Выдача по призам
-        </h2>
+        <h2 id="prize-scope-heading" class="text-body font-semibold text-ink">Выдача по призам</h2>
         <p class="mt-1 text-label text-pretty text-ink-secondary">
-          У каждой акции свои призы. Выберите акцию в фильтре выше, чтобы увидеть, сколько
-          сертификатов каждого вида выдано и погашено.
+          Выберите акцию, чтобы сравнить выдачи и погашения по каждому призу.
         </p>
       </section>
       <section
@@ -622,7 +597,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
         class="mt-6 overflow-hidden rounded-card border border-border bg-surface"
       >
         <div class="border-b border-border px-5 py-4">
-          <h2 class="text-body-lg font-semibold wrap-anywhere text-ink">
+          <h2 class="text-body font-semibold wrap-anywhere text-ink">
             Выдача по призам — {{ analytics.prizeScopeCampaignName }}
           </h2>
           <p class="mt-0.5 text-caption text-ink-secondary">

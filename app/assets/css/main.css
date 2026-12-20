@@ -4,7 +4,7 @@
 
 /*
  * Control scale: 44px by default (touch, narrow, tablet). `dense:` drops to 36px only
- * with a precise pointer from 1024px. Irreversible confirmations stay 44px everywhere.
+ * with a precise pointer from 1024px.
  */
 @custom-variant hover {
   @media (hover: hover) and (pointer: fine) {
@@ -97,6 +97,28 @@ select.ui-select::picker-icon {
 
 /* Components, so utilities on the element (w-full, px-4) still win. */
 @layer components {
+  .ui-panel {
+    @apply min-w-0 rounded-card border border-border bg-surface p-4 sm:p-5;
+  }
+
+  .ui-filter-bar {
+    @apply grid grid-cols-1 items-center gap-2 @[24rem]:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] @work:flex @work:justify-between;
+  }
+
+  .ui-disclosure {
+    @apply flex min-h-target w-full cursor-pointer list-none items-center justify-between gap-3 rounded-control text-left text-data font-medium text-ink-secondary hover:text-ink dense:min-h-9 [&::-webkit-details-marker]:hidden;
+  }
+
+  .ui-thumbnail {
+    @apply relative flex min-w-0 flex-col overflow-hidden rounded-control border border-border bg-surface text-left hover:border-border-strong disabled:cursor-not-allowed aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent;
+  }
+
+  .ui-thumbnail[aria-pressed='true']::after {
+    content: '';
+    @apply absolute left-2 top-2 size-5 rounded-full bg-ink bg-center bg-no-repeat;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 10 3 3 7-7'/%3E%3C/svg%3E");
+  }
+
   /* Tab panels and pressed options are different controls with the same visual states. */
   .ui-segmented {
     @apply gap-0.5 rounded-control bg-surface-elevated px-0.5 dense:py-0.5 ring-1 ring-border ring-inset;
@@ -224,9 +246,9 @@ select.ui-select::picker-icon {
     border: 1px solid transparent;
     border-radius: 2rem;
     box-shadow: var(--shadow-campaign-cta);
-    font-size: var(--text-body-lg);
+    font-size: var(--text-body);
     font-weight: 500;
-    line-height: var(--text-body-lg--line-height);
+    line-height: var(--text-body--line-height);
     transition:
       background-color var(--duration-fast) var(--ease-out-standard),
       box-shadow var(--duration-fast) var(--ease-out-standard),

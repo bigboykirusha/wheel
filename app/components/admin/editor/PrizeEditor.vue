@@ -495,8 +495,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
               aria-label="Максимум выдач"
               :aria-invalid="stockError ? 'true' : undefined"
               :aria-describedby="stockError ? 'sector-stock-error' : undefined"
-              class="h-11 w-0 min-w-16 flex-1 rounded-control border bg-surface px-2.5 text-body-lg text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dense:h-9 dense:text-body hover:border-ink-muted"
-              :class="stockError ? 'border-status-danger' : 'border-control-border'"
+              class="ui-field h-target w-0 min-w-16 flex-1 px-2.5 tabular-nums dense:h-9"
               @blur="
                 editingSector.stockCap = Math.max(
                   1,
@@ -756,27 +755,21 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
     <!-- MASTER SECTOR LIST -->
     <div v-else class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span
-          class="text-label font-medium"
-          :class="
-            unlimitedCount >= 1 || !draft.isGuaranteedPrize
-              ? 'text-ink-secondary'
-              : 'text-status-danger'
-          "
-        >
-          {{
-            draft.isGuaranteedPrize && unlimitedCount < 1
-              ? 'Укажите хотя бы один приз без лимита'
-              : 'Призы акции'
-          }}
-        </span>
+        <h3 class="text-body font-semibold">Призы акции</h3>
         <UiButton variant="secondary" @click="addSector">
           <Plus class="size-4" aria-hidden="true" />
           <span>Добавить приз</span>
         </UiButton>
       </div>
 
-      <p class="mb-3 text-label text-pretty text-ink-secondary">
+      <p
+        v-if="draft.isGuaranteedPrize && unlimitedCount < 1"
+        role="alert"
+        class="text-label text-status-danger"
+      >
+        Укажите хотя бы один приз без лимита
+      </p>
+      <p class="text-label text-pretty text-ink-secondary">
         Чем больше вес, тем чаще выпадает приз. Когда лимит исчерпан, шансы остальных растут.
       </p>
       <div class="overflow-hidden rounded-card border border-border">
@@ -828,7 +821,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
                 min="1"
                 max="9999"
                 :aria-label="`Вес приза ${sec.shortLabel}`"
-                class="h-11 w-full rounded-control border border-control-border bg-surface px-2 text-right text-body-lg font-medium text-ink shadow-[var(--shadow-control)] tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dense:h-9 dense:text-body hover:border-ink-muted"
+                class="ui-field h-target w-full px-2 text-right font-medium tabular-nums dense:h-9"
                 @input="
                   updateIntField(
                     ($event.target as HTMLInputElement).value,

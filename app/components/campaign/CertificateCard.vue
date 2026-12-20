@@ -243,7 +243,7 @@ async function handleCopy() {
               class="voucher-seal absolute -z-10 text-[var(--cmp-cert-face-accent)]"
             />
             <div class="flex items-center justify-between gap-4">
-              <span class="hidden max-w-[45%] @3xl:block">
+              <span v-if="campaign.showLogo" class="hidden max-w-[45%] @3xl:block">
                 <CampaignBrand :campaign="campaign" class="h-5 w-auto max-w-full" />
               </span>
               <span
@@ -271,7 +271,7 @@ async function handleCopy() {
               </component>
               <p
                 v-if="serviceSubtitle"
-                class="mt-2 max-w-[34ch] text-body-lg font-medium text-pretty wrap-break-word @3xl:text-section"
+                class="mt-2 max-w-[34ch] text-body font-medium text-pretty wrap-break-word @3xl:text-section"
               >
                 {{ typo(serviceSubtitle) }}
               </p>
@@ -348,7 +348,7 @@ async function handleCopy() {
                   class="certificate-code-flash pointer-events-none absolute inset-0 -z-10"
                 />
                 <span
-                  class="font-mono min-w-0 wrap-anywhere select-all text-body-lg font-semibold tracking-[0.02em] tabular-nums @max-[17.5rem]/code:text-body @max-[17.5rem]/code:tracking-normal"
+                  class="font-mono min-w-0 wrap-anywhere select-all text-body font-semibold tracking-[0.02em] tabular-nums @max-[17.5rem]/code:tracking-normal"
                   :class="!isActiveVoucher ? 'line-through' : ''"
                 >
                   {{ code }}

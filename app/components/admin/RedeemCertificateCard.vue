@@ -111,7 +111,7 @@ watch(
 <template>
   <article
     ref="root"
-    class="relative isolate overflow-hidden rounded-card border bg-surface p-4 wrap-anywhere sm:p-5"
+    class="ui-panel relative isolate overflow-hidden wrap-anywhere"
     :class="[
       item.status === 'REDEEMED' && !compact ? 'border-status-success-border' : 'border-border',
       stale ? 'opacity-60' : '',
@@ -171,7 +171,7 @@ watch(
     <!-- What the administrator checks before pressing the button. -->
     <div
       v-if="!compact"
-      class="mt-4 space-y-2 border-t border-border pt-4 text-body text-ink-secondary"
+      class="mt-4 space-y-2 border-t border-border pt-4 text-data text-ink-secondary"
     >
       <CertificateTerms :item="item" />
       <p v-if="item.staffNote" class="text-pretty text-ink">
@@ -293,7 +293,7 @@ watch(
         v-if="showLeadLink"
         variant="ghost"
         :to="`/admin/leads/${item.leadOpaqueId}`"
-        :class="compact ? '-ms-3' : ''"
+        :class="compact ? '-ms-3' : 'max-sm:w-full'"
       >
         Карточка заявки
       </UiButton>

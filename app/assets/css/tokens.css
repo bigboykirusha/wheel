@@ -515,8 +515,6 @@
   /* Workspace data and dense desktop controls (precise pointer from 1024px). */
   --text-data: 0.875rem;
   --text-data--line-height: 1.25rem;
-  --text-body-lg: 1rem;
-  --text-body-lg--line-height: 1.5rem;
   --text-section: 1.125rem;
   --text-section--line-height: 1.625rem;
   --text-title: 1.5rem;

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { KeyRound, Plus, UserPlus } from '@lucide/vue'
+import UiEmptyState from '~/components/ui/UiEmptyState.vue'
+import UiSkeleton from '~/components/ui/UiSkeleton.vue'
+import { Clock3, KeyRound, Plus, UserPlus } from '@lucide/vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
@@ -141,25 +143,30 @@ async function handleResetPassword() {
 }
 </script>
 <template>
-  <section class="mt-6 space-y-5">
+  <section class="mt-5 space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-body-lg font-semibold text-ink">Сотрудники клиники</h2>
-        <p class="text-caption text-ink-secondary">
-          Вход в кабинет доступен только добавленным здесь сотрудникам по рабочей почте и паролю.
-        </p>
-      </div>
-      <UiButton variant="primary" @click="createStaffOpen = true">
+      <h2 class="text-body font-semibold text-ink">Сотрудники клиники</h2>
+      <UiButton variant="primary" class="max-sm:w-full" @click="createStaffOpen = true">
         <UserPlus aria-hidden="true" class="size-4" />
         <span>Добавить сотрудника</span>
       </UiButton>
     </div>
 
-    <p v-if="staffLoading && !staffList.length" role="status">Загружаем сотрудников…</p>
-    <div v-else-if="staffError" role="alert" class="flex items-center gap-3">
-      Не удалось загрузить сотрудников.
-      <UiButton variant="secondary" @click="refreshStaff()">Повторить</UiButton>
+    <div
+      v-if="staffLoading && !staffList.length"
+      role="status"
+      aria-label="Загружаем сотрудников"
+      class="ui-panel space-y-3"
+    >
+      <UiSkeleton v-for="n in 2" :key="n" height-class="h-11" />
     </div>
+    <UiEmptyState
+      v-else-if="staffError"
+      role="alert"
+      tone="danger"
+      title="Не удалось загрузить сотрудников"
+      ><UiButton variant="secondary" @click="refreshStaff()">Повторить</UiButton></UiEmptyState
+    >
     <div v-else class="overflow-hidden rounded-card border border-border bg-surface">
       <table class="block w-full border-collapse text-left lg:table" role="table">
         <thead class="sr-only lg:not-sr-only lg:table-header-group" role="rowgroup">
@@ -188,13 +195,11 @@ async function handleResetPassword() {
           >
             <!-- Phones: name, then role and status side by side, then the last sign-in. -->
             <td role="cell" class="w-full min-w-0 wrap-anywhere lg:w-auto lg:py-3 lg:pr-3 lg:pl-5">
-              <p class="font-medium text-ink">{{ m.name }}</p>
-              <p class="text-caption text-ink-secondary">{{ m.email }}</p>
+              <p class="text-data font-medium text-ink">{{ m.name }}</p>
+              <p class="text-label text-ink-secondary">{{ m.email }}</p>
             </td>
-            <td role="cell" class="text-caption lg:px-3 lg:py-3">
-              <UiBadge :tone="m.role === 'admin_marketer' ? 'brand' : 'neutral'" size="sm">
-                {{ STAFF_ROLE_LABELS[m.role] }}
-              </UiBadge>
+            <td role="cell" class="text-label lg:px-3 lg:py-3">
+              {{ STAFF_ROLE_LABELS[m.role] }}
             </td>
             <td role="cell" class="lg:px-3 lg:py-3">
               <UiBadge :tone="m.isActive ? 'success' : 'danger'" dot size="sm">
@@ -205,7 +210,7 @@ async function handleResetPassword() {
               role="cell"
               class="w-full text-caption text-ink-secondary tabular-nums lg:w-auto lg:px-3 lg:py-3"
             >
-              <span aria-hidden="true" class="lg:hidden">Последний вход · </span>
+              <Clock3 aria-hidden="true" class="mr-1 inline size-3.5 align-text-bottom lg:hidden" />
               {{ m.lastLoginMsk }}
             </td>
             <td role="cell" class="w-full lg:w-auto lg:py-3 lg:pr-5 lg:pl-3 lg:text-right">

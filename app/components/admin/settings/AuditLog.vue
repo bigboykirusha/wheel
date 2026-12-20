@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiBadge from '~/components/ui/UiBadge.vue'
+import UiSelect from '~/components/ui/UiSelect.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiInput from '~/components/ui/UiInput.vue'
@@ -23,7 +23,7 @@ interface AuditEntryDTO {
   timestampMsk: string
 }
 
-const auditCategory = ref<'ALL' | 'CONFIG' | 'ENTITLEMENT' | 'ACCESS' | 'AUTH'>('ALL')
+const auditCategory = ref('ALL')
 const auditSearch = ref('')
 const auditCategoryTabs = [
   { id: 'ALL', label: 'Все' },
@@ -72,27 +72,33 @@ const {
 const auditEntries = computed(() => auditRes.value?.entries ?? [])
 </script>
 <template>
-  <section class="mt-6 space-y-4">
-    <div class="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+  <section class="mt-5 space-y-4">
+    <div class="ui-filter-bar">
       <UiTabs
         v-model="auditCategory"
         :items="auditCategoryTabs"
         variant="segmented"
         size="sm"
-        wrap
+        class="@max-work:hidden"
         aria-label="Категория событий"
+      />
+      <UiSelect
+        v-model="auditCategory"
+        class="@work:hidden"
+        aria-label="Категория событий"
+        :options="auditCategoryTabs.map((t) => ({ value: t.id, label: t.label }))"
       />
       <UiInput
         v-model="auditSearch"
         type="search"
         aria-label="Поиск по журналу действий"
         placeholder="Сотрудник, причина…"
-        class="sm:w-64"
+        class="min-w-0 flex-1 @work:max-w-72"
       />
     </div>
 
     <div
-      v-if="auditLoading"
+      v-if="auditLoading && !auditRes"
       class="space-y-2 rounded-card border border-border bg-surface p-4"
       role="status"
       aria-label="Загрузка журнала"
@@ -109,12 +115,16 @@ const auditEntries = computed(() => auditRes.value?.entries ?? [])
         <UiButton variant="secondary" @click="refreshAudit()">Повторить</UiButton>
       </template>
     </UiEmptyState>
-    <UiEmptyState v-else-if="auditEntries.length === 0" title="Записей по выбранному фильтру нет">
+    <UiEmptyState v-else-if="auditEntries.length === 0" title="Записей нет">
       <template v-if="filtersActive" #action>
         <UiButton variant="secondary" @click="resetFilters">Сбросить фильтры</UiButton>
       </template>
     </UiEmptyState>
-    <div v-else class="overflow-hidden rounded-card border border-border bg-surface">
+    <div
+      v-else
+      :aria-busy="auditLoading"
+      class="overflow-hidden rounded-card border border-border bg-surface"
+    >
       <table class="block w-full border-collapse text-left lg:table" role="table">
         <thead class="sr-only lg:not-sr-only lg:table-header-group" role="rowgroup">
           <tr
@@ -139,7 +149,7 @@ const auditEntries = computed(() => auditRes.value?.entries ?? [])
           <tr
             v-for="e in auditEntries"
             :key="e.id"
-            class="grid grid-cols-2 gap-x-3 gap-y-2 p-4 lg:table-row lg:p-0"
+            class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 p-4 lg:table-row lg:p-0"
             role="row"
           >
             <td
@@ -148,20 +158,15 @@ const auditEntries = computed(() => auditRes.value?.entries ?? [])
             >
               {{ e.timestampMsk }}
             </td>
-            <td role="cell" class="col-span-2 min-w-0 lg:px-3 lg:py-3">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <UiBadge tone="neutral" size="sm">{{ formatAuditCategoryRu(e.category) }}</UiBadge>
-                <span class="font-medium text-ink">{{ formatAuditActionRu(e.action) }}</span>
-              </div>
+            <td role="cell" class="col-span-2 min-w-0 text-data lg:px-3 lg:py-3">
+              <span class="font-medium text-ink" :title="formatAuditCategoryRu(e.category)">{{
+                formatAuditActionRu(e.action)
+              }}</span>
             </td>
             <td role="cell" class="min-w-0 wrap-anywhere text-ink lg:px-3 lg:py-3">
-              <span aria-hidden="true" class="block text-caption text-ink-secondary lg:hidden"
-                >Сотрудник</span
-              >
               {{ e.actorName }}
             </td>
             <td role="cell" class="min-w-0 wrap-anywhere text-ink-secondary lg:px-3 lg:py-3">
-              <span aria-hidden="true" class="block text-caption lg:hidden">Раздел</span>
               {{ formatAuditEntityRu(e.entityType) }}
             </td>
             <td
@@ -169,11 +174,7 @@ const auditEntries = computed(() => auditRes.value?.entries ?? [])
               class="col-span-2 min-w-0 wrap-anywhere text-ink-secondary lg:py-3 lg:pr-5 lg:pl-3"
               :class="{ 'max-lg:sr-only': !e.reason }"
             >
-              <span v-if="e.reason" aria-hidden="true" class="block text-caption lg:hidden"
-                >Комментарий</span
-              >
-              <span v-if="e.reason">{{ e.reason }}</span>
-              <span v-else>—</span>
+              {{ e.reason || '—' }}
             </td>
           </tr>
         </tbody>

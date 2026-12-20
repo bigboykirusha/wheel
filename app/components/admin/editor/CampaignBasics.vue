@@ -180,7 +180,7 @@ const wheelColors = computed(() =>
         type="date"
         label="Дата начала (МСК)"
         :error="fieldError('startsAtDate')"
-        optional-label="сразу при пустом"
+        :optional-label="draft.startsAtDate ? undefined : 'сразу'"
         @update:model-value="(v) => (draft.startsAtDate = v ? String(v) : null)"
       />
       <UiInput
@@ -189,7 +189,13 @@ const wheelColors = computed(() =>
         type="date"
         label="Дата окончания (до 23:59 МСК)"
         :error="fieldError('endsAtDate')"
-        :optional-label="implicitEnd ? 'до ' + formatMskDateRu(implicitEnd) : 'бессрочно'"
+        :optional-label="
+          draft.endsAtDate
+            ? undefined
+            : implicitEnd
+              ? 'до ' + formatMskDateRu(implicitEnd)
+              : 'бессрочно'
+        "
         @update:model-value="(v) => (draft.endsAtDate = v ? String(v) : null)"
       />
     </div>

@@ -200,6 +200,10 @@ defineProps<{
   transform: rotateX(178deg) scaleY(0.72);
   z-index: -1;
 }
+/* WebKit can paint the seal through the back of the folded flap. */
+.opened .seal {
+  visibility: hidden;
+}
 .opened .insert {
   transform: translateY(-45%);
   opacity: 1;
@@ -233,6 +237,10 @@ defineProps<{
   }
   .opened .flap {
     animation: open-flap 0.72s cubic-bezier(0.4, 0, 0.23, 1) both;
+  }
+  .opened .seal {
+    /* The flap turns edge-on at 36% of the 720ms animation. */
+    transition: visibility 0s 260ms;
   }
   .opened .insert {
     animation: rise 0.8s 0.43s cubic-bezier(0.18, 0.9, 0.27, 1) both;

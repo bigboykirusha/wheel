@@ -42,7 +42,7 @@ const resultStatusPreviewOptions: Array<{ id: EntitlementStatus; label: string }
 <template>
   <section v-if="sectors.length" aria-labelledby="certificate-gifts" class="space-y-2">
     <div class="flex min-h-11 items-center justify-between gap-2 dense:min-h-9">
-      <h3 id="certificate-gifts" class="text-body font-medium">Сертификаты</h3>
+      <h3 id="certificate-gifts" class="text-body font-semibold">Сертификаты</h3>
       <button
         v-if="current"
         type="button"
@@ -110,7 +110,7 @@ const resultStatusPreviewOptions: Array<{ id: EntitlementStatus; label: string }
     </div>
   </div>
   <div class="space-y-4 border-t border-border pt-4">
-    <h3 class="text-body font-medium">Общее оформление</h3>
+    <h3 class="text-body font-semibold">Общее оформление</h3>
     <UiInput
       v-model="result.resultHeadline"
       data-field="result.resultHeadline"

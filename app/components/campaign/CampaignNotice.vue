@@ -55,7 +55,7 @@ const preset = computed(() => props.campaign?.presetId ?? props.presetId)
         </h1>
         <p
           v-if="description"
-          class="mx-auto mt-3 max-w-[40ch] text-body-lg text-pretty text-[var(--cmp-ink-secondary)]"
+          class="mx-auto mt-3 max-w-[40ch] text-body text-pretty text-[var(--cmp-ink-secondary)]"
         >
           {{ typo(description) }}
         </p>

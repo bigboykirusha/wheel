@@ -142,12 +142,12 @@ async function confirmDsarErase() {
 }
 </script>
 <template>
-  <section class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
-    <div class="rounded-card border border-border bg-surface p-5 lg:col-span-5">
-      <h2 class="text-body-lg font-semibold text-ink">Хранение контактных данных</h2>
-      <p class="mt-1 text-caption leading-relaxed text-ink-secondary">
-        Срок отсчитывается с момента выдачи сертификата. После этого контакты удаляются
-        безвозвратно. Если сократить срок, старые заявки попадут под ближайшую очистку.
+  <section class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <div class="ui-panel lg:col-span-5">
+      <h2 class="text-body font-semibold text-ink">Хранение контактных данных</h2>
+      <p class="mt-1 text-label text-pretty text-ink-secondary">
+        Срок начинается в день выдачи сертификата. При сокращении срока старые контакты удалятся
+        безвозвратно при ближайшей очистке.
       </p>
 
       <div class="mt-4 space-y-3">
@@ -157,27 +157,34 @@ async function confirmDsarErase() {
           label="Срок хранения заявок"
           :options="retentionOptions"
         />
-        <UiButton variant="secondary" :loading="savingRetention" @click="saveRetentionOnly">
+        <UiButton
+          variant="secondary"
+          class="max-sm:w-full"
+          :loading="savingRetention"
+          @click="saveRetentionOnly"
+        >
           Сохранить срок хранения
         </UiButton>
       </div>
     </div>
 
-    <div class="rounded-card border border-border bg-surface p-5 lg:col-span-7">
-      <h2 class="text-body-lg font-semibold text-ink">Удаление данных пациента по запросу</h2>
-      <p class="mt-1 text-caption leading-relaxed text-ink-secondary">
-        Если пациент обратился с просьбой удалить свои персональные данные, введите его номер
-        телефона. Вы увидите найденные заявки и сможете полностью очистить контакты.
+    <div class="ui-panel lg:col-span-7">
+      <h2 class="text-body font-semibold text-ink">Удаление данных пациента по запросу</h2>
+      <p class="mt-1 text-label text-pretty text-ink-secondary">
+        Найдите заявки по телефону. Перед удалением можно проверить список.
       </p>
 
-      <form class="mt-4 flex flex-col gap-2 sm:flex-row" @submit.prevent="previewDsarPhone">
+      <form
+        class="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end"
+        @submit.prevent="previewDsarPhone"
+      >
         <div class="flex-1">
           <UiInput
             v-model="dsarPhone"
             type="tel"
             autocomplete="off"
             placeholder="+7 (926) 123-45-67"
-            aria-label="Телефон пациента для поиска записей"
+            label="Телефон пациента для поиска записей"
           />
         </div>
         <UiButton type="submit" variant="secondary" :loading="dsarLoading"> Найти записи </UiButton>

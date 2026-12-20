@@ -1,6 +1,33 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type APIRequestContext } from '@playwright/test'
 import { signIn } from './sign-in'
 import { assertNoHorizontalOverflow, assertZeroAxeViolations } from './a11y'
+
+async function publishPaperCampaign(
+  api: APIRequestContext,
+  headers: { origin: string },
+  slug: string,
+  mechanic: 'envelope' | 'scratch',
+  layout: 'spin_first' | 'form_first'
+) {
+  const create = await api.post('/api/admin/campaigns', {
+    headers,
+    data: { mechanic, slug },
+  })
+  expect(create.ok()).toBe(true)
+  const { campaign } = await create.json()
+  const endpoint = '/api/admin/campaigns/' + campaign.id
+  const draft = campaign.editor
+  expect(draft.appearance.mechanic).toBe(mechanic)
+  draft.appearance.pageLayout = layout
+  draft.appearance.allowRespin = layout === 'spin_first'
+  const save = await api.patch(endpoint, { headers, data: draft })
+  expect(save.ok()).toBe(true)
+  const { editRevision } = (await save.json()).campaign.editor
+  expect((await api.post(endpoint + '/publish', { headers, data: { editRevision } })).ok()).toBe(
+    true
+  )
+  return endpoint
+}
 
 test('envelope and scratch reveal one server result, including a manual swipe and recovery', async ({
   page,
@@ -13,24 +40,14 @@ test('envelope and scratch reveal one server result, including a manual swipe an
   expect((await signIn(page.request, baseURL!)).ok()).toBe(true)
   for (const mechanic of ['envelope', 'scratch'] as const) {
     const slug = mechanic + '-' + width + '-' + info.repeatEachIndex + '-' + info.retry
-    const create = await page.request.post('/api/admin/campaigns', {
-      headers,
-      data: { mechanic, slug },
-    })
-    expect(create.ok()).toBe(true)
-    const { campaign } = await create.json()
-    const endpoint = '/api/admin/campaigns/' + campaign.id
-    const draft = campaign.editor
-    expect(draft.appearance.mechanic).toBe(mechanic)
     const scratch = mechanic === 'scratch'
-    draft.appearance.pageLayout = scratch ? 'spin_first' : 'form_first'
-    draft.appearance.allowRespin = scratch
-    const save = await page.request.patch(endpoint, { headers, data: draft })
-    expect(save.ok()).toBe(true)
-    const { editRevision } = (await save.json()).campaign.editor
-    expect(
-      (await page.request.post(endpoint + '/publish', { headers, data: { editRevision } })).ok()
-    ).toBe(true)
+    const endpoint = await publishPaperCampaign(
+      page.request,
+      headers,
+      slug,
+      mechanic,
+      scratch ? 'spin_first' : 'form_first'
+    )
     try {
       await page.emulateMedia({ reducedMotion: width === 390 ? 'reduce' : 'no-preference' })
       await page.goto('/c/' + slug, { waitUntil: 'networkidle' })
@@ -138,6 +155,46 @@ test('republishing during a scratch cancels the old hold and unlocks the next dr
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await open.click()
     await expect(page.getByRole('button', { name: 'Забрать в Telegram' })).toBeVisible()
+  } finally {
+    await api.post(endpoint + '/end', { headers })
+  }
+})
+
+test('the opened envelope clears the gift action and hides its seal on short phones', async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(!!process.env.E2E_BASE_URL, 'Local campaigns only')
+  const headers = { origin: baseURL! }
+  const api = page.request
+  expect((await signIn(api, baseURL!)).ok()).toBe(true)
+  const slug = 'seal-' + page.viewportSize()!.width + '-' + info.repeatEachIndex + '-' + info.retry
+  const endpoint = await publishPaperCampaign(api, headers, slug, 'envelope', 'spin_first')
+  try {
+    await page.emulateMedia({
+      reducedMotion: page.viewportSize()!.width === 1440 ? 'reduce' : 'no-preference',
+    })
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.goto('/c/' + slug, { waitUntil: 'networkidle' })
+    const paper = page.locator('[data-mechanic="envelope"] .paper')
+    const seal = paper.locator('.seal')
+    await expect(seal).toBeVisible()
+    await page.getByRole('button', { name: 'Открыть конверт' }).click()
+    const keep = page.getByRole('button', { name: 'Забрать этот подарок' })
+    await expect(keep).toBeEnabled()
+    await expect(seal).toBeHidden()
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 360, height: 640 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect
+        .poll(async () => {
+          const box = (await paper.boundingBox())!
+          return (await keep.boundingBox())!.y - (box.y + box.height)
+        })
+        .toBeGreaterThan(0)
+    }
   } finally {
     await api.post(endpoint + '/end', { headers })
   }

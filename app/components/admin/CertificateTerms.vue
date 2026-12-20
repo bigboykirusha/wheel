@@ -27,6 +27,8 @@ const limits = computed(() => prizeLimits(props.item))
       </div>
     </div>
     <p>Услуги: {{ item.eligibleServices }}</p>
-    <p>{{ certificateRestrictions(item) }}</p>
+    <p class="text-label text-pretty">
+      {{ certificateRestrictions(item).replaceAll(' · ', '\u00a0· ') }}
+    </p>
   </div>
 </template>

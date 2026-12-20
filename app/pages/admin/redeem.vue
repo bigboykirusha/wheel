@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronUp, LoaderCircle, Phone, Search, ShieldAlert } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
-import ExpiringQueue from '~/components/admin/ExpiringQueue.vue'
 import RedeemCertificateCard from '~/components/admin/RedeemCertificateCard.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiInput from '~/components/ui/UiInput.vue'
@@ -402,12 +401,7 @@ onBeforeUnmount(cancelLookup)
     </div>
 
     <!-- First search: the card's outline, so nothing jumps when it arrives. -->
-    <div
-      v-else-if="firstLoading"
-      role="status"
-      aria-label="Ищем сертификат"
-      class="mt-5 rounded-card border border-border bg-surface p-4 sm:p-5"
-    >
+    <div v-else-if="firstLoading" role="status" aria-label="Ищем сертификат" class="mt-5 ui-panel">
       <div class="flex items-center justify-between gap-3">
         <UiSkeleton height-class="h-6" width-class="w-24" rounded-class="rounded-full" />
         <UiSkeleton height-class="h-4" width-class="w-32" />
@@ -539,18 +533,17 @@ onBeforeUnmount(cancelLookup)
       </div>
     </section>
 
-    <!-- The shift's own redemptions, then the call list: both fold away. -->
-    <section class="mt-5 border-t border-border">
+    <section class="mt-5 border-y border-border">
       <button
         type="button"
-        class="flex min-h-12 w-full items-center justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-focus"
+        class="ui-disclosure min-h-12"
         :aria-expanded="showShiftLog"
         :aria-controls="shiftLogPanelId"
         @click="showShiftLog = !showShiftLog"
       >
         <span class="text-body font-semibold text-ink">
           Мои погашения за смену
-          <span class="ms-1 font-normal text-ink-secondary tabular-nums">{{
+          <span class="ms-1 text-data font-normal text-ink-secondary tabular-nums">{{
             shiftItems.length
           }}</span>
         </span>
@@ -600,8 +593,5 @@ onBeforeUnmount(cancelLookup)
         </ul>
       </div>
     </section>
-
-    <!-- Reminder queue: certificates that burn within a week without a visit -->
-    <ExpiringQueue />
   </AdminShell>
 </template>

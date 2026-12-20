@@ -7,6 +7,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  History,
   Monitor,
   MoreHorizontal,
   Play,
@@ -627,7 +628,7 @@ async function handleSaveDraft() {
 const headerMenu = computed<MenuItem[]>(() => [
   { id: 'share', label: 'Ссылка и Tilda', icon: QrCode },
   ...(isLiveCampaign.value
-    ? [{ id: 'history', label: 'История публикаций', icon: RotateCcw, disabled: busy.value }]
+    ? [{ id: 'history', label: 'История публикаций', icon: History, disabled: busy.value }]
     : []),
   ...(serverMeta.value?.hasPendingDraft
     ? [
@@ -635,6 +636,7 @@ const headerMenu = computed<MenuItem[]>(() => [
           id: 'discard',
           label: 'Отменить правки',
           icon: RotateCcw,
+          separatorBefore: true,
           tone: 'danger' as const,
           disabled: busy.value,
         },
@@ -839,7 +841,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         <h1
           ref="pageHeading"
           tabindex="-1"
-          class="min-w-0 line-clamp-2 wrap-anywhere rounded-sm text-data sm:text-body-lg sm:leading-tight font-semibold text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          class="min-w-0 line-clamp-2 wrap-anywhere rounded-sm text-data sm:text-body sm:leading-tight font-semibold text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           :title="draft.name"
         >
           {{ draft.name || serverMeta?.live.name || 'Без названия' }}
@@ -863,7 +865,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         :disabled="busy"
         @click="historyOpen = true"
       >
-        <RotateCcw aria-hidden="true" class="size-4" /> История
+        <History aria-hidden="true" class="size-4" /> История
       </UiButton>
       <UiButton variant="ghost" class="max-lg:hidden" @click="shareDialogOpen = true">
         <QrCode aria-hidden="true" class="size-4" />
@@ -871,7 +873,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
       </UiButton>
       <UiButton
         v-if="serverMeta?.hasPendingDraft"
-        variant="ghost"
+        variant="danger-quiet"
         class="max-lg:hidden"
         :disabled="busy"
         @click="askDiscard"
@@ -1208,7 +1210,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             />
             <div v-if="activeTab === 'result'" class="space-y-5">
               <section class="space-y-2 text-body">
-                <h2 class="text-section font-medium">Перед публикацией</h2>
+                <h2 class="text-body font-semibold">Перед публикацией</h2>
                 <!-- Each part keeps its leading dot, so a separator never starts a line. -->
                 <p class="flex flex-wrap gap-x-1.5 text-data text-ink-secondary">
                   <span

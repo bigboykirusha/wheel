@@ -128,11 +128,13 @@ async function submit() {
 }
 </script>
 <template>
-  <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+  <div
+    class="grid w-full grid-cols-1 min-[23rem]:grid-cols-2 gap-2 max-sm:[&_svg]:hidden max-sm:[&_button]:px-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center"
+  >
     <UiButton
       v-if="lead.status === 'ISSUED'"
       variant="primary"
-      class="max-sm:col-span-2"
+      class="max-sm:col-span-full"
       @click="open('redeem')"
     >
       <TicketCheck aria-hidden="true" class="size-4" />
@@ -158,7 +160,7 @@ async function submit() {
     <UiButton
       v-if="lead.status === 'REDEEMED'"
       variant="secondary"
-      class="max-sm:col-span-2"
+      class="max-sm:col-span-full"
       @click="open('unredeem')"
     >
       <RotateCcw aria-hidden="true" class="size-4" />

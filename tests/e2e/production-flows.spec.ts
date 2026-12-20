@@ -731,6 +731,8 @@ test('workspace lists and filters are accessible at the device width', async ({ 
     await assertNoHorizontalOverflow(page)
     await assertZeroAxeViolations(page)
     if (route === 'redeem') {
+      await expect(page.getByText(/Сгорают за/)).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /Мои погашения за смену/ })).toBeVisible()
       const query = page.getByRole('searchbox', { name: 'Код или телефон' })
       await expect(page.getByRole('button', { name: 'Найти', exact: true })).toBeVisible()
       await query.fill('12')
