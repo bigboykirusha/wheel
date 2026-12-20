@@ -49,6 +49,22 @@ function payload(): CampaignEditorPayload {
 }
 
 describe('Russian error messages: no library English reaches staff', () => {
+  it('links missing gift valuation directly to the correct prize without editing its name', () => {
+    const issue = editorIssueAt(
+      'SERVER',
+      ['sectors', 2, 'valuationRub'],
+      'campaign',
+      'Укажите стоимость.',
+      () => 'Массаж → СПА'
+    )
+    expect(issue).toMatchObject({
+      sectorIndex: 2,
+      target: 'sectors.valuationRub',
+      tab: 'sectors',
+      place: '«Массаж → СПА» · Оценочная стоимость',
+    })
+  })
+
   const broken: Array<[string, (p: CampaignEditorPayload) => void, RegExp]> = [
     [
       'legal URL',

@@ -46,7 +46,6 @@ withDefaults(
     icon?: Component
     iconOnly?: boolean
     variant?: 'secondary' | 'ghost'
-    size?: 'sm' | 'md'
     align?: 'start' | 'end'
   }>(),
   {
@@ -54,7 +53,6 @@ withDefaults(
     icon: undefined,
     iconOnly: false,
     variant: 'secondary',
-    size: 'sm',
     align: 'end',
   }
 )
@@ -74,7 +72,6 @@ const itemClass =
       <slot name="trigger">
         <UiButton
           :variant="variant"
-          :size="size"
           :icon-only="iconOnly"
           :aria-label="ariaLabel ?? (iconOnly ? label : undefined)"
         >

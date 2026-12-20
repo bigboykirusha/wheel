@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { giftMethods, giftLabels } from '~~/shared/domain/gift-delivery'
-import { Check } from '@lucide/vue'
+import { changeMechanic } from '~~/shared/domain/mechanic'
+import MechanicPicker from '../MechanicPicker.vue'
+import { Check, Mail, Ticket } from '@lucide/vue'
 import MiniWheelIcon from '~/components/wheel/MiniWheelIcon.vue'
 import { sectorSwatch } from '~~/shared/domain/wheel'
 import UiDisclosureToggle from '~/components/ui/UiDisclosureToggle.vue'
@@ -32,18 +34,22 @@ defineProps<{
   published: boolean
   fieldError: (target: string, sectorIndex?: number) => string | null
 }>()
-const paths = [
-  {
-    value: 'form_first',
-    label: 'Сначала телефон',
-    description: 'Гость вводит номер и крутит колесо.',
-  },
-  {
-    value: 'spin_first',
-    label: 'Сначала колесо',
-    description: 'На смартфоне номер нужен после выигрыша. На компьютере форма видна сразу.',
-  },
-] as const
+const wheel = computed(() => draft.value.appearance.mechanic === 'wheel')
+const paths = computed(
+  () =>
+    [
+      {
+        value: 'form_first',
+        label: 'Сначала телефон',
+        description: 'Гость вводит номер и узнаёт, что выиграл.',
+      },
+      {
+        value: 'spin_first',
+        label: wheel.value ? 'Сначала колесо' : 'Сначала подарок',
+        description: 'На смартфоне номер нужен после выигрыша. На компьютере форма видна сразу.',
+      },
+    ] as const
+)
 const wheelColors = computed(() =>
   draft.value.sectors.filter((sector) => sector.status === 'ACTIVE').map(sectorSwatch)
 )
@@ -59,6 +65,10 @@ const wheelColors = computed(() =>
       required
     />
 
+    <MechanicPicker
+      :model-value="draft.appearance.mechanic"
+      @update:model-value="changeMechanic(draft.appearance, $event)"
+    />
     <section class="space-y-3" aria-labelledby="participation-path">
       <h3 id="participation-path" class="sr-only">Участие</h3>
       <UiSelect
@@ -71,7 +81,7 @@ const wheelColors = computed(() =>
       />
       <template v-if="withBots">
         <p class="text-caption text-ink-secondary">
-          Сначала гость крутит колесо на любом устройстве.
+          Сначала гость узнаёт свой подарок.
           {{
             draft.appearance.giftMethod === 'choice'
               ? 'После выигрыша он выбирает телефон, Telegram или MAX.'
@@ -114,10 +124,16 @@ const wheelColors = computed(() =>
               <span class="h-2.5 rounded-xs bg-accent"></span>
             </span>
             <MiniWheelIcon
+              v-if="wheel"
               :rim="draft.appearance.rimStyle"
               :preset-id="draft.themePreset"
               :colors="wheelColors"
               class="size-8"
+            />
+            <component
+              :is="draft.appearance.mechanic === 'scratch' ? Ticket : Mail"
+              v-else
+              class="size-6 text-accent"
             />
           </span>
           <Check
@@ -153,7 +169,7 @@ const wheelColors = computed(() =>
         data-field="appearance.ctaLabel"
         :error="fieldError('appearance.ctaLabel')"
         :maxlength="60"
-        label="Текст кнопки запуска колеса"
+        label="Текст кнопки"
       />
     </section>
     <h3 class="border-t border-border pt-4 text-body font-semibold">Сроки</h3>
@@ -317,6 +333,7 @@ const wheelColors = computed(() =>
         />
 
         <UiSelect
+          v-if="wheel"
           v-model="draft.exhaustedSectorMode"
           label="Когда закончился тираж приза"
           :options="[

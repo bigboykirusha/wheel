@@ -85,7 +85,6 @@ async function saveFollowUp() {
       />
       <UiButton
         variant="secondary"
-        size="sm"
         :disabled="lead.isErased || !changed"
         :loading="savingFollowUp"
         @click="saveFollowUp"

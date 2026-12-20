@@ -25,7 +25,7 @@ const EDITOR_FIELDS: Record<string, { tab: ValidationTab; label: string }> = {
   'appearance.subtitle': { tab: 'appearance', label: 'Подпись на картинке' },
   'appearance.giftMethod': { tab: 'campaign', label: 'Получение подарка' },
   'appearance.pageLayout': { tab: 'campaign', label: 'Первый экран' },
-  'appearance.ctaLabel': { tab: 'campaign', label: 'Текст кнопки запуска колеса' },
+  'appearance.ctaLabel': { tab: 'campaign', label: 'Текст кнопки' },
   'form.fields.label': { tab: 'form', label: 'Название поля' },
   'form.fields.options': { tab: 'form', label: 'Варианты ответа' },
   'legal.pdnConsentUrl': {
@@ -49,6 +49,7 @@ const EDITOR_FIELDS: Record<string, { tab: ValidationTab; label: string }> = {
   'result.sqnsBookingUrl': { tab: 'result', label: 'Ссылка на онлайн-запись SQNS' },
   sectors: { tab: 'sectors', label: 'Призы' },
   'sectors.shortLabel': { tab: 'sectors', label: 'Надпись на колесе' },
+  'sectors.valuationRub': { tab: 'sectors', label: 'Оценочная стоимость' },
   'sectors.prizeValue': { tab: 'sectors', label: 'Размер скидки или название подарка' },
   'sectors.fullTitle': { tab: 'sectors', label: 'Полное описание подарка' },
   'sectors.eligibleServices': { tab: 'sectors', label: 'На какие услуги действует' },
@@ -99,14 +100,14 @@ function describeEditorPath(path: ReadonlyArray<PropertyKey>): EditorFieldRef | 
 }
 
 /** «Призы → приз 2 → Надпись на колесе»: the way to the field from the tab bar. */
-function editorFieldPlace(ref: EditorFieldRef, sectorName?: string): string {
+function editorFieldPath(ref: EditorFieldRef, sectorName?: string) {
   const parts = [EDITOR_TAB_LABELS[ref.tab]]
   if (ref.sectorIndex !== undefined) {
     parts.push(sectorName?.trim() ? `«${sectorName.trim()}»` : `приз ${ref.sectorIndex + 1}`)
   }
   if (ref.formFieldIndex !== undefined) parts.push(`поле анкеты ${ref.formFieldIndex + 1}`)
   if (ref.field !== 'sectors') parts.push(ref.label)
-  return parts.join(' → ')
+  return parts
 }
 
 /** The structural part of a Zod v4 issue this module reads. */
@@ -171,6 +172,7 @@ export interface EditorIssue {
   /** What to fix, shown under the field. */
   text: string
   /** Where, then what: for a toast or a list. */
+  place: string
   summary: string
   /** The `data-field` of the control to focus. */
   target?: string
@@ -189,17 +191,18 @@ export function editorIssueAt(
   sectorNameOf?: SectorNameOf
 ): EditorIssue {
   const ref = path ? describeEditorPath(path) : null
-  const place = ref
-    ? editorFieldPlace(
+  const parts = ref
+    ? editorFieldPath(
         ref,
         ref.sectorIndex === undefined ? undefined : sectorNameOf?.(ref.sectorIndex)
       )
-    : EDITOR_TAB_LABELS[tab]
+    : [EDITOR_TAB_LABELS[tab]]
   return {
     code,
     tab: ref?.tab ?? tab,
     text,
-    summary: `${place}: ${lowerFirst(text)}`,
+    place: parts.slice(1).join(' · ') || parts[0]!,
+    summary: `${parts.join(' → ')}: ${lowerFirst(text)}`,
     target: ref?.target,
     sectorIndex: ref?.sectorIndex,
     formFieldIndex: ref?.formFieldIndex,

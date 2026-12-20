@@ -56,19 +56,23 @@ function restore() {
   <UiDialog
     v-model:open="open"
     title="История публикаций"
-    description="Сравните открытый черновик с выбранной версией. Выдачи и фактический расход сохранятся."
+    :description="
+      data?.editor
+        ? 'Сравните версии. Выданные сертификаты и расход подарков сохранятся.'
+        : undefined
+    "
   >
     <UiSelect
       v-if="options.length"
       label="Опубликованная версия"
-      :model-value="String(data?.revision ?? '')"
+      :model-value="selected || String(data?.revision ?? '')"
       :options="options"
       @update:model-value="selected = String($event)"
     />
-    <p v-if="loading" role="status" class="py-3 text-body">Загружаем версию…</p>
+    <p v-if="loading" role="status" class="text-data text-ink-secondary">Загружаем историю…</p>
     <div v-else-if="failed" role="alert" class="flex flex-wrap items-center gap-3 py-3">
-      <p class="text-body text-status-danger">Не удалось открыть версию.</p>
-      <UiButton variant="secondary" size="sm" @click="attempt++">Повторить</UiButton>
+      <p class="text-data text-status-danger">Не удалось открыть версию.</p>
+      <UiButton variant="secondary" @click="attempt++">Повторить</UiButton>
     </div>
     <template v-else-if="data?.editor">
       <CampaignChanges
@@ -77,19 +81,17 @@ function restore() {
         before-label="В редакторе"
         after-label="В этой версии"
       />
-      <p class="pt-3 text-body text-ink-secondary">
+      <p class="pt-3 text-data text-ink-secondary">
         {{ dirty ? 'Несохранённые правки будут заменены. ' : '' }}Версия откроется в редакторе.
         Сохранить и опубликовать её можно отдельно.
       </p>
     </template>
-    <p v-else class="text-body text-ink-secondary">
-      История появится после первой публикации из редактора.
+    <p v-else class="text-data text-ink-secondary">
+      Здесь появятся версии акции, которые вы опубликуете из редактора.
     </p>
-    <template #footer>
-      <UiButton variant="secondary" @click="open = false">Закрыть</UiButton>
-      <UiButton v-if="data?.editor" :disabled="loading || failed" @click="restore"
-        >Загрузить в редактор</UiButton
-      >
+    <template v-if="data?.editor" #footer>
+      <UiButton variant="ghost" @click="open = false">Отмена</UiButton>
+      <UiButton :disabled="loading || failed" @click="restore">Загрузить в редактор</UiButton>
     </template>
   </UiDialog>
 </template>

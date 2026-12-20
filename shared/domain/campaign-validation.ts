@@ -161,7 +161,7 @@ export function validateCampaignConfig(
         tab: 'campaign',
         field: 'appearance.giftMethod',
         severity: 'blocker',
-        message: 'Для выдачи в боте выберите «Сначала колесо» без сравнения экранов.',
+        message: 'Для выдачи в боте выберите розыгрыш до ввода номера без сравнения экранов.',
       })
     if (
       !delivery.botPhoneRequired &&
@@ -371,7 +371,7 @@ export function validateCampaignConfig(
       code: 'INVALID_SECTOR_COUNT',
       tab: 'sectors',
       severity: 'blocker',
-      message: 'На колесе должно быть от 2 до 12 активных призов.',
+      message: 'В акции должно быть от 2 до 12 активных призов.',
     })
   } else if (activeSectors.length > 8) {
     warnings.push({
@@ -472,7 +472,7 @@ export function validateCampaignConfig(
         sectorIssue(
           'NOMINAL_MISMATCH',
           'sectors.shortLabel',
-          'Сумма или процент на колесе не совпадает с номиналом подарка.'
+          'Сумма или процент в коротком названии не совпадает с номиналом подарка.'
         )
       )
     }
@@ -533,7 +533,7 @@ export function validateCampaignConfig(
     // Contrast check
     const ink = pickAccessibleInk(sec.colorHex, '#1F1D1A', '#FAF8F4')
     const contrast = evaluateContrast(ink, sec.colorHex)
-    if (!contrast.passesAA) {
+    if (payload.appearance.mechanic === 'wheel' && !contrast.passesAA) {
       warnings.push({
         code: 'LOW_SECTOR_CONTRAST',
         tab: 'sectors',
@@ -575,7 +575,11 @@ export function validateCampaignConfig(
     })),
     payload.exhaustedSectorMode
   )
-  if (visibleWheelSectors.length >= 2 && visibleWheelSectors.length <= 12) {
+  if (
+    payload.appearance.mechanic === 'wheel' &&
+    visibleWheelSectors.length >= 2 &&
+    visibleWheelSectors.length <= 12
+  ) {
     const pointerPosition = wheelPointerPosition()
     // Measured in the layout the wheel will really use, including the admin's own choice.
     const textMode = resolveWheelTextMode({
@@ -614,7 +618,7 @@ export function validateCampaignConfig(
       code: 'NO_ELIGIBLE_SECTORS',
       tab: 'sectors',
       severity: 'blocker',
-      message: 'На колесе нет ни одного доступного приза с весом больше нуля и остатком.',
+      message: 'В акции нет ни одного доступного приза с весом больше нуля и остатком.',
     })
   }
 

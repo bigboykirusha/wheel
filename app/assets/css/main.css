@@ -99,7 +99,7 @@ select.ui-select::picker-icon {
 @layer components {
   /* Tab panels and pressed options are different controls with the same visual states. */
   .ui-segmented {
-    @apply gap-0.5 rounded-control bg-surface-elevated p-0.5 ring-1 ring-border ring-inset;
+    @apply gap-0.5 rounded-control bg-surface-elevated px-0.5 dense:py-0.5 ring-1 ring-border ring-inset;
   }
 
   .ui-segmented > button {

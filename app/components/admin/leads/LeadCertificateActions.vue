@@ -132,7 +132,6 @@ async function submit() {
     <UiButton
       v-if="lead.status === 'ISSUED'"
       variant="primary"
-      size="sm"
       class="max-sm:col-span-2"
       @click="open('redeem')"
     >
@@ -142,7 +141,6 @@ async function submit() {
     <UiButton
       v-if="lead.status === 'ISSUED' || lead.status === 'EXPIRED'"
       variant="secondary"
-      size="sm"
       @click="open('extend')"
     >
       <CalendarClock aria-hidden="true" class="size-4" />
@@ -152,7 +150,6 @@ async function submit() {
     <UiButton
       v-if="lead.status === 'ISSUED' || lead.status === 'EXPIRED'"
       variant="danger-quiet"
-      size="sm"
       @click="open('void')"
     >
       <XCircle aria-hidden="true" class="size-4" />
@@ -161,7 +158,6 @@ async function submit() {
     <UiButton
       v-if="lead.status === 'REDEEMED'"
       variant="secondary"
-      size="sm"
       class="max-sm:col-span-2"
       @click="open('unredeem')"
     >
@@ -195,7 +191,6 @@ async function submit() {
         label="Новая дата окончания (МСК)"
         hint="Позже текущего срока, не дальше года вперёд"
         :error="dateError"
-        size="md"
         required
         :disabled="busy"
         @update:model-value="dateError = ''"
@@ -211,14 +206,11 @@ async function submit() {
       <p v-if="error" role="alert" class="text-label text-status-danger">{{ error }}</p>
     </form>
     <template #footer>
-      <UiButton variant="secondary" size="lg" :disabled="busy" @click="opened = false"
-        >Отмена</UiButton
-      >
+      <UiButton variant="secondary" :disabled="busy" @click="opened = false">Отмена</UiButton>
       <UiButton
         form="lead-certificate-form"
         type="submit"
         :variant="action === 'void' ? 'danger' : 'primary'"
-        size="lg"
         :loading="busy"
         >{{ dialog.submit }}</UiButton
       >

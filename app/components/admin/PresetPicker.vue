@@ -2,6 +2,7 @@
 import { Check } from '@lucide/vue'
 import { CURATED_PRESETS, type PresetId } from '~~/shared/constants/presets'
 import CampaignCover from './CampaignCover.vue'
+defineProps<{ mechanic?: import('~~/shared/domain/mechanic').Mechanic }>()
 const value = defineModel<PresetId>({ required: true })
 </script>
 <template>
@@ -20,7 +21,11 @@ const value = defineModel<PresetId>({ required: true })
         class="relative flex min-w-0 flex-col overflow-hidden rounded-control border border-border bg-surface text-left hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent"
         @click="value = preset.id"
       >
-        <CampaignCover :preset-id="preset.id" class="h-18 w-full @min-[30rem]:h-22" />
+        <CampaignCover
+          :mechanic="mechanic"
+          :preset-id="preset.id"
+          class="h-18 w-full @min-[30rem]:h-22"
+        />
         <span
           v-if="value === preset.id"
           aria-hidden="true"

@@ -80,7 +80,7 @@ function handleBack() {
           {{ typo(description) }}
         </p>
         <div class="pt-2">
-          <UiButton size="lg" @click="handleBack">
+          <UiButton @click="handleBack">
             <ArrowLeft aria-hidden="true" class="size-4" />
             <span>В кабинет клиники</span>
           </UiButton>

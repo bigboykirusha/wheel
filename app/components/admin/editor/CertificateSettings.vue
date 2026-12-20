@@ -4,7 +4,6 @@ import UiInput from '~/components/ui/UiInput.vue'
 import UiTextarea from '~/components/ui/UiTextarea.vue'
 import type { CampaignEditorPayload, SectorEditorInput } from '~~/shared/schemas/campaign'
 import type { EntitlementStatus } from '~~/shared/constants/presets'
-import { sectorSwatch } from '~~/shared/domain/wheel'
 import { sectorKey } from '~/utils/editorControls'
 import { typo, prizeRest } from '~~/shared/domain/typography'
 
@@ -62,21 +61,15 @@ const resultStatusPreviewOptions: Array<{ id: EntitlementStatus; label: string }
         v-for="(s, index) in sectors"
         :key="sectorKey(s)"
         type="button"
-        class="relative flex min-h-18 min-w-0 flex-col justify-center overflow-hidden rounded-control border border-border bg-surface py-2 pr-6 pl-2.5 text-left transition-colors duration-[var(--duration-fast)] hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent"
+        class="relative flex min-h-16 min-w-0 flex-col justify-center overflow-hidden rounded-control border border-border bg-surface py-2 pr-6 pl-3 text-left transition-colors duration-[var(--duration-fast)] hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-pressed:border-accent aria-pressed:bg-canvas"
         :aria-pressed="selected === sectorKey(s)"
         :title="s.fullTitle"
         @click="emit('select', sectorKey(s))"
       >
-        <span
-          aria-hidden="true"
-          class="absolute inset-y-0 right-0 w-4 border-l border-dashed border-ink/25"
-          :style="{ backgroundColor: sectorSwatch(s) }"
-        />
         <span class="sr-only">Приз {{ index + 1 }}. </span>
-        <strong
-          class="reme-display line-clamp-2 text-body leading-tight wrap-anywhere text-ink @md:text-section"
-          >{{ typo(s.shortLabel) }}</strong
-        >
+        <strong class="line-clamp-2 text-data font-semibold wrap-anywhere text-ink">{{
+          typo(s.shortLabel)
+        }}</strong>
         <span
           class="mt-1 line-clamp-2 text-caption leading-tight wrap-anywhere text-ink-secondary"
           >{{
@@ -86,9 +79,9 @@ const resultStatusPreviewOptions: Array<{ id: EntitlementStatus; label: string }
         <span
           v-if="selected === sectorKey(s)"
           aria-hidden="true"
-          class="absolute top-1.5 right-1.5 grid size-4 place-items-center rounded-full bg-ink text-surface"
+          class="absolute top-2 right-2 text-accent"
         >
-          <Check class="size-3" />
+          <Check class="size-4" />
         </span>
       </button>
     </div>

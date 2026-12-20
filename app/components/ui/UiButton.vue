@@ -3,11 +3,6 @@ const props = withDefaults(
   defineProps<{
     /** danger-quiet: an irreversible action offered in place; the loud danger fill is for its confirmation. */
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-quiet'
-    /**
-     * sm / md: 44px, 36px with a precise pointer from 1024px (`dense:`).
-     * lg: 44px everywhere — irreversible confirmations and the screen's main action.
-     */
-    size?: 'sm' | 'md' | 'lg'
     type?: 'button' | 'submit' | 'reset'
     to?: string
     href?: string
@@ -21,7 +16,6 @@ const props = withDefaults(
   }>(),
   {
     variant: 'primary',
-    size: 'md',
     type: 'button',
     to: undefined,
     href: undefined,
@@ -62,21 +56,12 @@ const variantClasses = computed(() => {
   }
 })
 
-const sizeClasses = computed(() => {
-  if (props.iconOnly) {
-    return props.size === 'lg' ? 'size-11 p-0' : 'size-11 p-0 dense:size-9'
-  }
-  if (props.size === 'sm') return 'min-h-11 px-3 text-body dense:min-h-9 dense:text-data'
-  if (props.size === 'lg') return 'min-h-11 px-5 text-body'
-  return 'min-h-11 px-3.5 text-body dense:min-h-9 dense:text-data'
-})
-
-const gapClass = computed(() => (props.size === 'sm' ? 'gap-1.5' : 'gap-2'))
-
 const sharedClasses = computed(() => [
   'relative inline-flex max-w-full shrink-0 items-center justify-center rounded-control font-medium transition-[background-color,border-color,color,opacity,transform,box-shadow] duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
   variantClasses.value,
-  sizeClasses.value,
+  props.iconOnly
+    ? 'size-target p-0 dense:size-9'
+    : 'min-h-target px-3 text-body dense:min-h-9 dense:px-3.5 dense:text-data',
   props.block ? 'w-full' : '',
   isInactive.value ? 'pointer-events-none' : 'motion-safe:active:scale-[0.97]',
 ])
@@ -101,7 +86,7 @@ function blockWhileLoading(event: MouseEvent) {
     :external="external || Boolean(href)"
     :class="sharedClasses"
   >
-    <span class="inline-flex min-w-0 items-center justify-center" :class="gapClass">
+    <span class="inline-flex min-w-0 items-center justify-center gap-2">
       <slot />
     </span>
   </NuxtLink>
@@ -117,8 +102,8 @@ function blockWhileLoading(event: MouseEvent) {
   >
     <!-- The label stays in the layout (and in the accessible name) while loading, so the width holds. -->
     <span
-      class="inline-flex min-w-0 items-center justify-center transition-opacity duration-[var(--duration-fast)]"
-      :class="[gapClass, loading ? 'opacity-0' : '']"
+      class="inline-flex min-w-0 items-center justify-center gap-2 transition-opacity duration-[var(--duration-fast)]"
+      :class="loading ? 'opacity-0' : ''"
     >
       <slot />
     </span>

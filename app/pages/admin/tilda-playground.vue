@@ -142,11 +142,11 @@ onBeforeUnmount(() => {
 <template>
   <AdminShell active-section="campaigns" page-title="Проверка интеграции с Tilda">
     <template #actions>
-      <UiButton variant="secondary" size="sm" to="/admin/campaigns">
+      <UiButton variant="secondary" to="/admin/campaigns">
         <ArrowLeft aria-hidden="true" class="size-4" />
         <span>К списку акций</span>
       </UiButton>
-      <UiButton v-if="selectedCampaign" variant="primary" size="sm" @click="shareOpen = true">
+      <UiButton v-if="selectedCampaign" variant="primary" @click="shareOpen = true">
         <QrCode aria-hidden="true" class="size-4" />
         <span>Получить код для Tilda</span>
       </UiButton>
@@ -168,7 +168,6 @@ onBeforeUnmount(() => {
           <UiInput
             v-model="simulatedUtmSource"
             label="Входящая метка utm_source"
-            size="sm"
             mono
             autocomplete="off"
             :spellcheck="false"
@@ -178,7 +177,6 @@ onBeforeUnmount(() => {
           <UiInput
             v-model="simulatedUtmCampaign"
             label="Метка utm_campaign"
-            size="sm"
             mono
             autocomplete="off"
             :spellcheck="false"
@@ -228,7 +226,6 @@ onBeforeUnmount(() => {
         />
         <UiButton
           v-if="embedScreenState === 'result' && integrationMode === 'inline'"
-          size="sm"
           variant="secondary"
           class="mt-2"
           @click="embedScreenState = 'wheel'"

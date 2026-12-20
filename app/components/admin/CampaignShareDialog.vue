@@ -198,7 +198,7 @@ const showTildaMockup = import.meta.dev
 
           <!-- Phones: two full-width rows; from 640px side by side at their own width. -->
           <div class="mt-3 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
-            <UiButton variant="primary" size="sm" @click="copyValue">
+            <UiButton variant="primary" @click="copyValue">
               <Check v-if="copyStatus === 'copied'" aria-hidden="true" class="size-4" />
               <Copy v-else aria-hidden="true" class="size-4" />
               <span>{{ copyStatus === 'copied' ? 'Скопировано' : 'Копировать ссылку' }}</span>
@@ -207,7 +207,6 @@ const showTildaMockup = import.meta.dev
             <UiButton
               v-if="isPublished"
               variant="secondary"
-              size="sm"
               :href="directUrl"
               target="_blank"
               rel="noopener noreferrer"
@@ -248,7 +247,6 @@ const showTildaMockup = import.meta.dev
             <UiButton
               v-if="failedCover !== previewCover"
               variant="ghost"
-              size="sm"
               :href="previewCover.replace('/og.jpg', '/og.png')"
               download="ReMe-cover.png"
               ><Download aria-hidden="true" class="size-4" />Скачать обложку</UiButton
@@ -290,15 +288,15 @@ const showTildaMockup = import.meta.dev
         </div>
 
         <div v-if="!tagError" class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <UiButton variant="primary" size="sm" @click="copyValue">
+          <UiButton variant="primary" @click="copyValue">
             <QrCode aria-hidden="true" class="size-4" />
             <span>{{ copyStatus === 'copied' ? 'Скопировано' : 'Копировать ссылку' }}</span>
           </UiButton>
-          <UiButton variant="secondary" size="sm" :href="qrDownloadHref('png')" external>
+          <UiButton variant="secondary" :href="qrDownloadHref('png')" external>
             <Download aria-hidden="true" class="size-4" />
             <span>Скачать PNG</span>
           </UiButton>
-          <UiButton variant="secondary" size="sm" :href="qrDownloadHref('svg')" external>
+          <UiButton variant="secondary" :href="qrDownloadHref('svg')" external>
             <Download aria-hidden="true" class="size-4" />
             <span>Скачать SVG</span>
           </UiButton>
@@ -318,15 +316,15 @@ const showTildaMockup = import.meta.dev
 
         <p class="text-caption leading-relaxed text-ink-secondary">
           <template v-if="tildaMode === 'inline'">
-            Добавьте блок <strong>«T123 HTML-код»</strong> в том месте страницы Tilda, где должно
-            отображаться колесо. Высота подстраивается автоматически.
+            Добавьте блок <strong>«T123 HTML-код»</strong> в том месте страницы Tilda, где должна
+            отображаться акция. Высота подстраивается автоматически.
           </template>
           <template v-else>
             Необязательный скрипт для подвала Tilda: автоматически переносит рекламные метки (<code
               class="font-mono text-ink"
               >utm_*</code
             >, <code class="font-mono text-ink">yclid</code>) со страницы клиники на прямые кнопки
-            колеса.
+            акции.
           </template>
         </p>
 
@@ -337,7 +335,7 @@ const showTildaMockup = import.meta.dev
           >{{ activeSnippet }}</pre>
 
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <UiButton variant="primary" size="sm" @click="copyValue">
+          <UiButton variant="primary" @click="copyValue">
             <Check v-if="copyStatus === 'copied'" aria-hidden="true" class="size-4" />
             <Code2 v-else aria-hidden="true" class="size-4" />
             <span>{{

@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const name = body.name || `Новая акция — ${preset.name}`
-  const appearance = buildDefaultAppearance(body.presetId)
+  const appearance = buildDefaultAppearance(body.presetId, body.mechanic)
   appearance.backgroundImagePath = backdropPath(presetBackdrop(body.presetId).id)
   appearance.backgroundOverlay = true
   const form = { fields: defaultFormFields() }

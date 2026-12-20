@@ -157,12 +157,7 @@ async function confirmDsarErase() {
           label="Срок хранения заявок"
           :options="retentionOptions"
         />
-        <UiButton
-          variant="secondary"
-          size="sm"
-          :loading="savingRetention"
-          @click="saveRetentionOnly"
-        >
+        <UiButton variant="secondary" :loading="savingRetention" @click="saveRetentionOnly">
           Сохранить срок хранения
         </UiButton>
       </div>
@@ -182,13 +177,10 @@ async function confirmDsarErase() {
             type="tel"
             autocomplete="off"
             placeholder="+7 (926) 123-45-67"
-            size="md"
             aria-label="Телефон пациента для поиска записей"
           />
         </div>
-        <UiButton type="submit" variant="secondary" size="md" :loading="dsarLoading">
-          Найти записи
-        </UiButton>
+        <UiButton type="submit" variant="secondary" :loading="dsarLoading"> Найти записи </UiButton>
       </form>
 
       <div v-if="dsarPreview" class="mt-4 rounded-control bg-surface-subtle p-4 text-caption">
@@ -224,7 +216,7 @@ async function confirmDsarErase() {
           </ul>
 
           <div class="mt-4 flex justify-end">
-            <UiButton variant="danger-quiet" size="sm" @click="dsarConfirmOpen = true">
+            <UiButton variant="danger-quiet" @click="dsarConfirmOpen = true">
               <Trash2 aria-hidden="true" class="size-4" />
               <span>Удалить данные по номеру</span>
             </UiButton>
@@ -256,14 +248,10 @@ async function confirmDsarErase() {
       </div>
     </div>
     <template #footer>
-      <UiButton
-        variant="secondary"
-        size="lg"
-        :disabled="dsarErasing"
-        @click="dsarConfirmOpen = false"
+      <UiButton variant="secondary" :disabled="dsarErasing" @click="dsarConfirmOpen = false"
         >Отмена</UiButton
       >
-      <UiButton variant="danger" size="lg" :loading="dsarErasing" @click="confirmDsarErase">
+      <UiButton variant="danger" :loading="dsarErasing" @click="confirmDsarErase">
         Удалить безвозвратно
       </UiButton>
     </template>

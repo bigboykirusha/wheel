@@ -136,7 +136,6 @@ async function submitCredentials() {
             label="Рабочая почта"
             autocomplete="username"
             :spellcheck="false"
-            size="md"
             placeholder="name@reme-clinic.ru"
             required
           />
@@ -148,7 +147,6 @@ async function submitCredentials() {
             :type="showPassword ? 'text' : 'password'"
             label="Пароль"
             autocomplete="current-password"
-            size="md"
             required
           >
             <template #trailing>
@@ -173,9 +171,7 @@ async function submitCredentials() {
             <span>{{ errorMsg }}</span>
           </div>
 
-          <UiButton type="submit" variant="primary" size="lg" block :loading="submitting">
-            Войти
-          </UiButton>
+          <UiButton type="submit" variant="primary" block :loading="submitting"> Войти </UiButton>
         </form>
       </div>
     </main>

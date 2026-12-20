@@ -156,7 +156,6 @@ async function moveField(idx: number, delta: number) {
                 </div>
                 <UiButton
                   variant="secondary"
-                  size="sm"
                   :disabled="(field.options?.length ?? 0) >= 10"
                   @click="(field.options ??= []).push('')"
                 >

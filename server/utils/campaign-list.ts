@@ -49,6 +49,7 @@ export function listAdminCampaigns(
       `WITH visible AS MATERIALIZED (
     SELECT id,slug,name,status,is_archived,updated_at_ms,starts_at_ms,ends_at_ms,offer_revision,edit_revision,published_at_ms,theme_preset,
       json_extract(${appearanceJson},'$.backgroundImagePath') AS backdrop,
+      json_extract(${appearanceJson},'$.mechanic') AS mechanic,
       json_extract(${appearanceJson},'$.rimStyle') AS rimStyle,
       json_extract(${appearanceJson},'$.compareLayouts') AS comparison,
       json_extract(${appearanceJson},'$.allowRespin') AS respin,
@@ -74,6 +75,7 @@ export function listAdminCampaigns(
     failed: number
     pending: number
     backdrop: string | null
+    mechanic: import('../../shared/domain/mechanic').Mechanic | null
     rimStyle: WheelRimStyle | null
     comparison: number | null
     respin: number | null
@@ -118,6 +120,7 @@ export function listAdminCampaigns(
       slug: row.slug,
       presetId: normalizePresetId(row.theme_preset),
       background: row.backdrop,
+      mechanic: row.mechanic ?? 'wheel',
       rimStyle: row.rimStyle ?? undefined,
       compareLayouts: row.comparison === 1,
       allowRespin: row.respin === 1,

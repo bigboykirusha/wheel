@@ -12,6 +12,8 @@ import CampaignBrand from './CampaignBrand.vue'
 import { findBackdrop, MANAGED_UPLOAD_PATH } from '~~/shared/constants/campaign-art'
 import CertificateCard from '~/components/campaign/CertificateCard.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
+import GiftReveal from './GiftReveal.vue'
+import { mechanicLabels } from '~~/shared/domain/mechanic'
 import WheelStage from '~/components/wheel/WheelStage.vue'
 
 import { CLINIC_PHONE } from '~~/shared/constants/clinic'
@@ -91,11 +93,13 @@ const {
   wheelRegion,
   contactForm,
   wheelFirst,
+  wheelOpensPage,
   held,
   choiceOpen,
   choiceHeading,
   heldSector,
   wheelStageRef,
+  giftStageRef,
   formError,
   announcement,
   localSubmitting,
@@ -113,6 +117,13 @@ const {
   acceptGift,
   handleFormSubmit,
 } = useCampaignDraw(props, contactOpen, emit)
+
+const scratching = computed(() => localSpinning.value && props.campaign.mechanic === 'scratch')
+function startGift() {
+  if (isLocked.value || held.value) return
+  if (intro.value && wheelOpensPage()) void reserve('draw')
+  else contactForm.value?.handleFormSubmit()
+}
 
 const offerSummary = computed(() => {
   const sector = heldSector.value
@@ -274,8 +285,17 @@ defineExpose({
       <!-- Same frame and grid areas as the live page, so the swap does not move anything. -->
       <div v-else class="campaign-participation" :class="{ 'campaign-spin-first': wheelFirst }">
         <div class="campaign-wheel">
-          <div class="campaign-wheel-size mx-auto aspect-square w-full">
-            <UiSkeleton height-class="h-full" width-class="w-full" rounded-class="rounded-full" />
+          <div
+            :class="[
+              'campaign-wheel-size mx-auto w-full',
+              campaign.mechanic === 'wheel' ? 'aspect-square' : 'aspect-[6/5]',
+            ]"
+          >
+            <UiSkeleton
+              height-class="h-full"
+              width-class="w-full"
+              :rounded-class="campaign.mechanic === 'wheel' ? 'rounded-full' : 'rounded-card'"
+            />
           </div>
         </div>
         <div class="campaign-form-stage">
@@ -358,7 +378,7 @@ defineExpose({
           <template v-if="screenState === 'prestart'">
             {{
               typo(
-                'Колесо откроется по расписанию. На консультацию врача-косметолога можно записаться уже сейчас.'
+                'Акция начнётся по расписанию. На консультацию врача-косметолога можно записаться уже сейчас.'
               )
             }}
           </template>
@@ -511,10 +531,12 @@ defineExpose({
               <button
                 type="button"
                 class="campaign-cta w-full"
-                :disabled="isLocked"
-                @click="reserve('draw')"
+                :disabled="isLocked && !scratching"
+                @click="scratching ? giftStageRef?.uncover() : reserve('draw')"
               >
-                {{ isLocked ? 'Выбираем подарок…' : campaign.ctaLabel }}
+                {{
+                  scratching ? 'Открыть сразу' : isLocked ? 'Выбираем подарок…' : campaign.ctaLabel
+                }}
               </button>
               <p class="text-label mt-2 text-balance">{{ introHint }}</p>
               <p
@@ -529,15 +551,17 @@ defineExpose({
               <button
                 type="button"
                 class="campaign-cta w-full"
-                :disabled="isLocked"
-                @click="acceptGift"
+                :disabled="isLocked && !scratching"
+                @click="scratching ? giftStageRef?.uncover() : acceptGift()"
               >
                 {{
-                  localSpinning
-                    ? 'Выбираем подарок…'
-                    : localSubmitting
-                      ? 'Сохраняем…'
-                      : 'Забрать этот подарок'
+                  scratching
+                    ? 'Открыть сразу'
+                    : localSpinning
+                      ? 'Выбираем подарок…'
+                      : localSubmitting
+                        ? 'Сохраняем…'
+                        : 'Забрать этот подарок'
                 }}
               </button>
               <button
@@ -577,6 +601,7 @@ defineExpose({
               @clear-error="formError = null"
               @announce="announcement = $event"
               @metric="(event, kind) => emit('metric', event, kind)"
+              @uncover="giftStageRef?.uncover()"
               @test-spin="submitPreview"
               @submit-spin="handleFormSubmit"
             />
@@ -590,15 +615,35 @@ defineExpose({
           </div>
         </section>
 
-        <section class="campaign-wheel" aria-label="Колесо подарков">
+        <section
+          class="campaign-wheel"
+          :aria-label="
+            campaign.mechanic === 'wheel' ? 'Колесо подарков' : mechanicLabels[campaign.mechanic]
+          "
+        >
           <ol class="sr-only">
             <li v-for="sector in visibleSectors" :key="sector.id">
               {{ sector.fullTitle }}.
               {{ sector.isDepleted ? 'Разобран' : prizeLimits(sector).join('. ') }}
             </li>
           </ol>
-          <div ref="wheelRegion" class="campaign-wheel-size relative mx-auto w-full scroll-mt-3">
+          <div
+            :key="campaign.revision"
+            ref="wheelRegion"
+            class="campaign-wheel-size relative mx-auto w-full scroll-mt-3"
+          >
+            <GiftReveal
+              v-if="campaign.mechanic !== 'wheel'"
+              ref="giftStageRef"
+              :mechanic="campaign.mechanic"
+              :sectors="visibleSectors"
+              :preset="campaign.presetId"
+              :held-id="held?.winningSectorId"
+              :locked="isLocked"
+              @start="startGift"
+            />
             <WheelStage
+              v-else
               ref="wheelStageRef"
               size-class="w-full"
               :sectors="visibleSectors"

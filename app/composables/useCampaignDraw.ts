@@ -3,6 +3,7 @@ import type { EntitlementViewDTO, HeldPrize } from '~~/shared/schemas/public'
 import type { previewDraw } from '~/utils/campaignPreview'
 import type CampaignContactForm from '~/components/campaign/CampaignContactForm.vue'
 import type WheelStage from '~/components/wheel/WheelStage.vue'
+import type GiftReveal from '~/components/campaign/GiftReveal.vue'
 import { revealInFrame } from '~/utils/fullyVisible'
 import { isCompactCampaignWidth } from '~/utils/campaignLayout'
 import { participationFailure } from './useParticipation'
@@ -89,6 +90,7 @@ export function useCampaignDraw(
   let expiry: number | undefined
   const needsHold = computed(() => wheelFirst.value || props.campaign.allowRespin)
   const wheelStageRef = ref<InstanceType<typeof WheelStage> | null>(null)
+  const giftStageRef = ref<InstanceType<typeof GiftReveal> | null>(null)
 
   // AUTO_HIDE can remove another wedge while this tab is in the background.
   watch(
@@ -131,8 +133,17 @@ export function useCampaignDraw(
     choiceOpen.value = false
   }
 
-  function changedOffer() {
+  function cancelReveal() {
     resetOffer()
+    clearTimeout(landingTimer)
+    landedSectorId.value = null
+    stageLeaving.value = false
+    announcement.value = ''
+    if (localSpinning.value) phase.value = 'ready'
+  }
+
+  function changedOffer() {
+    cancelReveal()
     formError.value = 'Условия акции изменились. Проверьте их и подтвердите согласие заново.'
   }
 
@@ -153,7 +164,7 @@ export function useCampaignDraw(
       ?.querySelector('.campaign-actions')
       ?.contains(document.activeElement)
     resetOffer()
-    formError.value = 'Бронь истекла. Можно крутить снова.'
+    formError.value = 'Бронь истекла. Можно участвовать снова.'
     // On a compact page the claim form folds away again: keep focus on the way back in.
     if (typing && wheelOpensPage())
       void nextTick(() =>
@@ -228,10 +239,7 @@ export function useCampaignDraw(
     () => props.screenState,
     (state) => {
       if (state === 'wheel') return
-      resetOffer()
-      clearTimeout(landingTimer)
-      landedSectorId.value = null
-      stageLeaving.value = false
+      cancelReveal()
       phase.value = 'ready'
     }
   )
@@ -272,7 +280,8 @@ export function useCampaignDraw(
   // The toolbar is a direct result preview. The campaign's own controls instead rehearse
   // the guest journey, using the same choice and landing as the public page.
   function runPreviewTestSpin() {
-    if (props.mode !== 'preview' || isLocked.value || !wheelStageRef.value) return
+    if (props.mode !== 'preview' || isLocked.value || (!wheelStageRef.value && !giftStageRef.value))
+      return
     const prize = props.previewDraw?.simulatePrize(props.campaign)
     if (!prize) return
     resetOffer()
@@ -340,23 +349,36 @@ export function useCampaignDraw(
     leaving = true
   ) {
     const index = visibleSectors.value.findIndex((s) => s.id === prize.winningSectorId)
-    const wheel = wheelStageRef.value
+    const wheel = wheelStageRef.value ?? giftStageRef.value
     if (index < 0 || !wheel) {
       finish()
       return
     }
     phase.value = 'spinning'
     announcement.value =
-      props.mode === 'preview' ? 'Тестовая прокрутка колеса…' : 'Колесо вращается…'
+      props.campaign.mechanic === 'scratch'
+        ? 'Сотрите покрытие или нажмите «Открыть сразу»'
+        : props.campaign.mechanic === 'envelope'
+          ? 'Открываем конверт…'
+          : props.mode === 'preview'
+            ? 'Тестовая прокрутка колеса…'
+            : 'Колесо вращается…'
     if (props.mode === 'standalone') emit('spinStart')
     const stage = wheelRegion.value
-    if (stage && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (
+      stage &&
+      (props.campaign.mechanic === 'scratch' ||
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    ) {
       if (window.self === window.top) stage.scrollIntoView({ block: 'nearest' })
       else void revealInFrame(stage)
     }
+    const revision = props.campaign.revision
     wheel.spinTo(
       index,
       () => {
+        if (disposed || props.campaign.revision !== revision || props.screenState !== 'wheel')
+          return
         landThenReveal(
           prize.winningSectorId,
           () => {
@@ -465,11 +487,13 @@ export function useCampaignDraw(
     wheelRegion,
     contactForm,
     wheelFirst,
+    wheelOpensPage,
     held,
     choiceOpen,
     choiceHeading,
     heldSector,
     wheelStageRef,
+    giftStageRef,
     formError,
     announcement,
     localSubmitting,

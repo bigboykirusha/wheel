@@ -41,6 +41,7 @@ export function campaignPreview(
     showCountdown: Boolean(d.showCountdown && endsAtMs),
     exhaustedMode: d.exhaustedSectorMode,
     presetId: d.themePreset,
+    mechanic: d.appearance.mechanic,
     rimStyle: d.appearance.rimStyle,
     textMode: d.appearance.textMode,
     ...publicTerms(d.legal),
@@ -123,8 +124,13 @@ export const previewDraw = { code: 'TEST-0000', simulatePrize }
 /** The first screen a guest gets, as staff read it before publishing. */
 export function firstScreenLabel(appearance: {
   compareLayouts?: boolean
+  mechanic?: string
   pageLayout?: string
 }): string {
   if (appearance.compareLayouts) return 'Сравнение первых экранов 50/50'
-  return appearance.pageLayout === 'spin_first' ? 'Сначала колесо' : 'Сначала телефон'
+  return appearance.pageLayout === 'spin_first'
+    ? appearance.mechanic === 'wheel'
+      ? 'Сначала колесо'
+      : 'Сначала подарок'
+    : 'Сначала телефон'
 }

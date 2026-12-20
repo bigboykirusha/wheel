@@ -19,7 +19,6 @@ const props = withDefaults(
     error?: string | null
     required?: boolean
     disabled?: boolean
-    size?: 'sm' | 'md'
     id?: string
   }>(),
   {
@@ -30,7 +29,6 @@ const props = withDefaults(
     error: null,
     required: false,
     disabled: false,
-    size: 'sm',
     id: undefined,
   }
 )
@@ -72,8 +70,7 @@ function onChange(e: Event) {
         :aria-label="label ? undefined : ariaLabel"
         :aria-invalid="error ? 'true' : undefined"
         :aria-describedby="error || hint ? msgId : undefined"
-        class="ui-field ui-select block w-full truncate appearance-none pr-9 pl-3"
-        :class="size === 'md' ? 'h-11 text-body' : 'h-11 dense:h-9'"
+        class="ui-field ui-select block w-full truncate appearance-none pr-9 pl-3 h-target dense:h-9"
         @change="onChange"
       >
         <option v-for="opt in options" :key="opt.value" :value="opt.value" :disabled="opt.disabled">

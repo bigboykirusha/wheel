@@ -147,6 +147,7 @@ const campaign = computed<CampaignViewModel>(() => {
     showCountdown: true,
     exhaustedMode: 'MARK_DEPLETED',
     presetId: preset.id,
+    mechanic: 'wheel',
     rimStyle: preset.rimStyle,
     pageLayout: 'form_first',
     headline: 'Подарочный сертификат на уход',
@@ -217,23 +218,18 @@ const campaign = computed<CampaignViewModel>(() => {
       <section aria-labelledby="gallery-actions" class="space-y-4">
         <h2 id="gallery-actions" class="text-section font-semibold">Действия</h2>
         <p class="text-body text-ink-secondary">
-          Одно главное действие на экран. lg — подтверждения и главное действие рабочего экрана,
-          всегда 44 px. Загрузка не меняет ширину кнопки.
+          На широком экране с мышью высота элементов 36 px, на сенсорном экране — 44 px. Загрузка не
+          меняет ширину кнопки.
         </p>
         <div class="space-y-3 rounded-card border border-border bg-surface p-4">
-          <div
-            v-for="size in ['sm', 'md', 'lg'] as const"
-            :key="size"
-            class="flex flex-wrap items-center gap-2"
-          >
-            <span class="w-8 font-mono text-caption text-ink-muted">{{ size }}</span>
-            <UiButton :size="size" @click="dialogOpen = true">Опубликовать</UiButton>
-            <UiButton :size="size" variant="secondary">Сохранить черновик</UiButton>
-            <UiButton :size="size" variant="ghost">Отмена</UiButton>
-            <UiButton :size="size" variant="danger">Аннулировать</UiButton>
-            <UiButton :size="size" disabled>Недоступно</UiButton>
-            <UiButton :size="size" variant="secondary" loading>Сохранение</UiButton>
-            <UiButton :size="size" variant="secondary" icon-only aria-label="Настройки">
+          <div class="flex flex-wrap items-center gap-2">
+            <UiButton @click="dialogOpen = true">Опубликовать</UiButton>
+            <UiButton variant="secondary">Сохранить черновик</UiButton>
+            <UiButton variant="ghost">Отмена</UiButton>
+            <UiButton variant="danger">Аннулировать</UiButton>
+            <UiButton disabled>Недоступно</UiButton>
+            <UiButton variant="secondary" loading>Сохранение</UiButton>
+            <UiButton variant="secondary" icon-only aria-label="Настройки">
               <Settings2 aria-hidden="true" class="size-4" />
             </UiButton>
           </div>
@@ -248,7 +244,6 @@ const campaign = computed<CampaignViewModel>(() => {
             type="search"
             aria-label="Код сертификата или телефон"
             placeholder="Код или телефон"
-            size="md"
             mono
           />
           <UiInput
@@ -329,7 +324,6 @@ const campaign = computed<CampaignViewModel>(() => {
           </div>
           <div class="flex flex-wrap gap-2">
             <UiButton
-              size="sm"
               variant="secondary"
               @click="
                 push({ title: 'Подарок погашен', description: 'REME-7KQ2M9PX', tone: 'success' })
@@ -411,8 +405,8 @@ const campaign = computed<CampaignViewModel>(() => {
 
           <div class="space-y-4">
             <div class="flex flex-wrap items-center gap-2">
-              <UiButton size="sm" variant="secondary">Настроить</UiButton>
-              <UiButton size="sm" variant="secondary">Ссылка и Tilda</UiButton>
+              <UiButton variant="secondary">Настроить</UiButton>
+              <UiButton variant="secondary">Ссылка и Tilda</UiButton>
               <UiMenu
                 :items="rowMenu"
                 label="Ещё действия: Весенние уходы"
@@ -421,9 +415,7 @@ const campaign = computed<CampaignViewModel>(() => {
                 @select="onRowMenu"
               />
               <UiPopover align="start">
-                <template #trigger
-                  ><UiButton variant="secondary" size="sm">QR-код</UiButton></template
-                >
+                <template #trigger><UiButton variant="secondary">QR-код</UiButton></template>
                 <QrCodeSvg
                   seed="https://wheel.reme-clinic.ru"
                   label="QR-код страницы акции"
@@ -462,14 +454,14 @@ const campaign = computed<CampaignViewModel>(() => {
             title="Заявок по выбранным фильтрам нет"
             description="Измените поиск или сбросьте фильтры."
           >
-            <UiButton size="sm" variant="secondary">Сбросить фильтры</UiButton>
+            <UiButton variant="secondary">Сбросить фильтры</UiButton>
           </UiEmptyState>
           <UiEmptyState
             tone="danger"
             title="Не удалось загрузить заявки"
             description="Проверьте соединение и попробуйте ещё раз."
           >
-            <UiButton size="sm" variant="secondary">Повторить</UiButton>
+            <UiButton variant="secondary">Повторить</UiButton>
           </UiEmptyState>
         </div>
       </section>
@@ -544,8 +536,8 @@ const campaign = computed<CampaignViewModel>(() => {
       size="sm"
     >
       <template #footer>
-        <UiButton size="lg" variant="secondary" @click="dialogOpen = false">Отмена</UiButton>
-        <UiButton size="lg" @click="dialogOpen = false">Подтвердить</UiButton>
+        <UiButton variant="secondary" @click="dialogOpen = false">Отмена</UiButton>
+        <UiButton @click="dialogOpen = false">Подтвердить</UiButton>
       </template>
     </UiDialog>
 
@@ -556,10 +548,8 @@ const campaign = computed<CampaignViewModel>(() => {
       size="sm"
     >
       <template #footer>
-        <UiButton size="lg" variant="secondary" @click="endDialogOpen = false">Отмена</UiButton>
-        <UiButton size="lg" variant="danger" @click="endDialogOpen = false">
-          Завершить акцию
-        </UiButton>
+        <UiButton variant="secondary" @click="endDialogOpen = false">Отмена</UiButton>
+        <UiButton variant="danger" @click="endDialogOpen = false"> Завершить акцию </UiButton>
       </template>
     </UiDialog>
   </main>

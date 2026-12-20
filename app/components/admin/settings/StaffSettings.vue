@@ -149,7 +149,7 @@ async function handleResetPassword() {
           Вход в кабинет доступен только добавленным здесь сотрудникам по рабочей почте и паролю.
         </p>
       </div>
-      <UiButton variant="primary" size="sm" @click="createStaffOpen = true">
+      <UiButton variant="primary" @click="createStaffOpen = true">
         <UserPlus aria-hidden="true" class="size-4" />
         <span>Добавить сотрудника</span>
       </UiButton>
@@ -158,7 +158,7 @@ async function handleResetPassword() {
     <p v-if="staffLoading && !staffList.length" role="status">Загружаем сотрудников…</p>
     <div v-else-if="staffError" role="alert" class="flex items-center gap-3">
       Не удалось загрузить сотрудников.
-      <UiButton size="sm" variant="secondary" @click="refreshStaff()">Повторить</UiButton>
+      <UiButton variant="secondary" @click="refreshStaff()">Повторить</UiButton>
     </div>
     <div v-else class="overflow-hidden rounded-card border border-border bg-surface">
       <table class="block w-full border-collapse text-left lg:table" role="table">
@@ -212,7 +212,6 @@ async function handleResetPassword() {
               <div class="flex flex-wrap items-center gap-2 lg:inline-flex lg:flex-nowrap">
                 <UiButton
                   variant="secondary"
-                  size="sm"
                   :disabled="staffBusy"
                   @click="
                     () => {
@@ -226,7 +225,6 @@ async function handleResetPassword() {
                 </UiButton>
                 <UiButton
                   :variant="m.isActive ? 'danger-quiet' : 'secondary'"
-                  size="sm"
                   :disabled="staffBusy"
                   @click="
                     patchStaff(
@@ -271,7 +269,6 @@ async function handleResetPassword() {
         label="Имя и фамилия"
         placeholder="Мария Иванова"
         autocomplete="off"
-        size="md"
         required
         @update:model-value="delete createErrors.name"
       />
@@ -286,7 +283,6 @@ async function handleResetPassword() {
         :spellcheck="false"
         label="Рабочая почта"
         placeholder="maria@reme-clinic.ru"
-        size="md"
         required
         @update:model-value="delete createErrors.email"
       />
@@ -310,22 +306,15 @@ async function handleResetPassword() {
         autocomplete="new-password"
         label="Пароль для входа"
         hint="Не менее 12 символов."
-        size="md"
         required
         @update:model-value="delete createErrors.password"
       />
     </form>
     <template #footer>
-      <UiButton variant="secondary" size="lg" :disabled="staffBusy" @click="createStaffOpen = false"
+      <UiButton variant="secondary" :disabled="staffBusy" @click="createStaffOpen = false"
         >Отмена</UiButton
       >
-      <UiButton
-        form="create-staff-form"
-        type="submit"
-        variant="primary"
-        size="lg"
-        :loading="staffBusy"
-      >
+      <UiButton form="create-staff-form" type="submit" variant="primary" :loading="staffBusy">
         <Plus aria-hidden="true" class="size-4" />
         <span>Добавить</span>
       </UiButton>
@@ -352,22 +341,15 @@ async function handleResetPassword() {
         autocomplete="new-password"
         label="Новый пароль"
         hint="Не менее 12 символов. Открытые сессии сотрудника будут завершены."
-        size="md"
         required
         @update:model-value="resetError = ''"
       />
     </form>
     <template #footer>
-      <UiButton variant="secondary" size="lg" :disabled="staffBusy" @click="resetPwdTarget = null"
+      <UiButton variant="secondary" :disabled="staffBusy" @click="resetPwdTarget = null"
         >Отмена</UiButton
       >
-      <UiButton
-        form="reset-staff-pwd-form"
-        type="submit"
-        variant="primary"
-        size="lg"
-        :loading="staffBusy"
-      >
+      <UiButton form="reset-staff-pwd-form" type="submit" variant="primary" :loading="staffBusy">
         Сохранить пароль
       </UiButton>
     </template>

@@ -44,6 +44,7 @@ export function campaignChanges(before: CampaignEditorPayload, after: CampaignEd
     startsAtDate,
     endsAtDate,
     appearance: {
+      mechanic,
       pageLayout,
       giftMethod,
       botPhoneRequired,
@@ -82,6 +83,7 @@ export function campaignChanges(before: CampaignEditorPayload, after: CampaignEd
     backgroundOverlay,
     branding,
     artwork: {
+      mechanic,
       themePreset,
       rimStyle,
       backgroundImagePath,
@@ -103,7 +105,7 @@ export function campaignChanges(before: CampaignEditorPayload, after: CampaignEd
   compare('Окончание', a.endsAtDate, b.endsAtDate, formatMskDateYmdToRu)
   compare('Заголовок', a.headline, b.headline)
   compare('Порядок участия', a.pageLayout, b.pageLayout, (v) =>
-    v === 'spin_first' ? 'сначала колесо' : 'сначала телефон'
+    v === 'spin_first' ? 'сначала подарок' : 'сначала телефон'
   )
   compare('Получение подарка', a.giftMethod, b.giftMethod, (v) => giftLabels[v as GiftMethod])
   compare('Запрос номера в боте', a.botPhoneRequired, b.botPhoneRequired)
@@ -111,7 +113,10 @@ export function campaignChanges(before: CampaignEditorPayload, after: CampaignEd
   compare('Дополнительная попытка', a.allowRespin, b.allowRespin)
   compare('Правила выдачи и сроки', a.rules, b.rules)
   if (fingerprint(a.artwork) !== fingerprint(b.artwork)) {
-    changes.push({ label: 'Колесо и фон', artwork: true })
+    changes.push({
+      label: b.artwork.mechanic === 'wheel' ? 'Колесо и фон' : 'Механика и фон',
+      artwork: true,
+    })
   }
   compare('Текст кнопки', a.ctaLabel, b.ctaLabel)
   compare('Подписи на колесе', a.textMode, b.textMode, (v) =>

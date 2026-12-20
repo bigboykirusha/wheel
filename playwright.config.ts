@@ -9,6 +9,12 @@ const desktopOnly = [
 ]
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3123'
 
+// The three browser projects share one local Nitro process. Model separate guests
+// behind the clinic's proxy so their combined events don't exhaust one IP's hourly quota.
+function localGuest(octet: number) {
+  return process.env.E2E_BASE_URL ? {} : { extraHTTPHeaders: { 'X-Real-IP': '192.0.2.' + octet } }
+}
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -30,6 +36,7 @@ export default defineConfig({
       testIgnore: desktopOnly,
       use: {
         ...devices['Pixel 5'],
+        ...localGuest(1),
         viewport: { width: 360, height: 640 },
       },
     },
@@ -38,6 +45,7 @@ export default defineConfig({
       testIgnore: desktopOnly,
       use: {
         browserName: 'webkit',
+        ...localGuest(2),
         viewport: { width: 390, height: 844 },
         isMobile: true,
         hasTouch: true,
@@ -48,6 +56,7 @@ export default defineConfig({
       testIgnore: process.env.E2E_BASE_URL ? ['**/multi-host.spec.ts', '**/inline.spec.ts'] : [],
       use: {
         ...devices['Desktop Chrome'],
+        ...localGuest(3),
         viewport: { width: 1440, height: 900 },
       },
     },

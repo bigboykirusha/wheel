@@ -362,7 +362,7 @@ export function executeAtomicSpin(
         ok: false,
         statusCode: 409,
         code: 'PHONE_REQUIRED',
-        message: 'Укажите номер телефона, с которым вы крутили колесо.',
+        message: 'Укажите номер телефона, с которым вы участвовали в акции.',
       }
     }
     if (

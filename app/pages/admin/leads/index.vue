@@ -255,29 +255,8 @@ function resetFilters() {
 
 <template>
   <AdminShell active-section="leads" page-title="Заявки и сертификаты">
-    <!-- Telegram Failure Banner -->
-    <div
-      v-if="failedTelegramCount > 0"
-      class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger-border bg-status-danger-bg px-4 py-3 text-body"
-    >
-      <div class="flex items-center gap-2 text-status-danger">
-        <AlertTriangle aria-hidden="true" class="size-4 shrink-0" />
-        <span class="font-medium">
-          Заявок с ошибкой доставки в Telegram — {{ failedTelegramCount }}. Повторить отправку можно
-          в карточке заявки.
-        </span>
-      </div>
-      <UiButton
-        size="sm"
-        :variant="onlyTgFailed ? 'primary' : 'secondary'"
-        @click="onlyTgFailed = !onlyTgFailed"
-      >
-        {{ onlyTgFailed ? 'Показать все заявки' : 'Только сбои Telegram' }}
-      </UiButton>
-    </div>
-
     <!-- Filters Toolbar -->
-    <section aria-label="Фильтры заявок" class="border-y border-border py-3">
+    <section aria-label="Фильтры заявок" class="border-b border-border pb-2">
       <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 @work:grid-cols-12">
         <UiInput
           v-model="search"
@@ -289,7 +268,6 @@ function resetFilters() {
 
         <UiButton
           variant="secondary"
-          size="sm"
           class="max-sm:size-target max-sm:px-0 @work:hidden"
           :aria-expanded="mobileFiltersOpen"
           aria-controls="lead-filters"
@@ -335,7 +313,7 @@ function resetFilters() {
       </div>
 
       <div
-        class="mt-2 flex flex-wrap items-center justify-between gap-2 text-label text-ink-secondary"
+        class="mt-2 flex min-h-target dense:min-h-9 flex-wrap items-center justify-between gap-2 text-label text-ink-secondary"
       >
         <span role="status" class="tabular-nums">
           <template v-if="loading">Загружаем заявки…</template>
@@ -356,12 +334,45 @@ function resetFilters() {
         </div>
       </div>
     </section>
+    <!-- Telegram Failure Banner -->
+    <div
+      v-if="failedTelegramCount > 0"
+      class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger-border bg-status-danger-bg px-4 py-3 text-body"
+    >
+      <div class="flex items-center gap-2 text-status-danger">
+        <AlertTriangle aria-hidden="true" class="size-4 shrink-0" />
+        <span class="font-medium">
+          Заявок с ошибкой доставки в Telegram — {{ failedTelegramCount }}. Повторить отправку можно
+          в карточке заявки.
+        </span>
+      </div>
+      <UiButton
+        :variant="onlyTgFailed ? 'primary' : 'secondary'"
+        @click="onlyTgFailed = !onlyTgFailed"
+      >
+        {{ onlyTgFailed ? 'Показать все заявки' : 'Только сбои Telegram' }}
+      </UiButton>
+    </div>
 
     <!-- Loading Skeleton -->
-    <div v-if="loading" class="mt-5 space-y-2.5" aria-hidden="true">
-      <div v-for="n in 5" :key="n" class="rounded-card border border-border bg-surface p-4">
+    <div
+      v-if="loading && !leadsRes"
+      class="mt-5 space-y-2.5 @work:space-y-0 @work:divide-y @work:divide-border @work:bg-surface @work:rounded-card @work:border @work:border-border"
+      aria-hidden="true"
+    >
+      <div
+        v-for="n in 5"
+        :key="n"
+        class="rounded-card border border-border bg-surface p-4 @work:grid @work:grid-cols-6 @work:items-center @work:gap-5 @work:rounded-none @work:border-0 @work:py-6"
+      >
         <UiSkeleton height-class="h-4" width-class="w-2/3" />
-        <UiSkeleton class="mt-2" height-class="h-3" width-class="w-1/3" />
+        <UiSkeleton class="mt-2 @work:hidden" height-class="h-3" width-class="w-1/3" /><UiSkeleton
+          v-for="i in 5"
+          :key="i"
+          class="hidden @work:block"
+          height-class="h-4"
+          width-class="w-5/6"
+        />
       </div>
     </div>
 
@@ -373,7 +384,7 @@ function resetFilters() {
       description="Проверьте соединение и попробуйте ещё раз."
     >
       <template #action>
-        <UiButton variant="secondary" size="sm" @click="refreshLeads()">Повторить</UiButton>
+        <UiButton variant="secondary" @click="refreshLeads()">Повторить</UiButton>
       </template>
     </UiEmptyState>
 
@@ -389,25 +400,25 @@ function resetFilters() {
         "
       >
         <template v-if="hasActiveFilters" #action>
-          <UiButton variant="secondary" size="sm" @click="resetFilters">Сбросить фильтры</UiButton>
+          <UiButton variant="secondary" @click="resetFilters">Сбросить фильтры</UiButton>
         </template>
       </UiEmptyState>
     </div>
 
     <!-- Desktop Semantic Table -->
-    <template v-else>
+    <div v-else :aria-busy="loading" :inert="loading" class="aria-busy:opacity-60">
       <div
         class="mt-5 hidden overflow-hidden rounded-card border border-border bg-surface @work:block"
       >
         <div class="overflow-x-auto">
           <table class="w-full table-fixed border-collapse text-left">
             <colgroup>
-              <col class="w-[21%]" />
+              <col class="w-[19%]" />
               <col class="w-[17%]" />
-              <col class="w-[21%]" />
+              <col class="w-[18%]" />
               <col class="w-36" />
               <col />
-              <col class="w-32" />
+              <col class="w-28" />
             </colgroup>
             <thead>
               <tr
@@ -477,6 +488,7 @@ function resetFilters() {
                     </span>
                     <UiBadge
                       v-if="lead.telegramStatus !== 'NONE'"
+                      class="max-w-full whitespace-normal wrap-anywhere"
                       :tone="formatTelegramDeliveryStatusRu(lead.telegramStatus).tone"
                       size="sm"
                     >
@@ -554,7 +566,7 @@ function resetFilters() {
       </div>
 
       <ListPagination v-model="page" :total="total" :total-pages="totalPages" />
-    </template>
+    </div>
     <details class="group mt-6 border-t border-border">
       <summary
         class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-body font-medium text-ink [&::-webkit-details-marker]:hidden"
@@ -570,11 +582,11 @@ function resetFilters() {
         отметка о превышении 4 000 ₽.
       </p>
       <div class="flex flex-wrap gap-2">
-        <UiButton variant="secondary" size="sm" :disabled="exporting" @click="exportFile('csv')">
+        <UiButton variant="secondary" :disabled="exporting" @click="exportFile('csv')">
           <Download aria-hidden="true" class="size-4" />
           <span>Экспорт CSV</span>
         </UiButton>
-        <UiButton variant="secondary" size="sm" :disabled="exporting" @click="exportFile('xlsx')">
+        <UiButton variant="secondary" :disabled="exporting" @click="exportFile('xlsx')">
           <FileSpreadsheet aria-hidden="true" class="size-4 text-accent" />
           <span>Экспорт XLSX</span>
         </UiButton>

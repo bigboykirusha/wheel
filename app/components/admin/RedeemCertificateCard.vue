@@ -263,7 +263,6 @@ watch(
       <div class="mt-4 flex flex-wrap items-center gap-2 sm:flex-row-reverse sm:justify-start">
         <UiButton
           variant="primary"
-          size="lg"
           class="max-sm:w-full"
           :loading="pending"
           :disabled="stale"
@@ -271,9 +270,7 @@ watch(
         >
           Подтвердить
         </UiButton>
-        <UiButton variant="ghost" size="lg" class="max-sm:w-full" @click="cancelConfirm">
-          Отмена
-        </UiButton>
+        <UiButton variant="ghost" class="max-sm:w-full" @click="cancelConfirm"> Отмена </UiButton>
       </div>
     </div>
 
@@ -286,7 +283,6 @@ watch(
         v-if="canRedeem"
         ref="trigger"
         :variant="primary ? 'primary' : 'secondary'"
-        size="lg"
         class="max-sm:w-full"
         :disabled="stale"
         @click="startConfirm"
@@ -296,7 +292,6 @@ watch(
       <UiButton
         v-if="showLeadLink"
         variant="ghost"
-        :size="compact ? 'sm' : 'md'"
         :to="`/admin/leads/${item.leadOpaqueId}`"
         :class="compact ? '-ms-3' : ''"
       >

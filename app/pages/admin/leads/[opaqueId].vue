@@ -156,7 +156,7 @@ const claimedBy = {
       title="Не удалось загрузить заявку"
       description="Проверьте соединение и попробуйте ещё раз."
     >
-      <UiButton variant="secondary" size="sm" @click="refresh()">Повторить</UiButton>
+      <UiButton variant="secondary" @click="refresh()">Повторить</UiButton>
     </UiEmptyState>
     <UiEmptyState
       v-else-if="!lead"
@@ -303,7 +303,6 @@ const claimedBy = {
             <UiButton
               v-if="!lead.isErased"
               variant="secondary"
-              size="sm"
               :loading="retryingTg"
               @click="handleTelegramRetry"
             >
@@ -364,12 +363,7 @@ const claimedBy = {
           <h2 class="mb-3 text-body-lg font-semibold text-ink">Персональные данные</h2>
           <div class="flex flex-wrap items-center gap-2">
             <LeadConsentProof v-if="!lead.isErased" :lead="lead" />
-            <UiButton
-              v-if="!lead.isErased"
-              variant="danger-quiet"
-              size="sm"
-              @click="eraseOpen = true"
-            >
+            <UiButton v-if="!lead.isErased" variant="danger-quiet" @click="eraseOpen = true">
               <Trash2 aria-hidden="true" class="size-4" />
               <span>Удалить персональные данные</span>
             </UiButton>
@@ -429,10 +423,10 @@ const claimedBy = {
         </div>
       </div>
       <template #footer>
-        <UiButton variant="secondary" size="lg" :disabled="actionBusy" @click="eraseOpen = false"
+        <UiButton variant="secondary" :disabled="actionBusy" @click="eraseOpen = false"
           >Отмена</UiButton
         >
-        <UiButton variant="danger" size="lg" :loading="actionBusy" @click="handleEraseLead">
+        <UiButton variant="danger" :loading="actionBusy" @click="handleEraseLead">
           Удалить навсегда
         </UiButton>
       </template>

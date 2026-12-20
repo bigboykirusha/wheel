@@ -2,6 +2,7 @@
 import type { CampaignEditorPayload } from '~~/shared/schemas/campaign'
 import { campaignChanges } from '~~/shared/domain/campaign-changes'
 import CampaignCover from '../CampaignCover.vue'
+import { mechanicLabels } from '~~/shared/domain/mechanic'
 import { getPresetById } from '~~/shared/constants/presets'
 import { findBackdrop } from '~~/shared/constants/campaign-art'
 import { sectorSwatch } from '~~/shared/domain/wheel'
@@ -14,7 +15,7 @@ const props = defineProps<{
   afterLabel: string
 }>()
 function styleSummary(draft: CampaignEditorPayload, label: string) {
-  const { backgroundImagePath, rimStyle } = draft.appearance
+  const { backgroundImagePath, rimStyle, mechanic } = draft.appearance
   const active = draft.sectors.filter((sector) => sector.status === 'ACTIVE')
   const backdrop = backgroundImagePath
     ? (findBackdrop(backgroundImagePath)?.name ?? 'Свой фон')
@@ -28,7 +29,11 @@ function styleSummary(draft: CampaignEditorPayload, label: string) {
     background: backgroundImagePath ?? null,
     rimStyle,
     colors: active.map(sectorSwatch),
-    details: [backdrop, palette, rim].join(' · '),
+    mechanic,
+    details: (mechanic === 'wheel'
+      ? [backdrop, palette, rim]
+      : [mechanicLabels[mechanic], backdrop]
+    ).join(' · '),
   }
 }
 const styles = computed(() => [
@@ -49,6 +54,7 @@ const entries = computed(() => campaignChanges(props.before, props.after))
         <figure v-for="style in styles" :key="style.label" class="min-w-0">
           <p class="mb-1.5 text-label font-medium text-ink-secondary">{{ style.label }}</p>
           <CampaignCover
+            :mechanic="style.mechanic"
             :preset-id="style.presetId"
             :rim="style.rimStyle"
             :background="style.background"

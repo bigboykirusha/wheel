@@ -190,6 +190,7 @@ export interface PublicCampaignDTO {
   exhaustedSectorMode: 'MARK_DEPLETED' | 'AUTO_HIDE'
   themePreset: string
   appearance: {
+    mechanic: import('../domain/mechanic').Mechanic
     rimStyle: WheelRimStyle
     textMode: 'auto' | 'tangential' | 'radial'
     availableBots?: (typeof botChannels)[number][]

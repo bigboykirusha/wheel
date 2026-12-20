@@ -69,6 +69,7 @@ export interface CampaignFormFieldView {
 }
 
 export interface CampaignViewModel {
+  mechanic: import('../domain/mechanic').Mechanic
   revision?: number
   id: string
   slug: string

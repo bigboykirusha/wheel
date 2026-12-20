@@ -480,6 +480,7 @@ export function buildPublicCampaignDTO(
     exhaustedSectorMode: campaign.exhausted_sector_mode,
     themePreset: presetId,
     appearance: {
+      mechanic: appearance.mechanic,
       rimStyle: appearance.rimStyle,
       textMode: appearance.textMode,
       giftMethod: appearance.giftMethod,

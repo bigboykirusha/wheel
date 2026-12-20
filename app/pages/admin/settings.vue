@@ -349,7 +349,6 @@ const showTildaMockup = import.meta.dev
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
               <UiButton
                 variant="secondary"
-                size="sm"
                 :loading="testingTelegram"
                 :disabled="savingSettings || !!testUnavailable"
                 @click="runTelegramTest"
@@ -408,7 +407,6 @@ const showTildaMockup = import.meta.dev
               :spellcheck="false"
               label="Основная ссылка онлайн-записи SQNS"
               placeholder="https://app3.sqns.ru/booking/…"
-              size="sm"
             />
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -419,7 +417,6 @@ const showTildaMockup = import.meta.dev
                 :spellcheck="false"
                 label="Номер счётчика Яндекс.Метрики"
                 placeholder="Только цифры"
-                size="sm"
               />
               <UiInput
                 v-model="form.vkPixelId"
@@ -428,7 +425,6 @@ const showTildaMockup = import.meta.dev
                 :spellcheck="false"
                 label="ID пикселя VK Рекламы"
                 placeholder="Только цифры"
-                size="sm"
               />
             </div>
 
@@ -469,7 +465,6 @@ const showTildaMockup = import.meta.dev
         <UiButton
           class="max-sm:w-full"
           variant="primary"
-          size="lg"
           :loading="savingSettings"
           :disabled="testingTelegram"
           @click="saveSettings"

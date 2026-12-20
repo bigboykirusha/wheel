@@ -6,8 +6,10 @@ import {
   MANAGED_UPLOAD_PATH,
   presetBackdrop,
 } from '~~/shared/constants/campaign-art'
+import GiftPaper from '~/components/campaign/GiftPaper.vue'
 import MiniWheelIcon from '~/components/wheel/MiniWheelIcon.vue'
 const props = defineProps<{
+  mechanic?: import('~~/shared/domain/mechanic').Mechanic
   presetId: PresetId
   rim?: WheelRimStyle
   background?: string | null
@@ -26,7 +28,7 @@ const source = computed(() => {
 <template>
   <span
     aria-hidden="true"
-    class="relative isolate block shrink-0 overflow-hidden"
+    class="@container relative isolate block shrink-0 overflow-hidden"
     :style="{ backgroundColor: preset.swatches[0] }"
   >
     <img
@@ -38,7 +40,14 @@ const source = computed(() => {
       class="absolute inset-0 h-full w-full object-cover"
       :style="{ objectPosition: picture?.position || 'center' }"
     />
+    <span
+      v-if="mechanic && mechanic !== 'wheel'"
+      class="absolute left-1/2 top-1/2 w-[69%] -translate-x-1/2 -translate-y-1/2 -rotate-6"
+    >
+      <GiftPaper :mechanic="mechanic" :preset="presetId" />
+    </span>
     <MiniWheelIcon
+      v-else
       :rim="rim ?? preset.rimStyle"
       :preset-id="presetId"
       :colors="colors?.length ? colors : preset.wedgePalette"

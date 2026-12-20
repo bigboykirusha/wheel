@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, {
       statusCode: 401,
       code: 'RECOVERY_REQUIRED',
-      message: 'Откройте сертификат в том браузере, где крутили колесо.',
+      message: 'Откройте сертификат в том браузере, где получили подарок.',
     })
   }
 

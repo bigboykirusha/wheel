@@ -6,7 +6,7 @@ import { formatRuNumber, formatRuPercent } from '~~/shared/constants/presets'
 export function participationSteps(stats: AnalyticsResponse['kpis']) {
   return [
     { label: 'Уникальные входы', count: stats.views },
-    { label: 'Крутили колесо', count: stats.wheelSpins },
+    { label: 'Участвовали', count: stats.wheelSpins },
     { label: 'Получили сертификат', count: stats.cohortIssued },
     { label: 'Перешли к записи', count: stats.sqnsClicks },
   ]
@@ -28,7 +28,7 @@ export const giftChannelNames = {
 } as const
 
 export function modeName(mode: JourneyCohort['mode']) {
-  return mode === 'form_first' ? 'Сначала телефон' : 'Сначала колесо'
+  return mode === 'form_first' ? 'Сначала телефон' : 'Сначала подарок'
 }
 
 export const modeMeasures = [

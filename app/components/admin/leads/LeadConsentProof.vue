@@ -14,7 +14,7 @@ function printConsent() {
 </script>
 
 <template>
-  <UiButton variant="secondary" size="sm" @click="consentOpen = true">
+  <UiButton variant="secondary" @click="consentOpen = true">
     <FileCheck2 aria-hidden="true" class="size-4" />
     <span>Подтверждение согласия</span>
   </UiButton>
@@ -81,10 +81,10 @@ function printConsent() {
     </div>
 
     <template #footer>
-      <UiButton variant="secondary" size="lg" class="no-print" @click="consentOpen = false">
+      <UiButton variant="secondary" class="no-print" @click="consentOpen = false">
         Закрыть
       </UiButton>
-      <UiButton variant="primary" size="lg" class="no-print" @click="printConsent">
+      <UiButton variant="primary" class="no-print" @click="printConsent">
         <Printer aria-hidden="true" class="size-4" />
         <span>Печать / PDF</span>
       </UiButton>

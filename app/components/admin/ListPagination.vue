@@ -28,11 +28,11 @@ function go(delta: number) {
       Страница {{ page }} из {{ totalPages }} (всего {{ total }})
     </span>
     <div class="flex items-center gap-2">
-      <UiButton variant="secondary" size="sm" :disabled="page <= 1" @click="go(-1)">
+      <UiButton variant="secondary" :disabled="page <= 1" @click="go(-1)">
         <ChevronLeft aria-hidden="true" class="size-4" />
         <span>Назад</span>
       </UiButton>
-      <UiButton variant="secondary" size="sm" :disabled="page >= totalPages" @click="go(1)">
+      <UiButton variant="secondary" :disabled="page >= totalPages" @click="go(1)">
         <span>Вперёд</span>
         <ChevronRight aria-hidden="true" class="size-4" />
       </UiButton>

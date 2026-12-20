@@ -24,7 +24,7 @@ import UiBadge from '~/components/ui/UiBadge.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiDialog from '~/components/ui/UiDialog.vue'
 import UiMenu, { type MenuItem } from '~/components/ui/UiMenu.vue'
-import UiPopover from '~/components/ui/UiPopover.vue'
+import { mechanicLabels } from '~~/shared/domain/mechanic'
 import UiTabs from '~/components/ui/UiTabs.vue'
 import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
 import { useToast } from '~/composables/useToast'
@@ -136,14 +136,11 @@ const previewViewport = computed<PreviewViewport>(() =>
 )
 const screenState = ref<PublicScreenState>('wheel')
 const contactOpen = ref(false)
-watch(
-  () => draft.value.appearance.pageLayout,
-  () => {
-    contactOpen.value = false
-    testSpinWonId.value = null
-    screenState.value = 'wheel'
-  }
-)
+watch([() => draft.value.appearance.pageLayout, () => draft.value.appearance.mechanic], () => {
+  contactOpen.value = false
+  testSpinWonId.value = null
+  screenState.value = 'wheel'
+})
 const previewResultStatus = ref<EntitlementStatus>('ISSUED')
 const simulateDepleted = ref(false)
 
@@ -207,7 +204,7 @@ const appearanceAdvancedOpen = ref(false)
 const legalAdvancedOpen = ref(false)
 
 const shareDialogOpen = ref(false)
-const publishPopoverOpen = ref(false)
+const reviewList = ref<HTMLElement | null>(null)
 const livePublishConfirmOpen = ref(false)
 const uploadingMedia = ref(false)
 const busy = computed(() => saving.value || publishing.value || uploadingMedia.value)
@@ -359,9 +356,6 @@ function fieldError(target: string, sectorIndex?: number) {
     )?.text ?? null
   )
 }
-watch(publishPopoverOpen, (open) => {
-  if (open) errorScope.value = 'publish'
-})
 
 const activeSectors = computed(() => draft.value.sectors.filter((s) => s.status !== 'ARCHIVED'))
 const prizeCount = computed(() => {
@@ -371,6 +365,7 @@ const prizeCount = computed(() => {
 
 /** How the campaign will run, as short parts joined by dots in the publish summaries. */
 const summaryParts = computed(() => [
+  mechanicLabels[draft.value.appearance.mechanic],
   firstScreenLabel(draft.value.appearance),
   ...(draft.value.appearance.giftMethod === 'phone'
     ? []
@@ -536,7 +531,6 @@ function editPrize(id: string) {
 async function focusEditorField(
   issue: Pick<EditorIssue, 'tab' | 'target' | 'sectorIndex' | 'formFieldIndex'>
 ) {
-  publishPopoverOpen.value = false
   mobilePane.value = 'settings'
   if (activeTab.value !== issue.tab) onTabChange(issue.tab)
   const target = issue.target ?? ''
@@ -685,13 +679,24 @@ async function handleDiscardDraft() {
   }
 }
 
+function openIssue(issue: EditorIssue) {
+  errorScope.value = 'publish'
+  void focusEditorField(issue)
+}
+
 function handlePublishAttempt() {
   if (serverMeta.value?.status === 'ENDED' || busy.value) return
   const blocker = publishBlockers.value[0]
   if (blocker) {
     errorScope.value = 'publish'
-    if (publishNeedsList.value) publishPopoverOpen.value = true
-    else void focusEditorField(blocker)
+    if (publishNeedsList.value) {
+      mobilePane.value = 'settings'
+      onTabChange('result')
+      void nextTick(() => {
+        if (settingsPane.value) settingsPane.value.scrollTop = 0
+        reviewList.value?.querySelector('button')?.focus({ preventScroll: true })
+      })
+    } else void focusEditorField(blocker)
     return
   }
   if (noChange.value) return
@@ -705,7 +710,6 @@ async function commitPublish() {
   try {
     await publish()
     errorScope.value = 'none'
-    publishPopoverOpen.value = false
     livePublishConfirmOpen.value = false
     if (status === 'PAUSED') {
       toast.success(
@@ -855,21 +859,19 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
       <UiButton
         v-if="isLiveCampaign"
         variant="ghost"
-        size="sm"
         class="max-lg:hidden"
         :disabled="busy"
         @click="historyOpen = true"
       >
         <RotateCcw aria-hidden="true" class="size-4" /> История
       </UiButton>
-      <UiButton variant="ghost" size="sm" class="max-lg:hidden" @click="shareDialogOpen = true">
+      <UiButton variant="ghost" class="max-lg:hidden" @click="shareDialogOpen = true">
         <QrCode aria-hidden="true" class="size-4" />
         <span>Ссылка и Tilda</span>
       </UiButton>
       <UiButton
         v-if="serverMeta?.hasPendingDraft"
         variant="ghost"
-        size="sm"
         class="max-lg:hidden"
         :disabled="busy"
         @click="askDiscard"
@@ -880,7 +882,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
       <UiButton
         v-if="serverMeta?.status !== 'ENDED'"
         variant="ghost"
-        size="sm"
         icon-only
         class="sm:hidden"
         :loading="saving"
@@ -923,7 +924,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         <UiButton
           v-if="serverMeta?.status !== 'ENDED'"
           :variant="hasUnsavedChanges || saving ? 'secondary' : 'ghost'"
-          size="sm"
           :loading="saving"
           :aria-disabled="!hasUnsavedChanges || busy || undefined"
           aria-keyshortcuts="Control+S Meta+S"
@@ -945,63 +945,15 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         <UiButton
           v-if="serverMeta?.status === 'ENDED'"
           variant="primary"
-          size="sm"
           :loading="duplicating"
           @click="handleDuplicateEnded"
         >
           Дублировать<span class="max-sm:sr-only"> в черновик</span>
         </UiButton>
 
-        <UiPopover
-          v-else-if="publishNeedsList"
-          v-model:open="publishPopoverOpen"
-          width-class="w-80"
-        >
-          <template #trigger>
-            <UiButton variant="primary" size="sm" class="max-sm:px-2 max-sm:text-data">
-              <span
-                >Опубликовать<span v-if="isLiveCampaign" class="max-lg:sr-only">
-                  изменения</span
-                ></span
-              >
-              <span
-                aria-hidden="true"
-                class="rounded-full bg-status-danger-bg px-1.5 text-caption font-semibold text-status-danger tabular-nums"
-              >
-                {{ publishBlockers.length }}
-              </span>
-              <span class="sr-only"> (ошибок: {{ publishBlockers.length }})</span>
-            </UiButton>
-          </template>
-
-          <div class="space-y-3">
-            <p class="text-body font-semibold text-ink">Исправьте перед публикацией:</p>
-            <ul class="max-h-[min(24rem,60dvh)] space-y-2 overflow-y-auto text-label">
-              <li
-                v-for="iss in publishBlockers"
-                :key="iss.code + iss.summary"
-                class="flex items-center justify-between gap-2 rounded-control border border-status-danger-border bg-status-danger-bg py-1 pr-1 pl-2.5 text-status-danger"
-              >
-                <span class="flex items-start gap-1.5">
-                  <AlertTriangle aria-hidden="true" class="mt-0.5 size-3.5 shrink-0" />
-                  <span>{{ iss.summary }}</span>
-                </span>
-                <button
-                  type="button"
-                  class="inline-flex min-h-11 shrink-0 items-center rounded-sm px-2 font-semibold underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus dense:min-h-9"
-                  @click="focusEditorField(iss)"
-                >
-                  Открыть
-                </button>
-              </li>
-            </ul>
-          </div>
-        </UiPopover>
-
         <UiButton
           v-else
           variant="primary"
-          size="sm"
           :loading="publishing"
           :disabled="noChange || saving || uploadingMedia"
           :title="noChange ? 'Нет изменений для публикации' : undefined"
@@ -1010,6 +962,11 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         >
           <span
             >Опубликовать<span v-if="isLiveCampaign" class="max-lg:sr-only"> изменения</span></span
+          >
+          <span
+            v-if="publishNeedsList && !noChange"
+            class="tabular-nums rounded-full bg-white/15 px-1.5 text-caption"
+            ><span class="sr-only">Ошибок </span>{{ publishBlockers.length }}</span
           >
           <span v-if="noChange" class="sr-only">: нет изменений для публикации</span>
         </UiButton>
@@ -1101,11 +1058,10 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             ref="testSpinButton"
             :class="{ 'max-lg:hidden': browsingCertificates }"
             variant="secondary"
-            size="sm"
             @click="runTestSpin"
           >
             <Play class="size-4" aria-hidden="true" />
-            <span>Тестовый спин</span>
+            <span>{{ draft.appearance.mechanic === 'wheel' ? 'Тестовый спин' : 'Проверить' }}</span>
           </UiButton>
           <button
             v-if="testSpinWonId && screenState === 'result'"
@@ -1122,7 +1078,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           <!-- The chosen screen is named beside «Вид» from 640px; a phone keeps it in the name. -->
           <UiMenu label="Вид" :items="previewViewItems" @select="onPreviewView">
             <template #trigger>
-              <UiButton variant="secondary" size="sm">
+              <UiButton variant="secondary">
                 <SlidersHorizontal aria-hidden="true" class="size-4" />
                 <span
                   >Вид<span v-if="currentView !== 'wheel'" class="max-sm:sr-only lg:max-xl:sr-only"
@@ -1160,7 +1116,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         </div>
 
         <div
-          v-if="!minSectorContrast.passesAA"
+          v-if="draft.appearance.mechanic === 'wheel' && !minSectorContrast.passesAA"
           class="flex min-h-10 shrink-0 items-center border-t border-border bg-surface px-4 py-1.5 text-caption text-status-danger"
         >
           Подпись приза «{{ minSectorContrast.label }}» плохо читается на его цвете (контраст
@@ -1262,17 +1218,26 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                     ><template v-if="index > 0">· </template>{{ part }}</span
                   >
                 </p>
-                <ul v-if="publishBlockers.length">
-                  <li v-for="(issue, index) in publishBlockers" :key="index">
-                    <button
-                      type="button"
-                      class="min-h-11 text-left text-status-danger underline"
-                      @click="focusEditorField(issue)"
-                    >
-                      {{ issue.summary }}
-                    </button>
-                  </li>
-                </ul>
+                <div v-if="publishBlockers.length" ref="reviewList" class="mt-5">
+                  <h3 class="text-data font-semibold text-status-danger">
+                    Нужно исправить · {{ publishBlockers.length }}
+                  </h3>
+                  <ul class="mt-1 divide-y divide-border border-b border-border">
+                    <li v-for="(issue, index) in publishBlockers" :key="index">
+                      <button
+                        type="button"
+                        class="flex w-full items-center justify-between gap-3 py-3 text-left text-data hover:bg-surface-subtle focus-visible:-outline-offset-2"
+                        @click="openIssue(issue)"
+                      >
+                        <span class="grid min-w-0 gap-0.5 wrap-anywhere">
+                          <strong class="font-medium">{{ issue.place }}</strong>
+                          <span class="text-label text-ink-secondary">{{ issue.text }}</span>
+                        </span>
+                        <ChevronRight class="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                      </button>
+                    </li>
+                  </ul>
+                </div>
               </section>
               <CertificateSettings
                 v-model="draft.result"
@@ -1355,7 +1320,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
       <template #footer>
         <UiButton
           variant="secondary"
-          size="lg"
           class="max-sm:px-3"
           :disabled="publishing"
           @click="livePublishConfirmOpen = false"
@@ -1364,7 +1328,6 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         </UiButton>
         <UiButton
           variant="primary"
-          size="lg"
           class="max-sm:grow max-sm:px-3"
           :loading="publishing"
           @click="commitPublish()"
@@ -1391,15 +1354,10 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         Останется текущая опубликованная версия, страница для пациентов не изменится.
       </p>
       <template #footer>
-        <UiButton
-          variant="secondary"
-          size="lg"
-          :disabled="saving"
-          @click="discardConfirmOpen = false"
-        >
+        <UiButton variant="secondary" :disabled="saving" @click="discardConfirmOpen = false">
           Оставить правки
         </UiButton>
-        <UiButton variant="danger" size="lg" :loading="saving" @click="handleDiscardDraft">
+        <UiButton variant="danger" :loading="saving" @click="handleDiscardDraft">
           Отменить правки
         </UiButton>
       </template>

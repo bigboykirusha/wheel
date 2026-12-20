@@ -176,9 +176,7 @@ function daysLeftLabel(days: number) {
         class="mt-4 flex flex-wrap items-center justify-between gap-3"
       >
         <p class="text-body text-status-danger">Список не загрузился. {{ loadError }}</p>
-        <UiButton variant="secondary" size="sm" :loading="loading" @click="load">
-          Повторить
-        </UiButton>
+        <UiButton variant="secondary" :loading="loading" @click="load"> Повторить </UiButton>
       </div>
       <p v-else-if="items.length === 0" class="mt-4 text-body text-ink-secondary">
         Звонить пока некому.
@@ -226,7 +224,6 @@ function daysLeftLabel(days: number) {
             <UiButton
               v-for="outcome in OUTCOMES"
               :key="outcome"
-              size="sm"
               :variant="
                 outcome === 'LOST' && confirmingLost === item.leadOpaqueId ? 'danger' : 'secondary'
               "

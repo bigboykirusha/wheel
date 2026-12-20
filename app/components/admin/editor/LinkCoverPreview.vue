@@ -95,9 +95,7 @@ watch(
         />
         <div v-else-if="error" class="space-y-2 p-3" role="alert">
           <p>{{ error }}</p>
-          <UiButton v-if="artwork" variant="secondary" size="sm" @click="retry++"
-            >Повторить</UiButton
-          >
+          <UiButton v-if="artwork" variant="secondary" @click="retry++">Повторить</UiButton>
         </div>
       </div>
       <div class="space-y-1 p-3 text-label wrap-anywhere">

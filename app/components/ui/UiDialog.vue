@@ -123,7 +123,7 @@ const maxWidthClass = computed(() => {
       <DialogOverlay class="reme-overlay fixed inset-0 z-overlay bg-scrim/45" />
       <DialogContent
         v-bind="description ? {} : { 'aria-describedby': undefined }"
-        class="dialog-panel fixed top-1/2 left-1/2 z-dialog flex max-h-[min(88dvh,calc(100dvh-2*max(1rem,env(safe-area-inset-top),env(safe-area-inset-bottom))))] w-[calc(100%-2*max(1rem,env(safe-area-inset-left),env(safe-area-inset-right)))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none sm:p-6"
+        class="dialog-panel fixed top-1/2 left-1/2 z-dialog flex max-h-[min(88dvh,calc(100dvh-2*max(1rem,env(safe-area-inset-top),env(safe-area-inset-bottom))))] w-[calc(100%-2*max(1rem,env(safe-area-inset-left),env(safe-area-inset-right)))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none sm:p-6"
         :class="[maxWidthClass, { 'dialog-sheet': mobileSheet }]"
         @focusin="revealFocus"
         @escape-key-down="guardDismiss"
@@ -141,7 +141,7 @@ const maxWidthClass = computed(() => {
             data-dialog-close
             aria-label="Закрыть диалог"
             :disabled="!dismissible"
-            class="-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] disabled:pointer-events-none disabled:opacity-45 dense:size-9 hover:bg-surface-elevated hover:text-ink"
+            class="-mt-2 dense:-mt-1 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-secondary transition-colors duration-[var(--duration-fast)] disabled:pointer-events-none disabled:opacity-45 dense:size-9 hover:bg-surface-elevated hover:text-ink"
           >
             <X aria-hidden="true" class="size-4" />
           </DialogClose>
@@ -157,14 +157,14 @@ const maxWidthClass = computed(() => {
           v-if="$slots.default"
           ref="body"
           :tabindex="bodyScrollable ? 0 : undefined"
-          class="dialog-body -mx-1 mt-3 min-h-0 overflow-y-auto overscroll-contain px-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:mt-4"
+          class="dialog-body -mx-1 mt-3 min-h-0 overflow-y-auto overscroll-contain px-1 py-1 text-data focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:mt-4"
         >
           <slot />
         </div>
 
         <div
           v-if="$slots.footer"
-          class="mt-4 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-3 sm:mt-5 sm:pt-4"
+          class="mt-5 flex shrink-0 flex-wrap items-center justify-end gap-2"
         >
           <slot name="footer" />
         </div>

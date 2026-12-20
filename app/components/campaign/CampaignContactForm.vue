@@ -26,6 +26,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   submitSpin: [payload: SpinSubmitPayload]
   testSpin: []
+  uncover: []
   clearError: []
   metric: [event: 'form_focus' | 'form_start' | 'form_error', kind?: string]
   announce: [text: string]
@@ -36,6 +37,7 @@ const botMenu = computed(() => bots.value.length > 0 && !phoneSelected.value)
 const linking = ref<BotChannel | null>(null)
 const botError = ref('')
 const link = ref<{ channel: BotChannel; url: string; opened: boolean } | null>(null)
+const scratching = computed(() => props.localSpinning && props.campaign.mechanic === 'scratch')
 const isLocked = computed(() => props.localSubmitting || props.localSpinning || !!linking.value)
 // A respin replaces the reservation and revokes its chat link on the server.
 watch(
@@ -297,6 +299,7 @@ function handleFormSubmit() {
   })
 }
 defineExpose({
+  handleFormSubmit,
   focusPhone,
   focusClaim: () =>
     botMenu.value
@@ -309,7 +312,7 @@ defineExpose({
     ref="participationForm"
     class="grid"
     :class="{ 'campaign-claim': claim }"
-    :aria-busy="isLocked"
+    :aria-busy="isLocked && !scratching"
     novalidate
     @submit.prevent="handleFormSubmit"
   >
@@ -471,13 +474,14 @@ defineExpose({
     </div>
     <button
       v-else
-      type="submit"
-      :aria-disabled="isLocked || undefined"
-      :aria-busy="isLocked || undefined"
+      :type="scratching ? 'button' : 'submit'"
+      :aria-disabled="(isLocked && !scratching) || undefined"
+      :aria-busy="(isLocked && !scratching) || undefined"
       class="campaign-cta campaign-contact-submit mt-2"
+      @click="scratching && emit('uncover')"
     >
       <span
-        v-if="isLocked"
+        v-if="isLocked && !scratching"
         aria-hidden="true"
         class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
       />
@@ -485,7 +489,11 @@ defineExpose({
         localSubmitting
           ? 'Проверяем участие…'
           : localSpinning
-            ? 'Колесо вращается…'
+            ? campaign.mechanic === 'wheel'
+              ? 'Колесо вращается…'
+              : campaign.mechanic === 'envelope'
+                ? 'Открываем конверт…'
+                : 'Открыть сразу'
             : claim
               ? 'Забрать подарок'
               : campaign.ctaLabel

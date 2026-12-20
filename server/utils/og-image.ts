@@ -1,3 +1,4 @@
+import { paperColors, mechanicCopy } from '../../shared/domain/mechanic'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import sharp from 'sharp'
@@ -286,6 +287,25 @@ export async function renderCampaignCover(input: LinkCover, format: 'jpeg' | 'pn
   return pixels.jpeg({ quality: 22, mozjpeg: true }).toBuffer()
 }
 
+function stationery(preset: PresetId, envelope: boolean) {
+  return `<g transform="translate(634 170) rotate(-6 250 155)">
+    <rect x="0" y="15" width="500" height="314" rx="12" fill="#1c140b" opacity=".18"/>
+    <rect width="500" height="314" rx="10" fill="${paperColors[preset]}"/>
+    ${
+      envelope
+        ? `<path d="M0 314L250 130L500 314" fill="#000" opacity=".15"/>
+      <path d="M0 0L250 190L500 0" fill="#fff" fill-opacity=".1" stroke="#dec288"/>
+      <circle cx="250" cy="174" r="53" fill="url(#bronze)"/>
+      <circle cx="250" cy="174" r="44" fill="#eed197" stroke="#876439"/>
+      <path transform="translate(195 132) scale(1.23)" d="${MONOGRAM_PATH}" fill="#5d4121"/>`
+        : `<rect x="12" y="12" width="476" height="290" rx="8" stroke="#e9cb8e" fill="none"/>
+      <path transform="translate(150 19) scale(1.5)" d="${WORDMARK_PATH}" fill="#efd59d"/>
+      <rect x="51" y="108" width="398" height="122" rx="12" fill="url(#bronze)"/>
+      <path d="M184 265H316" stroke="#e9cb8e"/>`
+    }
+  </g>`
+}
+
 async function composeCover({ presetId, appearance, sectors, isGuaranteedPrize }: LinkCover) {
   const custom = artworkFile(appearance.ogImagePath)
   if (custom)
@@ -300,7 +320,11 @@ async function composeCover({ presetId, appearance, sectors, isGuaranteedPrize }
   const [title, subtitle, cta, logo] = await Promise.all([
     coverText(appearance.headline || 'Подарки к вашему визиту', palette.ink, 'title'),
     coverText(offer, palette.muted, 'subtitle'),
-    coverText(appearance.ctaLabel || 'Крутить колесо', palette.ctaInk, 'cta'),
+    coverText(
+      appearance.ctaLabel || mechanicCopy[appearance.mechanic].ctaLabel,
+      palette.ctaInk,
+      'cta'
+    ),
     appearance.showLogo && logoFile && existsSync(logoFile)
       ? sharp(logoFile)
           .resize(184, 72, { fit: 'inside' })
@@ -345,12 +369,16 @@ async function composeCover({ presetId, appearance, sectors, isGuaranteedPrize }
   </clipPath>
 
   <g clip-path="url(#card-clip)">
-    ${renderOgWheelSvg({
-      sectors,
-      presetId,
-      rimStyle: appearance.rimStyle,
-      textMode: appearance.textMode,
-    })}
+    ${
+      appearance.mechanic !== 'wheel'
+        ? stationery(presetId, appearance.mechanic === 'envelope')
+        : renderOgWheelSvg({
+            sectors,
+            presetId,
+            rimStyle: appearance.rimStyle,
+            textMode: appearance.textMode,
+          })
+    }
   </g>
 
   <rect x="28" y="28" width="1144" height="574" rx="24" fill="none" stroke="${palette.frameStroke}" stroke-width="1.5" />

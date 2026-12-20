@@ -1,3 +1,4 @@
+import { mechanics, mechanicCopy, type Mechanic } from '../domain/mechanic'
 import { giftMethods } from '../domain/gift-delivery'
 import { z } from 'zod'
 import {
@@ -57,6 +58,7 @@ const campaignFormFieldSchema = z.object({
 export type CampaignFormField = z.infer<typeof campaignFormFieldSchema>
 
 export const appearanceConfigSchema = z.object({
+  mechanic: z.enum(mechanics).default('wheel'),
   giftMethod: z.enum(giftMethods).default('phone'),
   botPhoneRequired: z.boolean().default(true),
   rimStyle: z.enum(WHEEL_RIM_STYLES).default('architectural'),
@@ -76,19 +78,15 @@ export const appearanceConfigSchema = z.object({
     .trim()
     .min(1, 'Укажите текст кнопки.')
     .max(60, 'Текст кнопки — до 60 символов.')
-    .default('Крутить колесо'),
+    .default(mechanicCopy.wheel.ctaLabel),
   showLogo: z.boolean().default(true),
   accentColor: z.string().regex(HEX_COLOR_RE).default('#5A5037'),
   backgroundImagePath: z.string().trim().max(260).nullable().optional(),
   backgroundOverlay: z.boolean().default(true),
   logoImagePath: z.string().trim().max(260).nullable().optional(),
   ogImagePath: z.string().trim().max(260).nullable().optional(),
-  metaTitle: z.string().trim().max(120).default('Колесо фортуны — Re’Me Clinic'),
-  metaDescription: z
-    .string()
-    .trim()
-    .max(260)
-    .default('Крутите колесо и узнайте, какой подарок можно получить в Re’Me Clinic.'),
+  metaTitle: z.string().trim().max(120).default(mechanicCopy.wheel.metaTitle),
+  metaDescription: z.string().trim().max(260).default(mechanicCopy.wheel.metaDescription),
 })
 export type AppearanceConfig = z.infer<typeof appearanceConfigSchema>
 
@@ -329,6 +327,7 @@ export const linkCoverSchema = z.object({
   presetId: z.enum(PRESET_IDS),
   isGuaranteedPrize: z.boolean(),
   appearance: appearanceConfigSchema.pick({
+    mechanic: true,
     rimStyle: true,
     textMode: true,
     headline: true,
@@ -351,6 +350,7 @@ export const linkCoverSchema = z.object({
 export type LinkCover = z.infer<typeof linkCoverSchema>
 
 export const createCampaignSchema = z.object({
+  mechanic: appearanceConfigSchema.shape.mechanic,
   presetId: z.enum(PRESET_IDS).default('brandbook-olive'),
   name: z.string().trim().min(2).max(120).optional(),
   slug: z.string().trim().toLowerCase().regex(SLUG_RE).optional(),
@@ -406,9 +406,14 @@ export function defaultFormFields(
   ]
 }
 
-export function buildDefaultAppearance(presetId: PresetId): AppearanceConfig {
+export function buildDefaultAppearance(
+  presetId: PresetId,
+  mechanic: Mechanic = 'wheel'
+): AppearanceConfig {
   const preset = CURATED_PRESETS.find((p) => p.id === presetId) ?? CURATED_PRESETS[0]!
   return appearanceConfigSchema.parse({
+    mechanic,
+    ...mechanicCopy[mechanic],
     rimStyle: preset.rimStyle as WheelRimStyle,
     accentColor: preset.accentColor,
   })

@@ -24,8 +24,6 @@ const props = withDefaults(
     max?: number | string
     step?: number | string
     maxlength?: number | string
-    /** sm: 44px, 36px with a precise pointer from 1024px. md: 44px everywhere. */
-    size?: 'sm' | 'md'
     mono?: boolean
     id?: string
   }>(),
@@ -49,7 +47,6 @@ const props = withDefaults(
     max: undefined,
     step: undefined,
     maxlength: undefined,
-    size: 'sm',
     mono: false,
     id: undefined,
   }
@@ -104,10 +101,10 @@ function onBoxClick(event: MouseEvent) {
     </label>
 
     <div
-      class="ui-field flex items-center overflow-hidden"
+      class="ui-field flex h-target items-center overflow-hidden dense:h-9"
       :data-invalid="error ? '' : undefined"
       :data-disabled="disabled ? '' : undefined"
-      :class="[disabled ? '' : 'cursor-text', size === 'md' ? 'h-11 text-body' : 'h-11 dense:h-9']"
+      :class="{ 'cursor-text': !disabled }"
       @click="onBoxClick"
     >
       <div
@@ -153,8 +150,7 @@ function onBoxClick(event: MouseEvent) {
         v-if="isSearch && hasValue && !disabled"
         type="button"
         aria-label="Очистить поиск"
-        class="-my-px inline-flex shrink-0 items-center justify-center self-center text-ink-muted transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus hover:text-ink"
-        :class="size === 'md' ? 'size-target' : 'size-target dense:size-9'"
+        class="-my-px inline-flex shrink-0 items-center justify-center self-center text-ink-muted transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus hover:text-ink size-target dense:size-9"
         @click="clear"
       >
         <X aria-hidden="true" class="size-4" />

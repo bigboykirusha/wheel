@@ -105,6 +105,7 @@ const pageMediaFields = [
     <div>
       <h3 class="text-body font-semibold">Фирменное оформление Re’Me</h3>
       <PresetPicker
+        :mechanic="draft.appearance.mechanic"
         class="mt-3"
         :model-value="draft.themePreset"
         @update:model-value="applyPreset"
@@ -226,7 +227,11 @@ const pageMediaFields = [
       />
     </section>
 
-    <WheelAppearance v-model="draft" :active="active" />
+    <WheelAppearance
+      v-if="draft.appearance.mechanic === 'wheel'"
+      v-model="draft"
+      :active="active"
+    />
 
     <!-- ADVANCED APPEARANCE -->
     <div class="border-t border-border pt-4">
@@ -291,7 +296,6 @@ const pageMediaFields = [
               <UiButton
                 v-if="draft.appearance[media.field]"
                 variant="ghost"
-                size="sm"
                 :disabled="uploadingMedia"
                 @click="draft.appearance[media.field] = null"
               >

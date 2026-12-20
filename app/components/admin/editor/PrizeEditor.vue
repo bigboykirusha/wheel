@@ -33,6 +33,7 @@ import {
 } from '~/utils/editorControls'
 import { sectorMediaFields, type MediaControls } from '~/utils/editorMedia'
 const draft = defineModel<CampaignEditorPayload>({ required: true })
+const wheel = computed(() => draft.value.appearance.mechanic === 'wheel')
 const sectorAdvancedOpen = defineModel<boolean>('expanded', { required: true })
 const editingSectorId = defineModel<string | null>('selected', { required: true })
 const simulateDepleted = defineModel<boolean>('depleted', { required: true })
@@ -152,7 +153,7 @@ function addSector() {
 function removeOrArchiveSector(sec: SectorEditorInput) {
   const secKey = sectorKey(sec)
   if (activeSectors.value.length <= 2) {
-    toast.warning('На колесе нужно хотя бы 2 приза')
+    toast.warning('Для акции нужно хотя бы 2 приза')
     return
   }
   if (isLastUnlimited(secKey)) {
@@ -308,8 +309,9 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
           v-model="editingSector.shortLabel"
           data-field="sectors.shortLabel"
           :error="fieldError('sectors.shortLabel', editingSectorIndex)"
-          label="Надпись на колесе"
+          :label="wheel ? 'Надпись на колесе' : 'Короткое название приза'"
           :hint="
+            wheel &&
             measurePhoneWedgeLabel({
               label: editingSector.shortLabel,
               sliceCount: activeSectors.length,
@@ -424,6 +426,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
         </p>
       </template>
       <UiSwitch
+        v-if="wheel"
         label="Выделить на колесе"
         description="Бронзовый акцент у одного подарка. Шансы не меняются."
         :model-value="!!editingSector.featured"
@@ -514,7 +517,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
         </div>
       </div>
 
-      <div v-if="!editingSector.featured">
+      <div v-if="wheel && !editingSector.featured">
         <div class="flex items-center justify-between">
           <span id="sector-colour" class="text-label font-medium text-ink-secondary">
             Цвет на колесе
@@ -576,7 +579,6 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
           :href="buildSqnsBookingUrl(editingSector.sqnsUrlOverride, draft.slug)"
           target="_blank"
           variant="secondary"
-          size="sm"
           >Проверить ссылку SQNS</UiButton
         >
       </div>
@@ -594,6 +596,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
           class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5"
         >
           <UiInput
+            v-if="wheel"
             v-model="editingSector.shortSublabel"
             data-field="sectors.shortSublabel"
             :error="fieldError('sectors.shortSublabel', editingSectorIndex)"
@@ -709,7 +712,6 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
                 <UiButton
                   v-if="editingSector[media.field]"
                   variant="ghost"
-                  size="sm"
                   :disabled="uploadingMedia"
                   @click="editingSector[media.field] = null"
                 >
@@ -765,10 +767,10 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
           {{
             draft.isGuaranteedPrize && unlimitedCount < 1
               ? 'Укажите хотя бы один приз без лимита'
-              : 'Призы на колесе'
+              : 'Призы акции'
           }}
         </span>
-        <UiButton variant="secondary" size="sm" @click="addSector">
+        <UiButton variant="secondary" @click="addSector">
           <Plus class="size-4" aria-hidden="true" />
           <span>Добавить приз</span>
         </UiButton>
@@ -782,7 +784,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
           aria-hidden="true"
           class="grid grid-cols-[minmax(0,1fr)_4rem_3.5rem_4rem_1rem] items-center gap-1.5 border-b border-border bg-canvas px-2.5 py-2 text-caption font-medium text-ink-secondary @max-md:hidden xl:grid-cols-[minmax(0,1fr)_4.5rem_3.75rem_4.5rem_1rem] xl:gap-2 xl:px-3"
         >
-          <span>Приз на колесе</span>
+          <span>Приз</span>
           <span class="text-right">Вес</span>
           <span class="text-right">Шанс</span>
           <span class="text-center">Остаток</span>
@@ -802,7 +804,7 @@ const prizeTypeOptions: Array<{ k: PrizeType; l: string }> = [
               class="flex min-h-11 min-w-0 items-center gap-2 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus @max-md:col-span-3 dense:min-h-9"
               @click="editingSectorId = sectorKey(sec)"
             >
-              <SectorSwatch :color="sectorSwatch(sec)" />
+              <SectorSwatch v-if="wheel" :color="sectorSwatch(sec)" />
               <span v-if="sec.featured" class="sr-only">Выделенный подарок. </span>
               <span
                 class="min-w-0 truncate @max-md:whitespace-normal @max-md:[overflow-wrap:anywhere]"

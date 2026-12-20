@@ -1,3 +1,4 @@
+import { changeMechanic } from '../../shared/domain/mechanic'
 import { campaignPreview } from '../../app/utils/campaignPreview'
 import { describe, expect, it } from 'vitest'
 import {
@@ -366,6 +367,22 @@ describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.
     expect(previous.bookingLabel).toBeUndefined()
     const custom = { description: 'Участвует весь декабрь', bookingLabel: 'Записаться к мастеру' }
     expect(resultOverrideSchema.parse(custom)).toEqual(custom)
+  })
+
+  it('defaults to wheel and only switches stock copy when changing the reveal', () => {
+    const appearance = appearanceConfigSchema.parse({})
+    expect(appearance.mechanic).toBe('wheel')
+    changeMechanic(appearance, 'envelope')
+    expect(appearance.ctaLabel).toBe('Открыть конверт')
+    appearance.ctaLabel = 'Мой подарок'
+    appearance.metaTitle = 'День клиники'
+    changeMechanic(appearance, 'scratch')
+    expect(appearance).toMatchObject({
+      mechanic: 'scratch',
+      ctaLabel: 'Мой подарок',
+      metaTitle: 'День клиники',
+      metaDescription: expect.stringContaining('Сотрите'),
+    })
   })
 
   it('keeps saved layouts, defaults to an open form and ignores retired certificate flags', () => {

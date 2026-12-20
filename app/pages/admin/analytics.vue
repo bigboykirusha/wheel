@@ -191,19 +191,15 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
 </script>
 
 <template>
-  <AdminShell
-    active-section="analytics"
-    page-title="Аналитика"
-    page-subtitle="Даты и время по Москве"
-  >
+  <AdminShell active-section="analytics" page-title="Аналитика">
     <template #actions>
       <UiButton
         variant="secondary"
-        size="sm"
         :disabled="!analytics?.hasData || !!analyticsError || loading || !canLoadReport || !summary"
         @click="reportOpen = true"
       >
-        <ClipboardList aria-hidden="true" class="size-4" /> Сводка для команды
+        <ClipboardList aria-hidden="true" class="size-4" />
+        <span>Сводка<span class="max-sm:sr-only"> для команды</span></span>
       </UiButton>
     </template>
     <UiDialog
@@ -232,34 +228,34 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
     </UiDialog>
     <!-- Filter Bar -->
     <section>
-      <div class="flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
+      <div class="flex flex-wrap gap-3 items-center">
         <div
-          class="grid min-w-0 grid-cols-1 @[18rem]:grid-cols-[minmax(0,1fr)_8rem] items-end gap-2 sm:flex sm:flex-wrap sm:gap-3"
+          class="grid w-full sm:w-auto min-w-0 grid-cols-1 @[18rem]:grid-cols-[minmax(0,1fr)_8rem] items-end gap-2 sm:flex sm:flex-wrap sm:gap-3"
         >
           <div class="min-w-0 sm:w-64">
-            <UiSelect v-model="campaignId" label="Акция" :options="campaignOptions" />
+            <UiSelect v-model="campaignId" aria-label="Акция" :options="campaignOptions" />
           </div>
           <div class="min-w-0 sm:hidden">
-            <UiSelect v-model="period" label="Период" :options="periodOptions" />
+            <UiSelect v-model="period" aria-label="Период (МСК)" :options="periodOptions" />
           </div>
           <div class="hidden max-w-full min-w-0 sm:block">
-            <p class="mb-1.5 text-label font-medium text-ink-secondary">Период</p>
             <UiTabs
               v-model="period"
               :items="periodTabs"
               variant="segmented"
               size="sm"
-              aria-label="Период аналитики"
+              aria-label="Период аналитики по Москве"
             />
           </div>
         </div>
 
-        <div v-if="period === 'custom'" class="flex min-w-0 items-end gap-2">
+        <span class="hidden sm:inline text-label text-ink-secondary">МСК</span>
+        <div v-if="period === 'custom'" class="flex w-full sm:w-auto min-w-0 items-end gap-2">
           <div class="min-w-0 flex-1 sm:w-36 sm:flex-none">
-            <UiInput v-model="customFrom" type="date" label="С даты" size="sm" />
+            <UiInput v-model="customFrom" type="date" label="С даты" />
           </div>
           <div class="min-w-0 flex-1 sm:w-36 sm:flex-none">
-            <UiInput v-model="customTo" type="date" label="По дату" size="sm" />
+            <UiInput v-model="customTo" type="date" label="По дату" />
           </div>
         </div>
       </div>
@@ -275,11 +271,15 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
       v-else-if="loading"
       role="status"
       aria-label="Загрузка аналитики"
-      class="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:grid-cols-3 lg:grid-cols-6"
+      class="mt-5 grid gap-4 lg:grid-cols-2"
     >
-      <div v-for="n in 6" :key="n" class="space-y-1.5 bg-surface p-4">
+      <div
+        v-for="n in 2"
+        :key="n"
+        class="space-y-4 rounded-card border border-border bg-surface p-4 sm:p-5"
+      >
         <UiSkeleton height-class="h-(--text-label--line-height)" width-class="w-20" />
-        <UiSkeleton height-class="h-(--text-title--line-height)" width-class="w-16" />
+        <UiSkeleton v-for="i in 7" :key="i" height-class="h-5" width-class="w-full" />
       </div>
     </div>
 
@@ -291,7 +291,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
       description="Проверьте соединение и попробуйте ещё раз."
     >
       <template #action>
-        <UiButton variant="secondary" size="sm" @click="refreshAnalytics()">Повторить</UiButton>
+        <UiButton variant="secondary" @click="refreshAnalytics()">Повторить</UiButton>
       </template>
     </UiEmptyState>
 
@@ -305,9 +305,7 @@ function deviceIcon(key: 'mobile' | 'tablet' | 'desktop' | 'unknown') {
         "
       >
         <template v-if="!allHistory" #action>
-          <UiButton variant="secondary" size="sm" @click="showAllHistory"
-            >Все акции за всё время</UiButton
-          >
+          <UiButton variant="secondary" @click="showAllHistory">Все акции за всё время</UiButton>
         </template>
       </UiEmptyState>
     </div>

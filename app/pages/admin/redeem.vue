@@ -310,7 +310,6 @@ onBeforeUnmount(cancelLookup)
         :maxlength="100"
         type="search"
         :search-icon="false"
-        size="md"
         aria-label="Код или телефон"
         placeholder="Код или 4 цифры телефона"
         autocomplete="off"
@@ -322,11 +321,11 @@ onBeforeUnmount(cancelLookup)
             type="submit"
             aria-label="Найти"
             :aria-busy="searching"
-            class="inline-flex size-target items-center justify-center text-ink-secondary hover:bg-surface-subtle hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+            class="inline-flex size-target dense:size-9 items-center justify-center text-ink-secondary hover:bg-surface-subtle hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
           >
             <LoaderCircle
               v-if="searching"
-              class="size-5 motion-safe:animate-spin"
+              class="size-4 motion-safe:animate-spin"
               aria-hidden="true"
             />
             <Search v-else class="size-5" aria-hidden="true" />
@@ -368,7 +367,6 @@ onBeforeUnmount(cancelLookup)
           autocomplete="off"
           label="Телефон пациента"
           placeholder="+7 999 123-45-67 или 4567"
-          size="md"
         />
       </div>
     </form>
@@ -376,7 +374,7 @@ onBeforeUnmount(cancelLookup)
     <div
       v-if="lookupError && !searching"
       role="alert"
-      class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger-border bg-status-danger-bg p-4"
+      class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger-border bg-status-danger-bg p-4"
     >
       <p class="min-w-0 text-body text-pretty text-status-danger">
         <span class="font-semibold">Не удалось проверить сертификат.</span> {{ lookupError }}
@@ -388,7 +386,7 @@ onBeforeUnmount(cancelLookup)
     <div
       v-else-if="result?.testCodeRejected && !stale"
       role="alert"
-      class="mt-6 flex items-start gap-3 rounded-card border border-status-danger-border bg-status-danger-bg p-4"
+      class="mt-5 flex items-start gap-3 rounded-card border border-status-danger-border bg-status-danger-bg p-4"
     >
       <ShieldAlert aria-hidden="true" class="mt-0.5 size-5 shrink-0 text-status-danger" />
       <div class="min-w-0">
@@ -408,7 +406,7 @@ onBeforeUnmount(cancelLookup)
       v-else-if="firstLoading"
       role="status"
       aria-label="Ищем сертификат"
-      class="mt-6 rounded-card border border-border bg-surface p-4 sm:p-5"
+      class="mt-5 rounded-card border border-border bg-surface p-4 sm:p-5"
     >
       <div class="flex items-center justify-between gap-3">
         <UiSkeleton height-class="h-6" width-class="w-24" rounded-class="rounded-full" />
@@ -425,13 +423,13 @@ onBeforeUnmount(cancelLookup)
       </div>
       <UiSkeleton
         class="mt-4 sm:ms-auto"
-        height-class="h-11"
+        height-class="h-target dense:h-9"
         width-class="w-full sm:w-48"
         rounded-class="rounded-control"
       />
     </div>
 
-    <section v-else-if="showResults" class="mt-6" :aria-busy="stale || undefined">
+    <section v-else-if="showResults" class="mt-5" :aria-busy="stale || undefined">
       <button
         v-if="chosenId"
         type="button"
@@ -542,7 +540,7 @@ onBeforeUnmount(cancelLookup)
     </section>
 
     <!-- The shift's own redemptions, then the call list: both fold away. -->
-    <section class="mt-6 border-t border-border sm:mt-8">
+    <section class="mt-5 border-t border-border">
       <button
         type="button"
         class="flex min-h-12 w-full items-center justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-focus"
@@ -582,7 +580,7 @@ onBeforeUnmount(cancelLookup)
           class="flex flex-wrap items-center justify-between gap-3"
         >
           <p class="text-body text-status-danger">Журнал смены не загрузился.</p>
-          <UiButton variant="secondary" size="sm" @click="refreshShift()">Повторить</UiButton>
+          <UiButton variant="secondary" @click="refreshShift()">Повторить</UiButton>
         </div>
         <p v-else-if="shiftItems.length === 0" class="text-body text-ink-secondary">
           {{ typo('За эту смену вы ещё не погашали сертификаты.') }}

@@ -122,6 +122,7 @@ const viewModel = computed<CampaignViewModel | null>(() => {
     showCountdown: dto.showCountdown,
     exhaustedMode: dto.exhaustedSectorMode,
     presetId: dto.themePreset as PresetId,
+    mechanic: dto.appearance.mechanic,
     rimStyle: dto.appearance.rimStyle,
     textMode: dto.appearance.textMode,
     ...dto.legal,

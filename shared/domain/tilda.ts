@@ -79,7 +79,7 @@ export function buildTildaInlineSnippet(params: { publicOrigin: string; slug: st
 <div style="max-width: 1160px; margin: 0 auto;">
   <iframe
     id="reme-wheel-inline"
-    title="Колесо фортуны Re'Me Clinic"
+    title="Подарки Re'Me Clinic"
     loading="lazy"
     allow="clipboard-write"
     referrerpolicy="origin"

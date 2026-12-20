@@ -106,12 +106,12 @@ const auditEntries = computed(() => auditRes.value?.entries ?? [])
       description="Проверьте соединение и попробуйте ещё раз."
     >
       <template #action>
-        <UiButton variant="secondary" size="sm" @click="refreshAudit()">Повторить</UiButton>
+        <UiButton variant="secondary" @click="refreshAudit()">Повторить</UiButton>
       </template>
     </UiEmptyState>
     <UiEmptyState v-else-if="auditEntries.length === 0" title="Записей по выбранному фильтру нет">
       <template v-if="filtersActive" #action>
-        <UiButton variant="secondary" size="sm" @click="resetFilters">Сбросить фильтры</UiButton>
+        <UiButton variant="secondary" @click="resetFilters">Сбросить фильтры</UiButton>
       </template>
     </UiEmptyState>
     <div v-else class="overflow-hidden rounded-card border border-border bg-surface">

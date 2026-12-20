@@ -21,12 +21,10 @@ const props = withDefaults(
   defineProps<{
     activeSection: 'campaigns' | 'redeem' | 'leads' | 'analytics' | 'settings'
     pageTitle?: string
-    pageSubtitle?: string
     narrow?: boolean
   }>(),
   {
     pageTitle: undefined,
-    pageSubtitle: undefined,
     narrow: false,
   }
 )
@@ -295,15 +293,12 @@ watch(
       <div v-else :class="narrow ? 'max-w-work' : undefined">
         <div
           v-if="pageTitle || $slots.actions"
-          class="mb-5 flex flex-wrap items-center justify-between gap-3 md:mb-6"
+          class="mb-5 flex min-h-target flex-wrap items-center justify-between gap-3 dense:min-h-9"
         >
           <div v-if="pageTitle" class="min-w-0">
             <h1 class="text-title font-semibold text-balance text-ink">
               {{ pageTitle }}
             </h1>
-            <p v-if="pageSubtitle" class="mt-1 text-data text-ink-secondary">
-              {{ pageSubtitle }}
-            </p>
           </div>
           <div v-if="$slots.actions" class="flex max-w-full flex-wrap items-center gap-2">
             <slot name="actions" />

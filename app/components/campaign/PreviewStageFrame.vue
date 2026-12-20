@@ -82,6 +82,7 @@ const turn = ref(0)
 const previewKey = computed(() =>
   [
     turn.value,
+    props.campaign.mechanic,
     props.campaign.pageLayout,
     props.campaign.allowRespin,
     props.campaign.giftMethod,
