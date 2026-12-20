@@ -466,19 +466,16 @@ const showTildaMockup = import.meta.dev
           </div>
         </div>
 
-        <!-- One form, one save: both cards above are saved together. -->
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <UiButton
-            variant="primary"
-            size="lg"
-            :loading="savingSettings"
-            :disabled="testingTelegram"
-            @click="saveSettings"
-          >
-            Сохранить настройки
-          </UiButton>
-          <p class="text-label text-ink-secondary">Сохраняет Telegram и онлайн-запись вместе.</p>
-        </div>
+        <UiButton
+          class="max-sm:w-full"
+          variant="primary"
+          size="lg"
+          :loading="savingSettings"
+          :disabled="testingTelegram"
+          @click="saveSettings"
+        >
+          Сохранить настройки
+        </UiButton>
       </div>
 
       <!-- Telegram Live Preview -->

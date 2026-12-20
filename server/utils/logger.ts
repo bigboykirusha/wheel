@@ -4,6 +4,10 @@ import { getAppEnv } from './env'
 
 const PRIVATE_FIELDS = [
   'phone',
+  'phone_number',
+  'newPassword',
+  'currentPassword',
+  'clientIp',
   'canonicalPhone',
   'canonical_phone',
   'name',
@@ -58,10 +62,7 @@ const PRIVATE_FIELDS = [
   ...new Set([...Object.keys(attributionKeys), ...Object.values(attributionKeys)]),
 ]
 const REDACTED_PATHS = [
-  'req.headers["x-telegram-bot-api-secret-token"]',
-  'req.headers["x-max-bot-api-secret"]',
-  'req.headers.cookie',
-  'req.headers.authorization',
+  'req.headers',
   'res.headers["set-cookie"]',
   'req.url',
   'err',

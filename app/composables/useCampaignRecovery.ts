@@ -47,14 +47,26 @@ export function useCampaignRecovery(
   let spinSettled = false
   let deferredRecoveredEntitlement: EntitlementViewDTO | null = null
 
-  function requestRecovery() {
+  let chatRetry: number | undefined
+  async function requestRecovery(chatChecks = 0) {
+    window.clearTimeout(chatRetry)
     recoveryController?.abort()
     const controller = new AbortController()
     recoveryController = controller
     checkingRecovery.value = true
-    void recoverCertificate(slug, controller.signal).finally(() => {
-      if (!controller.signal.aborted) checkingRecovery.value = false
-    })
+    const retryAfter = await recoverCertificate(slug, controller.signal)
+    if (controller.signal.aborted) return
+    checkingRecovery.value = false
+    // Only a pending chat link warrants retries. Wait for each reply, then back off.
+    if (chatChecks < 2 && retryAfter && retryAfter > 0) {
+      chatRetry = window.setTimeout(
+        () => {
+          if (!document.hidden && screenState.value === 'wheel' && !spinInFlight)
+            void requestRecovery(chatChecks + 1)
+        },
+        retryAfter * 1000 * (chatChecks + 1)
+      )
+    }
   }
 
   async function recheckCampaign() {
@@ -79,7 +91,7 @@ export function useCampaignRecovery(
     // A second tab may have claimed by phone while this one was hidden.
     const onWheel = screenState.value === 'wheel'
     const recover = screenState.value === 'result' || hasRecoveryHint.value || recoveryFailed.value
-    if (recover || (onWheel && !cookiesBlocked.value)) requestRecovery()
+    if (recover || (onWheel && !cookiesBlocked.value)) void requestRecovery()
     if (!spinSettled && (onWheel || !recover)) void recheckCampaign()
   }
 
@@ -155,7 +167,7 @@ export function useCampaignRecovery(
   async function recoverCertificate(campaignSlug: string, signal: AbortSignal) {
     try {
       // 204 (no cookie in this browser) resolves to an empty body.
-      const rec = await $fetch<{ entitlement: EntitlementViewDTO } | null>(
+      const response = await $fetch.raw<{ entitlement: EntitlementViewDTO } | null>(
         `/api/public/campaigns/${campaignSlug}/recovery`,
         {
           method: 'POST',
@@ -164,6 +176,9 @@ export function useCampaignRecovery(
       )
       if (signal.aborted || (spinSettled && screenState.value !== 'result')) return
       recoveryFailed.value = false
+      const rec = response._data
+      if (response.status === 204 && screenState.value === 'wheel' && !hasRecoveryHint.value)
+        return Number(response.headers.get('Retry-After'))
       if (rec?.entitlement) {
         recoveryNotice.value = null
         if (spinInFlight) {
@@ -204,6 +219,7 @@ export function useCampaignRecovery(
   }
 
   onBeforeUnmount(() => {
+    window.clearTimeout(chatRetry)
     document.removeEventListener('visibilitychange', syncVisibleState)
     window.removeEventListener('focus', syncOnFocus)
     campaignController?.abort()

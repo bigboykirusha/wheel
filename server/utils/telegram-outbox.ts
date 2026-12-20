@@ -8,8 +8,8 @@ import { getClinicSettingsRow, safeJsonParse } from './campaign-mapper'
 
 export type TelegramEventType = 'LEAD_WON' | 'LOW_STOCK' | 'EXHAUSTED' | 'TEST'
 
-/** Exponential backoff schedule: 30s -> 2m -> 10m -> 30m -> 2h */
-const RETRY_DELAYS_MS = [30_000, 120_000, 600_000, 1_800_000, 7_200_000] as const
+/** Exponential backoff schedule: 30s -> 2m -> 10m -> 30m */
+const RETRY_DELAYS_MS = [30_000, 120_000, 600_000, 1_800_000] as const
 
 export function getConfiguredTelegramChatIds(
   sqlite: SqliteClient,
@@ -100,7 +100,7 @@ export function enqueueTelegramDeliveries(
   const stmt = sqlite.prepare(
     `INSERT INTO telegram_deliveries
        (id, event_type, lead_id, campaign_id, chat_id, payload_text, status, attempt_count, max_attempts, next_attempt_at_ms, created_at_ms, updated_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?, 'PENDING', 0, 5, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, ?, ?)`
   )
 
   for (const chatId of normalizeTelegramChatIds(params.chatIds)) {
@@ -112,6 +112,7 @@ export function enqueueTelegramDeliveries(
       params.campaignId ?? null,
       chatId,
       params.payloadText,
+      RETRY_DELAYS_MS.length + 1,
       now,
       now,
       now

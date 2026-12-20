@@ -257,7 +257,7 @@ watch(
 </script>
 
 <template>
-  <div ref="campaignContent" class="flow-root">
+  <div ref="campaignContent" class="@container/campaign-host flow-root">
     <CampaignNotice
       v-if="recoveryFailed && !recoveredEntitlement"
       :campaign="viewModel"
@@ -337,7 +337,7 @@ watch(
           type="button"
           class="min-h-11 underline"
           :disabled="checkingRecovery"
-          @click="requestRecovery"
+          @click="requestRecovery()"
         >
           Повторить
         </button>

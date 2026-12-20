@@ -22,6 +22,11 @@ it('ships complete, distinct background collections with thumbnails', () => {
       const path = backdropPath(item.id)
       expect(paths.has(path)).toBe(false)
       paths.add(path)
+      if (item.portrait) {
+        expect(paths.has(item.portrait)).toBe(false)
+        paths.add(item.portrait)
+        expect(existsSync(join('public', item.portrait))).toBe(true)
+      }
       expect(findBackdrop(path)).toMatchObject({ ...item, preset: preset.id, tone: preset.tone })
       expect(existsSync(join('public', path))).toBe(true)
       expect(existsSync(join('public', backdropPath(item.id, true)))).toBe(true)

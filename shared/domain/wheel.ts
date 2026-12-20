@@ -311,7 +311,7 @@ export function computeSliceLabelLayout(params: {
     // The text runs across the wedge: its chord at the label radius, with a margin, is the room.
     const halfAngle = Math.PI / Math.max(2, sliceCount)
     let chord = 2 * labelRadius * Math.sin(halfAngle) * 0.84
-    // Match Geologica 600's advance for single Cyrillic names before the font loads.
+    // Match Geologica 500's advance for single Cyrillic names before the font loads.
     const wordAdvance =
       singleWord && /^[А-ЯЁа-яё]+$/u.test(label) ? (line: string) => line.length * 0.6 : undefined
     const measure = params.measure ?? wordAdvance
@@ -529,9 +529,6 @@ export function wheelRimTones(rim: WheelRimStyle, preset?: PresetId) {
   const base = WHEEL_RIM_TONES[rim] ?? WHEEL_RIM_TONES.architectural
   if (preset === 'new-year-fir' && rim === 'medallion') {
     return { ...base, band: '#193E34', hubBg: '#193E34', pointerDot: '#843D4C' }
-  }
-  if (preset === 'anime-sakura' && rim === 'architectural') {
-    return { ...base, band: '#EFDAE3', hubBg: '#FFF5F8' }
   }
   return base
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { giftLabels, guestBotChannels, type BotChannel } from '~~/shared/domain/gift-delivery'
 import CampaignConditions from './CampaignConditions.vue'
-import { ArrowUpRight, Clock, Phone } from '@lucide/vue'
+import { ArrowUpRight, Phone } from '@lucide/vue'
 import CampaignContactForm from './CampaignContactForm.vue'
 import {
   useCampaignDraw,
@@ -49,6 +49,7 @@ const props = withDefaults(
 
     previewDraw?: typeof previewResult
     selectedSectorId?: string | null
+    editPrize?: (id: string) => void
     /** Skeleton shape while loading: certificate card during recovery, wheel otherwise. */
     loadingVariant?: 'wheel' | 'result'
   }>(),
@@ -65,6 +66,7 @@ const props = withDefaults(
     attempt: undefined,
     previewDraw: undefined,
     selectedSectorId: null,
+    editPrize: undefined,
     loadingVariant: 'wheel',
   }
 )
@@ -117,6 +119,7 @@ const offerSummary = computed(() => {
   return sector ? prizeSubtitle(sector) : ''
 })
 
+const respinHintId = useId()
 const showCountdown = computed(
   () =>
     props.campaign.showCountdown && props.screenState === 'wheel' && !!props.campaign.countdownLabel
@@ -169,9 +172,11 @@ const rootBackgroundStyle = computed(() => {
   }
   const path = safeBackgroundImagePath.value
   if (path) {
-    base.backgroundImage = `url("${path}")`
-    base.backgroundSize = 'cover'
-    base.backgroundPosition = backdrop.value?.position ?? 'center'
+    base['--campaign-photo'] = `url("${path}")`
+    base['--campaign-position'] = backdrop.value?.position ?? 'center'
+    if (backdrop.value?.portrait) {
+      base['--campaign-portrait'] = `url("${backdrop.value.portrait}")`
+    }
     if (props.campaign.backgroundOverlay === false) {
       base['--campaign-overlay'] = 'none'
     } else if (backdrop.value?.tone !== preset.value.tone) {
@@ -196,6 +201,7 @@ defineExpose({
     data-surface="campaign"
     :data-preset="campaign.presetId"
     :data-backdrop="safeBackgroundImagePath ? 'photo' : undefined"
+    :data-portrait="backdrop?.portrait && backdrop.tone === preset.tone ? '' : undefined"
     class="campaign-page-root @container relative isolate flex flex-col antialiased"
     :class="[
       { 'campaign-live': mode === 'standalone', 'campaign-embedded': embedded },
@@ -217,9 +223,8 @@ defineExpose({
 
         <div
           v-if="showCountdown"
-          class="ms-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-label font-medium tabular-nums text-[var(--cmp-header-ink,var(--cmp-ink-secondary))] @3xl:text-body"
+          class="ms-auto whitespace-nowrap text-label tabular-nums text-[var(--cmp-header-ink,var(--cmp-ink-secondary))] @3xl:text-body"
         >
-          <Clock class="hidden size-3.5 shrink-0 @[22rem]:block @3xl:size-4" aria-hidden="true" />
           <span class="sr-only">Срок акции:</span>
           <span>{{ campaign.countdownLabel }}</span>
         </div>
@@ -256,12 +261,12 @@ defineExpose({
             <UiSkeleton
               height-class="h-[3.25rem]"
               width-class="w-full"
-              rounded-class="rounded-control"
+              rounded-class="rounded-full"
             />
             <UiSkeleton
               height-class="h-[3.25rem]"
               width-class="w-full"
-              rounded-class="rounded-control"
+              rounded-class="rounded-full"
             />
           </div>
         </div>
@@ -287,7 +292,7 @@ defineExpose({
             class="campaign-action-skeleton"
             height-class="h-[3.25rem]"
             width-class="w-full"
-            rounded-class="rounded-control"
+            rounded-class="rounded-full"
           />
           <div v-else class="grid">
             <div class="grid gap-2">
@@ -305,7 +310,7 @@ defineExpose({
             <UiSkeleton
               height-class="h-[3.25rem]"
               width-class="w-full"
-              rounded-class="rounded-control"
+              rounded-class="rounded-full"
             />
           </div>
         </div>
@@ -430,7 +435,7 @@ defineExpose({
     <component :is="contentTag" v-else-if="isResultActive" class="campaign-stage relative">
       <CertificateCard
         v-if="certificateCode && (entitlement || effectiveWonSector)"
-        :key="certificateCode + (effectiveWonSector?.id ?? '')"
+        :key="entitlement?.id ?? certificateCode + (effectiveWonSector?.id ?? '')"
         :campaign="campaign"
         :sector="effectiveWonSector"
         :code="certificateCode"
@@ -537,14 +542,19 @@ defineExpose({
               </button>
               <button
                 type="button"
-                class="choice-alternative"
+                class="campaign-cta choice-alternative w-full"
+                :aria-describedby="respinHintId"
                 :class="{ invisible: localSpinning }"
                 :disabled="isLocked"
                 @click="reserve('respin')"
               >
-                Попробовать другой (1 попытка)
+                Попробовать другой
               </button>
-              <p class="text-label" :class="{ invisible: localSpinning }">
+              <p
+                :id="respinHintId"
+                class="text-label text-balance"
+                :class="{ invisible: localSpinning }"
+              >
                 Вторая попытка заменит первый подарок.
               </p>
             </div>
@@ -581,14 +591,23 @@ defineExpose({
         </section>
 
         <section class="campaign-wheel" aria-label="Колесо подарков">
-          <div ref="wheelRegion" class="campaign-wheel-disc">
+          <ol class="sr-only">
+            <li v-for="sector in visibleSectors" :key="sector.id">
+              {{ sector.fullTitle }}.
+              {{ sector.isDepleted ? 'Разобран' : prizeLimits(sector).join('. ') }}
+            </li>
+          </ol>
+          <div ref="wheelRegion" class="campaign-wheel-size relative mx-auto w-full scroll-mt-3">
             <WheelStage
               ref="wheelStageRef"
-              size-class="campaign-wheel-size w-full"
+              size-class="w-full"
               :sectors="visibleSectors"
               :rim-style="campaign.rimStyle"
               :text-mode="campaign.textMode"
               :selected-sector-id="selectedSectorId"
+              :edit-prize="
+                mode === 'preview' && !held && !isLocked && !landedSectorId ? editPrize : undefined
+              "
               :landed-sector-id="landedSectorId || (!isLocked && held?.winningSectorId) || null"
             />
           </div>
@@ -628,6 +647,10 @@ defineExpose({
   --campaign-viewport-height: 48rem;
 }
 
+.campaign-page-root[data-backdrop='photo'] {
+  background: var(--cmp-canvas) var(--campaign-photo) var(--campaign-position) / cover;
+}
+
 /* The switch controls only the photograph. Compact layouts use a continuous wash
    behind the text so there is no card around the form. */
 .campaign-page-root[data-backdrop='photo']::before {
@@ -644,9 +667,8 @@ defineExpose({
 .campaign-page-root[data-backdrop='photo'] .campaign-form-stage,
 .campaign-page-root[data-backdrop='photo'] .campaign-message > div {
   background: color-mix(in srgb, var(--cmp-canvas) 94%, transparent);
-  border: 1px solid color-mix(in srgb, var(--cmp-panel-border) 70%, transparent);
-  border-radius: var(--radius-card-token);
-  padding: clamp(1rem, 4cqw, 2rem);
+  border-radius: 1.5rem;
+  padding: clamp(1.5rem, 3.125cqw, 3rem);
 }
 
 @container campaign-page (width < 56rem) {
@@ -669,23 +691,50 @@ defineExpose({
   }
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .choice-alternative:enabled:hover {
-    background-color: color-mix(in srgb, currentColor 8%, transparent);
+/* Select a single crop by the actual device frame, including a phone in the editor. */
+@container campaign-host (width < 34rem) {
+  .campaign-page-root[data-portrait] {
+    background-image: var(--campaign-portrait);
+    background-position: center;
+  }
+  .campaign-page-root[data-portrait]:has(.campaign-first-action, .campaign-choice) {
+    --action-veil: color-mix(in srgb, var(--cmp-canvas) 72%, transparent);
+  }
+  .campaign-page-root[data-portrait]::before {
+    --wash:
+      linear-gradient(transparent 62%, var(--action-veil, transparent) 80%), var(--caption-veil);
+    --caption-veil: linear-gradient(
+      transparent,
+      color-mix(in srgb, var(--cmp-canvas) 58%, transparent) 19% 32%,
+      transparent 63%
+    );
+  }
+  .campaign-page-root[data-portrait][data-preset='new-year-fir']::before {
+    --caption-veil: radial-gradient(
+      ellipse 85% 30% at 54% 19%,
+      var(--cmp-canvas),
+      color-mix(in srgb, var(--cmp-canvas) 80%, transparent) 53%,
+      transparent
+    );
   }
 }
+
 .campaign-headline:focus {
   outline: none;
 }
-.campaign-first-action p:not([role='alert']),
-.choice-alternative {
+.campaign-first-action p:not([role='alert']) {
   color: var(--cmp-ink-secondary);
 }
+.campaign-choice {
+  grid-template-rows: 1fr 1fr auto;
+}
 .choice-alternative {
-  min-height: 48px;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-control-token);
-  font-size: var(--text-body);
+  --cmp-cta-ink: var(--cmp-ink);
+  --cmp-cta-bg: transparent;
+  --cmp-cta-bg-hover: color-mix(in srgb, currentColor 8%, transparent);
+  --shadow-campaign-cta: none;
+  --shadow-campaign-cta-hover: none;
+  border-color: currentColor;
 }
 .campaign-offer .campaign-headline {
   margin-block-end: 0.25rem;
@@ -739,7 +788,7 @@ defineExpose({
 
 .campaign-headline {
   margin-block-end: clamp(0.5rem, calc(var(--campaign-viewport-height, 100svh) - 40rem), 1rem);
-  font-size: clamp(var(--text-title-lg), 8.8cqw, 2.75rem);
+  font-size: clamp(var(--text-title-lg), 9.6cqw, 2.875rem);
   font-weight: 400;
   line-height: 1.08;
   letter-spacing: -0.035em;
@@ -757,10 +806,6 @@ defineExpose({
   grid-area: wheel;
   align-self: center;
   min-inline-size: 0;
-}
-
-.campaign-wheel-disc {
-  scroll-margin-block-start: 0.75rem;
 }
 
 .campaign-wheel-size {
@@ -794,13 +839,14 @@ defineExpose({
     gap: clamp(0.75rem, calc((var(--stage-height) - 37.5rem) * 0.11), 2rem);
     padding-block: clamp(0.75rem, calc((var(--stage-height) - 39rem) * 0.25), 4rem) 1rem;
   }
+  .campaign-caption,
   .campaign-first-action {
     text-align: center;
   }
   .campaign-spin-first {
     grid-template-areas: 'title' 'wheel' 'action';
     gap: clamp(0.5rem, calc((var(--stage-height) - 37.5rem) * 0.12), 2rem);
-    padding-block-start: clamp(0.5rem, calc((var(--stage-height) - 37.5rem) * 0.16), 3rem);
+    padding-block-start: clamp(0.5rem, calc((var(--stage-height) - 39rem) * 0.35), 6rem);
   }
   .campaign-spin-first .campaign-form-stage {
     display: contents;
@@ -810,7 +856,8 @@ defineExpose({
     display: flex;
     flex-direction: column;
     justify-content: center;
-    min-height: clamp(5rem, 22cqw, 6.5rem);
+    /* Reserve one display line, a 4px gap and up to three lines of gift conditions. */
+    min-height: clamp(6.25rem, calc(4rem + 10.4cqw), 7.125rem);
     text-align: center;
     margin: 0;
   }
@@ -846,17 +893,9 @@ defineExpose({
   .campaign-stage--form {
     justify-content: flex-start;
   }
-  /* Reserve the choice, its consequence and the deadline before the first draw.
-     The wheel keeps the same centre through both attempts even after a reload. */
+  /* Keep the wheel centred and clear of both actions. */
   .campaign-spin-first .campaign-wheel {
     margin-inline: calc(0.75rem - var(--cmp-gutter));
-  }
-  .campaign-choice {
-    row-gap: 0.375rem;
-  }
-  .choice-alternative {
-    min-height: var(--spacing-target);
-    font-size: var(--text-data);
   }
 }
 @container campaign-page (min-width: 56rem) {
@@ -874,13 +913,13 @@ defineExpose({
   .campaign-form-stage {
     grid-area: panel;
     justify-self: end;
-    inline-size: min(100%, 28rem);
+    inline-size: min(100%, 30rem);
     margin-inline: 0;
   }
   /* The offer heads the panel at display size; the form follows on the same ground. */
   .campaign-headline {
     margin-block-end: 1.5rem;
-    font-size: clamp(2.25rem, 3.8cqw, 3.25rem);
+    font-size: clamp(2.25rem, 3.9cqw, 3rem);
     line-height: 1.04;
   }
   .campaign-headline--long {

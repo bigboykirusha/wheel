@@ -172,12 +172,14 @@ const timeline = computed(() => {
       formatRuNumber(total('issued')) +
       ', погашений в эти дни ' +
       formatRuNumber(total('redeemed')) +
-      '. Больше всего выдач ' +
-      (t.unit === 'week' ? 'за неделю с ' : '') +
-      formatMskDateYmdToRu(best.fromYmd) +
-      ' — ' +
-      formatRuNumber(best.issued) +
-      '.',
+      (best.issued
+        ? '. Больше всего выдач ' +
+          (t.unit === 'week' ? 'за неделю с ' : '') +
+          formatMskDateYmdToRu(best.fromYmd) +
+          ' — ' +
+          formatRuNumber(best.issued) +
+          '.'
+        : '.'),
   }
 })
 

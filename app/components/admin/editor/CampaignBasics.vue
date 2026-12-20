@@ -41,8 +41,7 @@ const paths = [
   {
     value: 'spin_first',
     label: 'Сначала колесо',
-    description:
-      'На телефоне гость видит подарок и оставляет номер, чтобы его забрать. На компьютере форма видна сразу.',
+    description: 'На смартфоне номер нужен после выигрыша. На компьютере форма видна сразу.',
   },
 ] as const
 const wheelColors = computed(() =>
@@ -61,7 +60,7 @@ const wheelColors = computed(() =>
     />
 
     <section class="space-y-3" aria-labelledby="participation-path">
-      <h3 id="participation-path" class="text-body font-semibold">Как участвует гость</h3>
+      <h3 id="participation-path" class="sr-only">Участие</h3>
       <UiSelect
         label="Как получить подарок"
         data-field="appearance.giftMethod"
@@ -107,7 +106,7 @@ const wheelColors = computed(() =>
         >
           <span
             aria-hidden="true"
-            class="mb-1.5 flex h-11 w-fit items-center gap-2"
+            class="mb-1 flex h-9 w-fit items-center gap-2"
             :class="{ 'flex-row-reverse': path.value === 'spin_first' }"
           >
             <span class="grid w-10 gap-1">
@@ -118,7 +117,7 @@ const wheelColors = computed(() =>
               :rim="draft.appearance.rimStyle"
               :preset-id="draft.themePreset"
               :colors="wheelColors"
-              class="size-10"
+              class="size-8"
             />
           </span>
           <Check
@@ -130,16 +129,13 @@ const wheelColors = computed(() =>
           <span class="text-caption text-pretty text-ink-secondary">{{ path.description }}</span>
         </button>
       </div>
-      <UiSwitch
-        v-if="!withBots"
-        v-model="draft.appearance.compareLayouts"
-        label="Сравнить первые экраны 50/50"
-        description="Гость случайно получит один из двух вариантов на время сеанса. Выбор выше переключает предпросмотр. Результаты для узких экранов появятся в аналитике акции."
-      />
+      <p v-if="!withBots && draft.appearance.compareLayouts" class="text-label text-ink-secondary">
+        Включено сравнение 50/50. Выбор выше меняет только превью.
+      </p>
       <UiSwitch
         v-model="draft.appearance.allowRespin"
         label="Вторая попытка"
-        description="Гость может заменить подарок один раз. Бронь действует пять минут."
+        description="Гость может один раз заменить подарок в течение пяти минут."
       />
     </section>
     <section class="space-y-3 border-t border-border pt-4" aria-label="Текст первого экрана">
@@ -236,7 +232,7 @@ const wheelColors = computed(() =>
       <UiDisclosureToggle
         v-model:open="campaignAdvancedOpen"
         controls="campaign-advanced-panel"
-        label="Расширенные настройки (адрес ссылки, повторное участие, сроки)"
+        label="Расширенные настройки (адрес ссылки, повторы, сроки и сравнение)"
       />
 
       <div
@@ -244,6 +240,12 @@ const wheelColors = computed(() =>
         id="campaign-advanced-panel"
         class="mt-3 space-y-3.5 border-l-2 border-border pl-3.5"
       >
+        <UiSwitch
+          v-if="!withBots"
+          v-model="draft.appearance.compareLayouts"
+          label="Сравнить первые экраны 50/50"
+          description="На узких экранах порядок участия выбирается случайно и сохраняется до конца сеанса."
+        />
         <UiInput
           v-model="draft.slug"
           data-field="slug"

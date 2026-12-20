@@ -4,6 +4,7 @@ interface CampaignBackdrop {
   id: string
   name: string
   position: string
+  portrait?: string
 }
 
 type FourBackdrops = readonly [
@@ -13,50 +14,79 @@ type FourBackdrops = readonly [
   CampaignBackdrop,
 ]
 
-export const CAMPAIGN_BACKDROPS = {
+export const CAMPAIGN_BACKDROPS: Record<PresetId, FourBackdrops> = {
   'brandbook-olive': [
-    { id: 'silk', name: 'Шёлк шампань', position: '24% center' },
-    { id: 'arch', name: 'Арка из известняка', position: '24% center' },
+    {
+      id: 'silk',
+      portrait: '/campaign-art/silk-portrait.webp',
+      name: 'Шёлк шампань',
+      position: '24% center',
+    },
+    {
+      id: 'arch',
+      portrait: '/campaign-art/arch-portrait.webp',
+      name: 'Арка из известняка',
+      position: '24% center',
+    },
     { id: 'linen', name: 'Льняное полотно', position: 'center' },
     { id: 'alabaster', name: 'Срез алебастра', position: 'center' },
   ],
   'warm-travertine': [
-    { id: 'travertine', name: 'Солнечный травертин', position: 'center' },
+    {
+      id: 'travertine',
+      portrait: '/campaign-art/travertine-portrait.webp',
+      name: 'Солнечный травертин',
+      position: 'center',
+    },
     { id: 'terraces', name: 'Каменные ступени', position: '24% center' },
     { id: 'dune', name: 'Песчаная волна', position: '24% center' },
     { id: 'reeds', name: 'Тени камыша', position: 'center' },
   ],
   'mineral-fig': [
-    { id: 'obsidian', name: 'Грань обсидиана', position: '76% center' },
+    {
+      id: 'obsidian',
+      portrait: '/campaign-art/obsidian-portrait.webp',
+      name: 'Грань обсидиана',
+      position: '76% center',
+    },
     { id: 'brass', name: 'Матовая латунь', position: '24% center' },
     { id: 'smoke', name: 'Дымчатый кварц', position: '76% center' },
     { id: 'satin', name: 'Графитовый атлас', position: 'center' },
   ],
   'botanical-sage': [
-    { id: 'sage', name: 'Листья шалфея', position: '24% center' },
+    {
+      id: 'sage',
+      portrait: '/campaign-art/sage-portrait.webp',
+      name: 'Листья шалфея',
+      position: '24% center',
+    },
     { id: 'herbarium', name: 'Гербарий', position: '76% center' },
     { id: 'eucalyptus', name: 'Тень эвкалипта', position: 'center' },
     { id: 'mist', name: 'Утренний сад', position: '24% center' },
   ],
   'warm-terracotta': [
-    { id: 'clay', name: 'Красная глина', position: 'center' },
+    {
+      id: 'clay',
+      portrait: '/campaign-art/clay-portrait.webp',
+      name: 'Красная глина',
+      position: 'center',
+    },
     { id: 'pottery', name: 'Керамика', position: '24% center' },
     { id: 'pigment', name: 'Охра и пудра', position: '76% center' },
     { id: 'peach-linen', name: 'Персиковый лён', position: '24% center' },
   ],
   'new-year-fir': [
-    { id: 'fir', name: 'Иней на хвое', position: '18% center' },
+    {
+      id: 'fir',
+      portrait: '/campaign-art/fir-portrait.webp',
+      name: 'Иней на хвое',
+      position: '18% center',
+    },
     { id: 'velvet', name: 'Бархат и золото', position: '83% center' },
     { id: 'candles', name: 'Свет свечей', position: '24% center' },
     { id: 'winter-glass', name: 'Зимнее стекло', position: '76% center' },
   ],
-  'anime-sakura': [
-    { id: 'neon-heart', name: 'Неоновое сердце', position: '36% top' },
-    { id: 'sunset-beach', name: 'Закат на пляже', position: '34% top' },
-    { id: 'tropical-lagoon', name: 'Тропическая лагуна', position: '22% top' },
-    { id: 'moonlit-sakura', name: 'Лунная сакура', position: '43% top' },
-  ],
-} satisfies Record<PresetId, FourBackdrops>
+}
 
 /** The first backdrop also illustrates the theme in the picker. */
 export function presetBackdrop(preset: PresetId) {

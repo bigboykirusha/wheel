@@ -105,6 +105,18 @@ test('SSR keeps one first screen, readable terms and a single attributed journey
     await assertZeroAxeViolations(page)
     await page.keyboard.press('Escape')
     await expect(rules).toBeFocused()
+    if (width === 1440) {
+      await page.setViewportSize({ width: 568, height: 320 })
+      await rules.click()
+      const close = dialog.getByRole('button', { name: 'Закрыть диалог' })
+      await close.focus()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      await expect(close).toBeFocused()
+      await expect(close).toBeInViewport({ ratio: 1 })
+      await page.keyboard.press('Escape')
+      await page.setViewportSize({ width: 1440, height: 900 })
+    }
     if (mode === 'spin_first' && width < 896)
       await page.getByRole('button', { name: 'Крутить колесо' }).click()
 
@@ -122,13 +134,21 @@ test('SSR keeps one first screen, readable terms and a single attributed journey
         })
       )
     expect(fields).toHaveLength(5)
+    await expect(actions.locator('.campaign-optional')).toHaveText(['По желанию', 'По желанию'])
+    const messenger = actions.locator('input[name=messenger]')
+    await expect(messenger).toHaveAttribute('placeholder', 'Telegram или MAX')
+    await messenger.fill('@example')
+    await expect(actions.locator('.campaign-optional')).toHaveCount(1)
+    await messenger.clear()
+    await expect(actions.locator('.campaign-optional')).toHaveCount(2)
+    await input.focus()
     const gaps = fields.slice(1).map((rect, index) => Math.round(rect.top - fields[index]!.bottom))
     // The consent control includes its own spacing around the visible square.
     expect(gaps).toEqual([8, 8, 0, 8])
     expect(fields[3]!.height).toBeGreaterThanOrEqual(44)
     await input.blur()
     await expect(input).toHaveAttribute('aria-invalid', 'true')
-    // An error is the red edge only: the claim keeps its height and the button its place.
+    // The inline error keeps the claim at its original height.
     expect((await actions.boundingBox())!.height).toBe(formHeight)
     await input.fill(phone)
     await expect(input).not.toHaveAttribute('aria-invalid', 'true')

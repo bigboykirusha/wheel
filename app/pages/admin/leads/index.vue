@@ -96,13 +96,12 @@ onMounted(() => {
 })
 const pageSize = 20
 
-let searchTimer: ReturnType<typeof setTimeout> | null = null
-watch(search, (val) => {
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
+watch(search, (val, _, onCleanup) => {
+  const searchTimer = setTimeout(() => {
     debouncedSearch.value = val.trim()
     page.value = 1
   }, 260)
+  onCleanup(() => clearTimeout(searchTimer))
 })
 
 watch(
@@ -210,7 +209,7 @@ async function exportFile(ext: 'csv' | 'xlsx') {
   try {
     const data = await $fetch<Blob>(`/api/admin/leads/export.${ext}`, {
       method: 'POST',
-      body: queryParams.value,
+      body: { ...queryParams.value, search: search.value.trim() || undefined },
       responseType: 'blob',
     })
     const a = document.createElement('a')
@@ -252,10 +251,6 @@ function resetFilters() {
   onlyTgFailed.value = false
   page.value = 1
 }
-
-onBeforeUnmount(() => {
-  if (searchTimer) clearTimeout(searchTimer)
-})
 </script>
 
 <template>
@@ -548,7 +543,7 @@ onBeforeUnmount(() => {
             class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-2.5 text-label text-ink-secondary"
           >
             <span>
-              {{ FOLLOW_UP_STATUS_LABELS[lead.followUpStatus] }}
+              Заявка · {{ FOLLOW_UP_STATUS_LABELS[lead.followUpStatus] }}
               <span v-if="lead.telegramStatus === 'FAILED'" class="text-status-danger">
                 · сбой Telegram</span
               >

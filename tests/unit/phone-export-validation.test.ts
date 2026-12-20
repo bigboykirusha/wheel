@@ -1,3 +1,4 @@
+import { campaignPreview } from '../../app/utils/campaignPreview'
 import { describe, expect, it } from 'vitest'
 import {
   appearanceConfigSchema,
@@ -59,6 +60,14 @@ function buildValidCampaignPayload(): CampaignEditorPayload {
     sectors: buildStarterSectors('brandbook-olive'),
   }
 }
+
+it('previews exhausted stock on a two-prize draft without mutating either gift', () => {
+  const draft = buildValidCampaignPayload()
+  draft.sectors = draft.sectors.slice(0, 2)
+  const preview = campaignPreview(draft, 'example', 'DRAFT', true)
+  expect(preview.sectors.map((s) => s.isDepleted)).toEqual([false, true])
+  expect(campaignPreview(draft, 'example', 'DRAFT').sectors.every((s) => !s.isDepleted)).toBe(true)
+})
 
 describe('Phone normalization (INV-4.1, AT-06)', () => {
   it('normalizes pasted, formatted, 8-, 7-, +7-, and bare 10-digit RU numbers to canonical E.164', () => {
@@ -322,6 +331,16 @@ describe('Campaign publish & live-edit validator (AT-03, AT-09, INV-8.2, INV-10.
     expect(res.issues.some((i) => i.code === 'FORBIDDEN_TEST_PREFIX')).toBe(true)
     expect(res.issues.some((i) => i.code === 'STOCK_BELOW_ISSUED')).toBe(true)
     expect(res.issues.some((i) => i.code === 'CANNOT_DELETE_ISSUED_SECTOR')).toBe(true)
+  })
+
+  it('starts with an optional name before the required phone and preserves the legacy fallback', () => {
+    expect(defaultFormFields().filter((field) => field.enabled)).toMatchObject([
+      { key: 'name', required: false },
+      { key: 'phone', required: true, locked: true },
+    ])
+    expect(defaultFormFields('phone').filter((field) => field.enabled)).toMatchObject([
+      { key: 'phone', required: true, locked: true },
+    ])
   })
 
   it('reads legacy campaign copy while keeping one field name in the form', () => {

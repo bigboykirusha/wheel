@@ -95,6 +95,17 @@ function restoreFocus(event: Event) {
   opener = null
 }
 
+// On a short screen the whole dialog scrolls. Reka wraps Tab with preventScroll.
+function revealFocus(event: FocusEvent) {
+  const panel = event.currentTarget as HTMLElement
+  const target = event.target
+  if (!(target instanceof HTMLElement) || panel.scrollHeight <= panel.clientHeight) return
+  const bounds = panel.getBoundingClientRect()
+  const rect = target.getBoundingClientRect()
+  if (rect.top < bounds.top || rect.bottom > bounds.bottom)
+    target.scrollIntoView({ block: 'nearest' })
+}
+
 function guardDismiss(event: Event) {
   if (!props.dismissible) event.preventDefault()
 }
@@ -114,6 +125,7 @@ const maxWidthClass = computed(() => {
         v-bind="description ? {} : { 'aria-describedby': undefined }"
         class="dialog-panel fixed top-1/2 left-1/2 z-dialog flex max-h-[min(88dvh,calc(100dvh-2*max(1rem,env(safe-area-inset-top),env(safe-area-inset-bottom))))] w-[calc(100%-2*max(1rem,env(safe-area-inset-left),env(safe-area-inset-right)))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-surface p-4 text-ink shadow-[var(--shadow-popover)] focus:outline-none sm:p-6"
         :class="[maxWidthClass, { 'dialog-sheet': mobileSheet }]"
+        @focusin="revealFocus"
         @escape-key-down="guardDismiss"
         @interact-outside="guardDismiss"
         @close-auto-focus="restoreFocus"

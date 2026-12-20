@@ -12,6 +12,7 @@ import {
   validateCampaignAgainstDb,
 } from '../../server/utils/campaign-service'
 import { listAdminCampaigns } from '../../server/utils/campaign-list'
+import { activeCampaign } from '../../server/utils/public-campaign'
 import { lookupCertificates } from '../../server/utils/redeem-lookup'
 import { createTestDb, seedActiveCampaign } from './campaign-fixture'
 
@@ -29,6 +30,24 @@ it('prevents a clinic cooldown longer than data retention', () => {
     )
   } finally {
     db.close()
+  }
+})
+
+it('routes past an active offer whose validity exceeds retention', () => {
+  const h = createTestDb(':memory:')
+  try {
+    seedActiveCampaign(h)
+    seedActiveCampaign(h, { id: 'latest', slug: 'latest' })
+    h.sqlite.exec("UPDATE campaigns SET published_at_ms=published_at_ms+1000 WHERE id='latest'")
+    expect(activeCampaign(h.sqlite)).toEqual({ slug: 'latest' })
+    h.sqlite.exec(
+      "UPDATE clinic_settings SET data_retention_days=30; UPDATE campaigns SET validity_relative_days=90 WHERE id='latest'"
+    )
+    expect(activeCampaign(h.sqlite)).toEqual({ slug: 'bellarti-test' })
+    h.sqlite.exec("UPDATE campaigns SET status='PAUSED' WHERE id='cmp-1'")
+    expect(activeCampaign(h.sqlite)).toBeNull()
+  } finally {
+    h.sqlite.close()
   }
 })
 

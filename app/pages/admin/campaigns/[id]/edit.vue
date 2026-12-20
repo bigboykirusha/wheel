@@ -210,6 +210,7 @@ const shareDialogOpen = ref(false)
 const publishPopoverOpen = ref(false)
 const livePublishConfirmOpen = ref(false)
 const uploadingMedia = ref(false)
+const busy = computed(() => saving.value || publishing.value || uploadingMedia.value)
 const uploadSection = ref<'background' | 'branding' | 'sector'>()
 const uploadError = ref<string | null>(null)
 
@@ -222,8 +223,9 @@ watch(
 )
 
 // Unsaved-changes browser & route guard
+const warnBeforeLeaving = computed(() => hasUnsavedChanges.value || uploadingMedia.value)
 function handleBeforeUnload(e: BeforeUnloadEvent) {
-  if (!hasUnsavedChanges.value) return
+  if (!warnBeforeLeaving.value) return
   e.preventDefault()
   e.returnValue = ''
 }
@@ -244,7 +246,6 @@ function saveShortcut(event: KeyboardEvent) {
   if (
     serverMeta.value?.status !== 'ENDED' &&
     !event.repeat &&
-    !uploadingMedia.value &&
     !document.querySelector('[role="dialog"], [role="alertdialog"]')
   ) {
     void handleSaveDraft()
@@ -276,7 +277,7 @@ onBeforeUnmount(() => {
 })
 
 function confirmLeave() {
-  if (!hasUnsavedChanges.value) return true
+  if (!warnBeforeLeaving.value) return true
   return window.confirm('Есть несохранённые изменения. Покинуть страницу без сохранения?')
 }
 onBeforeRouteLeave(confirmLeave)
@@ -371,7 +372,9 @@ const prizeCount = computed(() => {
 /** How the campaign will run, as short parts joined by dots in the publish summaries. */
 const summaryParts = computed(() => [
   firstScreenLabel(draft.value.appearance),
-  giftLabels[draft.value.appearance.giftMethod],
+  ...(draft.value.appearance.giftMethod === 'phone'
+    ? []
+    : [giftLabels[draft.value.appearance.giftMethod]]),
   prizeCount.value,
 ])
 const publishSummary = computed(() => [
@@ -447,7 +450,7 @@ async function handleMediaUpload(e: Event, target: UploadTarget) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
+  if (!file || busy.value) return
 
   uploadSection.value =
     typeof target === 'object' ? 'sector' : target === 'background' ? 'background' : 'branding'
@@ -459,6 +462,7 @@ async function handleMediaUpload(e: Event, target: UploadTarget) {
     const res = await $fetch<{ path: string; width: number; height: number }>('/api/admin/media', {
       method: 'POST',
       body: fd,
+      timeout: 60_000,
     })
     if (target === 'background') {
       customBackground.value = res.path
@@ -467,7 +471,8 @@ async function handleMediaUpload(e: Event, target: UploadTarget) {
       draft.value.appearance.logoImagePath = res.path
     } else if (target === 'og') {
       draft.value.appearance.ogImagePath = res.path
-    } else if (draft.value.sectors.includes(target.sector)) {
+    } else {
+      if (!draft.value.sectors.includes(target.sector)) return
       target.sector[target.field] = res.path
     }
     toast.success('Изображение загружено', `${res.width}×${res.height}`)
@@ -520,6 +525,12 @@ const sectorAdvancedFields = new Set([
 ])
 let jumpingToField = false
 const isJumping = () => jumpingToField
+
+function editPrize(id: string) {
+  const sectorIndex = draft.value.sectors.findIndex((sector) => sectorKey(sector) === id)
+  if (sectorIndex >= 0)
+    void focusEditorField({ tab: 'sectors', target: 'sectors.shortLabel', sectorIndex })
+}
 
 /** Opens the tab, prize and disclosure an issue lives in, then focuses its field. */
 async function focusEditorField(
@@ -592,12 +603,7 @@ function reportServerError(err: unknown, title: string) {
 }
 
 async function handleSaveDraft() {
-  if (
-    saving.value ||
-    publishing.value ||
-    serverMeta.value?.status === 'ENDED' ||
-    !hasUnsavedChanges.value
-  ) {
+  if (busy.value || serverMeta.value?.status === 'ENDED' || !hasUnsavedChanges.value) {
     return
   }
   const blocker = saveBlockers.value[0]
@@ -627,7 +633,7 @@ async function handleSaveDraft() {
 const headerMenu = computed<MenuItem[]>(() => [
   { id: 'share', label: 'Ссылка и Tilda', icon: QrCode },
   ...(isLiveCampaign.value
-    ? [{ id: 'history', label: 'История публикаций', icon: RotateCcw }]
+    ? [{ id: 'history', label: 'История публикаций', icon: RotateCcw, disabled: busy.value }]
     : []),
   ...(serverMeta.value?.hasPendingDraft
     ? [
@@ -636,7 +642,7 @@ const headerMenu = computed<MenuItem[]>(() => [
           label: 'Отменить правки',
           icon: RotateCcw,
           tone: 'danger' as const,
-          disabled: saving.value || publishing.value,
+          disabled: busy.value,
         },
       ]
     : []),
@@ -661,7 +667,7 @@ function askDiscard() {
 }
 
 async function handleDiscardDraft() {
-  if (saving.value || publishing.value) return
+  if (busy.value) return
   saving.value = true
   discarded = false
   try {
@@ -680,7 +686,7 @@ async function handleDiscardDraft() {
 }
 
 function handlePublishAttempt() {
-  if (serverMeta.value?.status === 'ENDED' || saving.value || publishing.value) return
+  if (serverMeta.value?.status === 'ENDED' || busy.value) return
   const blocker = publishBlockers.value[0]
   if (blocker) {
     errorScope.value = 'publish'
@@ -693,7 +699,7 @@ function handlePublishAttempt() {
 }
 
 async function commitPublish() {
-  if (saving.value || publishing.value) return
+  if (busy.value) return
   const status = serverMeta.value?.status
   publishing.value = true
   try {
@@ -851,7 +857,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         variant="ghost"
         size="sm"
         class="max-lg:hidden"
-        :disabled="saving || publishing"
+        :disabled="busy"
         @click="historyOpen = true"
       >
         <RotateCcw aria-hidden="true" class="size-4" /> История
@@ -865,7 +871,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         variant="ghost"
         size="sm"
         class="max-lg:hidden"
-        :disabled="saving || publishing"
+        :disabled="busy"
         @click="askDiscard"
       >
         Отменить правки
@@ -879,7 +885,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
         class="sm:hidden"
         :loading="saving"
         :aria-label="hasUnsavedChanges ? 'Сохранить черновик' : 'Изменения сохранены'"
-        :aria-disabled="!hasUnsavedChanges || saving || publishing || undefined"
+        :aria-disabled="!hasUnsavedChanges || busy || undefined"
         @click="handleSaveDraft"
       >
         <Save v-if="hasUnsavedChanges" aria-hidden="true" class="size-[18px] text-ink" />
@@ -919,7 +925,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           :variant="hasUnsavedChanges || saving ? 'secondary' : 'ghost'"
           size="sm"
           :loading="saving"
-          :aria-disabled="!hasUnsavedChanges || saving || publishing || undefined"
+          :aria-disabled="!hasUnsavedChanges || busy || undefined"
           aria-keyshortcuts="Control+S Meta+S"
           title="Сохранить черновик (Ctrl+S / ⌘S)"
           class="aria-disabled:cursor-default aria-disabled:text-ink-secondary max-sm:hidden"
@@ -997,7 +1003,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
           variant="primary"
           size="sm"
           :loading="publishing"
-          :disabled="noChange || saving"
+          :disabled="noChange || saving || uploadingMedia"
           :title="noChange ? 'Нет изменений для публикации' : undefined"
           class="max-sm:px-2 max-sm:text-data"
           @click="handlePublishAttempt"
@@ -1148,6 +1154,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
               testSpinWonId || (screenState === 'result' ? editingSectorId || previewPrizeId : null)
             "
             :selected-sector-id="editingSectorId"
+            :edit-prize="serverMeta?.status === 'ENDED' || busy ? undefined : editPrize"
             @spin-complete="handleSpinComplete"
           />
         </div>
@@ -1193,7 +1200,10 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
             Акция завершена, её настройки только для просмотра. Чтобы провести похожую, нажмите
             «Дублировать в черновик».
           </p>
-          <fieldset :disabled="serverMeta?.status === 'ENDED'" class="m-0 min-w-0 border-0 p-0">
+          <fieldset
+            :disabled="serverMeta?.status === 'ENDED' || saving || publishing"
+            class="m-0 min-w-0 border-0 p-0"
+          >
             <!-- Advisory warnings of the open tab; they never block saving or publishing. -->
             <ul v-if="tabWarnings.length > 0" class="mb-5 space-y-1.5" aria-label="Предупреждения">
               <li
@@ -1271,13 +1281,7 @@ const statusBadgeInfo = computed(() => formatCampaignStatusRu(serverMeta.value?.
                 :status="screenState === 'result' ? previewResultStatus : undefined"
                 :field-error="fieldError"
                 @select="showCertificate"
-                @edit="
-                  focusEditorField({
-                    tab: 'sectors',
-                    target: 'sectors.shortLabel',
-                    sectorIndex: draft.sectors.indexOf($event),
-                  })
-                "
+                @edit="editPrize(sectorKey($event))"
                 @status="showCertificateStatus"
               />
             </div>

@@ -118,9 +118,7 @@
   --shadow-control: 0 1px 2px rgb(58 44 23 / 0.07), 0 1px 1px rgb(58 44 23 / 0.03);
   --shadow-card: 0 1px 2px rgb(58 44 23 / 0.05), 0 6px 16px -8px rgb(58 44 23 / 0.1);
   --shadow-popover: 0 2px 6px -2px rgb(58 44 23 / 0.1), 0 20px 44px -14px rgb(58 44 23 / 0.26);
-  --shadow-certificate:
-    0 2px 4px -2px rgb(58 44 23 / 0.1), 0 10px 20px -12px rgb(58 44 23 / 0.16),
-    0 32px 64px -32px rgb(58 44 23 / 0.38);
+  --shadow-certificate: 0 3px 8px -4px rgb(58 44 23 / 0.12), 0 24px 54px -24px rgb(58 44 23 / 0.24);
 
   /* Motion rhythm: a press answers at once (instant), menus and exits are fast, dialogs open at
      base, content arrives at reveal, and an important result (the won certificate, a confirmed
@@ -138,13 +136,6 @@
 /* Declared on every surface root, so the tint follows that surface's own accent. */
 :root,
 [data-surface] {
-  /* The main action: a lit top edge and a shadow tinted by the action's own colour. */
-  --shadow-action:
-    inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(31 29 26 / 0.16),
-    0 6px 14px -6px color-mix(in srgb, var(--surface-accent) 55%, transparent);
-  --shadow-action-hover:
-    inset 0 1px 0 rgb(255 255 255 / 0.2), 0 2px 4px rgb(31 29 26 / 0.14),
-    0 12px 24px -10px color-mix(in srgb, var(--surface-accent) 62%, transparent);
   /* The guest page action stays flat: a barely visible contact shadow, a little more on hover. */
   --shadow-campaign-cta: 0 1px 2px rgb(31 29 26 / 0.1);
   --shadow-campaign-cta-hover: 0 4px 12px -6px rgb(31 29 26 / 0.28);
@@ -254,7 +245,7 @@
   --cmp-canvas: #f3eee5;
   --cmp-panel-border: #e4dac8;
   --cmp-ink: #322920;
-  --cmp-ink-secondary: #5c5145;
+  --cmp-ink-secondary: #473d31;
   --cmp-accent: #5e5438;
   --cmp-accent-hover: #4b432c;
   --cmp-cert-face-border: #e2d8c7;
@@ -359,25 +350,6 @@
   --cmp-stage-glow:
     radial-gradient(58% 46% at 22% 70%, rgb(166 196 150 / 0.36), transparent 72%),
     radial-gradient(46% 38% at 86% 30%, rgb(230 214 150 / 0.3), transparent 72%);
-}
-
-[data-surface='campaign'][data-preset='anime-sakura'] {
-  --cmp-canvas: #f9ebef;
-  --cmp-hairline: #dfccd6;
-  --cmp-panel-border: var(--cmp-hairline);
-  --cmp-ink: #342431;
-  --cmp-ink-secondary: #614b59;
-  --cmp-accent: #704763;
-  --cmp-accent-hover: #5c3952;
-  --cmp-cert-face-border: var(--cmp-panel-border);
-  --cmp-stage-glow:
-    radial-gradient(58% 46% at 22% 70%, rgb(242 168 150 / 0.36), transparent 72%),
-    radial-gradient(46% 38% at 86% 30%, rgb(170 150 210 / 0.3), transparent 72%);
-}
-[data-preset='anime-sakura'] [data-wheel-rim='architectural'] {
-  --wheel-band: #efdae3;
-  --wheel-hub-bg: #fff5f8;
-  --wheel-highlight: #704763;
 }
 
 /* Preset 5: Warm clay — porcelain ground, terracotta action. */

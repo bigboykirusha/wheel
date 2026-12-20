@@ -356,25 +356,28 @@ export const createCampaignSchema = z.object({
   slug: z.string().trim().toLowerCase().regex(SLUG_RE).optional(),
 })
 
-export function defaultFormFields(): CampaignFormField[] {
+export function defaultFormFields(
+  preset: 'name-phone' | 'phone' = 'name-phone'
+): CampaignFormField[] {
+  const phone: CampaignFormField = {
+    id: 'fld-phone',
+    key: 'phone',
+    label: 'Номер телефона',
+    type: 'tel',
+    enabled: true,
+    required: true,
+    locked: true,
+  }
+  const name: CampaignFormField = {
+    id: 'fld-name',
+    key: 'name',
+    label: 'Ваше имя',
+    type: 'text',
+    enabled: preset === 'name-phone',
+    required: false,
+  }
   return [
-    {
-      id: 'fld-phone',
-      key: 'phone',
-      label: 'Номер телефона',
-      type: 'tel',
-      enabled: true,
-      required: true,
-      locked: true,
-    },
-    {
-      id: 'fld-name',
-      key: 'name',
-      label: 'Ваше имя',
-      type: 'text',
-      enabled: false,
-      required: false,
-    },
+    ...(name.enabled ? [name, phone] : [phone, name]),
     {
       id: 'fld-messenger',
       key: 'messenger',
@@ -424,6 +427,7 @@ export function buildDefaultResult(sqnsUrl?: string): ResultConfig {
 export function buildStarterSectors(presetId: PresetId): SectorEditorInput[] {
   const preset = CURATED_PRESETS.find((p) => p.id === presetId) ?? CURATED_PRESETS[0]!
   const c = (idx: number) => preset.wedgePalette[idx % preset.wedgePalette.length] ?? '#FFFFFF'
+  const massage = '45 минут авторского массажа лица, шеи и декольте'
   return [
     {
       displayOrder: 0,
@@ -478,13 +482,13 @@ export function buildStarterSectors(presetId: PresetId): SectorEditorInput[] {
       status: 'ACTIVE',
       shortLabel: 'Массаж',
       shortSublabel: '45 минут',
-      fullTitle: '45 минут авторского массажа лица, шеи и декольте в подарок',
-      serviceLine: '45 минут авторского массажа лица, шеи и декольте в подарок',
+      fullTitle: `${massage} в подарок`,
+      serviceLine: `${massage} в подарок`,
       colorHex: c(2),
       prizeType: 'FREE_SERVICE_OR_GIFT',
       benefitKind: 'GIFT',
       valuationRub: 2500,
-      prizeValue: 'Массаж лица 45 мин',
+      prizeValue: massage,
       minCheckRub: null,
       maxDiscountRub: null,
       eligibleServices: 'Авторский массаж лица и шеи',

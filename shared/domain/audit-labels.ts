@@ -90,6 +90,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   ENTITLEMENT_REDEEM: 'Погашение сертификата',
   UNREDEEM: 'Отмена погашения',
   RESTORE_UNREDEEMED: 'Восстановлена отмена погашения',
+  RESTORE_RIGHT_RETAINED: 'Сохранён статус отсутствующего в копии сертификата',
   RESTORE_EXTENDED: 'Восстановлено продление сертификата',
   UNREDEEMED: 'Отмена погашения',
   ENTITLEMENT_UNREDEEM: 'Отмена погашения',

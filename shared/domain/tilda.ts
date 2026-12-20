@@ -4,7 +4,8 @@ const FORWARDED_ATTRIBUTION_KEYS = Object.values(attributionKeys)
 
 const copyTagScript = `function copyTag(from, to, key) {
     var tag = (from.get(key) || '').trim();
-    if (!tag || to.has(key)) return;
+    var defaultSource = key === 'utm_source' && to.get(key) === 'tilda_banner';
+    if (!tag || (to.has(key) && !defaultSource)) return;
     if (key.indexOf('utm_') === 0) {
       if (${campaignTag}.test(tag)) to.set(key, tag.toLowerCase().slice(0, 120));
     } else if (tag.length <= 120 && ${clickId}.test(tag)) to.set(key, tag);

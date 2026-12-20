@@ -63,6 +63,67 @@ afterEach(() => {
 const setupTestDb = () => createTestDb(join(tempDir, 'test.db'))
 
 describe('Core Prize Integrity, Transactional & 152-FZ Invariants (AT-01..AT-15, A1..A16)', () => {
+  it('releases a blocked phone reservation and attributes later clicks to the original issue', () => {
+    const h = setupTestDb()
+    const db = h.sqlite
+    try {
+      seedActiveCampaign(h)
+      db.exec(
+        `UPDATE campaigns SET appearance_config_json='{"pageLayout":"form_first","allowRespin":true}'`
+      )
+      const c = db.prepare('SELECT * FROM campaigns').get() as DbCampaignRow
+      const phone = '+79000000033'
+      const reserve = (journey: string) => {
+        const hold = holdPrize(db, { slug: c.slug, phone, journey, revision: 1, action: 'draw' })
+        if (!hold.ok) throw Error(hold.message)
+        return {
+          campaignSlug: c.slug,
+          canonicalPhone: phone,
+          journey,
+          token: hold.token,
+          idempotencyKey: randomUUID(),
+          selection: { sectorId: hold.prize.winningSectorId, respun: false },
+          pdnConsent: true as const,
+          clientIp: '127.0.0.1',
+          userAgent: 'test',
+        }
+      }
+      const first = reserve(randomUUID())
+      const second = reserve(randomUUID())
+      const issued = executeAtomicSpin(db, first)
+      if (!issued.ok || !issued.recoverySecret) throw Error('Missing certificate')
+      expect(executeAtomicSpin(db, second)).toMatchObject({
+        ok: false,
+        code: 'ALREADY_PARTICIPATED',
+      })
+      expect(db.prepare('SELECT count(*) FROM spin_holds').pluck().get()).toBe(0)
+      expect(
+        holdPrize(db, {
+          slug: c.slug,
+          action: 'draw',
+          phone: '+79000000034',
+          revision: 1,
+          journey: second.journey,
+          token: second.token,
+        }).ok
+      ).toBe(true)
+      const clicked = Date.now() + 31 * 60000
+      const next = { ...c, offer_revision: 2 }
+      const click = (hash: string, now: number) =>
+        markJourney(db, next, randomUUID(), now, 'click', undefined, { recoveryHash: hash })
+      const recorded = db
+        .prepare('SELECT clicked_ms FROM journeys WHERE lead_id IS NOT NULL')
+        .pluck()
+      click('unknown', clicked - 1)
+      expect(recorded.get()).toBeNull()
+      click(sha256Hex(issued.recoverySecret), clicked)
+      click(sha256Hex(issued.recoverySecret), clicked + 1)
+      expect(recorded.get()).toBe(clicked)
+    } finally {
+      db.close()
+    }
+  })
+
   it('does not issue or reserve against a damaged published configuration', () => {
     const h = setupTestDb()
     const db = h.sqlite

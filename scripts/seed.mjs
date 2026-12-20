@@ -113,7 +113,8 @@ try {
   })
 
   // 3. Shared campaign building blocks
-  const form = { fields: defaultFormFields() }
+  // Keep the single-field demo as a fixture for campaigns created before the name preset.
+  const form = { fields: defaultFormFields('phone') }
   const legal = {
     ...buildDefaultLegal(),
     pdnDocument: 'Учебный документ. Обработка номера телефона для выдачи тестового сертификата.',

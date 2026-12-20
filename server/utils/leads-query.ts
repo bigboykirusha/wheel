@@ -40,17 +40,7 @@ export const leadFilters = z
     toDate: to,
   }))
 
-interface LeadQueryFilters {
-  search?: string
-  campaignId?: string
-  status?: string
-  followUpStatus?: string
-  onlyTelegramFailed?: boolean
-  fromDate?: string
-  toDate?: string
-  page?: number
-  pageSize?: number
-}
+export type LeadQueryFilters = Partial<z.output<typeof leadFilters>>
 
 interface LeadJoinedRow {
   lead_id: string
@@ -82,7 +72,7 @@ interface LeadJoinedRow {
   tg_error: string | null
 }
 
-export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
+function leadSelection(filters: LeadQueryFilters) {
   const nowMs = Date.now()
   const where: string[] = ['1 = 1']
   const params: unknown[] = []
@@ -140,7 +130,12 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
     if (includePhone) params.push(digits)
   }
 
-  const whereSql = where.join(' AND ')
+  return { whereSql: where.join(' AND '), params, nowMs }
+}
+
+export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
+  const selection = leadSelection(filters)
+  const { whereSql, params } = selection
 
   const countRow = sqlite
     .prepare(
@@ -160,8 +155,27 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
 
   const pageSize = Math.min(5000, Math.max(1, filters.pageSize ?? 20))
   const page = Math.max(1, filters.page ?? 1)
-  const offset = (page - 1) * pageSize
+  return {
+    items: Array.from(readLeads(sqlite, selection, pageSize, (page - 1) * pageSize)),
+    total: countRow.total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(countRow.total / pageSize)),
+    failedTelegramCount: failedRow.cnt,
+  }
+}
 
+// One SQLite statement gives the entire export one snapshot. No counts or repeated OFFSET scans.
+export function leadsForExport(sqlite: SqliteClient, filters: LeadQueryFilters) {
+  return readLeads(sqlite, leadSelection(filters), -1, 0)
+}
+
+function* readLeads(
+  sqlite: SqliteClient,
+  { whereSql, params, nowMs }: ReturnType<typeof leadSelection>,
+  pageSize: number,
+  offset: number
+): Generator<LeadListItemDTO> {
   const rows = sqlite
     .prepare(
       `SELECT
@@ -200,14 +214,14 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
        ORDER BY l.created_at_ms DESC,l.id
        LIMIT ? OFFSET ?`
     )
-    .all(MARKETING_CONSENT, ...params, pageSize, offset) as LeadJoinedRow[]
+    .iterate(MARKETING_CONSENT, ...params, pageSize, offset) as Iterable<LeadJoinedRow>
 
-  const items: LeadListItemDTO[] = rows.map((r) => {
+  for (const r of rows) {
     const snap = safeJsonParse<Partial<FrozenTermsSnapshot>>(r.terms_snapshot_json, {})
     const attr = safeJsonParse<Record<string, string | null>>(r.attribution_json, {})
     const custom = safeJsonParse<Record<string, string>>(r.custom_fields_json, {})
     const isErased = r.erased_at_ms !== null
-    return {
+    yield {
       leadId: r.lead_id,
       opaqueId: r.opaque_id,
       entitlementId: r.entitlement_id,
@@ -250,14 +264,5 @@ export function queryLeads(sqlite: SqliteClient, filters: LeadQueryFilters) {
       marketingConsent: Boolean(r.marketing_consent),
       isErased,
     }
-  })
-
-  return {
-    items,
-    total: countRow.total,
-    page,
-    pageSize,
-    totalPages: Math.max(1, Math.ceil(countRow.total / pageSize)),
-    failedTelegramCount: failedRow.cnt,
   }
 }

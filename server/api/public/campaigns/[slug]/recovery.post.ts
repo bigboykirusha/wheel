@@ -125,6 +125,8 @@ export default defineEventHandler((event) => {
       }
     }
     if (!row) {
+      // The browser may return from a chat before the bot confirms the current hold.
+      if (chat && chat === hold) setResponseHeader(event, 'Retry-After', 3)
       clearHintCookie()
       setResponseStatus(event, 204)
       return null

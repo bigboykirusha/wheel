@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronUp, Phone, ShieldAlert } from '@lucide/vue'
+import { ChevronDown, ChevronUp, LoaderCircle, Phone, Search, ShieldAlert } from '@lucide/vue'
 import AdminShell from '~/components/admin/AdminShell.vue'
 import ExpiringQueue from '~/components/admin/ExpiringQueue.vue'
 import RedeemCertificateCard from '~/components/admin/RedeemCertificateCard.vue'
@@ -77,15 +77,16 @@ const shiftItems = computed(() => shiftRes.value?.items ?? [])
 const matches = computed(() => result.value?.matches ?? [])
 // A certificate acted on from this screen keeps its place and shows its new status there,
 // instead of jumping to the archive list below.
-const keptInPlace = ref<string[]>([])
+const keptInPlace = ref(new Set<string>())
 const activeMatches = computed(() =>
-  matches.value.filter((m) => m.status === 'ISSUED' || keptInPlace.value.includes(m.entitlementId))
+  matches.value.filter((m) => m.status === 'ISSUED' || keptInPlace.value.has(m.entitlementId))
 )
 const chosenId = ref<string | null>(null)
 watch(
   [query, phone],
   () => {
     chosenId.value = null
+    keptInPlace.value.clear()
   },
   { flush: 'sync' }
 )
@@ -95,7 +96,7 @@ function choose(id: string | null) {
   void executeLookup()
 }
 const historicalMatches = computed(() =>
-  matches.value.filter((m) => m.status !== 'ISSUED' && !keptInPlace.value.includes(m.entitlementId))
+  matches.value.filter((m) => m.status !== 'ISSUED' && !keptInPlace.value.has(m.entitlementId))
 )
 
 /** The shared-code prompt belongs to the code it answered, not to whatever is typed now. */
@@ -200,7 +201,6 @@ watch(
   query,
   (q) => {
     staticPhoneQuery.value = ''
-    keptInPlace.value = []
     if (!q) {
       cancelLookup()
       searching.value = false
@@ -258,7 +258,7 @@ function settleWithin(work: Promise<unknown>, ms: number) {
 }
 
 async function redeemCertificate(item: RedeemLookupItem, note: string): Promise<string | null> {
-  keptInPlace.value = [...keptInPlace.value, item.entitlementId]
+  keptInPlace.value.add(item.entitlementId)
   const startedFor = query.value
   const startedPhone = phone.value
   // The search changed while the request ran: the card is gone, so the outcome goes to a toast.
@@ -280,7 +280,7 @@ async function redeemCertificate(item: RedeemLookupItem, note: string): Promise<
     // Re-read the status: redeemed at another desk, or here with the answer lost on the way.
     if (!cardGone()) await settleWithin(executeLookup(true), 2500)
     if (cardGone()) {
-      toast.error('Погашение не прошло', `${item.code} · ${message}`)
+      toast.error('Проверьте статус сертификата', `${item.code} · Найдите сертификат ещё раз.`)
       return null
     }
     // Now redeemed: the status line says when and by whom, which answers it better than the error.
@@ -288,7 +288,7 @@ async function redeemCertificate(item: RedeemLookupItem, note: string): Promise<
       void refreshShift()
       return null
     }
-    return `Погашение не прошло: ${message}`
+    return `Погашение не подтверждено. ${message}`
   }
 }
 
@@ -303,42 +303,43 @@ onBeforeUnmount(cancelLookup)
   <AdminShell active-section="redeem" narrow page-title="Погашение подарка">
     <!-- Search runs as you type and on Enter; the button is for touch. -->
     <form @submit.prevent="executeLookup()">
-      <div class="flex items-end gap-2">
-        <UiInput
-          id="redeem-lookup-input"
-          ref="searchInput"
-          v-model="queryText"
-          :maxlength="100"
-          type="search"
-          :search-icon="false"
-          size="md"
-          label="Код или телефон"
-          placeholder="REME-… или 4567"
-          autocomplete="off"
-          enterkeyhint="search"
-          :spellcheck="false"
-          class="min-w-0 flex-1"
-        />
-        <UiButton
-          type="submit"
-          variant="primary"
-          size="lg"
-          class="max-sm:px-3"
-          :loading="searching"
-        >
-          Найти
-        </UiButton>
-      </div>
+      <UiInput
+        id="redeem-lookup-input"
+        ref="searchInput"
+        v-model="queryText"
+        :maxlength="100"
+        type="search"
+        :search-icon="false"
+        size="md"
+        aria-label="Код или телефон"
+        placeholder="Код или 4 цифры телефона"
+        autocomplete="off"
+        enterkeyhint="search"
+        :spellcheck="false"
+      >
+        <template #trailing>
+          <button
+            type="submit"
+            aria-label="Найти"
+            :aria-busy="searching"
+            class="inline-flex size-target items-center justify-center text-ink-secondary hover:bg-surface-subtle hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+          >
+            <LoaderCircle
+              v-if="searching"
+              class="size-5 motion-safe:animate-spin"
+              aria-hidden="true"
+            />
+            <Search v-else class="size-5" aria-hidden="true" />
+          </button>
+        </template>
+      </UiInput>
 
       <p
         v-if="shortQuery && !currentResult && !searching"
         role="status"
         class="mt-2 text-label text-pretty text-ink-secondary"
       >
-        Для поиска по телефону введите не менее 4 цифр. Если это полный код, нажмите «Найти».
-      </p>
-      <p v-else class="mt-2 text-label text-pretty text-ink-secondary">
-        Введите промокод целиком или последние 4–7 цифр телефона. Поиск начнётся автоматически.
+        Для поиска по телефону введите последние 4–7 цифр. Короткий код подтвердите лупой или Enter.
       </p>
 
       <!-- Shared promo code (INV-3.4): the guest's phone picks their certificate. -->
@@ -491,6 +492,14 @@ onBeforeUnmount(cancelLookup)
           :show-lead-link="isAdmin"
           :redeem="redeemCertificate"
         />
+        <UiButton
+          v-if="!stale && activeMatches.every((item) => item.status === 'REDEEMED')"
+          variant="secondary"
+          block
+          @click="clearSearch"
+        >
+          Следующий гость
+        </UiButton>
       </div>
 
       <div v-if="onlyHistorical" role="status">

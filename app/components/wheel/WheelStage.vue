@@ -15,6 +15,7 @@ const props = withDefaults(
     rimStyle?: WheelRimStyle
     textMode?: WheelTextMode
     selectedSectorId?: string | null
+    editPrize?: (id: string) => void
     /** Lights the wedge a finished spin landed on; never re-aims the wheel. */
     landedSectorId?: string | null
     sizeClass?: string
@@ -23,6 +24,7 @@ const props = withDefaults(
     rimStyle: 'architectural',
     textMode: 'auto',
     selectedSectorId: null,
+    editPrize: undefined,
     landedSectorId: null,
     sizeClass: 'w-full max-w-[min(73cqw,20.5rem)] @3xl:max-w-[31rem]',
   }
@@ -128,6 +130,7 @@ defineExpose({
             depleted-ink="var(--wheel-depleted-ink)"
             depleted-hatch-color="var(--wheel-hatch)"
             :selected-sector-id="selectedSectorId"
+            :edit-prize="editPrize"
             :landed-sector-id="landedSectorId"
             :base-rotation-deg="labelDeg"
           />
@@ -137,7 +140,7 @@ defineExpose({
       <!-- Stationary upright hub with the RE’ monogram. -->
       <div
         aria-hidden="true"
-        class="wheel-hub pointer-events-none absolute top-1/2 left-1/2 z-10 flex h-[19%] w-[19%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full"
+        class="wheel-hub absolute top-1/2 left-1/2 z-10 flex h-[19%] w-[19%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full"
       >
         <RemeMark
           variant="monogram"

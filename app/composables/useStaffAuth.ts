@@ -23,7 +23,22 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 
 const CYRILLIC = /[А-Яа-яЁё]/
 
-let sendingToSignIn = false
+// Notify other tabs on this staff origin only. Never put account or session data in storage.
+const sessionChanged = 'reme_staff_changed'
+export function notifyStaffTabs() {
+  try {
+    localStorage.setItem(sessionChanged, crypto.randomUUID())
+  } catch {
+    // Private browsing may block storage. The API still checks every request.
+  }
+}
+
+if (import.meta.client) {
+  window.addEventListener('storage', (event) => {
+    if (event.key === sessionChanged && location.pathname.startsWith('/admin'))
+      window.location.replace('/admin/login')
+  })
+}
 
 /**
  * A staff session can end while a page stays open (expiry, sign-out in another tab, a disabled
@@ -31,10 +46,9 @@ let sendingToSignIn = false
  * of a red «войдите» message that a retry cannot fix. A full load also drops the stale state.
  */
 function sendToSignInOnExpiredSession(status: number | undefined) {
-  if (!import.meta.client || status !== 401 || sendingToSignIn) return
+  if (!import.meta.client || status !== 401) return
   const { pathname, search } = window.location
   if (!pathname.startsWith('/admin') || pathname.startsWith('/admin/login')) return
-  sendingToSignIn = true
   const next = encodeURIComponent(`${pathname}${search}`)
   window.location.assign(`/admin/login?next=${next}&expired=1`)
 }
@@ -125,6 +139,7 @@ export function useStaffAuth() {
         throw err
       }
     }
+    notifyStaffTabs()
     user.value = null
     loaded.value = false
     await navigateTo('/admin/login', { external: true, replace: true })

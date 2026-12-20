@@ -50,7 +50,6 @@ export function listAdminCampaigns(
     SELECT id,slug,name,status,is_archived,updated_at_ms,starts_at_ms,ends_at_ms,offer_revision,edit_revision,published_at_ms,theme_preset,
       json_extract(${appearanceJson},'$.backgroundImagePath') AS backdrop,
       json_extract(${appearanceJson},'$.rimStyle') AS rimStyle,
-      json_extract(${appearanceJson},'$.pageLayout') AS layout,
       json_extract(${appearanceJson},'$.compareLayouts') AS comparison,
       json_extract(${appearanceJson},'$.allowRespin') AS respin,
       pending_draft_json IS NOT NULL AS pending,validity_mode,validity_fixed_date,validity_relative_days,redemption_hard_cutoff_date,
@@ -76,7 +75,6 @@ export function listAdminCampaigns(
     pending: number
     backdrop: string | null
     rimStyle: WheelRimStyle | null
-    layout: string | null
     comparison: number | null
     respin: number | null
   })[]
@@ -121,7 +119,6 @@ export function listAdminCampaigns(
       presetId: normalizePresetId(row.theme_preset),
       background: row.backdrop,
       rimStyle: row.rimStyle ?? undefined,
-      layout: row.layout === 'spin_first' ? 'spin_first' : 'form_first',
       compareLayouts: row.comparison === 1,
       allowRespin: row.respin === 1,
       sectors: (byCampaign.get(row.id) ?? []).map(({ featured, ...sector }) => ({

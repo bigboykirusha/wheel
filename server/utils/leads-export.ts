@@ -1,14 +1,7 @@
 import type { SqliteClient } from '../db/client'
-import { queryLeads } from './leads-query'
-export function exportLeads(sqlite: SqliteClient, q: Parameters<typeof queryLeads>[1]) {
-  const filters = { ...q, page: 1, pageSize: 500 }
-  const items = sqlite.transaction(() => {
-    const first = queryLeads(sqlite, filters)
-    for (let page = 2; page <= first.totalPages; page++)
-      first.items.push(...queryLeads(sqlite, { ...filters, page }).items)
-    return first.items
-  })()
+import { leadsForExport, type LeadQueryFilters } from './leads-query'
 
+export function exportLeads(sqlite: SqliteClient, q: LeadQueryFilters) {
   const headers = [
     'ID заявки',
     'Акция',
@@ -35,7 +28,7 @@ export function exportLeads(sqlite: SqliteClient, q: Parameters<typeof queryLead
     'Свыше 4 000 ₽',
   ]
 
-  const rows = items.map((item) => [
+  const rows = Array.from(leadsForExport(sqlite, q), (item) => [
     item.opaqueId,
     item.campaignName,
     item.customerName,

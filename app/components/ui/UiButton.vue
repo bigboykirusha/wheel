@@ -48,7 +48,7 @@ const variantClasses = computed(() => {
   }
   switch (props.variant) {
     case 'secondary':
-      return 'border border-control-border bg-surface bg-linear-to-b from-surface to-surface-subtle/60 text-ink shadow-[var(--shadow-control)] hover:border-ink-muted hover:bg-surface-elevated hover:from-surface-elevated hover:to-surface-elevated'
+      return 'border border-control-border bg-surface text-ink hover:border-ink-muted hover:bg-surface-elevated'
     case 'ghost':
       return 'bg-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink'
     case 'danger':
@@ -58,8 +58,7 @@ const variantClasses = computed(() => {
       return 'bg-transparent text-status-danger hover:bg-status-danger-bg'
     default:
       // The transparent border keeps the button's edge in forced-colors mode.
-      // Lit from above, with a shadow in the action's own colour that deepens on hover.
-      return 'border border-transparent bg-accent bg-linear-to-b from-white/12 to-white/0 text-accent-ink shadow-[var(--shadow-action)] hover:bg-accent-hover hover:shadow-[var(--shadow-action-hover)]'
+      return 'border border-transparent bg-accent text-accent-ink hover:bg-accent-hover'
   }
 })
 

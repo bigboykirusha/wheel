@@ -18,12 +18,14 @@ const props = withDefaults(
     wonSectorId?: string | null
 
     selectedSectorId?: string | null
+    editPrize?: (id: string) => void
   }>(),
   {
     resultStatus: 'ISSUED',
     wonSectorId: null,
 
     selectedSectorId: null,
+    editPrize: undefined,
   }
 )
 
@@ -102,7 +104,7 @@ defineExpose({
       :style="{ width: frame.width * scale + 'px', height: pageHeight * scale + 'px' }"
     >
       <div
-        class="device-screen absolute left-0 top-0 origin-top-left"
+        class="device-screen @container/campaign-host absolute left-0 top-0 origin-top-left"
         :style="{
           width: frame.width + 'px',
           height: pageHeight + 'px',
@@ -126,6 +128,7 @@ defineExpose({
             :won-sector-id="wonSectorId"
             :preview-draw="previewDraw"
             :selected-sector-id="selectedSectorId"
+            :edit-prize="editPrize"
             @spin-complete="emit('spinComplete', $event)"
           />
         </div>

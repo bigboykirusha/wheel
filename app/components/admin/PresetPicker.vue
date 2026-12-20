@@ -1,12 +1,8 @@
 <script setup lang="ts">
 import { Check } from '@lucide/vue'
-import { CURATED_PRESETS, STANDARD_PRESETS, type PresetId } from '~~/shared/constants/presets'
+import { CURATED_PRESETS, type PresetId } from '~~/shared/constants/presets'
 import CampaignCover from './CampaignCover.vue'
 const value = defineModel<PresetId>({ required: true })
-const props = defineProps<{ showHidden?: boolean }>()
-const presets = computed(() =>
-  props.showHidden || value.value === 'anime-sakura' ? CURATED_PRESETS : STANDARD_PRESETS
-)
 </script>
 <template>
   <div class="@container">
@@ -16,7 +12,7 @@ const presets = computed(() =>
       aria-label="Оформление акции"
     >
       <button
-        v-for="preset in presets"
+        v-for="preset in CURATED_PRESETS"
         :key="preset.id"
         type="button"
         :aria-pressed="value === preset.id"

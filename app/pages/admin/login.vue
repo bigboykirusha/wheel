@@ -6,7 +6,7 @@ import { backdropPath } from '~~/shared/constants/campaign-art'
 import RemeMark from '~/components/brand/RemeMark.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import UiInput from '~/components/ui/UiInput.vue'
-import { extractApiErrorMessage, useStaffAuth } from '~/composables/useStaffAuth'
+import { extractApiErrorMessage, notifyStaffTabs, useStaffAuth } from '~/composables/useStaffAuth'
 
 definePageMeta({ layout: false })
 
@@ -81,6 +81,7 @@ async function submitCredentials() {
       },
     })
 
+    notifyStaffTabs()
     const me = await fetchMe(true)
     if (!me?.user) {
       errorMsg.value = 'Не удалось проверить сессию. Попробуйте ещё раз.'

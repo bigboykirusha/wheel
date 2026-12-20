@@ -29,6 +29,7 @@ const props = withDefaults(
     depletedInk: string
     depletedHatchColor: string
     selectedSectorId?: string | null
+    editPrize?: (id: string) => void
     /** The wedge the spin landed on: it stays lit while the others step back. */
     landedSectorId?: string | null
     baseRotationDeg?: number
@@ -41,6 +42,7 @@ const props = withDefaults(
     retainingRingWidth: 1.2,
     retainingRingOpacity: 0.42,
     selectedSectorId: null,
+    editPrize: undefined,
     landedSectorId: null,
     baseRotationDeg: 0,
   }
@@ -103,7 +105,7 @@ onMounted(async () => {
   })
   sizeObserver.observe(svg)
   const font = getComputedStyle(svg.querySelector('text') ?? svg).fontFamily
-  const spec = '600 100px ' + font
+  const spec = '500 100px ' + font
   await document.fonts.load(spec, 'Подарок 0123456789 ₽').catch(() => [])
   if (!svg.isConnected) return
   const context = document.createElement('canvas').getContext('2d')
@@ -153,7 +155,10 @@ const computedSlices = computed(() => {
       ...options,
       label: sector.shortLabel,
       sublabel:
-        list.length <= 6 && diameter.value >= 500 && descriptor && descriptor.length <= 14
+        list.length <= 6 &&
+        diameter.value >= 274 &&
+        descriptor &&
+        descriptor.length <= (diameter.value >= 460 ? 14 : 10)
           ? descriptor
           : undefined,
     })
@@ -196,7 +201,7 @@ const highlightedItem = computed(() => {
     viewBox="0 0 500 500"
     :data-ready="sized && measure ? '' : undefined"
     class="block h-full w-full overflow-visible select-none"
-    aria-hidden="true"
+    :aria-hidden="editPrize ? undefined : true"
   >
     <defs>
       <linearGradient :id="bronzeId" x1="0" y1="0" x2=".9" y2="1">
@@ -261,7 +266,7 @@ const highlightedItem = computed(() => {
         :key="index"
         :cx="stud.x"
         :cy="stud.y"
-        r="3.4"
+        r="2.8"
         fill="var(--wheel-band-line)"
       />
     </g>
@@ -317,7 +322,7 @@ const highlightedItem = computed(() => {
             :text-anchor="item.labelLayout.textAnchor"
             :font-size="item.labelLayout.fontSize"
             :font-family="labelFontFamily"
-            :font-weight="item.sector.isDepleted ? 500 : 600"
+            font-weight="500"
             :letter-spacing="item.labelLayout.fontSize >= 18 ? '-0.02em' : '0em'"
             :text-decoration="item.sector.isDepleted ? 'line-through' : undefined"
             class="tabular-nums"
@@ -351,7 +356,7 @@ const highlightedItem = computed(() => {
             :fill="item.ink"
             fill-opacity="0.92"
             :text-anchor="item.labelLayout.textAnchor"
-            :font-size="item.labelLayout.subFontSize"
+            :font-size="Math.max(item.labelLayout.subFontSize, 5250 / diameter)"
             :font-family="sublabelFontFamily"
             font-weight="500"
             letter-spacing="0.015em"
@@ -359,6 +364,24 @@ const highlightedItem = computed(() => {
             {{ item.labelLayout.sublabel }}
           </text>
         </g>
+        <!-- The editor shortcut shares the actual wedge geometry, including after rotation. -->
+        <path
+          v-if="editPrize"
+          :d="item.path"
+          role="button"
+          tabindex="0"
+          :aria-label="
+            'Изменить сектор «' + (item.sector.fullTitle || item.sector.shortLabel) + '»'
+          "
+          class="wheel-edit"
+          :stroke="item.ink"
+          :fill="item.ink"
+          @click="editPrize(item.sector.id)"
+          @keydown.enter.prevent="editPrize(item.sector.id)"
+          @keydown.space.prevent="editPrize(item.sector.id)"
+        >
+          <title>Изменить подарок · {{ item.sector.shortLabel }}</title>
+        </path>
       </g>
     </g>
 
@@ -396,6 +419,23 @@ const highlightedItem = computed(() => {
 </template>
 
 <style scoped>
+.wheel-edit {
+  cursor: pointer;
+  opacity: 0;
+  stroke-width: 4;
+  fill-opacity: 0.07;
+  transition: opacity var(--duration-fast);
+}
+.wheel-edit:focus-visible {
+  outline: none;
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .wheel-edit:hover {
+    opacity: 0.75;
+  }
+}
+
 /* After the spin the other wedges step back, so the eye lands on the prize under the pointer. */
 @keyframes wheel-wedge-rest {
   to {

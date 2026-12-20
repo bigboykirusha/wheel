@@ -264,12 +264,14 @@ test.describe('Isolated production hosts and Tilda', () => {
     await signIn(page)
     await page.getByRole('button', { name: 'Новая акция' }).click()
     const create = page.getByRole('dialog', { name: 'Новая акция Re’Me Clinic' })
-    await expect(create.getByText('После титров')).toHaveCount(0)
+    await expect(
+      create.getByRole('group', { name: 'Оформление акции' }).getByRole('button')
+    ).toHaveCount(6)
     await create.getByLabel(/Название акции/).fill('Станция у моря')
     await create.getByRole('button', { name: 'Создать черновик' }).click()
     await page.getByRole('tab', { name: 'Оформление' }).click()
-    const secret = page.getByRole('button', { name: /После титров/ })
-    await expect(secret).toHaveCount(0)
+    const themes = page.getByRole('group', { name: 'Оформление акции' }).getByRole('button')
+    await expect(themes).toHaveCount(6)
     const library = page.getByRole('region', { name: 'Фон страницы' })
     await library.locator('button[aria-pressed]').last().click()
     await expect(page.getByRole('heading', { name: 'Фирменное оформление Re’Me' })).toBeVisible()
@@ -303,18 +305,16 @@ test.describe('Isolated production hosts and Tilda', () => {
     const { campaign } = await published.json()
     await page.reload()
     await page.getByRole('tab', { name: 'Оформление' }).click()
-    await expect(secret).toHaveCount(0)
-    const heading = page.getByRole('button', { name: 'Фирменное оформление Re’Me' })
-    await heading.click({ clickCount: 4 })
-    await expect(secret).toHaveCount(0)
-    await heading.click()
-    await secret.click()
+    const heading = page.getByRole('heading', { name: 'Фирменное оформление Re’Me' })
+    await expect(heading.getByRole('button')).toHaveCount(0)
+    await heading.click({ clickCount: 5 })
+    await expect(themes).toHaveCount(6)
     await expect(library.locator('img[src^="/campaign-art/"]')).toHaveCount(4)
     for (const [name, id] of Object.entries({
-      'Неоновое сердце': 'neon-heart',
-      'Закат на пляже': 'sunset-beach',
-      'Тропическая лагуна': 'tropical-lagoon',
-      'Лунная сакура': 'moonlit-sakura',
+      'Шёлк шампань': 'silk',
+      'Арка из известняка': 'arch',
+      'Льняное полотно': 'linen',
+      'Срез алебастра': 'alabaster',
     })) {
       await library.getByRole('button', { name }).click()
       await expect(page.locator('.campaign-page-root')).toHaveCSS(
@@ -322,7 +322,7 @@ test.describe('Isolated production hosts and Tilda', () => {
         new RegExp(id)
       )
     }
-    await capture(page, 'anime-preview')
+    await capture(page, 'brand-preview')
     await page.goto(publicOrigin + '/c/' + campaign.live.slug)
     await expect(page.locator('.campaign-page-root')).toHaveCSS('background-image', /uploads/)
     expect(
@@ -371,7 +371,11 @@ test.describe('Isolated production hosts and Tilda', () => {
     )
     await library.getByRole('button', { name: 'Иней на хвое' }).click()
     const preview = page.locator('.campaign-page-root')
+    await page.getByRole('button', { name: 'Смартфон', exact: true }).click()
+    await expect(preview).toHaveCSS('background-image', /fir-portrait\.webp/)
+    await page.getByRole('button', { name: 'Десктоп' }).click()
     await expect(preview).toHaveCSS('background-image', /fir\.webp/)
+    await page.getByRole('button', { name: 'Смартфон', exact: true }).click()
     await expect(preview.getByRole('img', { name: 'Re’Me Clinic', exact: true })).toHaveAttribute(
       'src',
       '/campaign-art/wordmark-holiday.png'
@@ -435,6 +439,11 @@ test.describe('Isolated production hosts and Tilda', () => {
       [1440, 900],
     ] as const) {
       await seasonal.setViewportSize({ width, height })
+      await expect(seasonal.locator('.campaign-page-root')).toHaveCSS(
+        'background-image',
+        width < 500 ? /fir-portrait\.webp/ : /fir\.webp/
+      )
+      await expect(seasonal.locator('.wheel-snow')).toHaveCount(0)
       await capture(seasonal, 'seasonal-campaign', String(width))
     }
     await seasonal.close()
@@ -443,6 +452,8 @@ test.describe('Isolated production hosts and Tilda', () => {
     const row = page.locator('[data-campaign-row]').filter({
       has: page.getByRole('link', { name: campaignName, exact: true }),
     })
+    await expect(row).not.toContainText('Сначала телефон')
+    await expect(row.getByRole('link', { name: /Аналитика акции/ })).toContainText('Погашено')
     // Rare row actions live in «Ещё»; the menu returns focus to its button.
     const more = row.getByRole('button', { name: `Ещё действия: ${campaignName}` })
     const rowAction = async (name: string) => {

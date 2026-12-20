@@ -90,7 +90,7 @@ select.ui-select::picker-icon {
 /* On the patient pages display type is one light step: hero, nominal and status titles alike. */
 [data-surface='campaign'] .reme-display {
   font-variation-settings:
-    'wght' 330,
+    'wght' 290,
     'CRSV' 0,
     'SHRP' 0;
 }
@@ -141,8 +141,8 @@ select.ui-select::picker-icon {
     &:focus-within {
       border-color: var(--surface-focus);
       outline: 2px solid var(--surface-focus);
-      outline-offset: 1px;
-      box-shadow: 0 0 0 5px color-mix(in srgb, var(--surface-focus) 12%, transparent);
+      outline-offset: -2px;
+      box-shadow: none;
     }
 
     &:is([aria-invalid='true'], [data-invalid]) {
@@ -164,7 +164,21 @@ select.ui-select::picker-icon {
     background-color: var(--cmp-header-bg);
   }
 
-  /* Extend the solid header through the safe area without shifting its contents. */
+  .campaign-header:has(.holiday-wordmark) {
+    --cmp-header-bg: var(--cmp-canvas);
+    --cmp-header-ink: var(--cmp-ink);
+  }
+
+  @container (width < 34rem) {
+    .campaign-header-inner:has(> :only-child) {
+      justify-content: center;
+    }
+    [data-portrait] .campaign-header {
+      background-color: color-mix(in srgb, var(--cmp-header-bg) 78%, transparent);
+    }
+  }
+
+  /* Extend the header through the safe area without shifting its contents. */
   html[data-surface='campaign'] .min-h-dvh > .campaign-header {
     margin: calc(-1 * env(safe-area-inset-top)) calc(-1 * env(safe-area-inset-right)) 0
       calc(-1 * env(safe-area-inset-left));
@@ -189,8 +203,7 @@ select.ui-select::picker-icon {
   }
 
   /*
-   * The patient's one main action: the form submit, booking from the lifecycle and error screens.
-   * Everything else on the campaign surface is a text link.
+   * A single shape for drawing, choosing a gift and booking. Only the main action has a fill.
    */
   .campaign-cta {
     display: flex;
@@ -209,7 +222,7 @@ select.ui-select::picker-icon {
     background-color: var(--cmp-cta-bg);
     /* Transparent, so the button keeps its edge in forced-colors mode. */
     border: 1px solid transparent;
-    border-radius: var(--radius-control-token);
+    border-radius: 2rem;
     box-shadow: var(--shadow-campaign-cta);
     font-size: var(--text-body-lg);
     font-weight: 500;

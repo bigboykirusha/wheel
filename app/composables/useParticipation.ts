@@ -145,19 +145,33 @@ export function useParticipation(
     companyWebsite?: string
   ) {
     const altchaPayload = action === 'draw' ? await solveOptionalAltcha() : undefined
-    return $fetch<HeldPrize | null>(`/api/public/campaigns/${slug}/attempt`, {
-      method: 'POST',
-      timeout: 15_000,
-      body: {
-        action,
-        revision: publicDto.value?.revision,
-        phone,
-        companyWebsite,
-        pdnConsent: phone ? true : undefined,
-        altchaPayload,
-        ...journey.identifiers(),
-      },
-    })
+    const send = () =>
+      $fetch.raw<HeldPrize | null>(`/api/public/campaigns/${slug}/attempt`, {
+        method: 'POST',
+        timeout: 15_000,
+        body: {
+          action,
+          revision: publicDto.value?.revision,
+          phone,
+          companyWebsite,
+          pdnConsent: phone ? true : undefined,
+          altchaPayload,
+          ...journey.identifiers(),
+        },
+      })
+    // Tabs share one HttpOnly hold cookie. Wait for the first Set-Cookie before a second draw.
+    // A frame denied storage can also be denied Web Locks. The server still checks every hold.
+    const response = navigator.locks
+      ? await navigator.locks.request('reme-hold-' + slug, send).catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === 'SecurityError') return send()
+          throw error
+        })
+      : await send()
+    const prize = response._data
+    if (!prize) return null
+    // Keep the API deadline stable across retries. Device clocks can be minutes off.
+    const remaining = response.headers.get('X-Hold-Remaining-Ms')
+    return remaining === null ? prize : { ...prize, expiresAtMs: Date.now() + Number(remaining) }
   }
   /** Source labels of this visit, sent only with the requests that issue a gift. */
   function requestAttribution() {

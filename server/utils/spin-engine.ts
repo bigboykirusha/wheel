@@ -386,13 +386,17 @@ export function executeAtomicSpin(
         code: 'ALREADY_PARTICIPATED',
         message: 'Этот аккаунт уже участвовал в акции или действует перерыв между розыгрышами.',
       }
-    if (input.canonicalPhone && phoneBlocked(sqlite, campaign, input.canonicalPhone, nowMs))
+    if (input.canonicalPhone && phoneBlocked(sqlite, campaign, input.canonicalPhone, nowMs)) {
+      // A competing tab claimed this phone. Its bound hold can no longer be used.
+      if (hold?.contact_tag)
+        sqlite.prepare('DELETE FROM spin_holds WHERE token_hash=?').run(hold.token_hash)
       return {
         ok: false,
         statusCode: 409,
         code: 'ALREADY_PARTICIPATED',
         message: 'Этот номер уже участвовал в акции. Назовите его администратору клиники.',
       }
+    }
     const eligibleSectors = drawPool(sqlite, campaign, nowMs, hold?.token_hash)
     if (
       needsHold &&

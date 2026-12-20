@@ -161,12 +161,15 @@ export function holdPrize(
       }
       // A phone given with the draw (always in form_first; a spin_first page on a wide screen
       // shows the form first) is checked before anything is reserved, not after the spin.
-      if (input.action === 'draw' && input.phone && phoneBlocked(db, c, input.phone, now))
+      if (input.action === 'draw' && input.phone && phoneBlocked(db, c, input.phone, now)) {
+        if (old?.contact_tag)
+          db.prepare('DELETE FROM spin_holds WHERE token_hash=?').run(old.token_hash)
         return {
           ok: false,
           code: 'ALREADY_PARTICIPATED',
           message: 'Этот номер уже участвовал в акции.',
         }
+      }
       if (
         !old &&
         input.pendingToken &&

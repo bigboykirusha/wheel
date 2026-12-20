@@ -1,7 +1,7 @@
 import { PRIZE_HOLD_MS } from '~~/shared/constants/domain'
 import type { HeldPrize } from '~~/shared/schemas/public'
 import { benefitLabel, publicTerms } from '~~/shared/domain/public-terms'
-import { resolveVisibleWheelSectors } from '~~/shared/domain/wheel'
+import { isSectorDepleted, resolveVisibleWheelSectors } from '~~/shared/domain/wheel'
 import type { CampaignViewModel } from '~~/shared/constants/presets'
 import { sectorBenefit, type CampaignEditorPayload } from '~~/shared/schemas/campaign'
 import { buildSqnsBookingUrl } from '~~/shared/domain/sqns'
@@ -26,6 +26,8 @@ export function campaignPreview(
 ): CampaignViewModel {
   const expiresDisplay = formatValidityRu(d)
   const endsAtMs = editorIssuanceEndMs(d)
+  const active = d.sectors.filter((s) => s.status === 'ACTIVE')
+  const example = simulateDepleted ? active.findLast((s) => !isSectorDepleted(s)) : undefined
 
   return {
     id: id,
@@ -59,34 +61,32 @@ export function campaignPreview(
     customEndedHeadline: d.result.customEndedHeadline,
     customEndedDescription: d.result.customEndedDescription,
     sectors: resolveVisibleWheelSectors(
-      d.sectors
-        .filter((s) => s.status === 'ACTIVE')
-        .map((s, idx) => ({
-          id: sectorKey(s),
-          shortLabel: s.shortLabel,
-          benefitLabel: benefitLabel(sectorBenefit(s), s.shortLabel),
-          featured: s.featured,
-          shortSublabel: s.shortSublabel,
-          fullTitle: s.fullTitle,
-          serviceLine: s.serviceLine || s.fullTitle,
-          colorHex: s.colorHex,
-          iconPath: s.iconPath,
-          weight: s.weight,
-          stockCap: simulateDepleted && idx === 2 ? 15 : s.stockCap,
-          issuedCount: simulateDepleted && idx === 2 ? 15 : (s.issuedCount ?? 0),
-          maxDiscountRub: s.maxDiscountRub,
-          status: s.status,
-          codeMode: s.codeMode,
-          minCheckRub: s.minCheckRub ?? null,
-          eligibleServices: s.eligibleServices || 'Процедуры клиники Re’Me',
-          resultHeadlineOverride: s.resultHeadlineOverride || undefined,
-          resultDescriptionOverride: s.resultDescriptionOverride || undefined,
-          resultImagePath: s.resultImagePath,
-          bookingLabel: s.bookingLabel,
-          sqnsUrlOverride: s.sqnsUrlOverride
-            ? buildSqnsBookingUrl(s.sqnsUrlOverride, d.slug)
-            : undefined,
-        })),
+      active.map((s) => ({
+        id: sectorKey(s),
+        shortLabel: s.shortLabel,
+        benefitLabel: benefitLabel(sectorBenefit(s), s.shortLabel),
+        featured: s.featured,
+        shortSublabel: s.shortSublabel,
+        fullTitle: s.fullTitle,
+        serviceLine: s.serviceLine || s.fullTitle,
+        colorHex: s.colorHex,
+        iconPath: s.iconPath,
+        weight: s.weight,
+        stockCap: s === example ? s.issuedCount : s.stockCap,
+        issuedCount: s.issuedCount,
+        maxDiscountRub: s.maxDiscountRub,
+        status: s.status,
+        codeMode: s.codeMode,
+        minCheckRub: s.minCheckRub ?? null,
+        eligibleServices: s.eligibleServices || 'Процедуры клиники Re’Me',
+        resultHeadlineOverride: s.resultHeadlineOverride || undefined,
+        resultDescriptionOverride: s.resultDescriptionOverride || undefined,
+        resultImagePath: s.resultImagePath,
+        bookingLabel: s.bookingLabel,
+        sqnsUrlOverride: s.sqnsUrlOverride
+          ? buildSqnsBookingUrl(s.sqnsUrlOverride, d.slug)
+          : undefined,
+      })),
       d.exhaustedSectorMode
     ),
     formFields: d.form.fields,
@@ -120,7 +120,7 @@ function simulatePrize(
 
 export const previewDraw = { code: 'TEST-0000', simulatePrize }
 
-/** The first screen a guest gets, as staff read it in lists and before publishing. */
+/** The first screen a guest gets, as staff read it before publishing. */
 export function firstScreenLabel(appearance: {
   compareLayouts?: boolean
   pageLayout?: string

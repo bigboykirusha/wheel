@@ -67,7 +67,9 @@ async function visit(browser, spinFirst, reducedMotion, i) {
     await page.locator('input[type=tel]').fill('+7999810' + String(i).padStart(4, '0'))
     await page.getByRole('checkbox').first().check()
     const response = page.waitForResponse((r) => r.url().endsWith('/spin'))
-    await (spinFirst ? page.getByRole('button', { name: 'Закрепить подарок' }) : spin).click()
+    await (
+      spinFirst ? page.getByRole('button', { name: 'Забрать подарок', exact: true }) : spin
+    ).click()
     const booking = await elapsed(page, '/spin', '[data-booking]')
     const issued = (await (await response).json()).entitlement.code
     assert.match(issued, /^REME-/)

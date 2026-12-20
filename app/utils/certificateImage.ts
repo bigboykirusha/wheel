@@ -1,5 +1,5 @@
 import { display, sans, paintWordmark, wrapText, toPng } from './printArtwork'
-import { certificateRestrictions, prizeLimits, prizeSubtitle } from '~~/shared/domain/public-terms'
+import { prizeLimits, prizeSubtitle } from '~~/shared/domain/public-terms'
 import { CLINIC_PHONE } from '~~/shared/constants/clinic'
 import { paintSeal } from './certificateSeal'
 import { getPresetById, type PresetId } from '~~/shared/constants/presets'
@@ -15,13 +15,7 @@ type Voucher = Pick<
   | 'codeMode'
   | 'minCheckRub'
   | 'maxDiscountRub'
-  | 'minAge'
-  | 'nonStackable'
-  | 'singleUse'
   | 'benefitLabel'
-  | 'patientEligibility'
-  | 'stackableWithLoyalty'
-  | 'transferability'
 >
 
 const mono = '"IBM Plex Mono", monospace'
@@ -49,7 +43,6 @@ export async function certificateImage(
   ctx.font = '400 44px ' + sans
   const lines = wrapText(ctx, service, available)
   const facts = ['Действует ' + expiresAtMskLabel, ...prizeLimits(voucher)]
-  facts.push(certificateRestrictions(voucher))
   ctx.font = '400 34px ' + sans
   const terms = facts.flatMap((text) => wrapText(ctx, text, available))
   const divider = Math.max(635, 500 + lines.length * 56)
@@ -97,7 +90,7 @@ export async function certificateImage(
   ctx.fillStyle = '#E6D6B9'
   ctx.font = '400 34px ' + sans
   ctx.fillText(
-    voucher.codeMode === 'STATIC' ? 'Промокод акции · по номеру телефона' : 'Персональный промокод',
+    voucher.codeMode === 'STATIC' ? 'Промокод акции' : 'Персональный промокод',
     inset,
     stubY + 92
   )

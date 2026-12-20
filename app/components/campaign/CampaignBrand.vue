@@ -4,6 +4,7 @@ import { HOLIDAY_LOGO, MANAGED_UPLOAD_PATH } from '~~/shared/constants/campaign-
 import type { CampaignViewModel } from '~~/shared/constants/presets'
 
 const props = defineProps<{ campaign: CampaignViewModel }>()
+const holidayInk = useId()
 const uploaded = computed(() => {
   const path = props.campaign.logoImagePath
   return path && MANAGED_UPLOAD_PATH.test(path) ? path : undefined
@@ -23,8 +24,15 @@ const uploaded = computed(() => {
     v-else-if="campaign.presetId === 'new-year-fir'"
     class="holiday-wordmark relative inline-block shrink-0"
   >
+    <!-- Render the original neutral ink in ivory on fir green. Preserve the red trim. -->
+    <svg width="0" height="0" class="absolute" aria-hidden="true">
+      <filter :id="holidayInk" color-interpolation-filters="sRGB">
+        <feColorMatrix values="0 0 0 0 1  -1.22 1.22 0 0 .97  -1.17 0 1.17 0 .92  0 0 0 1 0" />
+      </filter>
+    </svg>
     <img
       :src="HOLIDAY_LOGO"
+      :style="{ filter: `url(#${holidayInk})` }"
       alt="Re’Me Clinic"
       width="660"
       height="257"

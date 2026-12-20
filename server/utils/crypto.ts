@@ -21,11 +21,15 @@ export function generateUnambiguousCode(prefix: string): string {
   if (cleanPrefix.replace(/\s/g, '').startsWith('TEST')) {
     throw new Error('TEST- prefix is strictly reserved for Zero-DB test spins (INV-10.3)')
   }
-  let suffix = ''
-  for (let i = 0; i < MIN_AUTO_CODE_RANDOM_LENGTH; i++) {
-    suffix += UNAMBIGUOUS_CODE_ALPHABET[randomInt(0, UNAMBIGUOUS_CODE_ALPHABET.length)]
-  }
-  return `${cleanPrefix}${suffix}`
+  // A short prefix (e.g. TES) can become a reserved code at the suffix boundary.
+  let code: string
+  do {
+    code = cleanPrefix
+    for (let i = 0; i < MIN_AUTO_CODE_RANDOM_LENGTH; i++) {
+      code += UNAMBIGUOUS_CODE_ALPHABET[randomInt(0, UNAMBIGUOUS_CODE_ALPHABET.length)]
+    }
+  } while (code.replace(/\s/g, '').startsWith('TEST'))
+  return code
 }
 
 /**

@@ -32,7 +32,7 @@ import UiTabs from '~/components/ui/UiTabs.vue'
 import UiTextarea from '~/components/ui/UiTextarea.vue'
 import { useToast } from '~/composables/useToast'
 import {
-  STANDARD_PRESETS,
+  CURATED_PRESETS,
   getPresetById,
   type CampaignViewModel,
   type EntitlementStatus,
@@ -114,7 +114,7 @@ const screenState = ref<PublicScreenState>('wheel')
 const resultStatus = ref<EntitlementStatus>('ISSUED')
 const viewport = ref<PreviewViewport>('desktop')
 const sectorCount = ref('6')
-const presetOptions = STANDARD_PRESETS.map(({ id, name }) => ({ value: id, label: name }))
+const presetOptions = CURATED_PRESETS.map(({ id, name }) => ({ value: id, label: name }))
 const sectorOptions = ['2', '6', '8', '12'].map((count) => ({ value: count, label: count }))
 const examplePrizes = [6000, 4000, 3000, 2000, 1500, 1000, 900, 800, 700, 600, 500, 300]
 // Long names exercise the numbered fallback at the minimum readable font size.
@@ -192,7 +192,7 @@ const campaign = computed<CampaignViewModel>(() => {
         <p class="mt-2 max-w-2xl text-body text-ink-secondary">
           На сенсорных экранах область нажатия составляет минимум 44 px. С мышью на экранах от 1024
           px высота компактных элементов уменьшается до 36 px. На странице акции высота основной
-          кнопки 52 px, в компактной форме получения подарка 44 px. Здесь действует
+          кнопки и кнопки второй попытки от 52 px. Здесь действует
           <strong class="font-semibold text-ink" data-testid="density"
             >{{ dense ? 'плотная шкала, 36 px' : 'сенсорная шкала, 44 px' }}.</strong
           >

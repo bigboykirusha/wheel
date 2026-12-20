@@ -139,6 +139,9 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       timeout: 10_000,
     })
     await expect(receptionPage.locator('h3[id^="redeem-card-"]').first()).toBeFocused()
+    await receptionPage.getByRole('button', { name: 'Следующий гость' }).click()
+    await expect(lookupInput).toHaveValue('')
+    await expect(lookupInput).toBeFocused()
     await receptionCtx.close()
 
     // -----------------------------------------------------------------------
@@ -263,6 +266,8 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await adminPage.keyboard.press('Escape')
     await expect(viewMenu).toBeFocused()
     await adminPage.getByRole('tab', { name: /^Подарки/ }).click()
+    await weight.fill(String(Number(original) + 1))
+    await expect(saveDraft).toBeEnabled()
     await adminPage
       .getByRole('button', { name: /Настроить приз/ })
       .first()
@@ -274,6 +279,18 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     await assertEditorScroll(adminPage)
     await capture(adminPage, 'constructor-short-desktop')
     await adminPage.setViewportSize({ width: 1440, height: 900 })
+    let finishUpload!: () => void
+    const pendingUpload = new Promise<void>((resolve) => {
+      finishUpload = resolve
+    })
+    await adminPage.route(
+      '**/api/admin/media',
+      async (route) => {
+        await pendingUpload
+        await route.continue()
+      },
+      { times: 1 }
+    )
     await adminPage.getByLabel('Загрузить иконку').setInputFiles({
       name: 'prize-icon.png',
       mimeType: 'image/png',
@@ -283,9 +300,16 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
         .png()
         .toBuffer(),
     })
+    try {
+      await expect(publish).toBeDisabled()
+      await expect(saveDraft).toBeDisabled()
+    } finally {
+      finishUpload()
+    }
     await expect(adminPage.getByRole('button', { name: 'Убрать иконку' })).toBeVisible()
     await expect(adminPage.locator('svg image[href^="/uploads/"]')).toHaveCount(1)
     await backToSectors.click()
+    await weight.fill(original)
     await adminPage.getByRole('button', { name: 'Сохранить черновик', exact: true }).click()
     await expect(adminPage.getByText('Черновик правок сохранён', { exact: true })).toBeVisible()
 
@@ -449,6 +473,21 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
       timeout: 10_000,
     })
     await assertZeroAxeViolations(adminPage)
+
+    // A fast export must use the text on screen, even before the table debounce fires.
+    const searchBox = adminPage.getByRole('searchbox', { name: /Поиск по имени/ })
+    await adminPage.getByText('Выгрузить заявки для бухгалтерии', { exact: true }).click()
+    const exportButton = adminPage.getByRole('button', { name: 'Экспорт CSV' })
+    await expect(exportButton).toBeVisible()
+    await searchBox.fill(realCode)
+    const [filteredCsv, file] = await Promise.all([
+      adminPage.waitForRequest('**/api/admin/leads/export.csv'),
+      adminPage.waitForEvent('download'),
+      exportButton.click(),
+    ])
+    expect(filteredCsv.postDataJSON().search).toBe(realCode)
+    expect(await file.failure()).toBeNull()
+    await searchBox.clear()
 
     const csvRes = await adminCtx.request.post('/api/admin/leads/export.csv', {
       headers: { origin: baseURL },
@@ -658,8 +697,12 @@ test.describe('Staff Auth, RBAC, Reception Redemption & Admin Portal', () => {
     }
     await adminPage.setViewportSize({ width: 1440, height: 900 })
 
+    const otherTab = await adminCtx.newPage()
+    await otherTab.goto('/admin/leads', { waitUntil: 'networkidle' })
     await adminPage.getByRole('button', { name: /Меню сотрудника/ }).click()
     await adminPage.getByRole('menuitem', { name: 'Выйти' }).click()
+    await expect(otherTab).toHaveURL(/\/admin\/login/)
+    await otherTab.close()
     await expect(adminPage).toHaveURL(/\/admin\/login/)
     await adminPage.waitForLoadState('networkidle')
     await adminPage.getByLabel('Рабочая почта').fill('admin@reme-clinic.ru')

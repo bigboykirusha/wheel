@@ -36,7 +36,6 @@ import {
 } from '~~/shared/constants/presets'
 import { suggestSlugFromName } from '~~/shared/domain/audit-labels'
 import type { CampaignEditorPayload } from '~~/shared/schemas/campaign'
-import { firstScreenLabel } from '~/utils/campaignPreview'
 
 interface AdminCampaignItem {
   id: string
@@ -57,7 +56,6 @@ interface AdminCampaignItem {
   live: Pick<CampaignEditorPayload, 'name' | 'slug'> & {
     presetId: PresetId
     rimStyle?: CampaignEditorPayload['appearance']['rimStyle']
-    layout: 'form_first' | 'spin_first'
     compareLayouts: boolean
     background: string | null
     allowRespin: boolean
@@ -577,15 +575,14 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                   Выдача начнётся {{ cmp.startsAtLabel }}
                 </p>
                 <p
-                  v-else-if="cmp.status === 'ACTIVE'"
+                  v-else-if="
+                    cmp.status === 'ACTIVE' && (cmp.live.compareLayouts || cmp.live.allowRespin)
+                  "
                   class="my-0.5 text-label text-pretty text-ink-secondary"
                 >
-                  {{
-                    firstScreenLabel({
-                      compareLayouts: cmp.live.compareLayouts,
-                      pageLayout: cmp.live.layout,
-                    })
-                  }}<span v-if="cmp.live.allowRespin"> · Есть вторая попытка</span>
+                  <span v-if="cmp.live.compareLayouts">Сравнение 50/50</span>
+                  <span v-if="cmp.live.compareLayouts && cmp.live.allowRespin"> · </span>
+                  <span v-if="cmp.live.allowRespin">Есть вторая попытка</span>
                 </p>
                 <p v-if="cmp.hasPendingDraft" class="text-label font-medium text-status-warning">
                   Есть неопубликованные правки
@@ -624,35 +621,17 @@ function onRowMenu(cmp: AdminCampaignItem, id: string) {
                       formatRuPercent((100 * cmp.redeemedCount) / cmp.spinsCount)
                     : 'Открыть аналитику'
                 "
-                class="group flex min-h-11 items-center gap-3 rounded-sm dense:min-h-9 sm:max-w-64"
+                class="inline-flex min-h-11 items-center gap-2 rounded-sm text-ink-secondary hover:text-accent dense:min-h-9"
               >
-                <div class="min-w-0 flex-1">
+                <ChartNoAxesColumn aria-hidden="true" class="size-4 shrink-0" />
+                <span>
                   <span class="sr-only">Аналитика акции «{{ cmp.live.name }}» за всё время. </span>
-                  <span
-                    class="flex flex-wrap justify-between gap-x-2 text-data @max-[17rem]:text-label tabular-nums text-ink-secondary [&_strong]:font-semibold [&_strong]:text-ink"
-                  >
-                    <span
-                      ><strong>{{ formatRuNumber(cmp.spinsCount) }}</strong> выдано</span
-                    >
-                    <span
-                      ><strong>{{ formatRuNumber(cmp.redeemedCount) }}</strong> погашено</span
-                    >
-                  </span>
-                  <div
-                    v-if="cmp.spinsCount"
-                    aria-hidden="true"
-                    class="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-elevated"
-                  >
-                    <div
-                      class="h-full rounded-full bg-accent"
-                      :style="{ width: (100 * cmp.redeemedCount) / cmp.spinsCount + '%' }"
-                    />
-                  </div>
-                </div>
-                <ChartNoAxesColumn
-                  aria-hidden="true"
-                  class="size-4 shrink-0 text-ink-secondary group-hover:text-accent"
-                />
+                  Погашено
+                  <strong class="font-semibold text-ink">{{
+                    formatRuNumber(cmp.redeemedCount)
+                  }}</strong>
+                  из {{ formatRuNumber(cmp.spinsCount) }}
+                </span>
               </NuxtLink>
               <p
                 v-if="stockWarnings.get(cmp.id)"

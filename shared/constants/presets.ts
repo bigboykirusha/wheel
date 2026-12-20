@@ -14,7 +14,6 @@ export const PRESET_IDS = [
   'botanical-sage',
   'warm-terracotta',
   'new-year-fir',
-  'anime-sakura',
 ] as const
 export type PresetId = (typeof PRESET_IDS)[number]
 
@@ -177,19 +176,7 @@ export const CURATED_PRESETS: CuratedPreset[] = [
     rimStyle: 'medallion',
     wedgePalette: ['#F5EFE2', '#31594D', '#DDC597', '#843D4C', '#F5EFE2', '#416D60'],
   },
-  {
-    id: 'anime-sakura',
-    name: 'После титров',
-    subtitle: 'Цветущая сакура, морской закат и сливовые чернила',
-    tone: 'light',
-    accentColor: '#704763',
-    swatches: ['#F9EBEF', '#704763', '#E8B19E'],
-    rimStyle: 'architectural',
-    wedgePalette: ['#F9EBEF', '#704763', '#E8B19E', '#594E69'],
-  },
 ]
-
-export const STANDARD_PRESETS = CURATED_PRESETS.filter((preset) => preset.id !== 'anime-sakura')
 
 export const BRAND_SAFE_SWATCHES = [
   { hex: '#FFFFFF', name: 'Белый' },

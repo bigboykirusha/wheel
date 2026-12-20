@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { sha256Hex } from '../../../../utils/crypto'
+import { buildRecoveryCookieName } from '../../../../utils/recovery'
 import { markJourney } from '../../../../utils/journeys'
 import { layoutVariant } from '../../../../utils/layout-comparison'
 import {
@@ -71,6 +73,7 @@ export default defineEventHandler(async (event) => {
       code_copied: 'copy',
       sqns_booking_click: 'click',
     } as const
+    const recovered = getCookie(event, buildRecoveryCookieName(slug))
     if (body.eventType !== 'wheel_spin')
       markJourney(
         sqlite,
@@ -84,6 +87,7 @@ export default defineEventHandler(async (event) => {
           errorKind: body.errorKind,
           variant: layoutVariant(event, slug),
           compact: body.compact,
+          recoveryHash: recovered ? sha256Hex(recovered) : undefined,
         }
       )
   }

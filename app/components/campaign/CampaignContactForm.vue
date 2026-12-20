@@ -71,14 +71,15 @@ const pdnUrl = computed(() =>
     : DEFAULT_PDN_CONSENT_URL
 )
 
-/** The clinic's old default name of the visit field: too long for a 390px placeholder. */
-const SHORT_PLACEHOLDERS: Record<string, string> = {
-  'Вы уже были в Re’Me Clinic?': 'Уже были в Re’Me?',
-}
-
+// Keep room for the optional hint on narrow phones, including the old visit label.
 function fieldPlaceholder(field: CampaignFormFieldView) {
-  const name = SHORT_PLACEHOLDERS[field.label] ?? field.label
-  return field.required ? name : `${name} (по желанию)`
+  if (
+    field.key === 'visit_type' &&
+    ['Вы уже были в Re’Me Clinic?', 'Уже были в Re’Me?'].includes(field.label)
+  )
+    return 'Тип визита'
+  if (field.key === 'email' && field.label === 'Электронная почта') return 'Почта'
+  return field.label
 }
 
 function fieldErrorId(field: string) {
@@ -162,6 +163,25 @@ function checkField(field: CampaignFormFieldView['key']) {
   }
 }
 
+// A software keyboard can shrink the visual viewport after the initial focus scroll.
+onMounted(() => {
+  const viewport = window.visualViewport
+  if (!viewport || props.preview || window.self !== window.top) return
+  const keepFieldVisible = () => {
+    const field = document.activeElement
+    if (
+      viewport.scale !== 1 ||
+      !(field instanceof HTMLInputElement) ||
+      field.form !== participationForm.value
+    )
+      return
+    const hidden = field.getBoundingClientRect().bottom - viewport.offsetTop - viewport.height
+    if (hidden > 0) window.scrollBy(0, hidden + 8)
+  }
+  viewport.addEventListener('resize', keepFieldVisible)
+  onBeforeUnmount(() => viewport.removeEventListener('resize', keepFieldVisible))
+})
+
 /** Focus the first invalid control and bring it into view. */
 function focusFirstInvalid(errors: FieldErrors) {
   void nextTick(async () => {
@@ -214,6 +234,7 @@ async function openBot(channel: BotChannel) {
   }
   if (!pdnAccepted.value) {
     fieldErrors.value = { pdn: 'Отметьте согласие, чтобы получить подарок' }
+    emit('metric', 'form_error', 'pdn')
     focusFirstInvalid(fieldErrors.value)
     return
   }
@@ -383,8 +404,13 @@ defineExpose({
           @input="clearFieldError(field.key)"
           @blur="checkField(field.key)"
         />
-        <!-- On screen an error is the field's red edge only, so nothing below it moves. The text
-             stays for screen readers, tied to the field through aria-describedby. -->
+        <span
+          v-if="!field.required && field.key !== 'phone' && !contact[field.key]"
+          aria-hidden="true"
+          class="campaign-optional"
+          >По желанию</span
+        >
+        <!-- Field descriptions stay available to assistive technology without shifting the form. -->
         <div aria-live="polite" aria-atomic="true">
           <p v-if="fieldErrors[field.key]" :id="fieldErrorId(field.key)" class="sr-only">
             {{ fieldErrors[field.key] }}
@@ -493,6 +519,24 @@ form {
 
 .campaign-field {
   scroll-margin-block-start: 1rem;
+  position: relative;
+}
+
+.campaign-optional {
+  position: absolute;
+  inset-inline-end: var(--optional-end, 0.875rem);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--cmp-field-placeholder);
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.campaign-field:has(.campaign-select) {
+  --optional-end: 2.5rem;
+}
+.campaign-field:has(.campaign-optional) .campaign-control {
+  padding-inline-end: calc(var(--optional-end, 0.875rem) + 5rem);
 }
 
 .campaign-control {
@@ -502,13 +546,11 @@ form {
   color: var(--cmp-field-ink);
   background: var(--cmp-field-bg);
   border: 1px solid var(--cmp-input-border);
-  border-radius: var(--radius-control-token);
+  border-radius: var(--radius-card-token);
   font-size: 16px;
-  /* At 320px the longest placeholder ends in an ellipsis, not a cut letter; the label stays whole. */
+  /* A long custom label stays whole for screen readers. */
   text-overflow: ellipsis;
-  transition:
-    border-color var(--duration-fast) var(--ease-out-standard),
-    box-shadow var(--duration-fast) var(--ease-out-standard);
+  transition: border-color var(--duration-fast) var(--ease-out-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -517,11 +559,11 @@ form {
   }
 }
 
-/* Focus draws a separate 2px ring in the accent, so it reads on an invalid field and in forced colours. */
+/* Focus thickens the same edge without moving the text or adding a second ring. */
 .campaign-control:focus-visible {
   border-color: var(--cmp-accent);
   outline: 2px solid var(--cmp-accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .campaign-select--empty,
@@ -529,15 +571,13 @@ form {
   color: var(--cmp-field-placeholder);
 }
 
-/* The red edge is the only on-screen sign of an error: 2px, drawn inside the field. */
-.campaign-control[aria-invalid='true'],
-.campaign-control[aria-invalid='true']:focus-visible {
+.campaign-control[aria-invalid='true'] {
   border-color: var(--cmp-form-danger-ink);
-  box-shadow: inset 0 0 0 1px var(--cmp-form-danger-ink);
 }
 
 .campaign-control[aria-invalid='true']:focus-visible {
-  outline-color: var(--cmp-form-danger-ink);
+  outline-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--cmp-form-danger-ink);
 }
 
 .campaign-select-wrap {
@@ -642,8 +682,14 @@ form {
   border: 2px solid var(--cmp-form-danger-ink);
 }
 .campaign-checkbox:focus-visible {
-  outline: 2px solid var(--cmp-panel-ink);
+  outline: 2px solid transparent;
   outline-offset: -2px;
+}
+.campaign-checkbox:focus-visible::before {
+  border: 2px solid var(--cmp-panel-ink);
+}
+.campaign-checkbox[aria-invalid='true']:focus-visible::before {
+  border: 3px solid var(--cmp-form-danger-ink);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -679,9 +725,6 @@ form {
 }
 
 @container campaign-page (width < 48rem) {
-  .campaign-claim .campaign-contact-submit {
-    min-height: var(--spacing-target);
-  }
   .campaign-claim .campaign-error {
     line-height: 1.25;
   }

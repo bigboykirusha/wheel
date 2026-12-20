@@ -22,16 +22,6 @@ defineProps<
     fieldError: (target: string, sectorIndex?: number) => string | null
   } & MediaControls
 >()
-const showHidden = ref(false)
-let taps = 0
-let lastTap = 0
-function revealTheme() {
-  const now = performance.now()
-  taps = now - lastTap < 1000 ? taps + 1 : 1
-  lastTap = now
-  if (taps === 5) showHidden.value = true
-}
-
 const selectedBackdrop = computed(() => findBackdrop(draft.value.appearance.backgroundImagePath))
 
 /** The page ground the "no image" card shows: the active preset's paper. */
@@ -113,17 +103,8 @@ const pageMediaFields = [
 <template>
   <div class="space-y-5">
     <div>
-      <h3 class="text-body font-semibold">
-        <button
-          type="button"
-          class="touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-focus"
-          @click="revealTheme"
-        >
-          Фирменное оформление Re’Me
-        </button>
-      </h3>
+      <h3 class="text-body font-semibold">Фирменное оформление Re’Me</h3>
       <PresetPicker
-        :show-hidden="showHidden"
         class="mt-3"
         :model-value="draft.themePreset"
         @update:model-value="applyPreset"

@@ -7,6 +7,8 @@ import { recordRejection } from '../../server/utils/journeys'
 import { once } from 'node:events'
 import { Worker } from 'node:worker_threads'
 import type { SpinEngineInput, SpinEngineResult } from '../../server/utils/spin-engine'
+import type { holdPrize } from '../../server/utils/spin-holds'
+import type { redeemEntitlementAtomic } from '../../server/utils/entitlement-service'
 import { createTestDb, seedActiveCampaign } from './campaign-fixture'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -159,7 +161,7 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
         'INSERT INTO session(id,token,user_id,created_at,updated_at,expires_at) VALUES (?,?,?,?,?,?)'
       ).run('staff', randomUUID(), 'u-admin', Date.now(), Date.now(), Date.now() + 3600000)
       await db.backup(oldest)
-      for (const phone of ['+79160000001', '+79160000002']) {
+      for (const phone of ['+79160000001', '+79160000002', '+79160000003', '+79160000004']) {
         const issued = executeAtomicSpin(db, {
           campaignSlug: 'bellarti-test',
           canonicalPhone: phone,
@@ -171,6 +173,12 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
         expect(issued.ok).toBe(true)
       }
       await db.backup(stage)
+      db.exec(`
+        UPDATE entitlements SET status='REDEEMED', redeemed_at_ms=123, redeemed_by_user_id='u-admin'
+        WHERE lead_id=(SELECT id FROM leads WHERE canonical_phone='+79160000003');
+        UPDATE entitlements SET status='VOIDED', voided_at_ms=456
+        WHERE lead_id=(SELECT id FROM leads WHERE canonical_phone='+79160000004');
+      `)
       db.prepare('DELETE FROM session').run()
       const id = db
         .prepare('SELECT id FROM leads WHERE canonical_phone=?')
@@ -182,6 +190,8 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
       const run = (dest: string, source = live) =>
         execFileSync(process.execPath, [script, dest, source], { stdio: 'pipe' })
       expect(() => run(live)).toThrow()
+      // The wrong source has neither the certificates nor retained evidence.
+      expect(() => run(stage, oldest)).toThrow(/Unverified certificates in archive/)
       // A first restore to a date before signup must not lose the erasure for the second restore.
       run(oldest)
       run(oldest)
@@ -189,6 +199,14 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
       try {
         expect(emptyCopy.prepare('SELECT count(*) FROM leads').pluck().get()).toBe(0)
         expect(emptyCopy.prepare('SELECT count(*) FROM session').pluck().get()).toBe(0)
+        const states = emptyCopy
+          .prepare("SELECT diff_json FROM audit_logs WHERE action='RESTORE_RIGHT_RETAINED'")
+          .pluck()
+          .all() as string[]
+        expect(states).toHaveLength(4)
+        for (const state of states) {
+          expect(state).not.toMatch(/code|phone|token|note|reason|791600000/i)
+        }
         expect(
           emptyCopy
             .prepare("SELECT entity_id FROM audit_logs WHERE action='DSAR_ERASE_RETAINED'")
@@ -223,9 +241,18 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
             .pluck()
             .get(id)
         ).toBe(0)
-        expect(copy.prepare('SELECT canonical_phone FROM leads WHERE id!=?').pluck().get(id)).toBe(
-          '+79160000002'
-        )
+        expect(
+          copy
+            .prepare(
+              `SELECT canonical_phone,status FROM leads l JOIN entitlements e ON l.id=e.lead_id
+          WHERE l.id!=? ORDER BY canonical_phone`
+            )
+            .all(id)
+        ).toEqual([
+          { canonical_phone: '+79160000002', status: 'ISSUED' },
+          { canonical_phone: '+79160000003', status: 'REDEEMED' },
+          { canonical_phone: '+79160000004', status: 'VOIDED' },
+        ])
         expect(copy.pragma('foreign_key_check')).toEqual([])
       } finally {
         copy.close()
@@ -255,6 +282,8 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
         if (!result.ok) throw Error(result.message)
         return result.entitlement.id
       }
+      const beforeIssue = join(tempDir, 'before-issue.db')
+      await db.backup(beforeIssue)
       const redeemed = issue('+79160000005')
       const voided = issue('+79160000006')
       const reversed = issue('+79160000007')
@@ -315,12 +344,31 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
           redeemed_at_ms: null,
           redeemed_by_user_id: null,
         })
-        execFileSync(process.execPath, [script, second, stage], { stdio: 'pipe' })
+        // A snapshot with no leads must still preserve evidence of a legitimate undo.
+        execFileSync(process.execPath, [script, beforeIssue, stage], { stdio: 'pipe' })
+        execFileSync(process.execPath, [script, second, beforeIssue], { stdio: 'pipe' })
         const again = createDatabaseHandle(second).sqlite
         try {
           expect(
+            again.prepare('SELECT count(*) FROM leads WHERE marketing_consent=1').pluck().get()
+          ).toBe(0)
+          expect(
+            again.prepare('SELECT status FROM entitlements WHERE id=?').pluck().get(redeemed)
+          ).toBe('REDEEMED')
+          expect(
+            again.prepare('SELECT status FROM entitlements WHERE id=?').pluck().get(voided)
+          ).toBe('VOIDED')
+          expect(
             again.prepare('SELECT status,expires_at_ms FROM entitlements WHERE id=?').get(reversed)
           ).toEqual({ status: 'ISSUED', expires_at_ms: extended })
+          expect(
+            again
+              .prepare(
+                "SELECT COUNT(*) FROM audit_logs WHERE action='RESTORE_UNREDEEMED' AND entity_id=?"
+              )
+              .pluck()
+              .get(reversed)
+          ).toBe(1)
         } finally {
           again.close()
         }
@@ -377,7 +425,7 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
     }
   }, 20000)
 
-  it('serializes real draws from separate database connections, including last stock, retries and clinic cooldown', async () => {
+  it('serializes draws, last reservations and AT-14 redemption from separate connections', async () => {
     const path = join(tempDir, 'race.db')
     const h = createTestDb(path)
     const workers: Worker[] = []
@@ -410,14 +458,20 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
         clientIp: '127.0.0.1',
         userAgent: 'Integration',
       })
-      const race = (a: SpinEngineInput, b: SpinEngineInput) =>
+      type Operation =
+        | SpinEngineInput
+        | { hold: Parameters<typeof holdPrize>[1] }
+        | { redeem: Parameters<typeof redeemEntitlementAtomic>[1] }
+      const runPair = (a: Operation, b: Operation) =>
         Promise.all(
           workers.map(async (w, i) => {
             const result = once(w, 'message')
             w.postMessage(i ? b : a)
-            return (await result)[0] as SpinEngineResult
+            return (await result)[0] as unknown
           })
         )
+      const race = (a: SpinEngineInput, b: SpinEngineInput) =>
+        runPair(a, b) as Promise<SpinEngineResult[]>
       const last = await race(
         input('bellarti-test', '+79160000001'),
         input('bellarti-test', '+79160000002')
@@ -436,6 +490,58 @@ describe('SQLite WAL concurrency, migrations & invariants (A1, A2, A15, AT-04)',
       expect(cross.filter((r) => r.ok)).toHaveLength(1)
       expect(cross.find((r) => !r.ok)).toMatchObject({ code: 'ALREADY_PARTICIPATED' })
       expect(h.sqlite.prepare('SELECT COUNT(*) FROM entitlements').pluck().get()).toBe(3)
+
+      const issued = last.find((r) => r.ok)
+      if (!issued) throw Error('Missing certificate for concurrent redemption')
+      const entitlementId = issued.entitlement.id
+      const redeemed = await runPair(
+        { redeem: { entitlementId, actorUserId: 'u-rec', actorRole: 'reception' } },
+        { redeem: { entitlementId, actorUserId: 'u-admin', actorRole: 'admin_marketer' } }
+      )
+      expect(redeemed).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ ok: true }),
+          expect.objectContaining({ ok: false, code: 'ALREADY_REDEEMED' }),
+        ])
+      )
+      expect(
+        h.sqlite
+          .prepare("SELECT count(*) FROM audit_logs WHERE entity_id=? AND action='REDEEMED'")
+          .pluck()
+          .get(entitlementId)
+      ).toBe(1)
+      expect(
+        h.sqlite.prepare('SELECT status FROM entitlements WHERE id=?').pluck().get(entitlementId)
+      ).toBe('REDEEMED')
+
+      seedActiveCampaign(h, {
+        id: 'hold',
+        slug: 'last-hold',
+        isGuaranteed: false,
+        sectors: [{ id: 'reserved', weight: 1, stockCap: 1, shortLabel: 'Подарок' }],
+      })
+      h.sqlite
+        .prepare("UPDATE campaigns SET appearance_config_json=? WHERE id='hold'")
+        .run(JSON.stringify({ pageLayout: 'spin_first' }))
+      const reserve = () => ({
+        hold: { slug: 'last-hold', action: 'draw' as const, revision: 1, journey: randomUUID() },
+      })
+      const held = await runPair(reserve(), reserve())
+      expect(held).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ ok: true }),
+          expect.objectContaining({ ok: false, code: 'BUSY' }),
+        ])
+      )
+      expect(
+        h.sqlite.prepare("SELECT count(*) FROM spin_holds WHERE sector_id='reserved'").pluck().get()
+      ).toBe(1)
+      expect(
+        h.sqlite
+          .prepare("SELECT issued_count FROM campaign_sectors WHERE id='reserved'")
+          .pluck()
+          .get()
+      ).toBe(0)
       expect(h.sqlite.pragma('foreign_key_check')).toEqual([])
       expect(h.sqlite.pragma('integrity_check', { simple: true })).toBe('ok')
       await Promise.all(

@@ -26,7 +26,13 @@ export function markJourney(
   now: number,
   event: keyof typeof fields,
   leadId?: string,
-  options?: { untracked?: boolean; errorKind?: string; variant?: LayoutVariant; compact?: boolean }
+  options?: {
+    untracked?: boolean
+    errorKind?: string
+    variant?: LayoutVariant
+    compact?: boolean
+    recoveryHash?: string
+  }
 ) {
   const id = journeyHash(c, key)
   if (event === 'open' || event === 'spin' || event === 'respin') {
@@ -43,7 +49,18 @@ export function markJourney(
   }
   if (event === 'open') return
   const field = fields[event]
-  const condition = ['shown', 'click', 'copy', 'download'].includes(event)
+  const certificateEvent = ['shown', 'click', 'copy', 'download'].includes(event)
+  // A recovered certificate belongs to its original visit even after the tab expires
+  // or a new campaign revision is published. The cookie never leaves this request.
+  if (certificateEvent && options?.recoveryHash) {
+    db.prepare(
+      `UPDATE journeys SET ${field}=coalesce(${field},?) WHERE campaign_id=? AND issued_ms IS NOT NULL
+      AND lead_id=(SELECT lead_id FROM entitlements WHERE campaign_id=? AND recovery_token_hash=?
+        AND recovery_expires_at_ms>? AND status!='VOIDED')`
+    ).run(now, c.id, c.id, options.recoveryHash, now)
+    return
+  }
+  const condition = certificateEvent
     ? 'AND issued_ms IS NOT NULL'
     : event === 'landed'
       ? 'AND spin_ms IS NOT NULL'

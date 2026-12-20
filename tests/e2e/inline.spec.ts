@@ -1,7 +1,30 @@
 import { startTildaFixture } from './tilda-fixture'
 import { expect, test } from '@playwright/test'
-import { buildTildaInlineSnippet } from '../../shared/domain/tilda'
+import { buildTildaInlineSnippet, buildTildaUtmPassthroughSnippet } from '../../shared/domain/tilda'
 import { assertNoHorizontalOverflow, assertZeroAxeViolations } from './a11y'
+
+test('ad tags replace the default site placement but preserve an explicit source', async ({
+  page,
+  baseURL,
+}) => {
+  const fixture = await startTildaFixture(
+    () => `<a href="${baseURL}/c/a?utm_source=tilda_banner">site</a>
+    <a href="${baseURL}/c/b?utm_source=custom">custom</a>${buildTildaUtmPassthroughSnippet(baseURL!)}`
+  )
+  try {
+    await page.goto('http://127.0.0.1:3125/?utm_source=Yandex&yclid=Mixed1')
+    await expect(page.getByText('site')).toHaveAttribute(
+      'href',
+      baseURL + '/c/a?utm_source=yandex&yclid=Mixed1'
+    )
+    await expect(page.getByText('custom')).toHaveAttribute(
+      'href',
+      baseURL + '/c/b?utm_source=custom&yclid=Mixed1'
+    )
+  } finally {
+    fixture.close()
+  }
+})
 
 test('a T123 inline block after 360px of content reveals the certificate and respects manual scroll', async ({
   page,

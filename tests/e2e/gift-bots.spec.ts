@@ -190,6 +190,24 @@ test('a chat cookie recovers only a chat gift, and the embedded guest sees it on
       ])
       expect(response.ok()).toBe(true)
       const start = new URL((await response.json()).url).searchParams.get('start')
+      const returnFromChat = () =>
+        page
+          .frames()
+          .find((f) => f.url().includes('/c/' + slug))!
+          .evaluate(() => window.dispatchEvent(new Event('focus')))
+      // The messenger can return focus before its webhook arrives.
+      const earlyReturn = width === 390
+      if (earlyReturn) {
+        const empty = page.waitForResponse('**/recovery')
+        await returnFromChat()
+        const pending = await empty
+        expect(pending.status()).toBe(204)
+        expect(await pending.headerValue('retry-after')).toBe('3')
+        // The webhook is still in flight at the first scheduled retry.
+        const retry = await page.waitForResponse('**/recovery')
+        expect(retry.status()).toBe(204)
+        expect(await retry.headerValue('retry-after')).toBe('3')
+      }
       const guest = 7000 + width
       const hook = await api.post('/hooks/gifts/telegram', {
         headers: { 'X-Telegram-Bot-Api-Secret-Token': 't'.repeat(40) },
@@ -202,10 +220,8 @@ test('a chat cookie recovers only a chat gift, and the embedded guest sees it on
         },
       })
       expect(hook.ok()).toBe(true)
-      await page
-        .frames()
-        .find((f) => f.url().includes('/c/' + slug))!
-        .evaluate(() => window.dispatchEvent(new Event('focus')))
+      if (!earlyReturn) await returnFromChat()
+      else expect((await page.waitForResponse('**/recovery')).status()).toBe(200)
       await expect(frame.getByRole('article')).toContainText(/REME-/)
     } finally {
       fixture.close()

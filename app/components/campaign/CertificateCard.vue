@@ -17,7 +17,7 @@ import { useToast } from '~/composables/useToast'
 import { copyTextSafely } from '~/utils/clipboard'
 import { CLINIC_PHONE } from '~~/shared/constants/clinic'
 import { typo } from '~~/shared/domain/typography'
-import { certificateRestrictions, prizeLimits, prizeSubtitle } from '~~/shared/domain/public-terms'
+import { prizeLimits, prizeSubtitle } from '~~/shared/domain/public-terms'
 import type {
   CampaignSectorView,
   CampaignViewModel,
@@ -55,11 +55,36 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
-const copied = ref(false)
-/** Bumped on every copy, so the code flashes again on a repeated press. */
-const copyFlash = ref(0)
-let copyResetTimer: number | undefined
-onBeforeUnmount(() => window.clearTimeout(copyResetTimer))
+const feedback = ref<'copy' | 'download' | null>(null)
+const copied = computed(() => feedback.value === 'copy')
+const flash = ref(0)
+let feedbackTimer: number | undefined
+onBeforeUnmount(() => window.clearTimeout(feedbackTimer))
+
+function confirmAction(action: 'copy' | 'download') {
+  feedback.value = action
+  flash.value++
+  window.clearTimeout(feedbackTimer)
+  feedbackTimer = window.setTimeout(() => {
+    feedback.value = null
+  }, 2200)
+}
+
+const withdrawal = ref<'idle' | 'pending' | 'done' | 'error'>('idle')
+async function withdrawReminder() {
+  if (withdrawal.value === 'pending' || !props.entitlement?.remindersEnabled) return
+  withdrawal.value = 'pending'
+  try {
+    await $fetch(`/api/public/campaigns/${props.campaign.slug}/reminders`, {
+      method: 'POST',
+      body: { entitlementId: props.entitlement.id, enabled: false },
+      timeout: 15000,
+    })
+    withdrawal.value = 'done'
+  } catch {
+    withdrawal.value = 'error'
+  }
+}
 
 const effectiveStatus = computed<EntitlementStatus>(
   () => props.entitlement?.status ?? props.entitlementStatus
@@ -143,15 +168,6 @@ const artwork = computed(() => {
     minCheckRub: sector.minCheckRub ?? null,
     maxDiscountRub: sector.maxDiscountRub,
     expiresAtMskLabel: effectiveExpiresDisplay.value,
-    minAge: props.campaign.minAge ?? 18,
-    patientEligibility: props.campaign.patientEligibility,
-    stackableWithLoyalty: props.campaign.stackableWithLoyalty,
-    transferability: props.campaign.transferability ?? ('PHONE_BOUND' as const),
-    // A sample for a chat without a number must not promise redemption by phone.
-    giftMethod: props.campaign.giftMethod,
-    botPhoneRequired: props.campaign.botPhoneRequired,
-    singleUse: !!props.campaign.singleUse,
-    nonStackable: !!props.campaign.nonStackable,
   }
 })
 const saveLabel = computed(() =>
@@ -173,6 +189,7 @@ async function saveImage() {
     // Let WebKit finish reading the blob before releasing it.
     window.setTimeout(() => URL.revokeObjectURL(download.href), 30_000)
     download.click()
+    confirmAction('download')
     if (!sample) emit('metric', 'certificate_download')
   } catch {
     toast.error(
@@ -191,12 +208,7 @@ async function handleCopy() {
     return
   }
   if (props.entitlement) emit('metric', 'code_copied')
-  copied.value = true
-  copyFlash.value += 1
-  window.clearTimeout(copyResetTimer)
-  copyResetTimer = window.setTimeout(() => {
-    copied.value = false
-  }, 2200)
+  confirmAction('copy')
 }
 </script>
 
@@ -225,17 +237,14 @@ async function handleCopy() {
       >
         <div class="grid grid-cols-1 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <div
-            class="certificate-face relative isolate flex flex-col gap-3 overflow-hidden bg-[var(--cmp-cert-face-bg)] p-4 text-[var(--cmp-cert-face-ink)] @3xl:gap-6 @3xl:p-8"
+            class="certificate-face relative isolate flex flex-col gap-3 overflow-hidden bg-[var(--cmp-cert-face-bg)] p-5 text-[var(--cmp-cert-face-ink)] @3xl:gap-6 @3xl:p-8"
           >
             <CertificateSeal
               class="voucher-seal absolute -z-10 text-[var(--cmp-cert-face-accent)]"
             />
             <div class="flex items-center justify-between gap-4">
               <span class="hidden max-w-[45%] @3xl:block">
-                <CampaignBrand
-                  :campaign="campaign"
-                  class="h-5 w-auto max-w-full [&.holiday-wordmark]:brightness-0 [&.holiday-wordmark]:invert"
-                />
+                <CampaignBrand :campaign="campaign" class="h-5 w-auto max-w-full" />
               </span>
               <span
                 class="text-label font-medium text-pretty wrap-anywhere @3xl:text-right text-[var(--cmp-cert-face-accent)]"
@@ -255,7 +264,7 @@ async function handleCopy() {
               <component
                 :is="headingTag"
                 tabindex="-1"
-                class="reme-display focus:outline-none text-[clamp(2.25rem,11cqw,3.75rem)] leading-[1.02] tracking-[-0.035em] wrap-break-word tabular-nums"
+                class="reme-display focus:outline-none text-[clamp(2.5rem,13cqw,3.75rem)] leading-[1.02] tracking-[-0.035em] wrap-break-word tabular-nums"
                 :class="effectiveStatus === 'VOIDED' ? 'line-through' : ''"
               >
                 {{ typo(prize?.shortLabel ?? '') }}
@@ -298,15 +307,12 @@ async function handleCopy() {
                   <span>{{ typo(limit) }}</span>
                 </li>
               </ul>
-              <p class="mt-3 text-caption leading-relaxed">
-                {{ typo(certificateRestrictions(entitlement ?? campaign)) }}
-              </p>
             </div>
           </div>
 
           <!-- The stub tears off along a perforation: the one divider on the card. -->
           <div
-            class="flex flex-col border-t border-dashed border-[var(--cmp-cert-stub-border)] bg-[var(--cmp-cert-stub-bg)] p-4 text-[var(--cmp-cert-stub-ink)] @3xl:border-t-0 @3xl:border-l @3xl:p-8"
+            class="flex flex-col border-t border-dashed border-[var(--cmp-cert-stub-border)] bg-[var(--cmp-cert-stub-bg)] p-5 text-[var(--cmp-cert-stub-ink)] @3xl:border-t-0 @3xl:border-l @3xl:p-8"
           >
             <a
               v-if="isActiveVoucher"
@@ -327,17 +333,17 @@ async function handleCopy() {
 
             <div v-if="effectiveStatus !== 'VOIDED'" class="space-y-2">
               <span class="block text-label font-medium text-[var(--cmp-cert-stub-muted)]">
-                {{ isStaticCode ? 'Промокод акции (по номеру телефона)' : 'Персональный промокод' }}
+                {{ isStaticCode ? 'Промокод акции' : 'Персональный промокод' }}
               </span>
               <div
                 class="@container/code relative isolate flex min-h-[3.25rem] items-center justify-between gap-2 overflow-hidden rounded-control border border-[var(--cmp-cert-code-plate-border)] bg-[var(--cmp-cert-code-plate-bg)] p-[3px] ps-3.5"
               >
                 <!-- 3px padding + 1px border = 4px inset, so «Копировать» keeps a concentric
                      radius: calc(var(--radius-control-token) - 4px), 44px tall inside 52px. -->
-                <!-- A brief light over the code confirms what was copied. -->
+                <!-- One soft flash acknowledges either action without covering the certificate. -->
                 <span
-                  v-if="copyFlash"
-                  :key="copyFlash"
+                  v-if="flash"
+                  :key="flash"
                   aria-hidden="true"
                   class="certificate-code-flash pointer-events-none absolute inset-0 -z-10"
                 />
@@ -385,11 +391,24 @@ async function handleCopy() {
                     class="grid size-11 place-items-center rounded-[calc(var(--radius-control-token)-4px)] transition-colors duration-[var(--duration-fast)] hover:bg-[color-mix(in_srgb,var(--cmp-cert-stub-ink)_7%,transparent)] focus-visible:-outline-offset-2"
                     @click.stop="saveImage"
                   >
-                    <Download aria-hidden="true" class="size-[18px]" />
+                    <Check
+                      v-if="feedback === 'download'"
+                      class="animate-reme-mark size-[18px]"
+                      aria-hidden="true"
+                    />
+                    <Download v-else aria-hidden="true" class="size-[18px]" />
                   </button>
                 </div>
               </div>
-              <p class="sr-only" aria-live="polite">{{ copied ? 'Промокод скопирован' : '' }}</p>
+              <p class="sr-only" aria-live="polite">
+                {{
+                  copied
+                    ? 'Промокод скопирован'
+                    : feedback === 'download'
+                      ? 'Загрузка сертификата началась'
+                      : ''
+                }}
+              </p>
               <p
                 v-if="isActiveVoucher && effectiveDescription"
                 class="text-body wrap-anywhere text-[var(--cmp-cert-stub-muted)]"
@@ -397,6 +416,22 @@ async function handleCopy() {
                 {{ typo(effectiveDescription) }}
               </p>
             </div>
+
+            <button
+              v-if="entitlement?.remindersEnabled && withdrawal !== 'done'"
+              type="button"
+              class="no-print min-h-11 text-label underline underline-offset-4"
+              :disabled="withdrawal === 'pending'"
+              @click="withdrawReminder"
+            >
+              Отменить напоминание звонком
+            </button>
+            <p v-if="withdrawal === 'done'" role="status" class="text-label">
+              Напоминание отменено
+            </p>
+            <p v-else-if="withdrawal === 'error'" role="alert" class="text-label">
+              Не удалось отменить напоминание. Попробуйте ещё раз.
+            </p>
 
             <div
               v-if="!isActiveVoucher || cookiesBlocked"

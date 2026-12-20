@@ -1,5 +1,5 @@
 import { generateOpaqueToken } from '../../../../utils/crypto'
-import { pendingDrawToken } from '../../../../utils/recovery'
+import { buildRecoveryCookieName, pendingDrawToken } from '../../../../utils/recovery'
 import { attemptSchema } from '../../../../../shared/schemas/public'
 import { layoutVariant } from '../../../../utils/layout-comparison'
 import { normalizePhoneToE164 } from '../../../../../shared/domain/phone'
@@ -34,7 +34,8 @@ export default defineEventHandler(async (event) => {
   }
   setResponseHeader(event, 'Cache-Control', 'no-store')
   if (body.action === 'restore' && !token && !pendingToken) {
-    if (body.journey)
+    // A late restore can run just after /recovery exchanged this hold for a certificate.
+    if (body.journey && !getCookie(event, buildRecoveryCookieName(slug)))
       setCookie(event, pendingCookie, generateOpaqueToken(32), { ...options, maxAge: 1800 })
     return null
   }
@@ -71,9 +72,11 @@ export default defineEventHandler(async (event) => {
     throwApiError(event, { statusCode: 409, code: result.code, message: result.message })
   }
   if (nonce) deleteCookie(event, pendingCookie, options)
+  const remainingMs = Math.max(0, result.prize.expiresAtMs - Date.now())
+  setResponseHeader(event, 'X-Hold-Remaining-Ms', remainingMs)
   setCookie(event, cookie, result.token, {
     ...options,
-    maxAge: Math.max(1, Math.ceil((result.prize.expiresAtMs - Date.now()) / 1000)),
+    maxAge: Math.max(1, Math.ceil(remainingMs / 1000)),
   })
   return result.prize
 })

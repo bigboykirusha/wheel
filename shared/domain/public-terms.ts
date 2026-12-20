@@ -73,7 +73,7 @@ type Restrictions = Pick<
   | 'stackableWithLoyalty'
 >
 
-/** The same language at the desk, on the public rules and in the saved certificate. */
+/** Keep the desk and the delivery message in sync. */
 export function certificateRestrictions(t: Restrictions, expires?: string) {
   return [
     String(t.minAge ?? 18) + '+',

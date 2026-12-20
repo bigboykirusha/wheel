@@ -75,14 +75,6 @@ const OG_PALETTES: Record<PresetId, OgThemePalette> = {
     ctaBg: '#E3CA91',
     ctaInk: '#132D25',
   },
-  'anime-sakura': {
-    bg: '#F9EBEF',
-    frameStroke: '#DFCCD6',
-    ink: '#342431',
-    muted: '#614B59',
-    ctaBg: '#704763',
-    ctaInk: '#FFFFFF',
-  },
   'warm-terracotta': {
     bg: '#F8F3EE',
     frameStroke: '#E6D8C9',

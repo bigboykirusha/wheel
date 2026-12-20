@@ -176,7 +176,7 @@ export function parseCampaignConfigs(
     appearance.data.pageLayout = variant
   }
   const rawForm = configObject(row.form_config_json)
-  const form = formConfigSchema.safeParse({ fields: defaultFormFields(), ...rawForm })
+  const form = formConfigSchema.safeParse({ fields: defaultFormFields('phone'), ...rawForm })
   const rawLegal = configObject(row.legal_config_json)
   // A certificate can be redeemed only once. Preserve the rest of a legacy legal bundle.
   const legal = legalConfigSchema.safeParse({
@@ -200,7 +200,7 @@ export function parseCampaignConfigs(
     ),
     presetId,
     appearance: appearance.success ? appearance.data : buildDefaultAppearance(presetId),
-    form: form.success ? form.data : { fields: defaultFormFields() },
+    form: form.success ? form.data : { fields: defaultFormFields('phone') },
     legal: legal.success ? legal.data : buildDefaultLegal(),
     result: result.success ? result.data : buildDefaultResult(),
   }

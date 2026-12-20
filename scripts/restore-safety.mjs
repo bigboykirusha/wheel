@@ -98,6 +98,22 @@ function suppressStaleReminders(db, source, now) {
   return changed
 }
 
+// A restore may pass through a snapshot older than the certificate itself.
+// Keep only the last known state, never the code, notes or guest contact details.
+function* latestRights(source) {
+  yield* source
+    .prepare(
+      `SELECT id,lead_id,campaign_id,status,expires_at_ms,redeemed_at_ms,
+    redeemed_by_user_id,voided_at_ms,voided_by_user_id FROM entitlements`
+    )
+    .iterate()
+  const retained = source.prepare(`SELECT diff_json FROM audit_logs WHERE id IN (
+    SELECT max(id) FROM audit_logs WHERE action='RESTORE_RIGHT_RETAINED' AND entity_type='entitlement'
+      AND NOT EXISTS (SELECT 1 FROM entitlements WHERE id=audit_logs.entity_id)
+    GROUP BY entity_id)`)
+  for (const row of retained.iterate()) yield JSON.parse(row.diff_json)
+}
+
 function reconcileRights(db, source, now) {
   // Codes issued after the backup have no lead here. Never recreate that personal data
   // implicitly, or reopen cross-campaign issuance with incomplete cooldown and stock.
@@ -108,27 +124,47 @@ function reconcileRights(db, source, now) {
   const lookup = db.prepare(
     'SELECT status,expires_at_ms,redeemed_at_ms FROM entitlements WHERE id=? AND lead_id=? AND campaign_id=?'
   )
-  const reversal = source.prepare(`SELECT 1 FROM audit_logs WHERE entity_type='entitlement'
-    AND entity_id=? AND action IN ('UNREDEEMED','RESTORE_UNREDEEMED') AND json_extract(diff_json,'$.prevRedeemedAtMs')=?`)
+  const reversals = `SELECT entity_id, json_extract(diff_json,'$.prevRedeemedAtMs') AS redeemed_at
+    FROM audit_logs WHERE entity_type='entitlement' AND action IN ('UNREDEEMED','RESTORE_UNREDEEMED')`
+  const hasReversal = `${reversals} AND entity_id=? AND redeemed_at=? LIMIT 1`
+  const reversal = source.prepare(hasReversal)
   const proof =
     db.prepare(`INSERT INTO audit_logs(category,action,actor_role,entity_type,entity_id,diff_json,created_at_ms)
     VALUES('ENTITLEMENT',?,'system','entitlement',?,?,?)`)
+  // An intermediate snapshot can predate the redemption or even the original issue.
+  // Preserve the exact evidence of each undo, without carrying over any staff notes.
+  const alreadyRecorded = db.prepare(hasReversal)
+  for (const { entity_id, redeemed_at } of source.prepare(reversals).iterate()) {
+    if (Number.isSafeInteger(redeemed_at) && !alreadyRecorded.get(entity_id, redeemed_at))
+      proof.run(
+        'RESTORE_UNREDEEMED',
+        entity_id,
+        JSON.stringify({ prevRedeemedAtMs: redeemed_at }),
+        now
+      )
+  }
   const extend = db.prepare('UPDATE entitlements SET expires_at_ms=? WHERE id=?')
   const close = db.prepare(`UPDATE entitlements SET status=@status,
     redeemed_at_ms=@redeemed_at_ms, redeemed_by_user_id=@redeemed_by_user_id, redemption_note=NULL,
     voided_at_ms=@voided_at_ms, voided_by_user_id=@voided_by_user_id, void_reason=NULL
     WHERE id=@id`)
-  for (const current of source
+  const previous = db
     .prepare(
-      `SELECT id,lead_id,campaign_id,status,expires_at_ms,redeemed_at_ms,
-      redeemed_by_user_id,voided_at_ms,voided_by_user_id FROM entitlements`
+      `SELECT diff_json FROM audit_logs WHERE entity_type='entitlement'
+    AND entity_id=? AND action='RESTORE_RIGHT_RETAINED' ORDER BY id DESC LIMIT 1`
     )
-    .iterate()) {
+    .pluck()
+  let verified = 0
+  for (const current of latestRights(source)) {
     const archived = lookup.get(current.id, current.lead_id, current.campaign_id)
     if (!archived) {
+      const state = JSON.stringify(current)
+      if (previous.get(current.id) !== state)
+        proof.run('RESTORE_RIGHT_RETAINED', current.id, state, now)
       missingRights++
       continue
     }
+    verified++
     // Never reopen a voided certificate or infer a reversal from an older source.
     if (archived.status === 'VOIDED') continue
     if (current.expires_at_ms > archived.expires_at_ms) {
@@ -144,18 +180,15 @@ function reconcileRights(db, source, now) {
       if (!reversal.get(current.id, archived.redeemed_at_ms))
         throw new Error('Unverified redemption reversal. Reconcile certificates offline.')
       reversed += close.run(current).changes
-      proof.run(
-        'RESTORE_UNREDEEMED',
-        current.id,
-        JSON.stringify({ prevRedeemedAtMs: archived.redeemed_at_ms }),
-        now
-      )
     } else if (
       current.status !== 'ISSUED' &&
       (current.status !== archived.status || current.redeemed_at_ms !== archived.redeemed_at_ms)
     )
       closedRights += close.run(current).changes
   }
+
+  if (verified !== db.prepare('SELECT count(*) FROM entitlements').pluck().get())
+    throw new Error('Unverified certificates in archive. Reconcile certificates offline.')
 
   const active = db.prepare("SELECT id,offer_revision FROM campaigns WHERE status='ACTIVE'").all()
   const stillLive = source.prepare(

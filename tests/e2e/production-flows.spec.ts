@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { capture } from './capture'
 import { RECEPTION, signIn } from './sign-in'
 import sharp from 'sharp'
+import { MARKETING_CONSENT } from '../../shared/constants/domain'
 
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3123'
 
@@ -216,7 +217,18 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(phoneInput).toHaveAccessibleDescription('Укажите номер телефона')
     await expect(contactForm.locator('input[name=name]')).toHaveCount(0)
     await expect(pdnCheckbox).toHaveAttribute('aria-invalid', 'true')
-    // Errors are red edges only: the button stays where the visitor tapped it.
+    // A single edge, no visible validation copy. The error stays accessible by description.
+    const errorId = await phoneInput.getAttribute('aria-describedby')
+    const errorBox = await page.locator(`[id="${errorId}"]`).boundingBox()
+    expect(errorBox?.width).toBeLessThanOrEqual(1)
+    expect(
+      await phoneInput.evaluate((input) => {
+        const style = getComputedStyle(input)
+        return parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth)
+      })
+    ).toBeLessThanOrEqual(0)
+    await expect(wheel.getByRole('listitem')).toHaveCount(6)
+    await expect(wheel.getByRole('button')).toHaveCount(0)
     expect(await buttonTop()).toBe(buttonBefore)
     await expect(phoneInput).toHaveCSS('box-shadow', /inset/)
 
@@ -234,6 +246,13 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     ).toBeGreaterThanOrEqual(44)
     await assertZeroAxeViolations(page)
     await capture(page, 'validation', testInfo.project.name)
+    const sizeBeforeKeyboard = page.viewportSize()!
+    if (sizeBeforeKeyboard.width < 500) {
+      await page.setViewportSize({ width: sizeBeforeKeyboard.width, height: 160 })
+      await expect(phoneInput).toBeInViewport({ ratio: 1 })
+      await expect(phoneInput).toBeFocused()
+      await page.setViewportSize(sizeBeforeKeyboard)
+    }
 
     // 7. Fill unique phone per project with paste-style RU format "8 (910) ..." & mandatory PDn consent
     const projectSuffix =
@@ -316,6 +335,9 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
         /Условия сертификата|Покажите промокод|Выбрать время в клинике|Разрешить звонок/
       )
     ).toHaveCount(0)
+    await expect(page.getByRole('article')).not.toContainText(
+      /18\+|Однократно|По номеру телефона|Не суммируется с акциями|Бонусы не применяются/i
+    )
     await expect(page.locator('[data-booking]')).toHaveAccessibleName('Записаться')
     await expect(page.locator('[data-booking]')).toBeInViewport({ ratio: 1 })
     expect(await page.locator('[data-booking]').getAttribute('href')).not.toContain(issuedCode)
@@ -327,6 +349,7 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await save.click()
     const download = await downloadPromise
     expect(download.suggestedFilename()).toBe('ReMe-certificate.png')
+    await expect(page.getByText('Загрузка сертификата началась')).toBeAttached()
     const png = await sharp(await download.path()).metadata()
     expect(png.format).toBe('png')
     expect(png.width).toBe(1080)
@@ -397,6 +420,24 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     await expect(page.getByText(issuedCode, { exact: true })).toBeVisible()
     await expect(reminders).toHaveCount(0)
 
+    // Previously granted consent can still be withdrawn without offering a new opt-in.
+    const recovery = await page.request.post('/api/public/campaigns/bellarti-winter/recovery', {
+      headers: { origin: baseURL },
+    })
+    const { entitlement } = await recovery.json()
+    const optIn = await page.request.post('/api/public/campaigns/bellarti-winter/reminders', {
+      headers: { origin: baseURL },
+      data: { entitlementId: entitlement.id, enabled: true, consent: MARKETING_CONSENT },
+    })
+    expect(optIn.ok()).toBe(true)
+    await page.reload()
+    const withdraw = page.getByRole('button', { name: 'Отменить напоминание звонком' })
+    await withdraw.click()
+    await expect(page.getByText('Напоминание отменено')).toBeVisible()
+    await page.reload()
+    await expect(page.locator('[data-booking]')).toBeVisible()
+    await expect(withdraw).toHaveCount(0)
+
     // 10. Clean context (different browser/device) with same phone -> already-participated with ZERO code leak (AT-08)
     const cleanContext = await browser.newContext({
       baseURL,
@@ -452,6 +493,42 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     ).toEqual(prize)
   })
 
+  test('two tabs drawing before the first cookie lands share the same reservation', async ({
+    page,
+    context,
+  }) => {
+    const other = await context.newPage()
+    for (const tab of [page, other]) {
+      await tab.setViewportSize({ width: 390, height: 844 })
+      await tab.emulateMedia({ reducedMotion: 'reduce' })
+      await tab.goto('/c/first-visit', { waitUntil: 'networkidle' })
+    }
+    const release = Promise.withResolvers<undefined>()
+    await page.route(
+      '**/attempt',
+      async (route) => {
+        await release.promise
+        await route.continue()
+      },
+      { times: 1 }
+    )
+    const first = page.waitForResponse('**/attempt')
+    const second = other.waitForResponse('**/attempt')
+    const sent = page.waitForRequest('**/attempt')
+    try {
+      await page.getByRole('button', { name: 'Крутить колесо' }).click()
+      await sent
+      await other.getByRole('button', { name: 'Крутить колесо' }).click()
+      await expect(other.getByRole('button', { name: /Выбираем подарок/ })).toBeDisabled()
+    } finally {
+      release.resolve(undefined)
+    }
+    const [left, right] = await Promise.all([first, second])
+    expect(left.status()).toBe(200)
+    expect(right.status()).toBe(200)
+    expect(await left.json()).toEqual(await right.json())
+  })
+
   test('spin first reserves exactly one gift, supports one respin and retries a failed claim', async ({
     browser,
   }, info) => {
@@ -468,6 +545,8 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
     const page = await ctx.newPage()
     const video = page.video()
     try {
+      // A fast device clock must not cancel a fresh five-minute reservation.
+      await page.clock.setFixedTime(new Date(Date.now() + 6 * 60_000))
       await page.goto('/c/first-visit', { waitUntil: 'networkidle' })
       const form = page.locator('[data-contact-form]')
       const wheel = page.getByRole('region', { name: 'Колесо подарков' })
@@ -519,6 +598,15 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       await assertZeroAxeViolations(page)
       await expect(page.getByText(/Бронь до/)).toHaveCount(0)
       expect(await position()).toEqual(initialPosition)
+      const keep = page.getByRole('button', { name: 'Забрать этот подарок' })
+      const replace = page.getByRole('button', { name: 'Попробовать другой' })
+      await expect(replace).toHaveAccessibleDescription(/Вторая попытка заменит первый подарок/)
+      const buttonShape = (button: typeof keep) =>
+        button.evaluate((el) => {
+          const { width, height, borderRadius, fontSize } = getComputedStyle(el)
+          return { width, height, borderRadius, fontSize }
+        })
+      expect(await buttonShape(replace)).toEqual(await buttonShape(keep))
       const other = await spin(/Попробовать другой/)
       expect(other.winningSectorId).not.toBe(first.winningSectorId)
       expect(other.expiresAtMs).toBe(first.expiresAtMs)
@@ -538,8 +626,12 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       expect(submitBox.y + submitBox.height).toBeLessThanOrEqual((await wheel.boundingBox())!.y)
       await expect(page.getByRole('button', { name: /Попробовать другой/ })).toHaveCount(0)
       // Errors are red edges only: the claim button stays under the finger.
+      // Measure the resting edge, including on WebKit where the press scale outlasts click().
       const submitTop = () =>
-        submit.evaluate((el) => el.getBoundingClientRect().top + window.scrollY)
+        submit.evaluate(async (el) => {
+          await Promise.all(el.getAnimations().map((animation) => animation.finished))
+          return el.getBoundingClientRect().top + window.scrollY
+        })
       const submitBefore = await submitTop()
       await submit.click()
       await expect(form.locator('input[type=tel]')).toHaveAttribute('aria-invalid', 'true')
@@ -550,6 +642,9 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       await form.getByRole('checkbox').check()
       const path = '**/api/public/campaigns/first-visit/spin'
       const beforeClaim = await ctx.cookies()
+      expect(beforeClaim.filter((cookie) => cookie.name.startsWith('reme_hold_'))).toMatchObject([
+        { name: expect.stringMatching(/^reme_hold_[a-f0-9]{20}$/), httpOnly: true },
+      ])
       let committedCode: string | undefined
       // Lose the response after SQLite committed. The replay must recover that same code.
       await page.route(
@@ -582,8 +677,19 @@ test.describe('Public Campaign, Cookie Gating, Recovery & Accessibility', () => 
       // route.fetch can apply Set-Cookie before abort. Simulate losing even those headers.
       await ctx.clearCookies()
       await ctx.addCookies(beforeClaim)
+      const restored = page.waitForResponse(
+        (r) => r.url().endsWith('/attempt') && r.request().postDataJSON().action === 'restore'
+      )
       await page.reload()
       await expect(page.getByRole('article')).toContainText(committedCode!)
+      const restoration = await restored
+      await restoration.finished()
+      // Repeat in the order where the certificate exchange wins the race against restore.
+      const late = await ctx.request.post('/api/public/campaigns/first-visit/attempt', {
+        headers: { origin: baseURL },
+        data: restoration.request().postDataJSON(),
+      })
+      expect(late.ok()).toBe(true)
       const recovered = await ctx.cookies()
       expect(recovered.some((cookie) => cookie.name.startsWith('reme_hold_'))).toBe(false)
       expect(
@@ -626,6 +732,7 @@ test('workspace lists and filters are accessible at the device width', async ({ 
     await assertZeroAxeViolations(page)
     if (route === 'redeem') {
       const query = page.getByRole('searchbox', { name: 'Код или телефон' })
+      await expect(page.getByRole('button', { name: 'Найти', exact: true })).toBeVisible()
       await query.fill('12')
       await expect(page.getByText(/Для поиска по телефону введите/)).toBeVisible()
       await query.fill('TEST-' + 'X'.repeat(95))
@@ -770,6 +877,10 @@ test('phone first with optional second spin, revision conflict and masked recept
   expect(creation.ok()).toBe(true)
   const { campaign } = await creation.json()
   const draft = campaign.editor
+  expect(draft.form.fields.filter((field: { enabled: boolean }) => field.enabled)).toMatchObject([
+    { key: 'name', required: false },
+    { key: 'phone', required: true },
+  ])
   expect(draft.appearance).toMatchObject({ pageLayout: 'form_first', allowRespin: false })
   expect(draft.sectors.some((s: { featured?: boolean }) => s.featured)).toBe(false)
   draft.appearance.allowRespin = true
@@ -791,6 +902,10 @@ test('phone first with optional second spin, revision conflict and masked recept
   const suffix = String(8000 + width)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/c/' + draft.slug, { waitUntil: 'networkidle' })
+  const fields = page.locator('.campaign-control')
+  await expect(fields).toHaveCount(2)
+  await expect(fields.first()).toHaveAttribute('name', 'name')
+  await fields.first().fill('Тест')
   await page.locator('input[type=tel]').fill('+7900111' + suffix)
   await page.getByRole('checkbox').first().check()
   await page.getByRole('button', { name: /Крутить колесо/ }).click()
@@ -937,4 +1052,30 @@ test('phone first with optional second spin, revision conflict and masked recept
   await expect(page.getByRole('button', { name: 'Погасить подарок' })).toHaveCount(1)
   await query.fill('9999')
   await expect(page.getByRole('button', { name: 'Погасить подарок' })).toHaveCount(0)
+
+  // The write commits, then the connection dies. Do not dismiss a still-pending guest.
+  await query.fill(after.code)
+  await page.getByRole('button', { name: 'Погасить подарок' }).click()
+  const posted = Promise.withResolvers<number>()
+  const release = Promise.withResolvers<undefined>()
+  await page.route(
+    '**/entitlements/*/redeem',
+    async (route) => {
+      const response = await route.fetch()
+      posted.resolve(response.status())
+      await release.promise
+      await route.abort('failed')
+    },
+    { times: 1 }
+  )
+  const nextGuest = page.getByRole('button', { name: 'Следующий гость' })
+  try {
+    await page.getByRole('button', { name: 'Подтвердить', exact: true }).click()
+    expect(await posted.promise).toBe(200)
+    await expect(nextGuest).toHaveCount(0)
+  } finally {
+    release.resolve(undefined)
+  }
+  await expect(page.getByRole('status').filter({ hasText: /Погашен/ })).toBeVisible()
+  await expect(nextGuest).toBeEnabled()
 })
